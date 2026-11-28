@@ -44,6 +44,67 @@ export function formatEuroAmount(amount: number): string {
   return `${amount.toFixed(2).replace('.', ',')}\u00A0€`;
 }
 
+function buildLegCostItem(
+  leg: NonNullable<Excursion['legs']>[number],
+  index: number,
+  spotById: Map<number, Spot>
+): TourCostItem | null {
+  if (!isPositiveAmount(leg.amount)) {
+    return null;
+  }
+
+  const fromTitle = spotById.get(leg.from_spot_id)?.title;
+  const toTitle = spotById.get(leg.to_spot_id)?.title;
+  const hasRouteTitles = Boolean(fromTitle && toTitle);
+  const label = hasRouteTitles
+    ? `${fromTitle} → ${toTitle}`
+    : leg.transport_type || `Weg ${index + 1}`;
+  const sublabel = hasRouteTitles ? leg.transport_type || null : null;
+
+  return {
+    key: `leg-${leg.id ?? index}`,
+    label,
+    sublabel,
+    amount: leg.amount,
+    inBudget: Boolean(leg.budget_expense_id != null || leg.paid_by_user_id != null),
+    transportType: leg.transport_type ?? null,
+  };
+}
+
+function buildLegacyLegCostItem(
+  excursion: Pick<
+    Excursion,
+    | 'title'
+    | 'spot_ids'
+    | 'legs'
+    | 'amount'
+    | 'paid_by_user_id'
+    | 'budget_expense_id'
+    | 'transport_type'
+  >,
+  spotById: Map<number, Spot>
+): TourCostItem | null {
+  if (!isPositiveAmount(excursion.amount)) {
+    return null;
+  }
+
+  const spotIds = excursion.spot_ids ?? [];
+  const firstSpot = spotIds.length >= 2 ? spotById.get(spotIds[0]) : undefined;
+  const lastSpot = spotIds.length >= 2 ? spotById.get(spotIds[spotIds.length - 1]) : undefined;
+  const hasEndpoints = Boolean(firstSpot && lastSpot);
+
+  return {
+    key: 'excursion-legacy',
+    label: hasEndpoints
+      ? `${firstSpot!.title} → ${lastSpot!.title}`
+      : excursion.transport_type || excursion.title,
+    sublabel: hasEndpoints ? excursion.transport_type || null : null,
+    amount: excursion.amount,
+    inBudget: Boolean(excursion.budget_expense_id != null || excursion.paid_by_user_id != null),
+    transportType: excursion.transport_type ?? null,
+  };
+}
+
 function collectLegCostItems(
   excursion: Pick<
     Excursion,
@@ -60,57 +121,13 @@ function collectLegCostItems(
   const legs = excursion.legs ?? [];
 
   if (legs.length > 0) {
-    const items: TourCostItem[] = [];
-
-    for (let index = 0; index < legs.length; index++) {
-      const leg = legs[index];
-
-      if (!isPositiveAmount(leg.amount)) {
-        continue;
-      }
-
-      const fromTitle = spotById.get(leg.from_spot_id)?.title;
-      const toTitle = spotById.get(leg.to_spot_id)?.title;
-      const hasRouteTitles = Boolean(fromTitle && toTitle);
-      const label = hasRouteTitles
-        ? `${fromTitle} → ${toTitle}`
-        : leg.transport_type || `Weg ${index + 1}`;
-      const sublabel = hasRouteTitles ? leg.transport_type || null : null;
-
-      items.push({
-        key: `leg-${leg.id ?? index}`,
-        label,
-        sublabel,
-        amount: leg.amount,
-        inBudget: Boolean(leg.budget_expense_id != null || leg.paid_by_user_id != null),
-        transportType: leg.transport_type ?? null,
-      });
-    }
-
-    return items;
+    return legs
+      .map((leg, index) => buildLegCostItem(leg, index, spotById))
+      .filter((item): item is TourCostItem => item !== null);
   }
 
-  if (!isPositiveAmount(excursion.amount)) {
-    return [];
-  }
-
-  const spotIds = excursion.spot_ids ?? [];
-  const firstSpot = spotIds.length >= 2 ? spotById.get(spotIds[0]) : undefined;
-  const lastSpot = spotIds.length >= 2 ? spotById.get(spotIds[spotIds.length - 1]) : undefined;
-  const hasEndpoints = Boolean(firstSpot && lastSpot);
-
-  return [
-    {
-      key: 'excursion-legacy',
-      label: hasEndpoints
-        ? `${firstSpot!.title} → ${lastSpot!.title}`
-        : excursion.transport_type || excursion.title,
-      sublabel: hasEndpoints ? excursion.transport_type || null : null,
-      amount: excursion.amount,
-      inBudget: Boolean(excursion.budget_expense_id != null || excursion.paid_by_user_id != null),
-      transportType: excursion.transport_type ?? null,
-    },
-  ];
+  const legacyItem = buildLegacyLegCostItem(excursion, spotById);
+  return legacyItem ? [legacyItem] : [];
 }
 
 /**
