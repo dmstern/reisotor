@@ -19,7 +19,9 @@ import Button from './primitives/Button.vue';
 import WeatherIcon from './WeatherIcon.vue';
 import WeatherDayDetailDialog from './WeatherDayDetailDialog.vue';
 import AppIcon from './AppIcon.vue';
+import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { formatEuroAmount, summarizeTourCosts } from '../utils/tourCosts';
 import { summarizeTourLegsByTransport } from '../utils/travelDuration';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { weatherCodeMeta } from '../utils/weather';
@@ -53,6 +55,7 @@ const emit = defineEmits<{
 
 const diaryStore = useDiaryStore();
 const showComments = ref(false);
+const showCostBreakdown = ref(false);
 
 const linkedDiaryEntries = computed(() =>
   diaryStore.entries.filter(
@@ -112,6 +115,12 @@ const weatherLabel = computed(() =>
 );
 
 const transportSummary = computed(() => summarizeTourLegsByTransport(props.excursion.legs));
+const costSummary = computed(() => summarizeTourCosts(props.excursion, props.stations));
+const costBreakdownId = computed(() => `tour-cost-breakdown-${props.excursion.id}`);
+const costToggleAriaLabel = computed(
+  () =>
+    `Gesamtkosten: ${formatEuroAmount(costSummary.value.totalAmount)} – Aufschlüsselung ${showCostBreakdown.value ? 'ausblenden' : 'anzeigen'}`
+);
 </script>
 
 <template>
@@ -194,27 +203,158 @@ const transportSummary = computed(() => summarizeTourLegsByTransport(props.excur
         </div>
 
         <div
-          v-if="transportSummary.length > 0"
-          class="tour-detail-transport-summary"
-          aria-label="Übersicht Verkehrsmittel"
+          v-if="transportSummary.length > 0 || costSummary.hasCosts"
+          class="tour-detail-summary-row"
         >
-          <span
-            v-for="item in transportSummary"
-            :key="item.type"
-            class="tour-detail-transport-item"
-            :title="item.tooltip"
-            :aria-label="item.ariaLabel"
+          <div
+            v-if="transportSummary.length > 0"
+            class="tour-detail-transport-summary"
+            aria-label="Übersicht Verkehrsmittel"
+          >
+            <span
+              v-for="item in transportSummary"
+              :key="item.type"
+              class="tour-detail-transport-item"
+              :title="item.tooltip"
+              :aria-label="item.ariaLabel"
+            >
+              <AppIcon
+                :icon="travelTypeIconDef(item.type)"
+                :size="15"
+                group="actions"
+                force-style="icons"
+                aria-hidden="true"
+              />
+              <span class="tour-detail-transport-text">{{ item.formattedPrimary }}</span>
+            </span>
+          </div>
+
+          <button
+            v-if="costSummary.hasCosts"
+            type="button"
+            class="tour-detail-cost-toggle"
+            :class="{ 'is-open': showCostBreakdown }"
+            :aria-expanded="showCostBreakdown"
+            :aria-controls="costBreakdownId"
+            :title="costToggleAriaLabel"
+            :aria-label="costToggleAriaLabel"
+            @click="showCostBreakdown = !showCostBreakdown"
           >
             <AppIcon
-              :icon="travelTypeIconDef(item.type)"
+              :icon="FORM_FIELD_ICONS.amount"
               :size="15"
-              group="actions"
-              force-style="icons"
+              group="formFields"
               aria-hidden="true"
             />
-            <span class="tour-detail-transport-text">{{ item.formattedPrimary }}</span>
-          </span>
+            <span class="tour-detail-cost-amount">{{
+              formatEuroAmount(costSummary.totalAmount)
+            }}</span>
+            <AppIcon
+              :icon="ACTION_ICONS.chevronDown"
+              :size="13"
+              group="actions"
+              class="tour-detail-cost-caret"
+              :class="{ 'is-open': showCostBreakdown }"
+              aria-hidden="true"
+            />
+          </button>
         </div>
+
+        <Accordion
+          v-if="costSummary.hasCosts"
+          :id="costBreakdownId"
+          class="tour-detail-cost-accordion"
+          :expanded="showCostBreakdown"
+        >
+          <div class="tour-detail-cost-breakdown">
+            <div v-if="costSummary.legItems.length > 0" class="tour-cost-section">
+              <div class="tour-cost-section-header">
+                <span class="tour-cost-section-title">Wege</span>
+                <span v-if="costSummary.spotItems.length > 0" class="tour-cost-section-subtotal">
+                  {{ formatEuroAmount(costSummary.legsTotal) }}
+                </span>
+              </div>
+              <ul class="tour-cost-list">
+                <li v-for="item in costSummary.legItems" :key="item.key" class="tour-cost-row">
+                  <span class="tour-cost-item-main">
+                    <span class="tour-cost-item-label">{{ item.label }}</span>
+                    <span v-if="item.sublabel" class="tour-cost-item-sublabel">
+                      {{ item.sublabel }}
+                    </span>
+                  </span>
+                  <span class="tour-cost-item-right">
+                    <span
+                      v-if="item.inBudget"
+                      class="tour-cost-budget-pill"
+                      title="Im Budget berücksichtigt"
+                    >
+                      <AppIcon
+                        :icon="ACTION_ICONS.check"
+                        :size="12"
+                        group="actions"
+                        aria-hidden="true"
+                      />
+                      <span>Im Budget</span>
+                    </span>
+                    <span class="tour-cost-item-amount">{{ formatEuroAmount(item.amount) }}</span>
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <div v-if="costSummary.spotItems.length > 0" class="tour-cost-section">
+              <div class="tour-cost-section-header">
+                <span class="tour-cost-section-title">Spots</span>
+                <span v-if="costSummary.legItems.length > 0" class="tour-cost-section-subtotal">
+                  {{ formatEuroAmount(costSummary.spotsTotal) }}
+                </span>
+              </div>
+              <ul class="tour-cost-list">
+                <li v-for="item in costSummary.spotItems" :key="item.key" class="tour-cost-row">
+                  <span class="tour-cost-item-main">
+                    <span class="tour-cost-item-label">{{ item.label }}</span>
+                    <span v-if="item.sublabel" class="tour-cost-item-sublabel">
+                      {{ item.sublabel }}
+                    </span>
+                  </span>
+                  <span class="tour-cost-item-right">
+                    <span
+                      v-if="item.inBudget"
+                      class="tour-cost-budget-pill"
+                      title="Im Budget berücksichtigt"
+                    >
+                      <AppIcon
+                        :icon="ACTION_ICONS.check"
+                        :size="12"
+                        group="actions"
+                        aria-hidden="true"
+                      />
+                      <span>Im Budget</span>
+                    </span>
+                    <span class="tour-cost-item-amount">{{ formatEuroAmount(item.amount) }}</span>
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <p
+              v-if="costSummary.excludedAccommodationCount > 0"
+              class="tour-cost-accommodation-note"
+            >
+              <AppIcon :icon="ACTION_ICONS.info" :size="13" group="actions" aria-hidden="true" />
+              <span>
+                <template v-if="costSummary.excludedAccommodationCount === 1">
+                  Unterkunftskosten ({{ costSummary.excludedAccommodations[0].title }}) sind nicht
+                  in der Tour-Summe enthalten.
+                </template>
+                <template v-else>
+                  Unterkunftskosten ({{ costSummary.excludedAccommodationCount }} Unterkünfte) sind
+                  nicht in der Tour-Summe enthalten.
+                </template>
+              </span>
+            </p>
+          </div>
+        </Accordion>
       </div>
 
       <div class="tour-detail-header-controls">
@@ -416,6 +556,14 @@ const transportSummary = computed(() => summarizeTourLegsByTransport(props.excur
   text-box: trim-both cap alphabetic;
 }
 
+.tour-detail-summary-row {
+  display: flex;
+  align-items: safe center;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  min-width: 0;
+}
+
 .tour-detail-transport-summary {
   display: flex;
   align-items: safe center;
@@ -438,6 +586,187 @@ const transportSummary = computed(() => summarizeTourLegsByTransport(props.excur
 .tour-detail-transport-text {
   font-weight: 500;
   text-box: trim-both cap alphabetic;
+}
+
+.tour-detail-cost-toggle {
+  @include touch-target($expand: true);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 2px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-snug);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+@include can-hover {
+  .tour-detail-cost-toggle:hover {
+    color: var(--tour-theme-dark, var(--color-primary));
+    background-color: var(--color-hover);
+  }
+}
+
+.tour-detail-cost-toggle.is-open {
+  color: var(--tour-theme-dark, var(--color-primary));
+  background-color: var(--tour-theme-tint, var(--color-surface-subtle));
+  border-color: var(--tour-theme-border, var(--color-border));
+}
+
+.tour-detail-cost-toggle:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.tour-detail-cost-amount {
+  font-variant-numeric: tabular-nums;
+  text-box: trim-both cap alphabetic;
+}
+
+.tour-detail-cost-caret {
+  transition: transform 0.22s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.tour-detail-cost-caret.is-open {
+  transform: rotate(180deg);
+}
+
+.tour-detail-cost-accordion {
+  margin-top: 0;
+}
+
+.tour-detail-cost-accordion.is-expanded {
+  margin-top: var(--space-1);
+}
+
+.tour-detail-cost-breakdown {
+  @include surface-sunken-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+}
+
+.tour-cost-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.tour-cost-section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-muted);
+}
+
+.tour-cost-section-subtotal {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.tour-cost-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.tour-cost-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  color: var(--color-text);
+  min-width: 0;
+}
+
+.tour-cost-item-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.tour-cost-item-label {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tour-cost-item-sublabel {
+  color: var(--color-text-muted);
+}
+
+.tour-cost-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.tour-cost-budget-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-subtle, rgba(0, 0, 0, 0.04));
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tour-cost-item-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tour-cost-accommodation-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border-subtle, var(--color-border));
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  color: var(--color-text-muted);
+}
+
+.tour-cost-accommodation-note :deep(svg) {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-detail-cost-toggle,
+  .tour-detail-cost-caret {
+    transition: none;
+  }
 }
 
 .tour-detail-header-controls {

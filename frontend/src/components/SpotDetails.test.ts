@@ -154,4 +154,38 @@ describe('SpotDetails', () => {
     expect(html).toContain('ca. 8\u00A0Min.');
     expect(html).toContain('Hotel Alpenblick');
   });
+
+  it('renders cost row with payer or paid status for non-accommodation spots', async () => {
+    const htmlMulti = await mountComponent({
+      spot: {
+        ...baseSpot,
+        category: 'Museum',
+        address: null,
+        amount: 18,
+        paid_by_user_id: 2,
+      },
+      expanded: true,
+      isAccommodation: false,
+      payerLabel: 'Sarah',
+      hasMultipleMembers: true,
+    });
+    expect(htmlMulti).toContain('Kosten');
+    expect(htmlMulti).toContain('18.00');
+    expect(htmlMulti).toContain('bezahlt von Sarah');
+
+    const htmlSolo = await mountComponent({
+      spot: {
+        ...baseSpot,
+        category: 'Museum',
+        address: null,
+        amount: 18,
+        paid_by_user_id: 1,
+      },
+      expanded: true,
+      isAccommodation: false,
+      hasMultipleMembers: false,
+    });
+    expect(htmlSolo).toContain('18.00');
+    expect(htmlSolo).toContain('· bezahlt');
+  });
 });

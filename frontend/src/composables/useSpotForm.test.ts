@@ -391,4 +391,59 @@ describe('useSpotForm - openSpotForm', () => {
       })
     );
   });
+
+  it('does not auto-default paid_by_user_id for non-accommodation spots and opens cost section when amount exists', async () => {
+    const { api } = await import('../api/client');
+    vi.mocked(api.post).mockClear();
+    vi.mocked(api.post).mockResolvedValueOnce({ id: 88, trip_id: 1, title: 'Museum' });
+
+    const { openSpotForm, spotForm, addSpot, showSpotCostSection, startEditSpot } = useSpotForm({
+      tripId: 1,
+      users: ref([{ id: 7, username: 'Max', avatar: '🦊', email: 'max@example.com' }]),
+      spotScheduledDates: ref(new Map()),
+    });
+
+    openSpotForm('Museum');
+    expect(showSpotCostSection.value).toBe(false);
+
+    spotForm.value.title = 'Museum';
+    spotForm.value.amount = '19.5';
+    await addSpot();
+
+    expect(api.post).toHaveBeenCalledWith(
+      '/spots',
+      expect.objectContaining({
+        title: 'Museum',
+        amount: 19.5,
+        paid_by_user_id: null,
+      })
+    );
+
+    startEditSpot({
+      id: 188,
+      trip_id: 1,
+      title: 'Museum',
+      category: 'Museum',
+      is_home: 0,
+      image_url: null,
+      note: null,
+      note_format: 'text',
+      maps_link: null,
+      lat: null,
+      lng: null,
+      created_by: 7,
+      address: null,
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: 19.5,
+      paid_by_user_id: null,
+      budget_expense_id: null,
+      done: 0,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(showSpotCostSection.value).toBe(true);
+  });
 });

@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { useBudgetSources } from './useBudgetSources';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
-import type { Spot } from '../api/types';
+import type { Excursion, Spot } from '../api/types';
 
 describe('useBudgetSources', () => {
   let spotsStore: ReturnType<typeof useSpotsStore>;
@@ -53,6 +53,42 @@ describe('useBudgetSources', () => {
     expect(source).toEqual({
       label: 'Zur Unterkunft',
       path: '/excursions#spot-45',
+    });
+  });
+
+  it('resolves autoSourceFor normal spot expense', () => {
+    spotsStore.spots = [
+      {
+        id: 52,
+        title: 'Louvre',
+        category: 'Museum',
+        budget_expense_id: 305,
+      } as unknown as Spot,
+    ];
+
+    const { autoSourceFor } = useBudgetSources();
+    expect(autoSourceFor(305)).toEqual({
+      label: 'Zum Spot',
+      path: '/excursions#spot-52',
+    });
+  });
+
+  it('resolves autoSourceFor excursion leg expense', () => {
+    excursionsStore.excursions = [
+      {
+        id: 77,
+        title: 'Tagestour',
+        role: null,
+        spot_ids: [1, 2],
+        legs: [{ id: 9, position: 0, from_spot_id: 1, to_spot_id: 2, budget_expense_id: 410 }],
+        budget_expense_id: null,
+      } as unknown as Excursion,
+    ];
+
+    const { autoSourceFor } = useBudgetSources();
+    expect(autoSourceFor(410)).toEqual({
+      label: 'Zur Tour',
+      path: '/excursions#excursion-77',
     });
   });
 

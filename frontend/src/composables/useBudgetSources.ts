@@ -21,16 +21,32 @@ export function useBudgetSources() {
   );
 
   function autoSourceFor(expenseId: number): BudgetAutoSource | null {
-    const accommodation = accommodations.value.find((a) => a.budget_expense_id === expenseId);
+    const linkedSpot = spotsStore.spots.find((spot) => spot.budget_expense_id === expenseId);
 
-    if (accommodation) {
-      return { label: 'Zur Unterkunft', path: `/excursions#spot-${accommodation.id}` };
+    if (linkedSpot) {
+      return {
+        label: linkedSpot.category === 'Unterkunft' ? 'Zur Unterkunft' : 'Zum Spot',
+        path: `/excursions#spot-${linkedSpot.id}`,
+      };
     }
 
     const travelItem = travelItems.value.find((item) => item.budget_expense_id === expenseId);
 
     if (travelItem) {
       return { label: 'Zur Reise', path: `/excursions#excursion-${travelItem.id}` };
+    }
+
+    const linkedExcursion = excursionsStore.excursions.find(
+      (excursion) =>
+        excursion.budget_expense_id === expenseId ||
+        (excursion.legs ?? []).some((leg) => leg.budget_expense_id === expenseId)
+    );
+
+    if (linkedExcursion) {
+      return {
+        label: linkedExcursion.role ? 'Zur Reise' : 'Zur Tour',
+        path: `/excursions#excursion-${linkedExcursion.id}`,
+      };
     }
 
     return null;

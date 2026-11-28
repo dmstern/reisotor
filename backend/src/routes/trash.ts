@@ -96,8 +96,8 @@ const TRASH_CONFIG: TrashConfig[] = [
     type: 'spot',
     table: 'spots',
     label: 'Spot',
-    // Betrifft nur Spots der Kategorie "Unterkunft" (budget_expense_id gesetzt, siehe
-    // Migrationskommentar in db/index.ts) – bei gewöhnlichen Spots ist die Spalte leer, restoreLinkedBudgetExpense() ist dann ein No-Op.
+    // Betrifft alle Spots mit verknüpftem Budget-Eintrag (budget_expense_id gesetzt) – bei Spots
+    // ohne Budget-Sync ist die Spalte leer, restoreLinkedBudgetExpense() ist dann ein No-Op.
     onRestore: (id) => restoreLinkedBudgetExpense('spots', id),
   },
   {

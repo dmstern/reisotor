@@ -26,6 +26,7 @@ import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { formatTravelDuration } from '../utils/travelDuration';
+import { formatEuroAmount } from '../utils/tourCosts';
 import {
   formatSpotDistance,
   type SpotAccommodationDistanceInfo,
@@ -49,8 +50,7 @@ const props = withDefaults(
     scheduledDate: string | null;
     highlighted?: boolean;
     focused?: boolean;
-    /** Nur für Kategorie "Unterkunft" mit gesetztem paid_by_user_id relevant (siehe
-     *  Migrationskommentar in db/index.ts). */
+    /** Anzeigename der Person, die den Spot bezahlt hat (bei gesetztem paid_by_user_id). */
     payerLabel?: string | null;
     hasMultipleMembers?: boolean;
     /** Umsteige-/Aufenthaltszeit in Minuten, wenn die Station Teil einer Tour ist (#396) */
@@ -70,6 +70,24 @@ const props = withDefaults(
 );
 
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
+const hasSpotCost = computed(() => props.spot.amount != null && props.spot.amount > 0);
+const spotCostTooltip = computed(() => {
+  if (!hasSpotCost.value) {
+    return undefined;
+  }
+
+  const formatted = formatEuroAmount(props.spot.amount!);
+
+  if (props.spot.paid_by_user_id && props.payerLabel && props.hasMultipleMembers !== false) {
+    return `Kosten: ${formatted} (bezahlt von ${props.payerLabel})`;
+  }
+
+  if (props.spot.paid_by_user_id) {
+    return `Kosten: ${formatted} (im Budget)`;
+  }
+
+  return `Kosten: ${formatted}`;
+});
 
 const emit = defineEmits<{
   (e: 'edit', spot: Spot): void;
@@ -318,6 +336,22 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
           </div>
 
           <Badge
+            v-if="!expanded && hasSpotCost"
+            variant="default"
+            size="sm"
+            class="spot-cost-badge"
+            :title="spotCostTooltip"
+          >
+            <AppIcon
+              :icon="FORM_FIELD_ICONS.amount"
+              :size="12"
+              group="formFields"
+              aria-hidden="true"
+            />
+            <span class="spot-cost-text">{{ formatEuroAmount(spot.amount!) }}</span>
+          </Badge>
+
+          <Badge
             v-if="layoverMinutes != null"
             variant="default"
             size="sm"
@@ -379,7 +413,7 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
             :comment-count="comments.length"
           />
           <DisclosurePill
-            :compact="likeCount > 0 || comments.length > 0 || layoverMinutes != null"
+            :compact="likeCount > 0 || comments.length > 0 || layoverMinutes != null || hasSpotCost"
           />
         </div>
       </div>
@@ -708,11 +742,17 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
   }
 }
 
-.spot-layover-badge {
+.spot-layover-badge,
+.spot-cost-badge {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   max-width: 100%;
+}
+
+.spot-cost-text {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .spot-card.expanded .spot-layover-badge {

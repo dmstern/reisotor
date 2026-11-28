@@ -422,4 +422,162 @@ describe('spots route coordinate preservation', () => {
       expect(data.contact).toBe('+43 1 515800');
     });
   });
+
+  describe('budget sync for non-accommodation spots (#869)', () => {
+    it('stores planned spot amount without creating a budget item until paid_by_user_id is set', async () => {
+      const meRes = await app.inject({
+        method: 'GET',
+        url: '/api/auth/me',
+        headers: { cookie },
+      });
+      const userId = meRes.json().id as number;
+
+      const createRes = await app.inject({
+        method: 'POST',
+        url: '/api/spots',
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Louvre Museum',
+          category: 'Museum',
+          amount: 22,
+          dates: [{ date: '2026-06-05' }, { date: '2026-06-03' }],
+        },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const created = createRes.json();
+      expect(created.amount).toBe(22);
+      expect(created.paid_by_user_id).toBeNull();
+      expect(created.budget_expense_id).toBeNull();
+
+      const budgetBefore = await app.inject({
+        method: 'GET',
+        url: `/api/budget?trip_id=${tripId}`,
+        headers: { cookie },
+      });
+      const matchingBefore = budgetBefore
+        .json()
+        .filter((item: { title: string }) => item.title === 'Louvre Museum');
+      expect(matchingBefore).toHaveLength(0);
+
+      // Set paid_by_user_id -> creates linked budget item with mapped category and earliest date
+      const updatePaidRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Louvre Museum',
+          category: 'Museum',
+          amount: 22,
+          paid_by_user_id: userId,
+        },
+      });
+      expect(updatePaidRes.statusCode).toBe(200);
+      const updatedPaid = updatePaidRes.json();
+      expect(updatedPaid.budget_expense_id).toBeTruthy();
+
+      const budgetAfterPaid = await app.inject({
+        method: 'GET',
+        url: `/api/budget?trip_id=${tripId}`,
+        headers: { cookie },
+      });
+      const linkedExpense = budgetAfterPaid
+        .json()
+        .find((item: { id: number }) => item.id === updatedPaid.budget_expense_id);
+      expect(linkedExpense).toBeDefined();
+      expect(linkedExpense.category).toBe('Kultur & Sehenswürdigkeiten');
+      expect(linkedExpense.amount).toBe(22);
+      expect(linkedExpense.date).toBe('2026-06-03');
+      expect(linkedExpense.paid_by_user_id).toBe(userId);
+
+      // Remove paid_by_user_id -> deletes linked budget item while keeping planned amount
+      const clearPaidRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Louvre Museum',
+          category: 'Museum',
+          amount: 22,
+          paid_by_user_id: null,
+        },
+      });
+      expect(clearPaidRes.statusCode).toBe(200);
+      const cleared = clearPaidRes.json();
+      expect(cleared.amount).toBe(22);
+      expect(cleared.paid_by_user_id).toBeNull();
+      expect(cleared.budget_expense_id).toBeNull();
+
+      const budgetAfterClear = await app.inject({
+        method: 'GET',
+        url: `/api/budget?trip_id=${tripId}`,
+        headers: { cookie },
+      });
+      const deletedExpense = budgetAfterClear
+        .json()
+        .find((item: { id: number }) => item.id === updatedPaid.budget_expense_id);
+      expect(deletedExpense).toBeUndefined();
+    });
+
+    it('soft-deletes and restores linked budget item for a normal spot', async () => {
+      const meRes = await app.inject({
+        method: 'GET',
+        url: '/api/auth/me',
+        headers: { cookie },
+      });
+      const userId = meRes.json().id as number;
+
+      const createRes = await app.inject({
+        method: 'POST',
+        url: '/api/spots',
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Konzert Elbphilharmonie',
+          category: 'Theater & Bühne',
+          amount: 65,
+          paid_by_user_id: userId,
+        },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const spot = createRes.json();
+      expect(spot.budget_expense_id).toBeTruthy();
+
+      const delRes = await app.inject({
+        method: 'DELETE',
+        url: `/api/spots/${spot.id}`,
+        headers: { cookie },
+      });
+      expect(delRes.statusCode).toBe(204);
+
+      const budgetAfterDel = await app.inject({
+        method: 'GET',
+        url: `/api/budget?trip_id=${tripId}`,
+        headers: { cookie },
+      });
+      expect(
+        budgetAfterDel.json().find((item: { id: number }) => item.id === spot.budget_expense_id)
+      ).toBeUndefined();
+
+      const restoreRes = await app.inject({
+        method: 'POST',
+        url: `/api/trash/spot/${spot.id}/restore`,
+        headers: { cookie },
+      });
+      expect(restoreRes.statusCode).toBe(200);
+
+      const budgetAfterRestore = await app.inject({
+        method: 'GET',
+        url: `/api/budget?trip_id=${tripId}`,
+        headers: { cookie },
+      });
+      const restoredExpense = budgetAfterRestore
+        .json()
+        .find((item: { id: number }) => item.id === spot.budget_expense_id);
+      expect(restoredExpense).toBeDefined();
+      expect(restoredExpense.category).toBe('Tickets & Events');
+    });
+  });
 });

@@ -13,6 +13,7 @@ import { requireTripMember } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 import { ensureTripCategory } from './tripCategories.js';
+import { mapSpotCategoryToExpenseCategory } from '../utils/standardCategories.js';
 import { isUserRestricted } from '../registrationConfig.js';
 import { syncPublishedDiaryLinksForSpot } from '../utils/diaryLinks.js';
 
@@ -45,8 +46,9 @@ interface SpotBody {
    *  mit gesetzter role (ehemalige Reise-Etappen, siehe routes/ideas.ts) relevant, bei gewöhnlichen
    *  Spots ungenutzt. */
   is_home?: boolean;
-  // Zusatzfelder für Spots der Kategorie "Unterkunft" (siehe Migrationskommentar in db/index.ts,
-  // Verschmelzung von accommodation in spots) – bei anderen Kategorien ungenutzt.
+  // Zusatzfelder vor allem für Spots der Kategorie "Unterkunft" (siehe Migrationskommentar in
+  // db/index.ts, Verschmelzung von accommodation in spots); amount und paid_by_user_id gelten
+  // für alle Spot-Kategorien.
   address?: string;
   start_date?: string;
   end_date?: string;
@@ -75,22 +77,64 @@ interface CommentBody {
   content: string;
 }
 
+interface PlanBudgetExpenseOptions {
+  tripId: number;
+  existingSpotId?: number | null;
+  existingBudgetExpenseId: number | null;
+  body: SpotBody;
+}
+
+function resolveSpotBudgetDate(
+  isAccommodation: boolean,
+  body: SpotBody,
+  existingSpotId?: number | null
+): string | null {
+  if (isAccommodation) {
+    return body.start_date ?? null;
+  }
+
+  if (Array.isArray(body.dates)) {
+    const sortedDates = body.dates
+      .map((entry) => entry.date?.trim())
+      .filter((date): date is string => Boolean(date))
+      .sort();
+
+    return sortedDates[0] ?? null;
+  }
+
+  if (body.dates === undefined && existingSpotId != null) {
+    const existingDates = selectSpotDatesBySpotStmt.all(existingSpotId) as SpotDateRow[];
+
+    return existingDates[0]?.date ?? null;
+  }
+
+  return null;
+}
+
 /** Bestimmt, wie die verknüpfte Budget-Ausgabe aussehen soll, ohne bereits zu löschen – eine ggf.
  *  verwaiste alte Ausgabe wird erst gelöscht, NACHDEM die spots-Zeile nicht mehr per Foreign Key
- *  darauf verweist (sonst SQLITE_CONSTRAINT_FOREIGNKEY). Nur für Spots der Kategorie "Unterkunft"
- *  relevant (ehemals routes/accommodation.ts's planBudgetExpense) – ändert sich die Kategorie weg
- *  von "Unterkunft", greift hasAmount nicht mehr und eine zuvor verknüpfte Ausgabe wird abgeräumt. */
-function planBudgetExpense(tripId: number, existingBudgetExpenseId: number | null, body: SpotBody) {
-  const hasAmount =
-    body.category === 'Unterkunft' &&
-    body.amount != null &&
-    body.amount > 0 &&
-    body.paid_by_user_id != null;
+ *  darauf verweist (sonst SQLITE_CONSTRAINT_FOREIGNKEY). Gilt für alle Spot-Kategorien, sobald
+ *  amount > 0 und paid_by_user_id gesetzt sind. */
+function planBudgetExpense({
+  tripId,
+  existingSpotId,
+  existingBudgetExpenseId,
+  body,
+}: PlanBudgetExpenseOptions) {
+  const hasAmount = body.amount != null && body.amount > 0 && body.paid_by_user_id != null;
 
   if (!hasAmount) {
     return { budgetExpenseId: null as number | null, staleIdToDelete: existingBudgetExpenseId };
   }
 
+  const isAccommodation = body.category === 'Unterkunft';
+  const expenseCategory = isAccommodation
+    ? 'Unterkunft'
+    : mapSpotCategoryToExpenseCategory(body.category);
+  const expenseDate = resolveSpotBudgetDate(isAccommodation, body, existingSpotId);
+  const expenseNote = isAccommodation
+    ? 'Automatisch aus Unterkunft-Eintrag'
+    : 'Automatisch aus Spot-Eintrag';
   const sharedBudgetId = ensureDefaultSharedBudget(tripId);
 
   if (existingBudgetExpenseId) {
@@ -98,10 +142,10 @@ function planBudgetExpense(tripId: number, existingBudgetExpenseId: number | nul
       'UPDATE budget_items SET title = ?, category = ?, amount = ?, paid_by_user_id = ?, date = ?, budget_id = ? WHERE id = ?'
     ).run(
       body.title,
-      'Unterkunft',
+      expenseCategory,
       body.amount,
       body.paid_by_user_id,
-      body.start_date ?? null,
+      expenseDate,
       sharedBudgetId,
       existingBudgetExpenseId
     );
@@ -116,11 +160,11 @@ function planBudgetExpense(tripId: number, existingBudgetExpenseId: number | nul
     .run(
       tripId,
       body.title,
-      'Unterkunft',
+      expenseCategory,
       body.amount,
       body.paid_by_user_id,
-      body.start_date ?? null,
-      'Automatisch aus Unterkunft-Eintrag',
+      expenseDate,
+      expenseNote,
       sharedBudgetId
     );
   return { budgetExpenseId: result.lastInsertRowid as number, staleIdToDelete: null };
@@ -247,6 +291,23 @@ function serializeSpot(row: Record<string, unknown>, preloadedDates?: SpotDateRo
   const id = Number(row.id);
   const dates = preloadedDates ?? (selectSpotDatesBySpotStmt.all(id) as SpotDateRow[]);
   return { ...row, dates };
+}
+
+const selectSpotBudgetRefStmt = db.prepare(
+  'SELECT category, budget_expense_id FROM spots WHERE id = ?'
+);
+const updateBudgetItemDateStmt = db.prepare('UPDATE budget_items SET date = ? WHERE id = ?');
+
+function syncSpotBudgetDate(spotId: number) {
+  const spot = selectSpotBudgetRefStmt.get(spotId) as
+    { category: string | null; budget_expense_id: number | null } | undefined;
+
+  if (!spot?.budget_expense_id || spot.category === 'Unterkunft') {
+    return;
+  }
+
+  const dates = selectSpotDatesBySpotStmt.all(spotId) as SpotDateRow[];
+  updateBudgetItemDateStmt.run(dates[0]?.date ?? null, spot.budget_expense_id);
 }
 
 function syncSpotDates(spotId: number, tripId: number, dates: SpotDateInput[]) {
@@ -503,7 +564,11 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       image_url = tilePreviewUrl(lat, lng);
     }
 
-    const { budgetExpenseId } = planBudgetExpense(trip_id, null, body);
+    const { budgetExpenseId } = planBudgetExpense({
+      tripId: trip_id,
+      existingBudgetExpenseId: null,
+      body,
+    });
     const isHtml = body.note_format === 'html';
     const rawLink = body.link?.trim() || (isBookingLinkUrl(maps_link) ? maps_link?.trim() : null);
     const spotLink = rawLink ? cleanBookingUrl(rawLink) : null;
@@ -638,11 +703,12 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       image_url = tilePreviewUrl(lat, lng);
     }
 
-    const { budgetExpenseId, staleIdToDelete } = planBudgetExpense(
-      existing.trip_id,
-      existing.budget_expense_id,
-      body
-    );
+    const { budgetExpenseId, staleIdToDelete } = planBudgetExpense({
+      tripId: existing.trip_id,
+      existingSpotId: existing.id,
+      existingBudgetExpenseId: existing.budget_expense_id,
+      body,
+    });
     const isHtml = body.note_format === 'html';
     let spotLink: string | null = existing.link ?? null;
 
@@ -783,6 +849,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const spotRow = selectSpotByIdStmt.get(spot.id) as { done: number };
+      syncSpotBudgetDate(spot.id);
       recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
       reply.code(existingEntry ? 200 : 201);
       return { entry: savedEntry, dates: allDates, spot_done: spotRow.done === 1 };
@@ -840,6 +907,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
       const updatedEntry = selectSpotDateByIdStmt.get(existingEntry.id) as SpotDateRow;
       const spotRow = selectSpotByIdStmt.get(spot.id) as { done: number };
+      syncSpotBudgetDate(spot.id);
       recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
       return { entry: updatedEntry, dates: allDates, spot_done: spotRow.done === 1 };
     }
@@ -865,6 +933,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Besuchstag nicht gefunden' });
       }
 
+      syncSpotBudgetDate(spot.id);
       recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
       return reply.code(204).send();
     }
@@ -875,9 +944,9 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
   // bestehen (kein Cleanup mehr nötig) – resolveStation() im Frontend liefert für einen nicht mehr
   // gefundenen (weil ausgeblendeten) Spot ohnehin `null` und die Station verschwindet dadurch
   // automatisch aus jeder Stationsliste, taucht nach dem Wiederherstellen aber unverändert wieder auf.
-  // Eine verknüpfte Budget-Ausgabe (nur bei Kategorie "Unterkunft" gesetzt, siehe planBudgetExpense
-  // oben) wird dabei mit "weggelöscht" (gleiches Muster wie ehemals routes/accommodation.ts) –
-  // routes/trash.ts's restore() macht das beim Wiederherstellen wieder rückgängig.
+  // Eine verknüpfte Budget-Ausgabe (budget_expense_id gesetzt, siehe planBudgetExpense oben) wird
+  // dabei mit "weggelöscht" (gleiches Muster wie ehemals routes/accommodation.ts) – routes/trash.ts's
+  // restore() macht das beim Wiederherstellen wieder rückgängig.
   app.delete<{ Params: { id: string } }>('/spots/:id', async (req, reply) => {
     const existing = selectSpotForDeleteStmt.get(req.params.id) as
       { trip_id: number; budget_expense_id: number | null } | undefined;
