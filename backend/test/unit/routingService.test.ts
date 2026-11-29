@@ -179,6 +179,9 @@ describe('routingService unit tests', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const requestCall = fetchSpy.mock.calls[0];
+      expect(requestCall[0]).toBe(
+        'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson'
+      );
       const sentBody = JSON.parse(requestCall[1]?.body as string);
       expect(sentBody.preference).toBe('shortest');
       expect(sentBody.alternative_routes).toEqual({
