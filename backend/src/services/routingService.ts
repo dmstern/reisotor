@@ -469,7 +469,7 @@ export async function getDirections(params: DirectionsParams): Promise<Direction
   }
 
   // 3. OpenRouteService anfragen
-  const url = `https://api.openrouteservice.org/v2/directions/${profile}/geojson`;
+  const url = `https://api.heigit.org/openrouteservice/v2/directions/${profile}/geojson`;
   const distKm = haversineDistanceKm(params.from, params.to);
   const canHaveAlternatives = distKm <= MAX_ALTERNATIVE_DISTANCE_KM;
 
