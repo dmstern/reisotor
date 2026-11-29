@@ -2,7 +2,7 @@
 import { computed, useId } from 'vue';
 
 // ToggleSwitch.vue: Moderner, zugänglicher Umschalter (Apple-Style Toggle Switch)
-// für boolesche Optionen (z. B. "Teil der Urlaubsregion"). Gleitender Knopf (Pille)
+// für boolesche Optionen (z. B. "Gemacht"). Gleitender Knopf (Pille)
 // ohne störenden "an/aus"-Text, mit sauberem Fokusring und Barrierefreiheit (role="switch").
 const props = withDefaults(
   defineProps<{

@@ -6,6 +6,14 @@ const meta: Meta<typeof ToggleSwitch> = {
   title: 'Primitives/ToggleSwitch',
   component: ToggleSwitch,
   tags: ['autodocs'],
+  parameters: {
+    docs: {
+      description: {
+        component:
+          'Reiner Inline-Umschalter für binäre An/Aus-Optionen. Für Formularfelder und Einstellungs-Kacheln mit Label und Beschreibung `ToggleSwitchCard` verwenden; für zwei oder mehr gleichwertige, benannte Zustände `SegmentedToggle` nutzen.',
+      },
+    },
+  },
   argTypes: {
     disabled: { control: 'boolean' },
     size: { control: 'select', options: ['sm', 'md', 'lg'] },
@@ -30,9 +38,9 @@ export const Default: Story = {
     },
     template: `
       <div style="display: flex; align-items: center; gap: 12px; font-family: var(--font-sans);">
-        <ToggleSwitch v-bind="args" v-model="active" id="switch-demo" aria-label="Urlaubsregion" />
+        <ToggleSwitch v-bind="args" v-model="active" id="switch-demo" aria-label="Als gemacht markiert" />
         <label for="switch-demo" style="cursor: pointer; font-size: 14px; font-weight: 500;">
-          Teil der Urlaubsregion: {{ active ? 'Ja' : 'Nein' }}
+          Als gemacht markiert: {{ active ? 'Ja' : 'Nein' }}
         </label>
       </div>
     `,

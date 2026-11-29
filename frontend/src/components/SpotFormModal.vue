@@ -7,7 +7,7 @@ import Badge from './primitives/Badge.vue';
 import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
-import ToggleSwitch from './primitives/ToggleSwitch.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import Checkbox from './primitives/Checkbox.vue';
 import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import LocationPicker from './LocationPicker.vue';
@@ -17,6 +17,7 @@ import TourAssignDropdown from './TourAssignDropdown.vue';
 import FileAttachments from './FileAttachments.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
+import InfoPopover from './primitives/InfoPopover.vue';
 import DiaryEntryPicker from './DiaryEntryPicker.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
@@ -200,8 +201,13 @@ const showSpotRegionSection = computed(() => {
   );
 });
 
-function onRegionToggle(val: boolean) {
-  activeSpotForm.value.is_home = !val;
+const SPOT_REGION_OPTIONS = [
+  { value: 'vacation', label: 'Urlaubsregion', icon: ACTION_ICONS.vacation },
+  { value: 'home', label: 'Heimat-Seite', icon: ACTION_ICONS.home },
+];
+
+function onRegionModeChange(mode: string) {
+  activeSpotForm.value.is_home = mode === 'home';
 }
 
 function enableSpotRegionManual() {
@@ -348,45 +354,86 @@ function handleOpenScheduledDate(date: string) {
         </p>
       </div>
 
-      <!-- 2. Urlaubsregion-Schalter (bei Transit-Orten wie Flughafen/Bahnhof, bei Heimatort oder manuellem Aufruf) -->
-      <div
-        v-if="showSpotRegionSection"
-        class="spot-region-field"
-        :class="{ 'is-modified': isEditSpotSideModified }"
-      >
+      <!-- 2. Urlaubsregion-Umschalter (bei Transit-Orten wie Flughafen/Bahnhof, bei Heimatort oder manuellem Aufruf) -->
+      <div v-if="showSpotRegionSection" class="spot-region-section">
         <div class="spot-region-row">
-          <div class="spot-region-label-group">
-            <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-            <label for="spotRegionToggle" class="spot-region-label">
-              <AppIcon
-                :icon="activeSpotForm.is_home ? ACTION_ICONS.home : ACTION_ICONS.vacation"
-                :size="16"
-                group="actions"
-                class="spot-region-icon"
-              />
-              <span>Teil der Urlaubsregion</span>
+          <div class="spot-region-info">
+            <div class="spot-region-header">
               <span
-                v-if="isEditSpotSideModified"
-                class="modified-dot"
-                title="Geändert"
-                aria-label="Geändert"
-              />
-            </label>
+                id="spotRegionLabel"
+                class="spot-region-label"
+                :class="{ 'is-modified': isEditSpotSideModified }"
+              >
+                <AppIcon
+                  :icon="FORM_FIELD_ICONS.maps"
+                  :size="15"
+                  group="formFields"
+                  class="spot-region-label-icon"
+                />
+                <span>Zuordnung</span>
+                <span
+                  v-if="isEditSpotSideModified"
+                  class="modified-dot"
+                  title="Geändert"
+                  aria-label="Geändert"
+                />
+              </span>
+              <InfoPopover
+                title="Wofür ist die Zuordnung?"
+                aria-label="Hinweise zur Zuordnung von Reiseziel und Heimat-Seite anzeigen"
+                :icon-size="15"
+                :menu-width="290"
+                placement="auto"
+                align="left"
+              >
+                <p class="spot-region-popover-item">
+                  <AppIcon
+                    :icon="SECTION_ICON_DEFS.map"
+                    :size="15"
+                    group="actions"
+                    class="spot-region-popover-icon"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>Karte:</strong> Hält den Kartenausschnitt auf der Urlaubsregion
+                    fokussiert und trennt Urlaubs- und Heimatorte beim Zoomen.
+                  </span>
+                </p>
+                <p class="spot-region-popover-item">
+                  <AppIcon
+                    :icon="ACTION_ICONS.sun"
+                    :size="15"
+                    group="actions"
+                    class="spot-region-popover-icon"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>Wetter:</strong> Heimatorte liefern die Wetterdaten für das
+                    Heimat-Wetter im Dashboard und an An-/Abreisetagen.
+                  </span>
+                </p>
+              </InfoPopover>
+            </div>
             <p id="spotRegionHint" class="spot-region-hint">
               {{
                 activeSpotForm.is_home
-                  ? 'Liegt an der Heimat-Seite (z. B. heimischer Abflughafen, Bahnhof oder Zuhause).'
-                  : 'Liegt am Reiseziel (z. B. Unterkunft, Restaurant, Strand oder Zielflughafen).'
+                  ? 'Auf der Heimat-Seite (z. B. Abflughafen, Bahnhof, Zuhause).'
+                  : 'Am Reiseziel (z. B. Unterkunft, Restaurant, Strand, Zielflughafen).'
               }}
             </p>
           </div>
-          <ToggleSwitch
-            id="spotRegionToggle"
-            aria-label="Teil der Urlaubsregion"
-            aria-describedby="spotRegionHint"
-            :model-value="!activeSpotForm.is_home"
-            @update:model-value="onRegionToggle"
-          />
+          <div class="spot-region-control">
+            <SegmentedToggle
+              id="spotRegionToggle"
+              role="group"
+              aria-labelledby="spotRegionLabel"
+              aria-describedby="spotRegionHint"
+              :model-value="activeSpotForm.is_home ? 'home' : 'vacation'"
+              :options="SPOT_REGION_OPTIONS"
+              :modified="isEditSpotSideModified"
+              @update:model-value="onRegionModeChange"
+            />
+          </div>
         </div>
         <p
           v-if="activeSpotForm.is_home && isVacationCategory(activeSpotForm.category)"
@@ -863,28 +910,32 @@ function handleOpenScheduledDate(date: string) {
   z-index: var(--z-popover, 1100);
 }
 
-.spot-region-field {
+.spot-region-section {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
-  margin: 0;
-  padding: var(--space-md) var(--space-lg);
-  @include surface-sunken-box;
+  gap: var(--space-xs);
 }
 
 .spot-region-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-sm) var(--space-lg);
 }
 
-.spot-region-label-group {
+.spot-region-info {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--form-field-gap, 5px);
   min-width: 0;
-  flex: 1;
+}
+
+.spot-region-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .spot-region-label {
@@ -894,8 +945,31 @@ function handleOpenScheduledDate(date: string) {
   font-size: var(--font-size-sm);
   font-weight: 600;
   color: var(--color-text);
-  cursor: pointer;
-  user-select: none;
+  line-height: var(--line-height-snug);
+}
+
+.spot-region-label.is-modified {
+  color: var(--color-success-dark, var(--color-success));
+}
+
+.spot-region-label-icon {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-none);
+}
+
+.spot-region-control {
+  flex-shrink: 0;
+}
+
+@include container-down('mobile') {
+  .spot-region-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .spot-region-control {
+    width: 100%;
+  }
 }
 
 .spot-region-hint {
@@ -906,17 +980,16 @@ function handleOpenScheduledDate(date: string) {
   color: var(--color-text-muted);
 }
 
-.spot-region-icon {
-  color: var(--color-primary);
+:global(.spot-region-popover-item) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+:global(.spot-region-popover-icon) {
   flex-shrink: 0;
-}
-
-.spot-region-field.is-modified {
-  @include control-modified-outline;
-}
-
-.spot-region-field.is-modified .spot-region-label {
-  color: var(--color-success-dark, var(--color-success));
+  margin-top: 2px;
+  color: var(--color-primary);
 }
 
 .spot-region-override-row {

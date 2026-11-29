@@ -102,7 +102,7 @@ describe('SpotFormModal', () => {
     cleanUp();
   });
 
-  it('renders "Teil der Urlaubsregion" toggle for transit spots (e.g. Flughafen)', async () => {
+  it('renders "Zuordnung" segmented toggle with "Urlaubsregion" active for transit spots (e.g. Flughafen)', async () => {
     const transitSpot: Spot = {
       ...dummySpot,
       id: 50,
@@ -119,15 +119,27 @@ describe('SpotFormModal', () => {
     });
     await nextTick();
 
-    expect(document.body.textContent).toContain('Teil der Urlaubsregion');
-    expect(document.body.textContent).toContain('Liegt am Reiseziel');
-    const switchEl = document.querySelector('#spotRegionToggle');
-    expect(switchEl).not.toBeNull();
-    expect(switchEl?.getAttribute('aria-checked')).toBe('true');
+    expect(document.body.textContent).toContain('Zuordnung');
+    expect(document.body.textContent).toContain('Am Reiseziel');
+    const toggleEl = document.querySelector('#spotRegionToggle');
+    expect(toggleEl).not.toBeNull();
+    const vacationBtn = toggleEl?.querySelector('button[aria-label="Urlaubsregion"]');
+    const homeBtn = toggleEl?.querySelector('button[aria-label="Heimat-Seite"]');
+    expect(vacationBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(homeBtn?.getAttribute('aria-pressed')).toBe('false');
+
+    const infoBtn = document.querySelector(
+      '.spot-region-header .info-popover-btn'
+    ) as HTMLButtonElement;
+    expect(infoBtn).not.toBeNull();
+    infoBtn.click();
+    await nextTick();
+    expect(document.body.textContent).toContain('Kartenausschnitt auf der Urlaubsregion');
+    expect(document.body.textContent).toContain('Heimat-Wetter');
     cleanUp();
   });
 
-  it('renders "Teil der Urlaubsregion" toggle as inactive for home spots (is_home: 1)', async () => {
+  it('renders "Zuordnung" segmented toggle with "Heimat-Seite" active for home spots (is_home: 1)', async () => {
     const homeSpot: Spot = {
       ...dummySpot,
       id: 51,
@@ -144,15 +156,18 @@ describe('SpotFormModal', () => {
     });
     await nextTick();
 
-    expect(document.body.textContent).toContain('Teil der Urlaubsregion');
-    expect(document.body.textContent).toContain('Liegt an der Heimat-Seite');
-    const switchEl = document.querySelector('#spotRegionToggle');
-    expect(switchEl).not.toBeNull();
-    expect(switchEl?.getAttribute('aria-checked')).toBe('false');
+    expect(document.body.textContent).toContain('Zuordnung');
+    expect(document.body.textContent).toContain('Auf der Heimat-Seite');
+    const toggleEl = document.querySelector('#spotRegionToggle');
+    expect(toggleEl).not.toBeNull();
+    const vacationBtn = toggleEl?.querySelector('button[aria-label="Urlaubsregion"]');
+    const homeBtn = toggleEl?.querySelector('button[aria-label="Heimat-Seite"]');
+    expect(vacationBtn?.getAttribute('aria-pressed')).toBe('false');
+    expect(homeBtn?.getAttribute('aria-pressed')).toBe('true');
     cleanUp();
   });
 
-  it('allows clicking "Als Heimatort festlegen" to reveal and activate the region toggle', async () => {
+  it('allows clicking "Als Heimatort festlegen" to reveal and switch the region segmented toggle', async () => {
     const { cleanUp } = mountModal({
       show: true,
       spot: null,
@@ -167,22 +182,30 @@ describe('SpotFormModal', () => {
     overrideBtn.click();
     await nextTick();
 
-    expect(document.body.textContent).toContain('Teil der Urlaubsregion');
-    expect(document.body.textContent).toContain('Liegt an der Heimat-Seite');
-    const switchEl = document.querySelector('#spotRegionToggle');
-    expect(switchEl).not.toBeNull();
-    // After marking as home, vacation region toggle is false
-    expect(switchEl?.getAttribute('aria-checked')).toBe('false');
+    expect(document.body.textContent).toContain('Zuordnung');
+    expect(document.body.textContent).toContain('Auf der Heimat-Seite');
+    const toggleEl = document.querySelector('#spotRegionToggle');
+    expect(toggleEl).not.toBeNull();
+    const vacationBtn = toggleEl?.querySelector(
+      'button[aria-label="Urlaubsregion"]'
+    ) as HTMLButtonElement;
+    const homeBtn = toggleEl?.querySelector(
+      'button[aria-label="Heimat-Seite"]'
+    ) as HTMLButtonElement;
+    // After marking as home, Heimat-Seite is active
+    expect(homeBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(vacationBtn?.getAttribute('aria-pressed')).toBe('false');
 
-    // Clicking switch toggles it back to active (Urlaubsregion)
-    (switchEl as HTMLButtonElement).click();
+    // Clicking Urlaubsregion switches back to vacation side
+    vacationBtn.click();
     await nextTick();
-    expect(switchEl?.getAttribute('aria-checked')).toBe('true');
-    expect(document.body.textContent).toContain('Liegt am Reiseziel');
+    expect(vacationBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(homeBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(document.body.textContent).toContain('Am Reiseziel');
     cleanUp();
   });
 
-  it('allows clicking the label to toggle the region switch', async () => {
+  it('allows clicking "Heimat-Seite" button to switch a transit spot to home side', async () => {
     const transitSpot: Spot = {
       ...dummySpot,
       id: 52,
@@ -199,16 +222,21 @@ describe('SpotFormModal', () => {
     });
     await nextTick();
 
-    const switchEl = document.querySelector('#spotRegionToggle') as HTMLButtonElement;
-    expect(switchEl?.getAttribute('aria-checked')).toBe('true');
+    const toggleEl = document.querySelector('#spotRegionToggle');
+    const vacationBtn = toggleEl?.querySelector(
+      'button[aria-label="Urlaubsregion"]'
+    ) as HTMLButtonElement;
+    const homeBtn = toggleEl?.querySelector(
+      'button[aria-label="Heimat-Seite"]'
+    ) as HTMLButtonElement;
+    expect(vacationBtn.getAttribute('aria-pressed')).toBe('true');
 
-    const labelEl = document.querySelector('label[for="spotRegionToggle"]') as HTMLLabelElement;
-    expect(labelEl).not.toBeNull();
-    labelEl.click();
+    homeBtn.click();
     await nextTick();
 
-    expect(switchEl?.getAttribute('aria-checked')).toBe('false');
-    expect(document.body.textContent).toContain('Liegt an der Heimat-Seite');
+    expect(homeBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(vacationBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(document.body.textContent).toContain('Auf der Heimat-Seite');
     cleanUp();
   });
 
@@ -383,10 +411,17 @@ describe('SpotFormModal', () => {
     overrideBtn.click();
     await nextTick();
 
-    // Switch should now be visible and set to home (aria-checked="false" for vacation toggle)
-    const switchEl = document.querySelector('#spotRegionToggle') as HTMLButtonElement;
-    expect(switchEl).not.toBeNull();
-    expect(switchEl.getAttribute('aria-checked')).toBe('false');
+    // SegmentedToggle should now be visible with Heimat-Seite active
+    const toggleEl = document.querySelector('#spotRegionToggle');
+    const vacationBtn = toggleEl?.querySelector(
+      'button[aria-label="Urlaubsregion"]'
+    ) as HTMLButtonElement;
+    const homeBtn = toggleEl?.querySelector(
+      'button[aria-label="Heimat-Seite"]'
+    ) as HTMLButtonElement;
+    expect(toggleEl).not.toBeNull();
+    expect(homeBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(vacationBtn.getAttribute('aria-pressed')).toBe('false');
 
     // Inline warning banner should be displayed
     const warningText = document.querySelector('.spot-region-warning-text');
@@ -398,10 +433,10 @@ describe('SpotFormModal', () => {
       'Als Heimatort wird dieser Ort auf der Karte separat außerhalb der Urlaubsregion geführt.'
     );
 
-    // Toggling back to vacation removes warning
-    switchEl.click();
+    // Switching back to Urlaubsregion removes warning
+    vacationBtn.click();
     await nextTick();
-    expect(switchEl.getAttribute('aria-checked')).toBe('true');
+    expect(vacationBtn.getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelector('.spot-region-warning-text')).toBeNull();
 
     cleanUp();

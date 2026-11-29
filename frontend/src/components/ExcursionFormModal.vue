@@ -3,7 +3,7 @@ import { ref, toRef, watch } from 'vue';
 import type { Excursion, IdeaRole, LocationTrack, User } from '../api/types';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
-import ToggleSwitch from './primitives/ToggleSwitch.vue';
+import ToggleSwitchCard from './primitives/ToggleSwitchCard.vue';
 import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
@@ -272,37 +272,21 @@ defineExpose({
           :modified="isEditTourDoneModified"
           v-slot="{ id, modified }"
         >
-          <div class="tour-done-control-row" :class="{ 'is-modified': modified }">
-            <button
-              type="button"
-              class="tour-done-state-option"
-              :class="{ 'is-active': !activeExcursionForm.done }"
-              :aria-pressed="!activeExcursionForm.done"
-              @click="activeExcursionForm.done = false"
-            >
-              Geplant
-            </button>
-            <ToggleSwitch
-              :id="id"
-              :model-value="activeExcursionForm.done"
-              :aria-label="
-                activeExcursionForm.done
-                  ? 'Status Gemacht, auf Geplant umschalten'
-                  : 'Status Geplant, auf Gemacht umschalten'
-              "
-              :title="activeExcursionForm.done ? 'Auf „Geplant“ setzen' : 'Als „Gemacht“ markieren'"
-              @update:model-value="activeExcursionForm.done = $event"
-            />
-            <button
-              type="button"
-              class="tour-done-state-option"
-              :class="{ 'is-active': activeExcursionForm.done }"
-              :aria-pressed="activeExcursionForm.done"
-              @click="activeExcursionForm.done = true"
-            >
-              Gemacht
-            </button>
-          </div>
+          <ToggleSwitchCard
+            :id="id"
+            v-model="activeExcursionForm.done"
+            variant="field"
+            label="Gemacht"
+            :modified="modified"
+            :aria-label="
+              activeExcursionForm.done
+                ? 'Status Gemacht, auf nicht gemacht umschalten'
+                : 'Status nicht gemacht, als Gemacht markieren'
+            "
+            :title="
+              activeExcursionForm.done ? 'Als nicht gemacht markieren' : 'Als Gemacht markieren'
+            "
+          />
         </FormField>
       </div>
       <CollapsibleFieldset
@@ -467,56 +451,6 @@ defineExpose({
 .tour-done-field {
   flex: 1 1 200px;
   min-width: 0;
-}
-
-.tour-done-control-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-sm);
-  min-height: var(--input-height, 46px);
-  padding: var(--space-xs) var(--space-md);
-  background: var(--color-input-bg);
-  border: 1.5px solid var(--input-border-color);
-  border-radius: var(--control-radius-md);
-  box-sizing: border-box;
-  transition: var(--transition-control);
-}
-
-.tour-done-control-row.is-modified {
-  @include control-modified-outline;
-}
-
-.tour-done-state-option {
-  appearance: none;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  padding: var(--space-2xs) var(--space-xs);
-  margin: 0;
-  border-radius: var(--radius-sm);
-  font-family: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  line-height: var(--line-height-snug);
-  color: var(--color-text-muted);
-  cursor: pointer;
-  user-select: none;
-  transition: color 0.15s ease;
-}
-
-.tour-done-state-option:hover {
-  color: var(--color-text);
-}
-
-.tour-done-state-option.is-active {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.tour-done-state-option:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: 2px;
 }
 
 .hint.info {
