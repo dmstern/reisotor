@@ -1,3 +1,3 @@
 ### Design und Bedienung
 
-- 🐛 **Behoben**: Auf Mobilgeräten hat das Info-Symbol neben der Überschrift der Spots-, Touren- und Tracks-Ansicht nun einen größeren Abstand zum Titel.
+- 🐛 **Behoben**: Der Abstand des Info-Symbols neben der Überschrift der Spots-, Touren- und Tracks-Ansicht wurde auf Desktop und Mobilgeräten harmonisiert, sodass sich auf schmalen Bildschirmen und Zwischengrößen keine Buttons mehr überlagern.
