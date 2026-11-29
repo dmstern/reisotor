@@ -120,13 +120,22 @@ describe('SpotFormModal', () => {
     await nextTick();
 
     expect(document.body.textContent).toContain('Zuordnung');
-    expect(document.body.textContent).toContain('Liegt am Reiseziel');
+    expect(document.body.textContent).toContain('Am Reiseziel');
     const toggleEl = document.querySelector('#spotRegionToggle');
     expect(toggleEl).not.toBeNull();
     const vacationBtn = toggleEl?.querySelector('button[aria-label="Urlaubsregion"]');
     const homeBtn = toggleEl?.querySelector('button[aria-label="Heimat-Seite"]');
     expect(vacationBtn?.getAttribute('aria-pressed')).toBe('true');
     expect(homeBtn?.getAttribute('aria-pressed')).toBe('false');
+
+    const infoBtn = document.querySelector(
+      '.spot-region-header .info-popover-btn'
+    ) as HTMLButtonElement;
+    expect(infoBtn).not.toBeNull();
+    infoBtn.click();
+    await nextTick();
+    expect(document.body.textContent).toContain('Kartenausschnitt auf der Urlaubsregion');
+    expect(document.body.textContent).toContain('Heimat-Wetter');
     cleanUp();
   });
 
@@ -148,7 +157,7 @@ describe('SpotFormModal', () => {
     await nextTick();
 
     expect(document.body.textContent).toContain('Zuordnung');
-    expect(document.body.textContent).toContain('Liegt an der Heimat-Seite');
+    expect(document.body.textContent).toContain('Auf der Heimat-Seite');
     const toggleEl = document.querySelector('#spotRegionToggle');
     expect(toggleEl).not.toBeNull();
     const vacationBtn = toggleEl?.querySelector('button[aria-label="Urlaubsregion"]');
@@ -174,7 +183,7 @@ describe('SpotFormModal', () => {
     await nextTick();
 
     expect(document.body.textContent).toContain('Zuordnung');
-    expect(document.body.textContent).toContain('Liegt an der Heimat-Seite');
+    expect(document.body.textContent).toContain('Auf der Heimat-Seite');
     const toggleEl = document.querySelector('#spotRegionToggle');
     expect(toggleEl).not.toBeNull();
     const vacationBtn = toggleEl?.querySelector(
@@ -192,7 +201,7 @@ describe('SpotFormModal', () => {
     await nextTick();
     expect(vacationBtn.getAttribute('aria-pressed')).toBe('true');
     expect(homeBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(document.body.textContent).toContain('Liegt am Reiseziel');
+    expect(document.body.textContent).toContain('Am Reiseziel');
     cleanUp();
   });
 
@@ -227,7 +236,7 @@ describe('SpotFormModal', () => {
 
     expect(homeBtn.getAttribute('aria-pressed')).toBe('true');
     expect(vacationBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(document.body.textContent).toContain('Liegt an der Heimat-Seite');
+    expect(document.body.textContent).toContain('Auf der Heimat-Seite');
     cleanUp();
   });
 
