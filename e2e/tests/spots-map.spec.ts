@@ -82,7 +82,11 @@ test.describe('Spots-Karte: Kategorie-Filter wird zuverlässig auf die Marker an
 
     await page.waitForSelector('.search-filter-bar');
     await page.getByRole('button', { name: 'Filtern & Sortieren' }).click();
-    await page.locator('.popover-section-toggle', { hasText: 'Kategorie' }).click();
+    await page
+      .locator('.popover-section-toggle', {
+        has: page.locator('.popover-section-title', { hasText: 'Kategorie' }),
+      })
+      .click();
     // Erste Kategorie-Checkbox aus dem Menü wählen - welche das genau ist, ist für diesen Test
     // irrelevant, nur dass danach WENIGER Marker als vorher sichtbar sind.
     const firstCatOption = page.locator('.category-option').first();
