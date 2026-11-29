@@ -740,22 +740,24 @@
   --color-input-bg: var(--color-input-bg-sunken);
 }
 
-/// Einheitliche, taktile Mini-Kachel für interaktive/anklickbare Sub-Boxen innerhalb von Cards
-/// (z. B. Kalendertage in CalendarWeek.vue, Wetter-Tage in DashboardWeatherDayItem.vue).
+/// Einheitliche, ruhige Mini-Kachel für interaktive/anklickbare Sub-Boxen innerhalb von Cards
+/// (z. B. Wetter-Tage in DashboardWeatherDayItem.vue, Kalendertage in CalendarWeek.vue).
 ///
-/// Visuelles Gegenstück zu `surface-sunken-box` (ruhig, nicht-interaktiv):
-/// Interaktive Kacheln liegen leicht erhaben auf der Card (--gradient-surface-3d + --shadow-control),
-/// nutzen denselben verschachtelten Squircle-Radius (--radius-sm-squircle) und reagieren haptisch
-/// auf Hover, Active und Tastatur-Fokus.
+/// Folgt dem Progressive-3D-Prinzip (#810/#871):
+/// Im Ruhezustand bewusst flach ohne Dauer-Schatten oder 3D-Verlauf (verhindert einen
+/// unruhigen „Tastatur-/Taschenrechner“-Effekt in dichten Grids). Erst bei Hover/Active
+/// erwacht die fokussierte Kachel sanft mit dezenter Anhebung, Primär-Rahmenakzent und Schatten.
+/// @param {Color|String} $surface - Ruhe-Hintergrund (Standard: var(--color-surface-sunken), z. B. var(--color-surface) für luftige Kalender-Grids)
 /// @param {Length|String} $radius - Eckenradius (Standard: var(--radius-sm-squircle))
-@mixin surface-tile-interactive($radius: var(--radius-sm-squircle)) {
-  background-color: var(--color-surface);
-  background-image: var(--gradient-surface-3d);
-  background-origin: border-box;
-  border: var(--border-width) solid var(--color-border);
+@mixin surface-tile-interactive(
+  $surface: var(--color-surface-sunken),
+  $radius: var(--radius-sm-squircle)
+) {
+  background-color: $surface;
+  border: var(--border-width) solid var(--color-border-divider);
   border-radius: $radius;
   corner-shape: squircle;
-  box-shadow: var(--shadow-control);
+  box-shadow: none;
   cursor: pointer;
   transition:
     background-color var(--transition-fast),
@@ -767,21 +769,22 @@
   @include can-hover {
     &:hover {
       translate: 0 -1px;
-      border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
-      box-shadow: var(--shadow-control-hover);
+      background-color: var(--color-surface);
+      border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border-divider));
+      box-shadow: var(--shadow-xs);
     }
   }
 
   &:active {
     transform: translateY(1px) scale(0.985);
     translate: 0 0;
-    box-shadow: var(--shadow-control-active);
+    box-shadow: none;
   }
 
   &:focus-visible {
     outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
     outline-offset: var(--focus-ring-offset, 2px);
-    box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface)), var(--shadow-control);
+    box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -73,12 +73,11 @@ const itemTitle = computed(() => {
   padding: var(--space-sm);
 }
 
-/* Bereits vergangene Urlaubstage (Rückblick-Modus) optisch als ruhige, versenkte Kachel abgesetzt */
+/* Bereits vergangene Urlaubstage (Rückblick-Modus) optisch als ruhige, zurückgenommene Kachel abgesetzt */
 .weather-day.past {
-  background-color: var(--color-surface-sunken);
-  background-image: none;
-  border-color: var(--color-border-divider);
-  box-shadow: none;
+  background-color: transparent;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--color-border-divider) 85%, transparent);
   color: var(--color-text-muted);
 }
 

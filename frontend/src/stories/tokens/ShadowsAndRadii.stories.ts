@@ -231,25 +231,30 @@ export const ShadowsAndRadiiSystem: Story = {
         </div>
 
         <!-- 6. Verschachtelte Kacheln & Sub-Boxen -->
-        <h3 style="margin-bottom: 12px; border-bottom: 1px solid var(--color-border); padding-bottom: 4px;">6. Verschachtelte Kacheln & Sub-Boxen (Interaktiv vs. Informativ)</h3>
+        <h3 style="margin-bottom: 12px; border-bottom: 1px solid var(--color-border); padding-bottom: 4px;">6. Verschachtelte Kacheln & Sub-Boxen (Progressive Hover vs. Informativ)</h3>
         <p style="font-size: 0.85rem; color: var(--color-text-muted); margin-bottom: 16px;">
-          Beide nutzen denselben verschachtelten Squircle-Radius (<code>--radius-sm-squircle</code>), unterscheiden sich aber durch ihre Elevation: interaktive Kacheln (Kalendertage, Wetter-Tage) liegen erhaben auf der Card, rein informative Kacheln (Stundenwerte, Zusammenfassungen, Platzhalter) ruhen versenkt.
+          Alle verschachtelten Kacheln teilen denselben Squircle-Radius (<code>--radius-sm-squircle</code>) und bleiben im Ruhezustand bewusst flach ohne Dauer-Schatten (kein „Tastatur“-Effekt). Interaktive Kacheln reagieren erst bei Hover/Active taktil, rein informative Kacheln bleiben ruhig.
         </p>
-        <div style="padding: var(--space-lg); border: 1px solid var(--color-border); border-radius: var(--radius-md-squircle); corner-shape: squircle; background: var(--color-surface); box-shadow: var(--shadow-card); display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px;">
-          <div style="padding: var(--space-sm); border: 1px solid var(--color-border); border-radius: var(--radius-sm-squircle); corner-shape: squircle; background-color: var(--color-surface); background-image: var(--gradient-surface-3d); box-shadow: var(--shadow-control); display: flex; flex-direction: column; gap: 4px; text-align: center;">
-            <strong style="font-size: 0.85rem;">Interaktive Kachel</strong>
+        <div style="padding: var(--space-lg); border: 1px solid var(--color-border); border-radius: var(--radius-md-squircle); corner-shape: squircle; background: var(--color-surface); box-shadow: var(--shadow-card); display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 16px;">
+          <div style="padding: var(--space-sm); border: 1px solid var(--color-border-divider); border-radius: var(--radius-sm-squircle); corner-shape: squircle; background: var(--color-surface-sunken); display: flex; flex-direction: column; gap: 4px; text-align: center;">
+            <strong style="font-size: 0.85rem;">Wetter-Tag (klickbar)</strong>
             <code style="font-size: 0.72rem; color: var(--color-primary-dark);">surface-tile-interactive</code>
-            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Erhaben, klickbar (Kalender- & Wetter-Tage)</span>
+            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Flach im Ruhestand, hebt sich bei Hover</span>
+          </div>
+          <div style="padding: var(--space-sm); border: 1px solid var(--color-border-divider); border-radius: var(--radius-sm-squircle); corner-shape: squircle; background: var(--color-surface); display: flex; flex-direction: column; gap: 4px; text-align: center;">
+            <strong style="font-size: 0.85rem;">Kalendertag (luftig)</strong>
+            <code style="font-size: 0.72rem; color: var(--color-primary-dark);">surface-tile-interactive(surface)</code>
+            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Flach auf Card-Fläche, Hover-Lift</span>
           </div>
           <div style="padding: var(--space-sm); border: 1px solid var(--color-border-divider); border-radius: var(--radius-sm-squircle); corner-shape: squircle; background: var(--color-surface-sunken); display: flex; flex-direction: column; gap: 4px; text-align: center;">
             <strong style="font-size: 0.85rem;">Ruhige Info-Box</strong>
             <code style="font-size: 0.72rem; color: var(--color-primary-dark);">surface-sunken-box</code>
-            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Versenkt, rein informativ (Stundenverlauf, Fieldsets)</span>
+            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Stundenverlauf &amp; Fieldsets (kein Hover)</span>
           </div>
           <div style="padding: var(--space-sm); border: 1px dashed var(--color-border-divider); border-radius: var(--radius-sm-squircle); corner-shape: squircle; background: var(--color-surface-sunken); display: flex; flex-direction: column; gap: 4px; text-align: center;">
             <strong style="font-size: 0.85rem;">Platzhalter / Inaktiv</strong>
             <code style="font-size: 0.72rem; color: var(--color-primary-dark);">surface-sunken-box (dashed)</code>
-            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Leerzustand, Skeletons & Nachbarmonat</span>
+            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Leerzustand, Skeletons &amp; Nachbarmonat</span>
           </div>
         </div>
       </div>

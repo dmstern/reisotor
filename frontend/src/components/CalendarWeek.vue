@@ -165,7 +165,7 @@ function isTripEnd(date: string) {
 }
 
 .day {
-  @include surface-tile-interactive;
+  @include surface-tile-interactive(var(--color-surface));
   position: relative;
   padding: var(--space-1-5) var(--space-xs);
   display: flex;
@@ -175,6 +175,12 @@ function isTripEnd(date: string) {
   min-height: 64px;
   min-width: 0;
   overflow: hidden;
+}
+
+@include can-hover {
+  .day:hover {
+    background-color: var(--color-hover);
+  }
 }
 
 .day:focus-visible {
@@ -219,9 +225,7 @@ function isTripEnd(date: string) {
 .day.active {
   background-color: var(--color-primary-tint);
   border-color: var(--color-primary);
-  box-shadow:
-    0 0 0 1px var(--color-primary),
-    var(--shadow-control);
+  box-shadow: 0 0 0 1px var(--color-primary);
 }
 
 /* Leucht-Effekt, wenn der "Einplanen"-Modus über das Kalender-Auswahl-Menü aktiv ist */
@@ -277,7 +281,6 @@ function isTripEnd(date: string) {
    Kontrastanforderungen (4.5:1) für interaktive Zellen erfüllen und Termine lesbar bleiben. */
 .day.other-month {
   background-color: var(--color-surface-sunken);
-  background-image: none;
   border-style: dashed;
   border-color: color-mix(in srgb, var(--color-border-divider) 85%, transparent);
   box-shadow: none;

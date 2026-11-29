@@ -63,6 +63,10 @@ defineEmits<{
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--space-xs) var(--space-sm);
+  margin-inline: calc(-1 * var(--space-sm));
+  border-radius: var(--radius-sm-squircle);
+  corner-shape: squircle;
   font-weight: 600;
 }
 
@@ -70,19 +74,34 @@ defineEmits<{
   @include touch-target($expand: true);
   cursor: pointer;
   transition:
-    transform var(--transition-fast),
-    background var(--transition-fast);
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
-.weather-today.clickable:hover {
-  transform: translateY(-2px);
+@include can-hover {
+  .weather-today.clickable:hover {
+    background-color: var(--color-hover);
+  }
+
+  .weather-today.clickable:hover .weather-today-label {
+    color: var(--color-text);
+  }
+}
+
+.weather-today.clickable:active {
+  background-color: var(--color-control-active-bg);
 }
 
 .weather-today.clickable:focus-visible {
   outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
   outline-offset: var(--focus-ring-offset, 2px);
   box-shadow: var(--focus-ring-halo);
-  border-radius: var(--radius-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-today.clickable {
+    transition: none;
+  }
 }
 
 .weather-today-label {
@@ -140,6 +159,8 @@ defineEmits<{
 .weather-temp {
   font-size: var(--font-size-sm);
   font-weight: 600;
+  line-height: var(--line-height-tight);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -147,8 +168,11 @@ defineEmits<{
 .weather-rain {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2xs);
   font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: var(--line-height-none);
+  font-variant-numeric: tabular-nums;
   color: var(--color-accent-secondary);
   white-space: nowrap;
   flex-shrink: 0;
