@@ -1,16 +1,30 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { Excursion } from '../api/types';
 import type { ExcursionStation } from '../utils/excursionStations';
+import { useExcursionsStore } from '../stores/excursions';
+import { orderExcursionCoverStations } from '../utils/excursionCoverOrder';
 import PolaroidStack from './primitives/PolaroidStack.vue';
 import AppIcon from './AppIcon.vue';
 import FileAttachments from './FileAttachments.vue';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 
-defineProps<{
+const props = defineProps<{
   excursion: Excursion;
   resolvedStations: ExcursionStation[];
+  spotTourFrequency?: ReadonlyMap<number, number>;
 }>();
+
+const excursionsStore = useExcursionsStore();
+
+const coverStations = computed(() =>
+  orderExcursionCoverStations({
+    excursion: props.excursion,
+    stations: props.resolvedStations,
+    spotTourFrequency: props.spotTourFrequency ?? excursionsStore.spotTourFrequency,
+  })
+);
 </script>
 
 <template>
@@ -18,7 +32,7 @@ defineProps<{
     <PolaroidStack
       v-if="resolvedStations.length"
       class="tour-polaroid-stack"
-      :items="resolvedStations"
+      :items="coverStations"
       :expanded="false"
       :interactive="false"
       :title="`${resolvedStations.length} Stationen`"

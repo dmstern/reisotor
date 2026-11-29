@@ -39,6 +39,7 @@ export interface ExcursionStation {
   lat: number | null;
   lng: number | null;
   mapsLink: string | null;
+  isHome?: boolean;
   /** Beschriftet die Verbindungslinie ZWISCHEN dieser und der vorherigen Station in einer Kette
    *  (z. B. Tages-Fokus, siehe dayStations.ts) mit dem Namen der verbindenden Reise-Etappe – nur
    *  gesetzt, wenn diese Station das Ziel einer Etappe ist, deren Startort in derselben Kette
@@ -89,6 +90,7 @@ export function resolveStation(
       lat: spot.lat,
       lng: spot.lng,
       mapsLink: spot.maps_link,
+      isHome: Boolean(spot.is_home),
     };
   }
 

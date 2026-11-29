@@ -3,7 +3,10 @@ import type { TrackPoint } from '../api/types';
 /** Luftlinien-Distanz zweier Koordinaten in Metern (Haversine) - für die Kennzahlen-Anzeige einer
  *  Aufzeichnung (TrackPlayback.vue) reicht diese Näherung, keine echte Routenführung nötig, siehe
  *  auch utils/mapRoute.ts's arcRoute() (rein visuell, keine Distanzberechnung). */
-function haversineMeters(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+export function haversineMeters(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
   const EARTH_RADIUS_METERS = 6_371_000;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
   const dLng = ((b.lng - a.lng) * Math.PI) / 180;
