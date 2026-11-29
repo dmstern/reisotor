@@ -8,6 +8,7 @@ import {
   formatTripDateRange,
   formatWeekdayDate,
   fromLocalDatetimeInputValue,
+  isNewWeek,
   startOfWeek,
   toLocalDatetimeInputValue,
 } from './dateFormat';
@@ -235,5 +236,21 @@ describe('formatLastLogin', () => {
     expect(formatLastLogin('2025-09-25T14:00:00.000Z', baseTime)).toBe('vor 1 Jahr');
     // 2 years ago (800 days)
     expect(formatLastLogin('2024-08-20T14:00:00.000Z', baseTime)).toBe('vor 2 Jahren');
+  });
+});
+
+describe('isNewWeek', () => {
+  it('detects week boundary on Monday by default', () => {
+    // 2026-11-29 is Sunday, 2026-11-30 is Monday, 2026-12-01 is Tuesday
+    expect(isNewWeek('2026-11-29', '2026-11-30')).toBe(true);
+    expect(isNewWeek('2026-11-30', '2026-12-01')).toBe(false);
+    expect(isNewWeek(undefined, '2026-11-30')).toBe(false);
+  });
+
+  it('respects Sunday weekStart setting', () => {
+    useCalendarSettingsStore().weekStart = 'sunday';
+    // 2026-11-28 is Saturday, 2026-11-29 is Sunday, 2026-11-30 is Monday
+    expect(isNewWeek('2026-11-28', '2026-11-29')).toBe(true);
+    expect(isNewWeek('2026-11-29', '2026-11-30')).toBe(false);
   });
 });

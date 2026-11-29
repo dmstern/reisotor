@@ -524,4 +524,41 @@ describe('WeatherDayDetailDialog', () => {
 
     cleanUp();
   });
+
+  it('renders model info callout and weather alerts using Alert primitive', async () => {
+    const { fetchHourlyForecast } = await import('../utils/weather');
+    vi.mocked(fetchHourlyForecast).mockResolvedValue([]);
+
+    const stormDay: DailyWeather = {
+      date: '2099-08-06',
+      weatherCode: 95,
+      tempMax: 24,
+      tempMin: 16,
+      precipitationProbability: 85,
+    };
+
+    const { cleanUp } = mountComponent({
+      modelValue: true,
+      date: '2099-08-06',
+      day: stormDay,
+      lat: 38.72,
+      lng: -9.13,
+      locationLabel: 'Lissabon',
+    });
+    await flushAsync();
+
+    const modelAlert = document.querySelector('.model-info-alert');
+    expect(modelAlert).not.toBeNull();
+    expect(modelAlert?.classList.contains('alert')).toBe(true);
+    expect(modelAlert?.classList.contains('alert--info')).toBe(true);
+    expect(modelAlert?.classList.contains('alert--actions-bottom')).toBe(true);
+    expect(modelAlert?.textContent).toContain('Wettermodell:');
+
+    const weatherAlert = document.querySelector('.weather-alert-card');
+    expect(weatherAlert).not.toBeNull();
+    expect(weatherAlert?.classList.contains('alert')).toBe(true);
+    expect(weatherAlert?.textContent).toContain('Gewitter');
+
+    cleanUp();
+  });
 });

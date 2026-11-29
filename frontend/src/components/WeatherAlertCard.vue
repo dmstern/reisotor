@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import AppIcon from './AppIcon.vue';
-import { ACTION_ICONS } from '../utils/actionIcons';
+import Alert from './primitives/Alert.vue';
 
 withDefaults(
   defineProps<{
@@ -17,48 +16,16 @@ withDefaults(
 </script>
 
 <template>
-  <div class="weather-alert-card" :class="`weather-alert-card--${severity}`">
-    <AppIcon :icon="ACTION_ICONS.warning" :size="18" group="actions" />
-    <div class="weather-alert-card__alert-content">
-      <strong v-if="title">{{ title }}</strong>
-      <slot>
-        <span v-if="description">{{ description }}</span>
-      </slot>
-    </div>
-  </div>
+  <Alert
+    :variant="severity"
+    size="md"
+    :title="title"
+    :description="description"
+    class="weather-alert-card"
+    :class="`weather-alert-card--${severity}`"
+  >
+    <template v-if="$slots.default" #default>
+      <slot />
+    </template>
+  </Alert>
 </template>
-
-<style scoped>
-.weather-alert-card {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
-  font-size: var(--font-size-sm);
-}
-
-.weather-alert-card--warning {
-  background: var(--color-warning-tint);
-  color: var(--color-warning-dark);
-  border: 1px solid var(--color-warning);
-}
-
-.weather-alert-card--danger {
-  background: var(--color-danger-tint);
-  color: var(--color-danger-dark);
-  border: 1px solid var(--color-danger);
-}
-
-.weather-alert-card__alert-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
-}
-
-.weather-alert-card__alert-content strong {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-</style>

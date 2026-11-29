@@ -60,42 +60,29 @@ const itemTitle = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .weather-day {
+  @include surface-tile-interactive;
   position: relative;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2xs);
-  min-width: 68px;
-  padding: var(--space-2);
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
-  background: var(--color-hover);
+  gap: var(--space-xs);
+  min-width: 72px;
+  padding: var(--space-sm);
 }
 
-.weather-day.clickable {
-  cursor: pointer;
-  transition:
-    transform var(--transition-fast),
-    background var(--transition-fast);
-}
-
-.weather-day.clickable:hover {
-  transform: translateY(-2px);
-}
-
-.weather-day.clickable:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: var(--focus-ring-offset, 2px);
-  box-shadow: var(--focus-ring-halo);
-}
-
-/* Bereits vergangene Urlaubstage (Rückblick-Modus) optisch abgesetzt */
+/* Bereits vergangene Urlaubstage (Rückblick-Modus) optisch als ruhige, zurückgenommene Kachel abgesetzt */
 .weather-day.past {
+  background-color: transparent;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--color-border-divider) 85%, transparent);
   color: var(--color-text-muted);
-  opacity: 0.75;
+}
+
+.weather-day.past .weather-temp {
+  color: var(--color-text-muted);
 }
 
 .weather-date {
@@ -103,6 +90,7 @@ const itemTitle = computed(() => {
   font-weight: 600;
   color: var(--color-text-muted);
   text-transform: capitalize;
+  line-height: var(--line-height-tight);
 }
 
 .weather-icon-wrapper {
@@ -141,14 +129,20 @@ const itemTitle = computed(() => {
 .weather-temp {
   font-size: var(--font-size-sm);
   font-weight: 600;
+  color: var(--color-text);
+  line-height: var(--line-height-tight);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .weather-rain {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2xs);
   font-size: var(--font-size-xs);
+  font-weight: 500;
   color: var(--color-accent-secondary);
+  line-height: var(--line-height-none);
+  font-variant-numeric: tabular-nums;
 }
 </style>

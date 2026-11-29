@@ -165,47 +165,35 @@ function isTripEnd(date: string) {
 }
 
 .day {
+  @include surface-tile-interactive(var(--color-surface));
   position: relative;
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
   padding: var(--space-1-5) var(--space-xs);
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
   color: var(--color-text);
-  cursor: pointer;
   min-height: 64px;
   min-width: 0;
   overflow: hidden;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    transform var(--transition-fast),
-    box-shadow var(--transition-fast);
 }
 
 @include can-hover {
   .day:hover {
-    background: var(--color-hover);
-    transform: translateY(-1px);
+    background-color: var(--color-hover);
   }
 }
 
 .day:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
   outline-offset: -2px;
-  box-shadow: var(--focus-ring-halo);
 }
 
 .day.in-trip {
-  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
+  background-color: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
 }
 
 @include can-hover {
   .day.in-trip:hover {
-    background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
+    background-color: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
   }
 }
 
@@ -235,7 +223,7 @@ function isTripEnd(date: string) {
 }
 
 .day.active {
-  background: var(--color-primary-tint);
+  background-color: var(--color-primary-tint);
   border-color: var(--color-primary);
   box-shadow: 0 0 0 1px var(--color-primary);
 }
@@ -292,9 +280,10 @@ function isTripEnd(date: string) {
    oben) – dezent abgesetzt statt per harter Deckkraft gedämpft, damit Text und Wetterwerte WCAG AA
    Kontrastanforderungen (4.5:1) für interaktive Zellen erfüllen und Termine lesbar bleiben. */
 .day.other-month {
-  background: color-mix(in srgb, var(--color-surface) 60%, var(--color-hover));
+  background-color: var(--color-surface-sunken);
   border-style: dashed;
-  border-color: color-mix(in srgb, var(--color-border-divider) 80%, transparent);
+  border-color: color-mix(in srgb, var(--color-border-divider) 85%, transparent);
+  box-shadow: none;
 }
 
 .day.other-month .num {

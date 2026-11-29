@@ -18,6 +18,7 @@ const props = withDefaults(
     errorDetails?: CapturedError | unknown;
     errorContext?: string;
     reportLabel?: string;
+    actionsPlacement?: 'inline' | 'bottom';
   }>(),
   {
     variant: 'info',
@@ -29,6 +30,7 @@ const props = withDefaults(
     errorDetails: undefined,
     errorContext: undefined,
     reportLabel: 'Fehlerdetails anzeigen & melden',
+    actionsPlacement: 'inline',
   }
 );
 
@@ -101,7 +103,16 @@ const resolvedIcon = computed<IconDef | null>(() => {
     </span>
   </button>
 
-  <div v-else class="alert" :class="[`alert--${variant}`, `alert--${size}`]" role="status">
+  <div
+    v-else
+    class="alert"
+    :class="[
+      `alert--${variant}`,
+      `alert--${size}`,
+      { 'alert--actions-bottom': actionsPlacement === 'bottom' },
+    ]"
+    role="status"
+  >
     <div class="alert__main">
       <slot name="icon">
         <span v-if="resolvedIcon" class="alert__icon">
@@ -255,6 +266,17 @@ const resolvedIcon = computed<IconDef | null>(() => {
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+}
+
+.alert--actions-bottom {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-md);
+}
+
+.alert--actions-bottom .alert__actions {
+  align-self: flex-start;
+  flex-wrap: wrap;
 }
 
 /* Varianten – nutzen konsequent Design-Tokens für Light & Dark Mode */

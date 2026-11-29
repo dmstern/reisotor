@@ -132,4 +132,17 @@ describe('Alert primitive', () => {
     expect(html).toContain('alert__report-btn');
     expect(html).toContain('Erneut versuchen');
   });
+
+  it('supports actionsPlacement="bottom"', async () => {
+    const html = await renderAlert(
+      { variant: 'info', actionsPlacement: 'bottom', title: 'Modell' },
+      {
+        actions: () => h(Button, { size: 'sm', variant: 'secondary' }, () => 'Ändern'),
+      }
+    );
+
+    expect(html).toContain('alert--actions-bottom');
+    expect(html).toContain('alert__actions');
+    expect(html).toContain('Ändern');
+  });
 });
