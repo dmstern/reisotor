@@ -339,5 +339,40 @@ describe('routingService unit tests', () => {
       expect(res.details).toContain('OpenRouteService HTTP 404');
       expect(res.details).toContain('2010');
     });
+
+    it('bereinigt HTML-Fehlerantworten von Upstream-Proxys/APIs (z. B. HTTP 410) und begrenzt die Länge', async () => {
+      const htmlBody = `<!doctype html>
+<html lang="en">
+<head><title>Deprecated HeiGIT API URL</title><style>body { color: red; }</style></head>
+<body>
+  <div class="warning">The URL api.openrouteservice.org has been deprecated.</div>
+  <h1>410: GONE - where did api.openrouteservice.org go?</h1>
+  <p>${'Extra details '.repeat(80)}</p>
+</body>
+</html>`;
+
+      vi.spyOn(global, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 410,
+        statusText: 'Gone',
+        text: async () => htmlBody,
+      } as unknown as Response);
+
+      const res = await getDirections({
+        from: { lat: 38.7055, lng: -9.133 },
+        to: { lat: 38.6916, lng: -9.2159 },
+        transportType: 'Auto',
+      });
+
+      expect(res.supported).toBe(false);
+      expect(res.reason).toContain('OpenRouteService meldete Fehler (410)');
+      expect(res.reason).toContain('Deprecated HeiGIT API URL');
+      expect(res.reason).not.toMatch(/<(?:html|head|body|style|div|h1)\b/i);
+      expect(res.reason?.length).toBeLessThanOrEqual(250);
+
+      expect(res.details).toContain('OpenRouteService HTTP 410:');
+      expect(res.details).not.toMatch(/<(?:html|head|body|style|div|h1)\b/i);
+      expect(res.details?.length).toBeLessThanOrEqual(650);
+    });
   });
 });

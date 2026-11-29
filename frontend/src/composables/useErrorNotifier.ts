@@ -37,8 +37,19 @@ const DEDUPE_WINDOW_MS = 2000;
 const RECENT_ERROR_MATCH_WINDOW_MS = 60_000;
 const MIN_MATCH_SUBSTRING_LENGTH = 4;
 const MAX_FEEDBACK_TITLE_LENGTH = 200;
+const MAX_SUMMARY_LENGTH = 260;
+const MAX_RAW_MESSAGE_LENGTH = 1000;
+const MAX_DATA_DETAILS_LENGTH = 600;
+const MAX_STACK_LINES = 25;
+const MAX_STACK_LENGTH = 1800;
+const REDUNDANT_MESSAGE_THRESHOLD = 100;
+const MAX_FEEDBACK_DESCRIPTION_PREFILL_LENGTH = 3800;
+const MIN_STACK_BUDGET = 80;
 const TOAST_ERROR_DURATION_MS = 8000;
 const GIT_SHA_PREVIEW_LENGTH = 7;
+const HTML_MARKUP_PATTERN =
+  /<(?:!doctype\s+html|html|head|body|title|h[1-6]|div|p|style|script)\b/i;
+const HTML_DOC_BLOCK_PATTERN = /(?:<!doctype\s+html[^>]*>\s*)?<html\b[\s\S]*?<\/html>/gi;
 
 const recentErrors = ref<CapturedError[]>([]);
 const activeError = ref<CapturedError | null>(null);
@@ -158,7 +169,100 @@ function buildSummary(
   return `Unerwarteter Anwendungsfehler: ${cleanMsg}`;
 }
 
-export function formatDiagnosticMarkdown(err: CapturedError): string {
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<\/?[a-z!][^>]*>/gi, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&copy;/gi, '©')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripHtmlIfMarkup(text: string): string {
+  if (!HTML_MARKUP_PATTERN.test(text)) {
+    return text;
+  }
+
+  const cleaned = text.replace(HTML_DOC_BLOCK_PATTERN, (block) => htmlToPlainText(block));
+
+  if (HTML_MARKUP_PATTERN.test(cleaned)) {
+    return htmlToPlainText(cleaned);
+  }
+
+  return cleaned;
+}
+
+function truncateText(text: string, maxLength: number): string {
+  if (maxLength <= 0) {
+    return '';
+  }
+
+  if (text.length <= maxLength) {
+    return text;
+  }
+
+  return `${text.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+function normalizeSingleLine(text: string, maxLength: number): string {
+  return truncateText(stripHtmlIfMarkup(text).replace(/\s+/g, ' ').trim(), maxLength);
+}
+
+function stripLeadingErrorFromStack(stack: string, errorName: string, rawMessage: string): string {
+  const candidates = [`${errorName}: ${rawMessage}`, `${errorName}: ${rawMessage.trim()}`];
+
+  for (const prefix of candidates) {
+    if (prefix.length > errorName.length + 2 && stack.startsWith(prefix)) {
+      return stack.slice(prefix.length).replace(/^\s+/, '');
+    }
+  }
+
+  return stack;
+}
+
+function normalizeStack(
+  stack: string | undefined,
+  errorName: string,
+  originalRawMessage: string
+): string | undefined {
+  if (!stack) {
+    return undefined;
+  }
+
+  const withoutHeader = stripLeadingErrorFromStack(stack, errorName, originalRawMessage);
+  const sanitized = stripHtmlIfMarkup(withoutHeader).trim();
+
+  if (!sanitized) {
+    return undefined;
+  }
+
+  const lines = sanitized.split('\n');
+  const limitedLines =
+    lines.length > MAX_STACK_LINES
+      ? [...lines.slice(0, MAX_STACK_LINES), '… (weitere Frames gekürzt)'].join('\n')
+      : sanitized;
+  const bounded = truncateText(limitedLines, MAX_STACK_LENGTH).trim();
+
+  return bounded || undefined;
+}
+
+function formatCodeFence(content: string, lang = 'text'): string {
+  const fence = content.includes('```') ? '~~~' : '```';
+  return `${fence}${lang}\n${content}\n${fence}`;
+}
+
+export function formatDiagnosticMarkdown(
+  err: CapturedError,
+  options?: { maxLength?: number }
+): string {
   let typeLabel = `Laufzeitfehler (${err.errorName})`;
 
   if (err.kind === 'api') {
@@ -167,54 +271,108 @@ export function formatDiagnosticMarkdown(err: CapturedError): string {
     typeLabel = `Offline-Sync-Konflikt${err.status ? ` (HTTP ${err.status})` : ''}`;
   }
 
-  const lines: string[] = [
-    `### Fehlerdiagnose`,
-    `- **Zusammenfassung:** ${err.summary}`,
-    `- **Typ:** ${typeLabel}`,
-    `- **Fehlermeldung:** \`${err.errorName}: ${err.rawMessage}\``,
-  ];
+  const cleanSummary = normalizeSingleLine(err.summary, MAX_SUMMARY_LENGTH);
+  const initialCleanMessage = truncateText(
+    stripHtmlIfMarkup(err.rawMessage).trim() || 'Unbekannter Fehler',
+    MAX_RAW_MESSAGE_LENGTH
+  );
+  const cleanStack = normalizeStack(err.stack, err.errorName, err.rawMessage);
 
-  if (err.method || err.path) {
-    lines.push(`- **Endpunkt:** \`${[err.method, err.path].filter(Boolean).join(' ')}\``);
+  function buildMetadataMarkdown(messageText: string): string {
+    const normalizedCompare = messageText.replace(/\s+/g, ' ').trim();
+    const isRedundantLongMessage =
+      normalizedCompare.length > REDUNDANT_MESSAGE_THRESHOLD &&
+      cleanSummary.includes(normalizedCompare);
+
+    const lines: string[] = [
+      `### Fehlerdiagnose`,
+      `- **Zusammenfassung:** ${cleanSummary}`,
+      `- **Typ:** ${typeLabel}`,
+    ];
+
+    if (isRedundantLongMessage) {
+      lines.push(`- **Fehlermeldung:** \`${err.errorName}\` (siehe Zusammenfassung)`);
+    } else if (messageText.includes('\n') || messageText.includes('`')) {
+      lines.push(`- **Fehlermeldung:** \`${err.errorName}\``, formatCodeFence(messageText, 'text'));
+    } else {
+      lines.push(`- **Fehlermeldung:** \`${err.errorName}: ${messageText}\``);
+    }
+
+    if (err.method || err.path) {
+      lines.push(`- **Endpunkt:** \`${[err.method, err.path].filter(Boolean).join(' ')}\``);
+    }
+
+    if (err.route) {
+      lines.push(`- **Route:** \`${err.route}\``);
+    }
+
+    if (err.componentInfo) {
+      lines.push(`- **Komponente / Hook:** \`${err.componentInfo}\``);
+    }
+
+    lines.push(`- **Zeitpunkt:** ${err.timestamp}`);
+
+    if (err.appVersion) {
+      lines.push(`- **Version:** ${err.appVersion}`);
+    }
+
+    lines.push(`- **Online-Status:** ${err.online ? 'Online' : 'Offline'}`);
+
+    return lines.join('\n');
   }
 
-  if (err.route) {
-    lines.push(`- **Route:** \`${err.route}\``);
+  let metadataMarkdown = buildMetadataMarkdown(initialCleanMessage);
+  const maxLength = options?.maxLength;
+
+  if (maxLength !== undefined && metadataMarkdown.length > maxLength) {
+    const overflow = metadataMarkdown.length - maxLength;
+    const shortenedMessage = truncateText(
+      initialCleanMessage,
+      Math.max(0, initialCleanMessage.length - overflow)
+    );
+    metadataMarkdown = buildMetadataMarkdown(shortenedMessage || '…');
   }
 
-  if (err.componentInfo) {
-    lines.push(`- **Komponente / Hook:** \`${err.componentInfo}\``);
+  if (!cleanStack) {
+    return maxLength !== undefined ? truncateText(metadataMarkdown, maxLength) : metadataMarkdown;
   }
 
-  lines.push(`- **Zeitpunkt:** ${err.timestamp}`);
+  const stackBlock = formatCodeFence(cleanStack, 'text');
+  const fullMarkdown = `${metadataMarkdown}\n\n${stackBlock}`;
 
-  if (err.appVersion) {
-    lines.push(`- **Version:** ${err.appVersion}`);
+  if (maxLength === undefined || fullMarkdown.length <= maxLength) {
+    return fullMarkdown;
   }
 
-  lines.push(`- **Online-Status:** ${err.online ? 'Online' : 'Offline'}`);
+  const emptyStackFence = formatCodeFence('', 'text');
+  const stackWrapperOverhead = 2 + emptyStackFence.length;
+  const availableStackBudget = maxLength - metadataMarkdown.length - stackWrapperOverhead;
 
-  if (err.stack) {
-    lines.push('', '```text', err.stack.trim(), '```');
+  if (availableStackBudget < MIN_STACK_BUDGET) {
+    return metadataMarkdown;
   }
 
-  return lines.join('\n');
+  const boundedStack = truncateText(cleanStack, availableStackBudget);
+  return `${metadataMarkdown}\n\n${formatCodeFence(boundedStack, 'text')}`;
 }
 
 export function buildFeedbackPrefill(err: CapturedError): { title: string; description: string } {
-  const diag = formatDiagnosticMarkdown(err);
+  const prefix = [
+    '**Was hast du gerade gemacht, als der Fehler auftrat?**',
+    '',
+    '',
+    '<details>',
+    '<summary>Technische Fehlerdiagnose</summary>',
+    '',
+    '',
+  ].join('\n');
+  const suffix = '\n</details>';
+  const maxDiagLength = MAX_FEEDBACK_DESCRIPTION_PREFILL_LENGTH - prefix.length - suffix.length;
+  const diag = formatDiagnosticMarkdown(err, { maxLength: maxDiagLength });
+
   return {
-    title: err.summary.slice(0, MAX_FEEDBACK_TITLE_LENGTH),
-    description: [
-      '**Was hast du gerade gemacht, als der Fehler auftrat?**',
-      '',
-      '',
-      '<details>',
-      '<summary>Technische Fehlerdiagnose</summary>',
-      '',
-      diag,
-      '</details>',
-    ].join('\n'),
+    title: normalizeSingleLine(err.summary, MAX_FEEDBACK_TITLE_LENGTH),
+    description: `${prefix}${diag}${suffix}`,
   };
 }
 
@@ -310,13 +468,32 @@ function resolveErrorDetails(
   const kind: 'api' | 'runtime' | 'sync' =
     opts.kind ?? (isApi || status !== undefined ? 'api' : 'runtime');
 
-  let stack = err instanceof Error ? err.stack : undefined;
-  const dataDetails = extractApiDataDetails(err);
+  const errorName = extractErrorName(err, isApi);
+  const originalRawMessage = extractRawMessage(err);
+  const rawMessage = truncateText(
+    stripHtmlIfMarkup(originalRawMessage).trim() || 'Unbekannter Fehler',
+    MAX_RAW_MESSAGE_LENGTH
+  );
 
-  if (dataDetails && (!stack || !stack.includes(dataDetails))) {
-    stack = stack
-      ? `${stack}\n\nResponse Details:\n${dataDetails}`
-      : `Response Details:\n${dataDetails}`;
+  let stack = normalizeStack(
+    err instanceof Error ? err.stack : undefined,
+    errorName,
+    originalRawMessage
+  );
+  const rawDataDetails = extractApiDataDetails(err);
+  const dataDetails = rawDataDetails
+    ? truncateText(stripHtmlIfMarkup(rawDataDetails), MAX_DATA_DETAILS_LENGTH)
+    : undefined;
+
+  if (
+    dataDetails &&
+    !rawMessage.includes(dataDetails) &&
+    (!stack || !stack.includes(dataDetails))
+  ) {
+    stack = truncateText(
+      stack ? `${stack}\n\nResponse Details:\n${dataDetails}` : `Response Details:\n${dataDetails}`,
+      MAX_STACK_LENGTH
+    );
   }
 
   return {
@@ -324,8 +501,8 @@ function resolveErrorDetails(
     method,
     path,
     kind,
-    errorName: extractErrorName(err, isApi),
-    rawMessage: extractRawMessage(err),
+    errorName,
+    rawMessage,
     stack,
   };
 }
@@ -451,8 +628,9 @@ export function createCapturedError(
     err,
     opts
   );
-  const summary =
+  const rawSummary =
     opts.summaryOverride?.trim() || buildSummary(kind, rawMessage, opts.context, status);
+  const summary = normalizeSingleLine(rawSummary, MAX_SUMMARY_LENGTH);
   const route =
     typeof window !== 'undefined' ? window.location.pathname + window.location.search : undefined;
   const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
