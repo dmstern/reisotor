@@ -273,26 +273,91 @@ export function arcRoute(
   return arced;
 }
 
+const ROUTE_COLOR_CYCLING = '#10b981';
+const ROUTE_COLOR_WALKING = '#a855f7';
+const ROUTE_COLOR_DRIVING = '#3b82f6';
+const ROUTE_COLOR_DEFAULT = '#06b6d4';
+
+const CASING_EXTRA_WEIGHT = 3;
+const DEFAULT_ROUTE_WEIGHT = 4;
+const CASING_SOLID_OPACITY = 0.85;
+const CASING_DASHED_OPACITY = 0.6;
+const ROUTE_SOLID_OPACITY = 0.95;
+const ROUTE_DASHED_OPACITY = 0.88;
+
+export interface CasedPolylineOptions {
+  color: string;
+  weight?: number;
+  opacity?: number;
+  dashArray?: string;
+  className?: string;
+}
+
 /**
  * Ermittelt die Linienfarbe für ein Verkehrsmittel oder Routing-Profil.
+ * Bewusst abseits der OSM-Straßenfarben (Orange/Ocker/Rosa) gewählt, damit Routen
+ * sowohl auf heller als auch auf invertierter Dark-Mode-Karte klar erkennbar bleiben.
  */
 export function getRouteColor(
   transportType?: string | null,
   routingProfile?: string | null
 ): string {
   if (routingProfile === 'cycling-regular' || transportType === 'Fahrrad') {
-    return '#059669';
+    return ROUTE_COLOR_CYCLING;
   }
 
   if (routingProfile === 'foot-walking' || transportType === 'zu Fuß') {
-    return '#d97706';
+    return ROUTE_COLOR_WALKING;
   }
 
   if (routingProfile === 'driving-car' || transportType === 'Auto') {
-    return '#2563eb';
+    return ROUTE_COLOR_DRIVING;
   }
 
-  return '#e08e45';
+  return ROUTE_COLOR_DEFAULT;
+}
+
+/**
+ * Zeichnet eine Routen-Polyline mit Kontur (Casing), damit sie sich auch auf
+ * dichten Stadtplänen ("Wimmel-Karten") sauber vom Straßennetz abhebt.
+ */
+export function addCasedRoutePolyline(
+  layer: leaflet.LayerGroup,
+  coords: leaflet.LatLngExpression[],
+  options: CasedPolylineOptions
+): leaflet.Polyline {
+  const weight = options.weight ?? DEFAULT_ROUTE_WEIGHT;
+  const isDashed = Boolean(options.dashArray);
+  const opacity = options.opacity ?? (isDashed ? ROUTE_DASHED_OPACITY : ROUTE_SOLID_OPACITY);
+
+  leaflet
+    .polyline(coords, {
+      color: '#ffffff',
+      weight: weight + CASING_EXTRA_WEIGHT,
+      opacity: isDashed ? CASING_DASHED_OPACITY : CASING_SOLID_OPACITY,
+      dashArray: options.dashArray,
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false,
+      className: 'route-polyline-casing',
+    })
+    .addTo(layer);
+
+  const mainClassName = options.className
+    ? `route-polyline-main ${options.className}`
+    : 'route-polyline-main';
+
+  return leaflet
+    .polyline(coords, {
+      color: options.color,
+      weight,
+      opacity,
+      dashArray: options.dashArray,
+      lineCap: 'round',
+      lineJoin: 'round',
+      className: mainClassName,
+    })
+    .addTo(layer);
 }
 
 /**
