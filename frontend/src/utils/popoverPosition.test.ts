@@ -248,4 +248,58 @@ describe('computePopoverPosition', () => {
 
     cleanup();
   });
+
+  it('prefers unscaled offsetHeight/scrollHeight over CSS-transformed getBoundingClientRect on initial open', () => {
+    const triggerEl = {
+      getBoundingClientRect: () => ({
+        left: 200,
+        right: 340,
+        top: 120,
+        bottom: 160,
+        width: 140,
+        height: 40,
+      }),
+    } as unknown as HTMLElement;
+
+    // Simuliert Frame 0 der PickerMenu-Animation (scaleY(0.68)):
+    // getBoundingClientRect liefert 462px statt der unskalierten 680px.
+    const menuEl = {
+      offsetWidth: 240,
+      offsetHeight: 680,
+      scrollHeight: 680,
+      getBoundingClientRect: () => ({
+        left: 100,
+        right: 326,
+        top: 166,
+        bottom: 628,
+        width: 226,
+        height: 462,
+      }),
+    } as unknown as HTMLElement;
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+
+    const updates: Array<{ top: string; left: string; maxHeight: string }> = [];
+    const cleanup = observePopoverPosition({
+      getTrigger: () => triggerEl,
+      getMenu: () => menuEl,
+      align: 'right',
+      offset: 6,
+      onUpdate: (coords) => updates.push(coords),
+    });
+
+    expect(updates).toHaveLength(1);
+    // 768 - 680 - 8 = 80px (statt ungeklemmpter 166px bei fälschlich gemessenen 462px)
+    expect(updates[0].top).toBe('80px');
+    expect(updates[0].left).toBe('100px');
+    expect(updates[0].maxHeight).toBe('752px');
+
+    cleanup();
+  });
 });
