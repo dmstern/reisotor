@@ -37,8 +37,32 @@ const DEDUPE_WINDOW_MS = 2000;
 const RECENT_ERROR_MATCH_WINDOW_MS = 60_000;
 const MIN_MATCH_SUBSTRING_LENGTH = 4;
 const MAX_FEEDBACK_TITLE_LENGTH = 200;
+const MAX_SUMMARY_LENGTH = 260;
+const MAX_RAW_MESSAGE_LENGTH = 1000;
+const MAX_DATA_DETAILS_LENGTH = 600;
+const MAX_STACK_LINES = 25;
+const MAX_STACK_LENGTH = 1800;
+const REDUNDANT_MESSAGE_THRESHOLD = 100;
+const MAX_FEEDBACK_DESCRIPTION_PREFILL_LENGTH = 3800;
+const MIN_STACK_BUDGET = 80;
+const MIN_CODE_FENCE_LENGTH = 3;
+const STACK_BLOCK_SEPARATOR = '\n\n';
 const TOAST_ERROR_DURATION_MS = 8000;
 const GIT_SHA_PREVIEW_LENGTH = 7;
+const HTML_MARKUP_PATTERN =
+  /<(?:!doctype\s+html|html|head|body|title|h[1-6]|div|p|style|script)\b/i;
+const HTML_DOC_BLOCK_PATTERN = /(?:<!doctype\s+html[^>]*>\s*)?<html\b[\s\S]*?<\/html>/gi;
+const HTML_ENTITY_MAP: Record<string, string> = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&copy;': '©',
+};
+const HTML_ENTITY_PATTERN = /&(?:nbsp|amp|lt|gt|quot|#39|apos|copy);/gi;
 
 const recentErrors = ref<CapturedError[]>([]);
 const activeError = ref<CapturedError | null>(null);
@@ -158,7 +182,138 @@ function buildSummary(
   return `Unerwarteter Anwendungsfehler: ${cleanMsg}`;
 }
 
-export function formatDiagnosticMarkdown(err: CapturedError): string {
+function decodeHtmlEntities(text: string): string {
+  return text.replace(
+    HTML_ENTITY_PATTERN,
+    (entity) => HTML_ENTITY_MAP[entity.toLowerCase()] ?? entity
+  );
+}
+
+function htmlToPlainText(html: string): string {
+  const stripped = html
+    .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?(?:<\/style\s*>|$)/gi, ' ')
+    .replace(/<!--[\s\S]*?(?:--!?>|$)/g, ' ')
+    .replace(/<\/?[a-z!][^>]*(?:>|$)/gi, ' ');
+  return decodeHtmlEntities(stripped).replace(/\s+/g, ' ').trim();
+}
+
+function stripHtmlIfMarkup(text: string): string {
+  if (!HTML_MARKUP_PATTERN.test(text)) {
+    return text;
+  }
+
+  let hadHtmlDoc = false;
+  const remainingOutsideDocs = text.replace(HTML_DOC_BLOCK_PATTERN, () => {
+    hadHtmlDoc = true;
+    return ' ';
+  });
+
+  if (hadHtmlDoc && !HTML_MARKUP_PATTERN.test(remainingOutsideDocs)) {
+    return text.replace(HTML_DOC_BLOCK_PATTERN, (block) => htmlToPlainText(block));
+  }
+
+  return htmlToPlainText(text);
+}
+
+function truncateText(text: string, maxLength: number): string {
+  if (maxLength <= 0) {
+    return '';
+  }
+
+  if (text.length <= maxLength) {
+    return text;
+  }
+
+  return `${text.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+function normalizeSingleLine(text: string, maxLength: number): string {
+  return truncateText(stripHtmlIfMarkup(text).replace(/\s+/g, ' ').trim(), maxLength);
+}
+
+function stripLeadingErrorFromStack(stack: string, errorName: string, rawMessage: string): string {
+  const trimmedMessage = rawMessage.trim();
+  const names = errorName === 'Error' ? [errorName] : [errorName, 'Error'];
+  const messages =
+    trimmedMessage && trimmedMessage !== rawMessage ? [rawMessage, trimmedMessage] : [rawMessage];
+
+  for (const name of names) {
+    for (const message of messages) {
+      if (!message) {
+        continue;
+      }
+
+      const prefix = `${name}: ${message}`;
+
+      if (!stack.startsWith(prefix)) {
+        continue;
+      }
+
+      const rest = stack.slice(prefix.length);
+
+      if (rest === '' || rest.startsWith('\n') || rest.startsWith('\r')) {
+        return rest.replace(/^\s+/, '');
+      }
+    }
+  }
+
+  return stack;
+}
+
+function boundStackText(text: string): string | undefined {
+  const trimmed = text.trim();
+
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const lines = trimmed.split('\n');
+  const limitedLines =
+    lines.length > MAX_STACK_LINES
+      ? [...lines.slice(0, MAX_STACK_LINES), '… (weitere Frames gekürzt)'].join('\n')
+      : trimmed;
+  const bounded = truncateText(limitedLines, MAX_STACK_LENGTH).trim();
+
+  return bounded || undefined;
+}
+
+function normalizeStack(
+  stack: string | undefined,
+  errorName: string,
+  originalRawMessage: string
+): string | undefined {
+  if (!stack) {
+    return undefined;
+  }
+
+  const withoutHeader = stripLeadingErrorFromStack(stack, errorName, originalRawMessage);
+  const sanitized = stripHtmlIfMarkup(withoutHeader);
+
+  return boundStackText(sanitized);
+}
+
+function getCodeFence(content: string): string {
+  let maxBacktickRun = 0;
+
+  for (const match of content.matchAll(/`+/g)) {
+    if (match[0].length > maxBacktickRun) {
+      maxBacktickRun = match[0].length;
+    }
+  }
+
+  return '`'.repeat(Math.max(MIN_CODE_FENCE_LENGTH, maxBacktickRun + 1));
+}
+
+function formatCodeFence(content: string, lang = 'text'): string {
+  const fence = getCodeFence(content);
+  return `${fence}${lang}\n${content}\n${fence}`;
+}
+
+export function formatDiagnosticMarkdown(
+  err: CapturedError,
+  options?: { maxLength?: number }
+): string {
   let typeLabel = `Laufzeitfehler (${err.errorName})`;
 
   if (err.kind === 'api') {
@@ -167,54 +322,125 @@ export function formatDiagnosticMarkdown(err: CapturedError): string {
     typeLabel = `Offline-Sync-Konflikt${err.status ? ` (HTTP ${err.status})` : ''}`;
   }
 
-  const lines: string[] = [
-    `### Fehlerdiagnose`,
-    `- **Zusammenfassung:** ${err.summary}`,
-    `- **Typ:** ${typeLabel}`,
-    `- **Fehlermeldung:** \`${err.errorName}: ${err.rawMessage}\``,
-  ];
+  const cleanSummary = normalizeSingleLine(err.summary, MAX_SUMMARY_LENGTH);
+  const initialCleanMessage = truncateText(
+    stripHtmlIfMarkup(err.rawMessage).trim() || 'Unbekannter Fehler',
+    MAX_RAW_MESSAGE_LENGTH
+  );
+  const cleanStack = normalizeStack(err.stack, err.errorName, err.rawMessage);
 
-  if (err.method || err.path) {
-    lines.push(`- **Endpunkt:** \`${[err.method, err.path].filter(Boolean).join(' ')}\``);
+  function buildMetadataMarkdown(messageText: string): string {
+    const normalizedCompare = messageText.replace(/\s+/g, ' ').trim();
+    const isRedundantLongMessage =
+      normalizedCompare.length > REDUNDANT_MESSAGE_THRESHOLD &&
+      cleanSummary.includes(normalizedCompare);
+
+    const lines: string[] = [
+      `### Fehlerdiagnose`,
+      `- **Zusammenfassung:** ${cleanSummary}`,
+      `- **Typ:** ${typeLabel}`,
+    ];
+
+    if (isRedundantLongMessage) {
+      lines.push(`- **Fehlermeldung:** \`${err.errorName}\` (siehe Zusammenfassung)`);
+    } else if (messageText.includes('\n') || messageText.includes('`')) {
+      lines.push(`- **Fehlermeldung:** \`${err.errorName}\``, formatCodeFence(messageText, 'text'));
+    } else {
+      lines.push(`- **Fehlermeldung:** \`${err.errorName}: ${messageText}\``);
+    }
+
+    if (err.method || err.path) {
+      lines.push(`- **Endpunkt:** \`${[err.method, err.path].filter(Boolean).join(' ')}\``);
+    }
+
+    if (err.route) {
+      lines.push(`- **Route:** \`${err.route}\``);
+    }
+
+    if (err.componentInfo) {
+      lines.push(`- **Komponente / Hook:** \`${err.componentInfo}\``);
+    }
+
+    lines.push(`- **Zeitpunkt:** ${err.timestamp}`);
+
+    if (err.appVersion) {
+      lines.push(`- **Version:** ${err.appVersion}`);
+    }
+
+    lines.push(`- **Online-Status:** ${err.online ? 'Online' : 'Offline'}`);
+
+    return lines.join('\n');
   }
 
-  if (err.route) {
-    lines.push(`- **Route:** \`${err.route}\``);
+  let metadataMarkdown = buildMetadataMarkdown(initialCleanMessage);
+  const maxLength = options?.maxLength;
+
+  if (maxLength !== undefined && metadataMarkdown.length > maxLength) {
+    const overflow = metadataMarkdown.length - maxLength;
+    const shortenedMessage = truncateText(
+      initialCleanMessage,
+      Math.max(0, initialCleanMessage.length - overflow)
+    );
+    const candidate = buildMetadataMarkdown(shortenedMessage || '…');
+
+    if (candidate.length < metadataMarkdown.length) {
+      metadataMarkdown = candidate;
+    }
+
+    if (metadataMarkdown.length > maxLength) {
+      const minimalCandidate = buildMetadataMarkdown('…');
+
+      if (minimalCandidate.length < metadataMarkdown.length) {
+        metadataMarkdown = minimalCandidate;
+      }
+    }
+
+    if (metadataMarkdown.length > maxLength) {
+      metadataMarkdown = truncateText(metadataMarkdown, maxLength);
+    }
   }
 
-  if (err.componentInfo) {
-    lines.push(`- **Komponente / Hook:** \`${err.componentInfo}\``);
+  if (!cleanStack) {
+    return metadataMarkdown;
   }
 
-  lines.push(`- **Zeitpunkt:** ${err.timestamp}`);
+  const stackBlock = formatCodeFence(cleanStack, 'text');
+  const fullMarkdown = `${metadataMarkdown}${STACK_BLOCK_SEPARATOR}${stackBlock}`;
 
-  if (err.appVersion) {
-    lines.push(`- **Version:** ${err.appVersion}`);
+  if (maxLength === undefined || fullMarkdown.length <= maxLength) {
+    return fullMarkdown;
   }
 
-  lines.push(`- **Online-Status:** ${err.online ? 'Online' : 'Offline'}`);
+  const stackFence = getCodeFence(cleanStack);
+  const stackWrapperOverhead =
+    STACK_BLOCK_SEPARATOR.length + `${stackFence}text\n\n${stackFence}`.length;
+  const availableStackBudget = maxLength - metadataMarkdown.length - stackWrapperOverhead;
 
-  if (err.stack) {
-    lines.push('', '```text', err.stack.trim(), '```');
+  if (availableStackBudget < MIN_STACK_BUDGET) {
+    return metadataMarkdown;
   }
 
-  return lines.join('\n');
+  const boundedStack = truncateText(cleanStack, availableStackBudget);
+  return `${metadataMarkdown}${STACK_BLOCK_SEPARATOR}${formatCodeFence(boundedStack, 'text')}`;
 }
 
 export function buildFeedbackPrefill(err: CapturedError): { title: string; description: string } {
-  const diag = formatDiagnosticMarkdown(err);
+  const prefix = [
+    '**Was hast du gerade gemacht, als der Fehler auftrat?**',
+    '',
+    '',
+    '<details>',
+    '<summary>Technische Fehlerdiagnose</summary>',
+    '',
+    '',
+  ].join('\n');
+  const suffix = '\n</details>';
+  const maxDiagLength = MAX_FEEDBACK_DESCRIPTION_PREFILL_LENGTH - prefix.length - suffix.length;
+  const diag = formatDiagnosticMarkdown(err, { maxLength: maxDiagLength });
+
   return {
-    title: err.summary.slice(0, MAX_FEEDBACK_TITLE_LENGTH),
-    description: [
-      '**Was hast du gerade gemacht, als der Fehler auftrat?**',
-      '',
-      '',
-      '<details>',
-      '<summary>Technische Fehlerdiagnose</summary>',
-      '',
-      diag,
-      '</details>',
-    ].join('\n'),
+    title: normalizeSingleLine(err.summary, MAX_FEEDBACK_TITLE_LENGTH),
+    description: `${prefix}${diag}${suffix}`,
   };
 }
 
@@ -310,13 +536,31 @@ function resolveErrorDetails(
   const kind: 'api' | 'runtime' | 'sync' =
     opts.kind ?? (isApi || status !== undefined ? 'api' : 'runtime');
 
-  let stack = err instanceof Error ? err.stack : undefined;
-  const dataDetails = extractApiDataDetails(err);
+  const errorName = extractErrorName(err, isApi);
+  const originalRawMessage = extractRawMessage(err);
+  const rawMessage = truncateText(
+    stripHtmlIfMarkup(originalRawMessage).trim() || 'Unbekannter Fehler',
+    MAX_RAW_MESSAGE_LENGTH
+  );
 
-  if (dataDetails && (!stack || !stack.includes(dataDetails))) {
-    stack = stack
-      ? `${stack}\n\nResponse Details:\n${dataDetails}`
-      : `Response Details:\n${dataDetails}`;
+  let stack = normalizeStack(
+    err instanceof Error ? err.stack : undefined,
+    errorName,
+    originalRawMessage
+  );
+  const rawDataDetails = extractApiDataDetails(err);
+  const dataDetails = rawDataDetails
+    ? truncateText(stripHtmlIfMarkup(rawDataDetails), MAX_DATA_DETAILS_LENGTH)
+    : undefined;
+
+  if (
+    dataDetails &&
+    !rawMessage.includes(dataDetails) &&
+    (!stack || !stack.includes(dataDetails))
+  ) {
+    const detailsBlock = `Response Details:\n${dataDetails}`;
+    const combined = stack ? `${detailsBlock}\n\n${stack}` : detailsBlock;
+    stack = boundStackText(combined);
   }
 
   return {
@@ -324,8 +568,8 @@ function resolveErrorDetails(
     method,
     path,
     kind,
-    errorName: extractErrorName(err, isApi),
-    rawMessage: extractRawMessage(err),
+    errorName,
+    rawMessage,
     stack,
   };
 }
@@ -451,8 +695,9 @@ export function createCapturedError(
     err,
     opts
   );
-  const summary =
+  const rawSummary =
     opts.summaryOverride?.trim() || buildSummary(kind, rawMessage, opts.context, status);
+  const summary = normalizeSingleLine(rawSummary, MAX_SUMMARY_LENGTH);
   const route =
     typeof window !== 'undefined' ? window.location.pathname + window.location.search : undefined;
   const online = typeof navigator !== 'undefined' ? navigator.onLine : true;

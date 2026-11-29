@@ -166,6 +166,9 @@ describe('useRouteCalculation composable', () => {
     expect(routeCalculationErrorDetails.value).not.toBeNull();
     expect(routeCalculationErrorDetails.value?.summary).toContain('Routenberechnung (Auto)');
     expect(routeCalculationErrorDetails.value?.rawMessage).toContain('OpenRouteService HTTP 404');
+    expect(routeCalculationErrorDetails.value?.rawMessage).not.toContain(
+      'keine befahrbare Straße gefunden'
+    );
 
     resetToDirectLine();
     expect(routeCalculationError.value).toBeNull();

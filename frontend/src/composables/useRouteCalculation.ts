@@ -373,9 +373,9 @@ export function useRouteCalculation(options: UseRouteCalculationOptions) {
 
       if (!res.supported || !res.routes?.length) {
         const message = res.reason || 'Keine Route gefunden';
-        const diagnosticPayload = res.details
-          ? `${message}\n\n${res.details}`
-          : `${message}\nKoordinaten: [${from.lat}, ${from.lng}] -> [${to.lat}, ${to.lng}]`;
+        const diagnosticPayload =
+          res.details ||
+          `${message}\nKoordinaten: [${from.lat}, ${from.lng}] -> [${to.lat}, ${to.lng}]`;
         routeCalculationError.value = message;
         routeCalculationErrorDetails.value = createCapturedError(new Error(diagnosticPayload), {
           kind: 'api',

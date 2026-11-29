@@ -275,6 +275,54 @@ export function haversineDistanceKm(from: RouteCoordinates, to: RouteCoordinates
   return EARTH_RADIUS_KM * centralAngle;
 }
 
+const MAX_ORS_REASON_TEXT_LENGTH = 200;
+const MAX_ORS_DETAIL_TEXT_LENGTH = 500;
+const HTML_RESPONSE_PATTERN =
+  /<(?:!doctype\s+html|html|head|body|title|h[1-6]|div|p|style|script)\b/i;
+const HTML_ENTITY_MAP: Record<string, string> = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&copy;': '©',
+};
+const HTML_ENTITY_PATTERN = /&(?:nbsp|amp|lt|gt|quot|#39|apos|copy);/gi;
+
+function decodeHtmlEntities(text: string): string {
+  return text.replace(
+    HTML_ENTITY_PATTERN,
+    (entity) => HTML_ENTITY_MAP[entity.toLowerCase()] ?? entity
+  );
+}
+
+function formatUpstreamErrorText(rawText: string, maxLength: number): string {
+  const trimmed = rawText.trim();
+
+  if (!trimmed) {
+    return '';
+  }
+
+  let normalized = trimmed;
+
+  if (HTML_RESPONSE_PATTERN.test(trimmed)) {
+    const stripped = trimmed
+      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, ' ')
+      .replace(/<style\b[^>]*>[\s\S]*?(?:<\/style\s*>|$)/gi, ' ')
+      .replace(/<!--[\s\S]*?(?:--!?>|$)/g, ' ')
+      .replace(/<\/?[a-z!][^>]*(?:>|$)/gi, ' ');
+    normalized = decodeHtmlEntities(stripped).replace(/\s+/g, ' ').trim();
+  }
+
+  if (!normalized || normalized.length <= maxLength) {
+    return normalized;
+  }
+
+  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
 function parseOrsError(rawText: string): OrsErrorInfo {
   if (!rawText) {
     return {};
@@ -335,7 +383,8 @@ function formatOrsFailureReason(failure: OrsFailureSnapshot, profile: string): s
     return `OpenRouteService-Fehler (${failure.status}): ${failure.parsed.message}`;
   }
 
-  const fallbackText = failure.rawText || failure.statusText || 'Unbekannter Fehler';
+  const sanitizedFallback = formatUpstreamErrorText(failure.rawText, MAX_ORS_REASON_TEXT_LENGTH);
+  const fallbackText = sanitizedFallback || failure.statusText || 'Unbekannter Fehler';
   return `OpenRouteService meldete Fehler (${failure.status}): ${fallbackText}`;
 }
 
@@ -500,7 +549,9 @@ export async function getDirections(params: DirectionsParams): Promise<Direction
         parsed: {},
       };
       const reason = formatOrsFailureReason(resolvedFailure, profile);
-      const rawDetail = resolvedFailure.rawText || resolvedFailure.statusText;
+      const rawDetail =
+        formatUpstreamErrorText(resolvedFailure.rawText, MAX_ORS_DETAIL_TEXT_LENGTH) ||
+        resolvedFailure.statusText;
       const details = [
         `Profil: ${profile} (${normalizedPref})`,
         `Koordinaten: [${fromLat}, ${fromLng}] -> [${toLat}, ${toLng}]`,
