@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { db, ensureDefaultSharedBudget } from '../db/index.js';
+import { db, resolveExpenseBudgetId } from '../db/index.js';
 import { fetchPlacePreview, resolveLatLng, tilePreviewUrl } from '../utils/mapsLink.js';
 import {
   isBookingLinkUrl,
@@ -135,7 +135,11 @@ function planBudgetExpense({
   const expenseNote = isAccommodation
     ? 'Automatisch aus Unterkunft-Eintrag'
     : 'Automatisch aus Spot-Eintrag';
-  const sharedBudgetId = ensureDefaultSharedBudget(tripId);
+  const targetBudgetId = resolveExpenseBudgetId(
+    tripId,
+    existingBudgetExpenseId,
+    body.paid_by_user_id
+  );
 
   if (existingBudgetExpenseId) {
     db.prepare(
@@ -147,7 +151,7 @@ function planBudgetExpense({
       body.paid_by_user_id,
       expenseDate,
       expenseNote,
-      sharedBudgetId,
+      targetBudgetId,
       existingBudgetExpenseId
     );
     return { budgetExpenseId: existingBudgetExpenseId, staleIdToDelete: null };
@@ -166,7 +170,7 @@ function planBudgetExpense({
       body.paid_by_user_id,
       expenseDate,
       expenseNote,
-      sharedBudgetId
+      targetBudgetId
     );
   return { budgetExpenseId: result.lastInsertRowid as number, staleIdToDelete: null };
 }

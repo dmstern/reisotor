@@ -54,7 +54,14 @@ describe('trip categories routes', () => {
     expect(created.icon).toBe('scuba-diving');
     expect(created.color).toBe('#0ea5e9');
 
-    // 2. Lege eine Ausgabe mit dieser Kategorie an
+    // 2. Standardbudget abrufen und eine Ausgabe mit dieser Kategorie anlegen
+    const budgetsRes = await app.inject({
+      method: 'GET',
+      url: `/api/budget/budgets?trip_id=${tripId}`,
+      headers: { cookie: user.cookie },
+    });
+    const budgetId = budgetsRes.json()[0].id as number;
+
     const expenseRes = await app.inject({
       method: 'POST',
       url: '/api/budget',
@@ -64,6 +71,7 @@ describe('trip categories routes', () => {
         title: 'Open Water Kurs',
         category: 'Tauchkurzz',
         amount: 250,
+        budget_id: budgetId,
       },
     });
     expect(expenseRes.statusCode).toBe(201);
@@ -148,7 +156,7 @@ describe('trip categories routes', () => {
       headers: { cookie: user.cookie },
       payload: {
         type: 'expense',
-        name: 'Flug & Anreise',
+        name: 'An- & Abreise',
         is_hidden: true,
       },
     });
@@ -160,7 +168,7 @@ describe('trip categories routes', () => {
       headers: { cookie: user.cookie },
     });
     const cats = getRes.json().categories;
-    const flugCat = cats.find((c: { name: string }) => c.name === 'Flug & Anreise');
+    const flugCat = cats.find((c: { name: string }) => c.name === 'An- & Abreise');
     expect(flugCat?.is_hidden).toBe(1);
 
     // Wieder einblenden
@@ -170,7 +178,7 @@ describe('trip categories routes', () => {
       headers: { cookie: user.cookie },
       payload: {
         type: 'expense',
-        name: 'Flug & Anreise',
+        name: 'An- & Abreise',
         is_hidden: false,
       },
     });
@@ -183,7 +191,7 @@ describe('trip categories routes', () => {
     });
     const flugCat2 = getRes2
       .json()
-      .categories.find((c: { name: string }) => c.name === 'Flug & Anreise');
+      .categories.find((c: { name: string }) => c.name === 'An- & Abreise');
     expect(flugCat2?.is_hidden).toBe(0);
   });
 

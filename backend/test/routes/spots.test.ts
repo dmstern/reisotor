@@ -486,7 +486,7 @@ describe('spots route coordinate preservation', () => {
         .json()
         .find((item: { id: number }) => item.id === updatedPaid.budget_expense_id);
       expect(linkedExpense).toBeDefined();
-      expect(linkedExpense.category).toBe('Kultur & Sehenswürdigkeiten');
+      expect(linkedExpense.category).toBe('Aktivitäten & Ausflüge');
       expect(linkedExpense.amount).toBe(22);
       expect(linkedExpense.date).toBe('2026-06-03');
       expect(linkedExpense.paid_by_user_id).toBe(userId);
@@ -577,7 +577,7 @@ describe('spots route coordinate preservation', () => {
         .json()
         .find((item: { id: number }) => item.id === spot.budget_expense_id);
       expect(restoredExpense).toBeDefined();
-      expect(restoredExpense.category).toBe('Tickets & Events');
+      expect(restoredExpense.category).toBe('Aktivitäten & Ausflüge');
     });
   });
 });

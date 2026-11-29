@@ -1,17 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import type Database from 'better-sqlite3';
 import { buildTestApp } from '../helpers/buildTestApp.js';
 
-// Regressionsnetz für die Budget-Routen (bisher komplett ungetestet): CRUD + Mitgliedschafts-Gating,
-// die neuen Validierungen (positive Beträge, unterschiedliche/Mitglieds-Transfer-Parteien) und -
-// als Kernstück - die echte Privatsphäre privater Budget-Töpfe (siehe CLAUDE.md/Plan: "nicht nur
-// ein UI-Label").
 describe('budget routes', () => {
   let app: FastifyInstance;
+  let db: Database.Database;
 
   beforeAll(async () => {
     const built = await buildTestApp();
     app = built.app;
+    db = built.db;
   });
 
   async function register(username: string, email: string) {
@@ -45,36 +44,44 @@ describe('budget routes', () => {
     expect(res.statusCode).toBe(201);
   }
 
-  // Baut einen Trip mit zwei Mitgliedern für Tests, die Mitgliedschaft/Privatsphäre zwischen zwei
-  // Personen prüfen müssen. `prefix` sorgt für eindeutige Nutzernamen/E-Mails über alle Tests der
-  // Datei hinweg (beforeAll-Isolation, siehe CLAUDE.md).
+  async function getDefaultBudgetId(cookie: string, tripId: number) {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/budget/budgets?trip_id=${tripId}`,
+      headers: { cookie },
+    });
+    return res.json()[0].id as number;
+  }
+
   async function setupTripWithTwoMembers(prefix: string) {
     const owner = await register(`${prefix}owner`, `${prefix}owner@example.com`);
     const member = await register(`${prefix}member`, `${prefix}member@example.com`);
     const tripId = await createTrip(owner.cookie, `${prefix} Trip`);
     await invite(owner.cookie, tripId, member.userId);
-    return { owner, member, tripId };
+    const defaultBudgetId = await getDefaultBudgetId(owner.cookie, tripId);
+    return { owner, member, tripId, defaultBudgetId };
   }
 
   describe('expenses CRUD + validation', () => {
     it('lets a trip member create, update and soft-delete an expense; rejects non-members', async () => {
-      const { owner, tripId } = await setupTripWithTwoMembers('exp1');
+      const { owner, tripId, defaultBudgetId } = await setupTripWithTwoMembers('exp1');
       const outsider = await register('exp1outsider', 'exp1outsider@example.com');
 
       const create = await app.inject({
         method: 'POST',
         url: '/api/budget',
         headers: { cookie: owner.cookie },
-        payload: { trip_id: tripId, title: 'Zug', amount: 42 },
+        payload: { trip_id: tripId, title: 'Zug', amount: 42, budget_id: defaultBudgetId },
       });
       expect(create.statusCode).toBe(201);
+      expect(create.json().budget_id).toBe(defaultBudgetId);
       const expenseId = create.json().id;
 
       const outsiderCreate = await app.inject({
         method: 'POST',
         url: '/api/budget',
         headers: { cookie: outsider.cookie },
-        payload: { trip_id: tripId, title: 'Fremd', amount: 10 },
+        payload: { trip_id: tripId, title: 'Fremd', amount: 10, budget_id: defaultBudgetId },
       });
       expect(outsiderCreate.statusCode).toBe(403);
 
@@ -82,7 +89,12 @@ describe('budget routes', () => {
         method: 'PUT',
         url: `/api/budget/${expenseId}`,
         headers: { cookie: owner.cookie },
-        payload: { trip_id: tripId, title: 'Zug 2. Klasse', amount: 45 },
+        payload: {
+          trip_id: tripId,
+          title: 'Zug 2. Klasse',
+          amount: 45,
+          budget_id: defaultBudgetId,
+        },
       });
       expect(update.statusCode).toBe(200);
       expect(update.json().title).toBe('Zug 2. Klasse');
@@ -102,24 +114,67 @@ describe('budget routes', () => {
       expect(list.json().find((e: { id: number }) => e.id === expenseId)).toBeUndefined();
     });
 
+    it('requires a valid budget_id belonging to the same trip', async () => {
+      const { owner, tripId, defaultBudgetId } = await setupTripWithTwoMembers('exp_req');
+      const otherTripId = await createTrip(owner.cookie, 'Anderer Trip');
+      const otherBudgetId = await getDefaultBudgetId(owner.cookie, otherTripId);
+
+      const missingBudget = await app.inject({
+        method: 'POST',
+        url: '/api/budget',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, title: 'Ohne Budget', amount: 15 },
+      });
+      expect(missingBudget.statusCode).toBe(400);
+
+      const foreignBudget = await app.inject({
+        method: 'POST',
+        url: '/api/budget',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, title: 'Fremder Trip', amount: 15, budget_id: otherBudgetId },
+      });
+      expect(foreignBudget.statusCode).toBe(400);
+
+      const valid = await app.inject({
+        method: 'POST',
+        url: '/api/budget',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, title: 'Korrekt', amount: 15, budget_id: defaultBudgetId },
+      });
+      expect(valid.statusCode).toBe(201);
+
+      const updateMissing = await app.inject({
+        method: 'PUT',
+        url: `/api/budget/${valid.json().id}`,
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, title: 'Korrekt', amount: 20 },
+      });
+      expect(updateMissing.statusCode).toBe(400);
+    });
+
     it('rejects an expense amount of 0', async () => {
-      const { owner, tripId } = await setupTripWithTwoMembers('exp2');
+      const { owner, tripId, defaultBudgetId } = await setupTripWithTwoMembers('exp2');
       const res = await app.inject({
         method: 'POST',
         url: '/api/budget',
         headers: { cookie: owner.cookie },
-        payload: { trip_id: tripId, title: 'Ungueltig', amount: 0 },
+        payload: { trip_id: tripId, title: 'Ungueltig', amount: 0, budget_id: defaultBudgetId },
       });
       expect(res.statusCode).toBe(400);
     });
 
-    it('allows negative amounts for incomes and retrieves them correctly', async () => {
-      const { owner, tripId } = await setupTripWithTwoMembers('exp2income');
+    it('allows negative amounts for refunds/credits and retrieves them correctly', async () => {
+      const { owner, tripId, defaultBudgetId } = await setupTripWithTwoMembers('exp2income');
       const create = await app.inject({
         method: 'POST',
         url: '/api/budget',
         headers: { cookie: owner.cookie },
-        payload: { trip_id: tripId, title: 'Zuschuss von Oma', amount: -100 },
+        payload: {
+          trip_id: tripId,
+          title: 'Kaution zurück',
+          amount: -100,
+          budget_id: defaultBudgetId,
+        },
       });
       expect(create.statusCode).toBe(201);
       expect(create.json().amount).toBe(-100);
@@ -130,7 +185,7 @@ describe('budget routes', () => {
         headers: { cookie: owner.cookie },
       });
       expect(list.statusCode).toBe(200);
-      const found = list.json().find((e: { title: string }) => e.title === 'Zuschuss von Oma');
+      const found = list.json().find((e: { title: string }) => e.title === 'Kaution zurück');
       expect(found).toBeDefined();
       expect(found.amount).toBe(-100);
     });
@@ -191,28 +246,9 @@ describe('budget routes', () => {
       });
       expect(valid.statusCode).toBe(201);
     });
-
-    it('rejects a negative category allocation amount', async () => {
-      const { owner, tripId } = await setupTripWithTwoMembers('exp4');
-      const budgetRes = await app.inject({
-        method: 'POST',
-        url: '/api/budget/budgets',
-        headers: { cookie: owner.cookie },
-        payload: { trip_id: tripId, name: 'Gemeinsam' },
-      });
-      const budgetId = budgetRes.json().id;
-
-      const res = await app.inject({
-        method: 'PUT',
-        url: '/api/budget/allocations',
-        headers: { cookie: owner.cookie },
-        payload: { budget_id: budgetId, category: 'Essen', amount: -1 },
-      });
-      expect(res.statusCode).toBe(400);
-    });
   });
 
-  describe('target_amount (einfacher Modus)', () => {
+  describe('target_amount', () => {
     it('persists a target_amount and round-trips it via GET', async () => {
       const { owner, tripId } = await setupTripWithTwoMembers('ta1');
       const create = await app.inject({
@@ -250,7 +286,7 @@ describe('budget routes', () => {
         method: 'POST',
         url: '/api/budget/budgets',
         headers: { cookie: owner.cookie },
-        payload: { trip_id: tripId, name: 'Detailliert' },
+        payload: { trip_id: tripId, name: 'Ohne Limit' },
       });
       expect(res.json().target_amount).toBeNull();
     });
@@ -279,8 +315,222 @@ describe('budget routes', () => {
     });
   });
 
+  describe('safe budget deletion without privacy leaks', () => {
+    it('protects the last remaining budget and last shared budget needed by members', async () => {
+      const { owner, member, tripId, defaultBudgetId } = await setupTripWithTwoMembers('delprot');
+
+      // Nur 1 Budget im Urlaub -> Löschen blockiert
+      const delOnly = await app.inject({
+        method: 'DELETE',
+        url: `/api/budget/budgets/${defaultBudgetId}`,
+        headers: { cookie: owner.cookie },
+      });
+      expect(delOnly.statusCode).toBe(400);
+
+      // Owner legt privates Budget an -> Member hat noch keins -> gemeinsames Budget weiter geschützt
+      const ownerPriv = await app.inject({
+        method: 'POST',
+        url: '/api/budget/budgets',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, name: 'Owner Privat', owner_id: owner.userId },
+      });
+      expect(ownerPriv.statusCode).toBe(201);
+
+      const delSharedWhileMemberHasNone = await app.inject({
+        method: 'DELETE',
+        url: `/api/budget/budgets/${defaultBudgetId}`,
+        headers: { cookie: owner.cookie },
+      });
+      expect(delSharedWhileMemberHasNone.statusCode).toBe(400);
+
+      // Sobald auch Member ein privates Budget hat, darf das gemeinsame gelöscht werden
+      const memberPriv = await app.inject({
+        method: 'POST',
+        url: '/api/budget/budgets',
+        headers: { cookie: member.cookie },
+        payload: { trip_id: tripId, name: 'Member Privat', owner_id: member.userId },
+      });
+      expect(memberPriv.statusCode).toBe(201);
+
+      const delSharedNowAllowed = await app.inject({
+        method: 'DELETE',
+        url: `/api/budget/budgets/${defaultBudgetId}`,
+        headers: { cookie: owner.cookie },
+      });
+      expect(delSharedNowAllowed.statusCode).toBe(204);
+    });
+
+    it('returns 409 on non-empty budget and supports moving expenses vs. deleting them without NULL leaks', async () => {
+      const { owner, tripId, defaultBudgetId } = await setupTripWithTwoMembers('delmode');
+
+      const secondBudget = await app.inject({
+        method: 'POST',
+        url: '/api/budget/budgets',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, name: 'Privater Topf', owner_id: owner.userId },
+      });
+      const privateBudgetId = secondBudget.json().id as number;
+
+      const thirdBudget = await app.inject({
+        method: 'POST',
+        url: '/api/budget/budgets',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, name: 'Zweites Privatbudget', owner_id: owner.userId },
+      });
+      const thirdBudgetId = thirdBudget.json().id as number;
+
+      // Aktive Ausgabe + Papierkorb-Ausgabe in privateBudgetId
+      const expActive = await app.inject({
+        method: 'POST',
+        url: '/api/budget',
+        headers: { cookie: owner.cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Aktive Privatausgabe',
+          amount: 33,
+          budget_id: privateBudgetId,
+        },
+      });
+      const expTrashed = await app.inject({
+        method: 'POST',
+        url: '/api/budget',
+        headers: { cookie: owner.cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Gelöschte Privatausgabe',
+          amount: 12,
+          budget_id: privateBudgetId,
+        },
+      });
+      await app.inject({
+        method: 'DELETE',
+        url: `/api/budget/${expTrashed.json().id}`,
+        headers: { cookie: owner.cookie },
+      });
+
+      // Ohne Option -> 409 Conflict mit expense_count: 1
+      const conflictRes = await app.inject({
+        method: 'DELETE',
+        url: `/api/budget/budgets/${privateBudgetId}`,
+        headers: { cookie: owner.cookie },
+      });
+      expect(conflictRes.statusCode).toBe(409);
+      expect(conflictRes.json().expense_count).toBe(1);
+
+      // Option A: Verschieben nach thirdBudgetId (aktiv + Papierkorb werden verschoben)
+      const moveRes = await app.inject({
+        method: 'DELETE',
+        url: `/api/budget/budgets/${privateBudgetId}?target_budget_id=${thirdBudgetId}`,
+        headers: { cookie: owner.cookie },
+      });
+      expect(moveRes.statusCode).toBe(204);
+
+      const movedActive = db
+        .prepare('SELECT budget_id FROM budget_items WHERE id = ?')
+        .get(expActive.json().id) as { budget_id: number | null };
+      const movedTrashed = db
+        .prepare('SELECT budget_id FROM budget_items WHERE id = ?')
+        .get(expTrashed.json().id) as { budget_id: number | null };
+      expect(movedActive.budget_id).toBe(thirdBudgetId);
+      expect(movedTrashed.budget_id).toBe(thirdBudgetId);
+
+      // Option B: Mitlöschen (delete_expenses=true) inkl. Lösen eines verknüpften Spot-FKs
+      const spotRes = await app.inject({
+        method: 'POST',
+        url: '/api/spots',
+        headers: { cookie: owner.cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Spot in Zweitbudget',
+          category: 'Restaurant',
+          amount: 25,
+          paid_by_user_id: owner.userId,
+        },
+      });
+      const spotExpenseId = spotRes.json().budget_expense_id as number;
+      await app.inject({
+        method: 'PUT',
+        url: `/api/budget/${spotExpenseId}`,
+        headers: { cookie: owner.cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Spot in Zweitbudget',
+          amount: 25,
+          budget_id: thirdBudgetId,
+        },
+      });
+
+      const deleteAllRes = await app.inject({
+        method: 'DELETE',
+        url: `/api/budget/budgets/${thirdBudgetId}?delete_expenses=true`,
+        headers: { cookie: owner.cookie },
+      });
+      expect(deleteAllRes.statusCode).toBe(204);
+
+      expect(
+        db.prepare('SELECT id FROM budget_items WHERE id = ?').get(expActive.json().id)
+      ).toBeUndefined();
+      expect(
+        db.prepare('SELECT id FROM budget_items WHERE id = ?').get(spotExpenseId)
+      ).toBeUndefined();
+      const spotAfter = db
+        .prepare('SELECT budget_expense_id FROM spots WHERE id = ?')
+        .get(spotRes.json().id) as { budget_expense_id: number | null };
+      expect(spotAfter.budget_expense_id).toBeNull();
+
+      // Default-Budget bleibt intakt
+      const remaining = db.prepare('SELECT id FROM budgets WHERE id = ?').get(defaultBudgetId);
+      expect(remaining).toBeDefined();
+    });
+
+    it('purges private budget expenses when deleting a user so they never leak via SET NULL', async () => {
+      const admin = await register('deluser_admin', 'deluser_admin@example.com');
+      db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(admin.userId);
+      const victim = await register('deluser_victim', 'deluser_victim@example.com');
+      const tripId = await createTrip(admin.cookie, 'Account Delete Trip');
+      await invite(admin.cookie, tripId, victim.userId);
+
+      const privBudget = await app.inject({
+        method: 'POST',
+        url: '/api/budget/budgets',
+        headers: { cookie: victim.cookie },
+        payload: { trip_id: tripId, name: 'Geheimbudget', owner_id: victim.userId },
+      });
+      const privBudgetId = privBudget.json().id as number;
+
+      const privExp = await app.inject({
+        method: 'POST',
+        url: '/api/budget',
+        headers: { cookie: victim.cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Sehr geheim',
+          amount: 77,
+          budget_id: privBudgetId,
+        },
+      });
+      const privExpId = privExp.json().id as number;
+
+      const delUserRes = await app.inject({
+        method: 'DELETE',
+        url: `/api/users/${victim.userId}`,
+        headers: { cookie: admin.cookie },
+      });
+      expect(delUserRes.statusCode).toBe(204);
+
+      // Darf nicht mit budget_id = NULL übrig bleiben und im geteilten Budget auftauchen
+      expect(db.prepare('SELECT id FROM budget_items WHERE id = ?').get(privExpId)).toBeUndefined();
+      const remainingExpenses = await app.inject({
+        method: 'GET',
+        url: `/api/budget?trip_id=${tripId}`,
+        headers: { cookie: admin.cookie },
+      });
+      expect(remainingExpenses.json().some((e: { id: number }) => e.id === privExpId)).toBe(false);
+    });
+  });
+
   describe('private budget privacy', () => {
-    it('hides a private budget, its allocations and its expenses from every other member', async () => {
+    it('hides a private budget and its expenses from every other member', async () => {
       const { owner, member, tripId } = await setupTripWithTwoMembers('priv1');
 
       const privateBudget = await app.inject({
@@ -290,14 +540,6 @@ describe('budget routes', () => {
         payload: { trip_id: tripId, name: 'Mein Taschengeld', owner_id: owner.userId },
       });
       const privateBudgetId = privateBudget.json().id;
-
-      const allocation = await app.inject({
-        method: 'PUT',
-        url: '/api/budget/allocations',
-        headers: { cookie: owner.cookie },
-        payload: { budget_id: privateBudgetId, category: 'Souvenirs', amount: 50 },
-      });
-      expect(allocation.statusCode).toBe(200);
 
       const expense = await app.inject({
         method: 'POST',
@@ -313,22 +555,12 @@ describe('budget routes', () => {
       expect(expense.statusCode).toBe(201);
       const expenseId = expense.json().id;
 
-      // Besitzer sieht alles.
       const ownerBudgets = await app.inject({
         method: 'GET',
         url: `/api/budget/budgets?trip_id=${tripId}`,
         headers: { cookie: owner.cookie },
       });
       expect(ownerBudgets.json().some((b: { id: number }) => b.id === privateBudgetId)).toBe(true);
-
-      const ownerAllocations = await app.inject({
-        method: 'GET',
-        url: `/api/budget/allocations?trip_id=${tripId}`,
-        headers: { cookie: owner.cookie },
-      });
-      expect(
-        ownerAllocations.json().some((a: { budget_id: number }) => a.budget_id === privateBudgetId)
-      ).toBe(true);
 
       const ownerExpenses = await app.inject({
         method: 'GET',
@@ -337,7 +569,6 @@ describe('budget routes', () => {
       });
       expect(ownerExpenses.json().some((e: { id: number }) => e.id === expenseId)).toBe(true);
 
-      // Zweites Mitglied sieht nichts davon.
       const memberBudgets = await app.inject({
         method: 'GET',
         url: `/api/budget/budgets?trip_id=${tripId}`,
@@ -347,15 +578,6 @@ describe('budget routes', () => {
         false
       );
 
-      const memberAllocations = await app.inject({
-        method: 'GET',
-        url: `/api/budget/allocations?trip_id=${tripId}`,
-        headers: { cookie: member.cookie },
-      });
-      expect(
-        memberAllocations.json().some((a: { budget_id: number }) => a.budget_id === privateBudgetId)
-      ).toBe(false);
-
       const memberExpenses = await app.inject({
         method: 'GET',
         url: `/api/budget?trip_id=${tripId}`,
@@ -364,7 +586,7 @@ describe('budget routes', () => {
       expect(memberExpenses.json().some((e: { id: number }) => e.id === expenseId)).toBe(false);
     });
 
-    it('rejects write access to a private budget/allocation/expense from a non-owner member', async () => {
+    it('rejects write access to a private budget/expense from a non-owner member', async () => {
       const { owner, member, tripId } = await setupTripWithTwoMembers('priv2');
 
       const privateBudget = await app.inject({
@@ -374,14 +596,6 @@ describe('budget routes', () => {
         payload: { trip_id: tripId, name: 'Privat', owner_id: owner.userId },
       });
       const privateBudgetId = privateBudget.json().id;
-
-      const allocation = await app.inject({
-        method: 'PUT',
-        url: '/api/budget/allocations',
-        headers: { cookie: owner.cookie },
-        payload: { budget_id: privateBudgetId, category: 'Sonstiges', amount: 30 },
-      });
-      const allocationId = allocation.json().id;
 
       const expense = await app.inject({
         method: 'POST',
@@ -410,21 +624,6 @@ describe('budget routes', () => {
         headers: { cookie: member.cookie },
       });
       expect(deleteAttempt.statusCode).toBe(403);
-
-      const allocationEditAttempt = await app.inject({
-        method: 'PUT',
-        url: '/api/budget/allocations',
-        headers: { cookie: member.cookie },
-        payload: { budget_id: privateBudgetId, category: 'Sonstiges', amount: 99 },
-      });
-      expect(allocationEditAttempt.statusCode).toBe(403);
-
-      const allocationDeleteAttempt = await app.inject({
-        method: 'DELETE',
-        url: `/api/budget/allocations/${allocationId}`,
-        headers: { cookie: member.cookie },
-      });
-      expect(allocationDeleteAttempt.statusCode).toBe(403);
 
       const expenseEditAttempt = await app.inject({
         method: 'PUT',
@@ -455,7 +654,7 @@ describe('budget routes', () => {
       expect(newExpenseIntoPrivateBudget.statusCode).toBe(403);
     });
 
-    it('keeps a shared budget and a legacy expense without budget_id visible to every member', async () => {
+    it('keeps a shared budget and its expenses visible to every member', async () => {
       const { owner, member, tripId } = await setupTripWithTwoMembers('priv3');
 
       const sharedBudget = await app.inject({
@@ -466,13 +665,18 @@ describe('budget routes', () => {
       });
       const sharedBudgetId = sharedBudget.json().id;
 
-      const legacyExpense = await app.inject({
+      const sharedExpense = await app.inject({
         method: 'POST',
         url: '/api/budget',
         headers: { cookie: owner.cookie },
-        payload: { trip_id: tripId, title: 'Alt-Ausgabe', amount: 12 },
+        payload: {
+          trip_id: tripId,
+          title: 'Gemeinsame Ausgabe',
+          amount: 12,
+          budget_id: sharedBudgetId,
+        },
       });
-      const legacyExpenseId = legacyExpense.json().id;
+      const sharedExpenseId = sharedExpense.json().id;
 
       for (const cookie of [owner.cookie, member.cookie]) {
         const budgets = await app.inject({
@@ -487,7 +691,7 @@ describe('budget routes', () => {
           url: `/api/budget?trip_id=${tripId}`,
           headers: { cookie },
         });
-        expect(expenses.json().some((e: { id: number }) => e.id === legacyExpenseId)).toBe(true);
+        expect(expenses.json().some((e: { id: number }) => e.id === sharedExpenseId)).toBe(true);
       }
     });
 

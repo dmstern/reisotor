@@ -1,5 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { db, TRASH_TABLES, hardDeleteTrashItems } from '../db/index.js';
+import {
+  db,
+  TRASH_TABLES,
+  hardDeleteTrashItems,
+  resolveDefaultBudgetForExpense,
+} from '../db/index.js';
 import { requireTripMember } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 
@@ -88,6 +93,7 @@ const TRASH_CONFIG: TrashConfig[] = [
           db.prepare(
             'UPDATE budget_items SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL'
           ).run(leg.budget_expense_id);
+          ensureRestoredBudgetExpenseHasBudget(leg.budget_expense_id);
         }
       }
     },
@@ -104,6 +110,7 @@ const TRASH_CONFIG: TrashConfig[] = [
     type: 'budget_item',
     table: 'budget_items',
     label: 'Ausgabe',
+    onRestore: (id) => ensureRestoredBudgetExpenseHasBudget(Number(id)),
     // Ausgaben aus einem fremden privaten Budget-Topf dürfen auch gelöscht nicht über den
     // Papierkorb an andere Mitglieder durchsickern (gleiche Regel wie bei GET /budget).
     listQuery: (tripId, userId) =>
@@ -145,6 +152,30 @@ const TRASH_CONFIG: TrashConfig[] = [
   },
 ];
 
+function ensureRestoredBudgetExpenseHasBudget(expenseId: number) {
+  const item = db
+    .prepare('SELECT id, trip_id, budget_id, paid_by_user_id FROM budget_items WHERE id = ?')
+    .get(expenseId) as
+    | { id: number; trip_id: number; budget_id: number | null; paid_by_user_id: number | null }
+    | undefined;
+
+  if (!item) {
+    return;
+  }
+
+  const validBudget =
+    item.budget_id != null
+      ? db
+          .prepare('SELECT id FROM budgets WHERE id = ? AND trip_id = ?')
+          .get(item.budget_id, item.trip_id)
+      : undefined;
+
+  if (!validBudget) {
+    const fallbackBudgetId = resolveDefaultBudgetForExpense(item.trip_id, item.paid_by_user_id);
+    db.prepare('UPDATE budget_items SET budget_id = ? WHERE id = ?').run(fallbackBudgetId, item.id);
+  }
+}
+
 function restoreLinkedBudgetExpense(table: string, id: string) {
   const row = db.prepare(`SELECT budget_expense_id FROM ${table} WHERE id = ?`).get(id) as
     { budget_expense_id: number | null } | undefined;
@@ -153,6 +184,7 @@ function restoreLinkedBudgetExpense(table: string, id: string) {
     db.prepare(
       'UPDATE budget_items SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL'
     ).run(row.budget_expense_id);
+    ensureRestoredBudgetExpenseHasBudget(row.budget_expense_id);
   }
 }
 
