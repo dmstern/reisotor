@@ -393,6 +393,7 @@ describe('SpotCard', () => {
     expect(listHtml).toContain('spot-list-row');
     expect(listHtml).toContain('Schloss Sanssouci');
     expect(listHtml).not.toContain('show-on-map-btn');
+    expect(listHtml).not.toContain('done-toggle');
 
     const expandedListHtml = await mountComponent({
       spot: mockSpot,
@@ -407,5 +408,6 @@ describe('SpotCard', () => {
     expect(expandedListHtml).toContain('is-list-expanded');
     expect(expandedListHtml).not.toContain('spot-list-row');
     expect(expandedListHtml).toContain('show-on-map-btn');
+    expect(expandedListHtml).toContain('done-toggle');
   });
 });

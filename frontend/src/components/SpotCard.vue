@@ -250,18 +250,7 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
           />
         </div>
 
-        <div
-          v-if="!isAccommodation || hasSpotCost || likeCount > 0 || comments.length > 0"
-          class="spot-list-meta"
-        >
-          <SpotDoneStatus
-            v-if="!isAccommodation"
-            :spot="spot"
-            :scheduled-date="scheduledDate"
-            :expanded="false"
-            @card-click="onCardClick"
-          />
-
+        <div v-if="hasSpotCost || likeCount > 0 || comments.length > 0" class="spot-list-meta">
           <Badge
             v-if="hasSpotCost"
             variant="default"
@@ -1080,6 +1069,7 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
   align-items: stretch;
   min-height: 4.5rem;
   height: auto;
+  width: auto;
   margin-inline: var(--space-2xs);
   border: var(--border-width) solid transparent;
   background: transparent !important;
@@ -1142,6 +1132,7 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
 }
 
 .spot-card.is-list-expanded {
+  width: auto;
   margin: var(--space-sm) var(--spots-col-pad, var(--space-lg));
 }
 
