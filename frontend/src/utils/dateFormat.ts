@@ -85,6 +85,23 @@ export function endOfWeek(date: Date): Date {
   return result;
 }
 
+/** Prüft, ob zwischen zwei aufeinanderfolgenden Tagen (`YYYY-MM-DD`) eine neue Kalenderwoche
+ *  beginnt – respektiert `calendarSettings.weekStart` (Montag oder Sonntag). */
+export function isNewWeek(prevDateStr: string | undefined, currDateStr: string): boolean {
+  if (!prevDateStr || !currDateStr) {
+    return false;
+  }
+
+  const prevDate = new Date(`${prevDateStr}T00:00:00`);
+  const currDate = new Date(`${currDateStr}T00:00:00`);
+
+  if (isNaN(prevDate.getTime()) || isNaN(currDate.getTime())) {
+    return false;
+  }
+
+  return toLocalDateString(startOfWeek(prevDate)) !== toLocalDateString(startOfWeek(currDate));
+}
+
 /**
  * Datumsbereich für das Urlaubsbanner (#212).
  * Regel:

@@ -7,6 +7,7 @@ import { useUiSettingsStore } from '../../stores/uiSettings';
 import { useDashboardWeather } from '../../composables/useDashboardWeather';
 import { useRegionInfo } from '../../composables/useRegionInfo';
 import { ACTION_ICONS } from '../../utils/actionIcons';
+import { isNewWeek } from '../../utils/dateFormat';
 import { DEMO_MODE } from '../../demo/isDemoMode';
 import AppIcon from '../AppIcon.vue';
 import Alert from '../primitives/Alert.vue';
@@ -175,15 +176,20 @@ onMounted(() => {
         prev-label="Urlaubswetter nach links scrollen"
         next-label="Urlaubswetter nach rechts scrollen"
       >
-        <DashboardWeatherDayItem
-          v-for="day in vacationForecastDays"
-          :key="day.date"
-          :day="day"
-          :date-label="formatWeekdayDate(day.date)"
-          :is-past="day.date < todayStr()"
-          :alert="getDayAlert(day)"
-          @click="openWeatherDayDialog(day)"
-        />
+        <template v-for="(day, index) in vacationForecastDays" :key="day.date">
+          <span
+            v-if="index > 0 && isNewWeek(vacationForecastDays[index - 1]?.date, day.date)"
+            class="weather-week-divider"
+            aria-hidden="true"
+          />
+          <DashboardWeatherDayItem
+            :day="day"
+            :date-label="formatWeekdayDate(day.date)"
+            :is-past="day.date < todayStr()"
+            :alert="getDayAlert(day)"
+            @click="openWeatherDayDialog(day)"
+          />
+        </template>
       </HorizontalScroller>
 
       <p v-if="DEMO_MODE" class="weather-source static">
@@ -227,21 +233,26 @@ onMounted(() => {
           prev-label="Wetter zuhause nach links scrollen"
           next-label="Wetter zuhause nach rechts scrollen"
         >
-          <DashboardWeatherDayItem
-            v-for="day in homeForecastDays"
-            :key="day.date"
-            :day="day"
-            :date-label="formatWeekdayDate(day.date)"
-            :alert="getDayAlert(day)"
-            @click="
-              openWeatherDayDialog(day, {
-                lat: home.lat,
-                lng: home.lng,
-                label: homeSpot?.title || 'Zuhause',
-                type: 'home',
-              })
-            "
-          />
+          <template v-for="(day, index) in homeForecastDays" :key="day.date">
+            <span
+              v-if="index > 0 && isNewWeek(homeForecastDays[index - 1]?.date, day.date)"
+              class="weather-week-divider"
+              aria-hidden="true"
+            />
+            <DashboardWeatherDayItem
+              :day="day"
+              :date-label="formatWeekdayDate(day.date)"
+              :alert="getDayAlert(day)"
+              @click="
+                openWeatherDayDialog(day, {
+                  lat: home.lat,
+                  lng: home.lng,
+                  label: homeSpot?.title || 'Zuhause',
+                  type: 'home',
+                })
+              "
+            />
+          </template>
         </HorizontalScroller>
       </template>
       <p v-else class="hint">
@@ -419,6 +430,16 @@ onMounted(() => {
   --horizontal-scroller-gap: var(--space-sm);
   --horizontal-scroller-padding: var(--space-sm);
   margin: calc(-1 * var(--space-sm));
+}
+
+.weather-week-divider {
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: 1px;
+  margin: var(--space-sm) var(--space-xs);
+  background: var(--color-divider-groove);
+  box-shadow: 1px 0 0 var(--color-divider-highlight);
+  border-radius: var(--radius-pill);
 }
 
 .weather-source {
