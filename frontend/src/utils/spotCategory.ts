@@ -635,6 +635,49 @@ export function isTransitCategory(category: string | null | undefined): boolean 
   return transitAliases.includes(trimmed);
 }
 
+const LOGISTICS_EXTRA_LABELS = ['Unterkunft', 'Campingplatz', 'Parkplatz'];
+const LOGISTICS_EXTRA_ALIASES = [
+  'unterkunft',
+  'hotel',
+  'hostel',
+  'ferienwohnung',
+  'airbnb',
+  'pension',
+  'resort',
+  'camping',
+  'campingplatz',
+  'zeltplatz',
+  'glamping',
+  'parkplatz',
+  'parkhaus',
+  'parkschein',
+  'parking',
+];
+
+/**
+ * Prüft, ob eine Spot-Kategorie ein reiner Logistik-, Transit- oder Übernachtungsort ist
+ * (z. B. Zuhause, Unterkunft, Bahnhof, Flughafen, Parkplatz), der bei Touren typischerweise als
+ * Start-/Endpunkt dient und nicht als eigentliches Ausflugsziel im Polaroid-Cover dominieren soll.
+ */
+export function isLogisticsSpotCategory(category: string | null | undefined): boolean {
+  if (!category) {
+    return false;
+  }
+
+  if (isHomeCategory(category) || isTransitCategory(category)) {
+    return true;
+  }
+
+  const trimmed = category.trim().toLowerCase();
+  const known = LOOKUP.get(trimmed);
+
+  if (known?.label && LOGISTICS_EXTRA_LABELS.includes(known.label)) {
+    return true;
+  }
+
+  return LOGISTICS_EXTRA_ALIASES.includes(trimmed);
+}
+
 /**
  * Prüft, ob eine Kategorie ein eindeutiger Urlaubsort ist (z. B. Unterkunft, Restaurant, Strand, Museum, Ausflugsziel).
  * Bei Urlaubsplanung zählen Orte standardmäßig zur Urlaubsregion (is_home = false).

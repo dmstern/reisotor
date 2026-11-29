@@ -6,6 +6,7 @@ import {
   isHomeCategory,
   isTransitCategory,
   isVacationCategory,
+  isLogisticsSpotCategory,
   spotTitlePlaceholder,
   DEFAULT_SPOT_TITLE_PLACEHOLDER,
 } from './spotCategory';
@@ -103,6 +104,22 @@ describe('spotCategory', () => {
     expect(isVacationCategory('Zuhause')).toBe(false);
     expect(isVacationCategory('Flughafen')).toBe(false);
     expect(isVacationCategory('Bahnhof')).toBe(false);
+  });
+
+  it('correctly classifies logistics spot categories', () => {
+    expect(isLogisticsSpotCategory('Unterkunft')).toBe(true);
+    expect(isLogisticsSpotCategory('Hotel')).toBe(true);
+    expect(isLogisticsSpotCategory('Campingplatz')).toBe(true);
+    expect(isLogisticsSpotCategory('Parkplatz')).toBe(true);
+    expect(isLogisticsSpotCategory('Bahnhof')).toBe(true);
+    expect(isLogisticsSpotCategory('Flughafen')).toBe(true);
+    expect(isLogisticsSpotCategory('Zuhause')).toBe(true);
+
+    expect(isLogisticsSpotCategory('Natur')).toBe(false);
+    expect(isLogisticsSpotCategory('Restaurant')).toBe(false);
+    expect(isLogisticsSpotCategory('Ausflugsziel')).toBe(false);
+    expect(isLogisticsSpotCategory(null)).toBe(false);
+    expect(isLogisticsSpotCategory('')).toBe(false);
   });
 
   it('provides matching title placeholders for various spot categories and synonyms', () => {

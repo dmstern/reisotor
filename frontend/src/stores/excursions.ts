@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { api } from '../api/client';
 import type { Excursion, ExcursionLeg, IdeaRole } from '../api/types';
 import { useTripStore } from './trip';
@@ -7,6 +7,7 @@ import { useLiveSyncStore } from './liveSync';
 import { useToast } from '../composables/useToast';
 import { restoreTrashItem } from '../api/trash';
 import { createLatestWinsSaveQueue } from '../utils/richTextChecklist';
+import { buildSpotTourFrequency } from '../utils/excursionCoverOrder';
 export interface ExcursionFormData {
   trip_id?: number;
   title: string;
@@ -41,6 +42,7 @@ export const useExcursionsStore = defineStore('excursions', () => {
   const excursions = shallowRef<Excursion[]>([]);
   const loaded = ref(false);
   const lastViewedExcursionId = ref<number | null>(null);
+  const spotTourFrequency = computed(() => buildSpotTourFrequency(excursions.value));
   let loadedTripId: number | null = null;
 
   async function load() {
@@ -222,6 +224,7 @@ export const useExcursionsStore = defineStore('excursions', () => {
     excursions,
     loaded,
     lastViewedExcursionId,
+    spotTourFrequency,
     load,
     create,
     update,
