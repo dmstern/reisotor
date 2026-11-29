@@ -279,6 +279,24 @@ const MAX_ORS_REASON_TEXT_LENGTH = 200;
 const MAX_ORS_DETAIL_TEXT_LENGTH = 500;
 const HTML_RESPONSE_PATTERN =
   /<(?:!doctype\s+html|html|head|body|title|h[1-6]|div|p|style|script)\b/i;
+const HTML_ENTITY_MAP: Record<string, string> = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&copy;': '©',
+};
+const HTML_ENTITY_PATTERN = /&(?:nbsp|amp|lt|gt|quot|#39|apos|copy);/gi;
+
+function decodeHtmlEntities(text: string): string {
+  return text.replace(
+    HTML_ENTITY_PATTERN,
+    (entity) => HTML_ENTITY_MAP[entity.toLowerCase()] ?? entity
+  );
+}
 
 function formatUpstreamErrorText(rawText: string, maxLength: number): string {
   const trimmed = rawText.trim();
@@ -290,20 +308,12 @@ function formatUpstreamErrorText(rawText: string, maxLength: number): string {
   let normalized = trimmed;
 
   if (HTML_RESPONSE_PATTERN.test(trimmed)) {
-    normalized = trimmed
-      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<\/?[a-z!][^>]*>/gi, ' ')
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;/gi, "'")
-      .replace(/&copy;/gi, '©')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const stripped = trimmed
+      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, ' ')
+      .replace(/<style\b[^>]*>[\s\S]*?(?:<\/style\s*>|$)/gi, ' ')
+      .replace(/<!--[\s\S]*?(?:--!?>|$)/g, ' ')
+      .replace(/<\/?[a-z!][^>]*(?:>|$)/gi, ' ');
+    normalized = decodeHtmlEntities(stripped).replace(/\s+/g, ' ').trim();
   }
 
   if (!normalized || normalized.length <= maxLength) {

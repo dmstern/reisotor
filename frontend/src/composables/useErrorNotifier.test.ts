@@ -271,4 +271,74 @@ Koordinaten: [38.7055, -9.133] -> [38.6916, -9.2159]`;
     expect(prefill.description).toContain('</details>');
     expect(prefill.description.endsWith('</details>')).toBe(true);
   });
+
+  it('enforces maxLength strictly in formatDiagnosticMarkdown including redundant-message and tight-budget cases', () => {
+    const repeatedMsg = 'Langer wiederholter Fehlertext '.repeat(6);
+    const err = new Error(repeatedMsg);
+    err.stack = `Error: ${repeatedMsg}\n    at a (app.ts:1:1)\n    at b (app.ts:2:2)`;
+
+    const captured = createCapturedError(err, {
+      context: 'Sync',
+      summaryOverride: `Sync: ${repeatedMsg}`,
+      componentInfo: 'TripView -> LegRouteSection',
+    });
+    captured.route = '/trips/123/very/long/route/path';
+
+    for (const limit of [200, 380, 450, 600]) {
+      const md = formatDiagnosticMarkdown(captured, { maxLength: limit });
+      expect(md.length).toBeLessThanOrEqual(limit);
+    }
+  });
+
+  it('preserves Response Details when stack has more than 25 frames', () => {
+    const longStack = Array.from(
+      { length: 40 },
+      (_, idx) => `    at frame${idx} (src/module/file-${idx}.ts:10:2)`
+    ).join('\n');
+
+    const err = new ApiError(502, 'Bad Gateway', {
+      method: 'POST',
+      path: '/trips/1/routes/directions',
+      data: { details: 'Upstream proxy timeout at node-3' },
+    });
+    err.stack = `ApiError: Bad Gateway\n${longStack}`;
+
+    const captured = createCapturedError(err, 'Routenberechnung');
+
+    expect(captured.stack).toContain('Response Details:\nUpstream proxy timeout at node-3');
+    const md = formatDiagnosticMarkdown(captured);
+    expect(md).toContain('Response Details:\nUpstream proxy timeout at node-3');
+  });
+
+  it('handles single-pass entity decoding, unclosed style blocks, partial stack prefixes, and backtick/tilde fences', () => {
+    const htmlWithEncodedAndNewline =
+      '<html><body><p>&amp;lt;div&amp;gt;safe&amp;lt;/div&amp;gt;</p><style>.css{color:red}' +
+      '\nSecond line outside html';
+    const closedDocWithEncoded =
+      '<html><body><p>&amp;lt;div&amp;gt;inside&amp;lt;/div&amp;gt;</p></body></html>\nSecond line preserved';
+
+    const docErr = new Error(closedDocWithEncoded);
+    docErr.stack = `Error: Foo\n    at fn (file.ts:1:1)`;
+
+    const docCaptured = createCapturedError(docErr);
+    expect(docCaptured.rawMessage).toContain(
+      '&lt;div&gt;inside&lt;/div&gt;\nSecond line preserved'
+    );
+    expect(docCaptured.rawMessage).not.toContain('<div>');
+
+    const unclosedErr = new Error(htmlWithEncodedAndNewline);
+    const unclosedCaptured = createCapturedError(unclosedErr);
+    expect(unclosedCaptured.rawMessage).not.toContain('.css');
+    expect(unclosedCaptured.rawMessage).toContain('&lt;div&gt;safe&lt;/div&gt;');
+
+    const partialPrefixErr = new Error('Foo');
+    partialPrefixErr.stack = 'Error: Foobar\n    at fn (file.ts:1:1)';
+    const partialCaptured = createCapturedError(partialPrefixErr);
+    expect(partialCaptured.stack).toContain('Error: Foobar');
+
+    const fencePayloadErr = new Error('Contains ``` and ~~~ fences\nsecond line');
+    const fenceCaptured = createCapturedError(fencePayloadErr);
+    const md = formatDiagnosticMarkdown(fenceCaptured);
+    expect(md).toContain('````text\nContains ``` and ~~~ fences\nsecond line\n````');
+  });
 });

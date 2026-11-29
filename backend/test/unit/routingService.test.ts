@@ -374,5 +374,45 @@ describe('routingService unit tests', () => {
       expect(res.details).not.toMatch(/<(?:html|head|body|style|div|h1)\b/i);
       expect(res.details?.length).toBeLessThanOrEqual(650);
     });
+
+    it('vermeidet doppeltes Entity-Decoding und entfernt ungeschlossene style/script-Blöcke in HTML-Antworten', async () => {
+      const truncatedHtml = `<!doctype html><html><head><title>Gateway Error</title><style>.leak { display: none; `;
+
+      vi.spyOn(global, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 502,
+        statusText: 'Bad Gateway',
+        text: async () => truncatedHtml,
+      } as unknown as Response);
+
+      const truncatedRes = await getDirections({
+        from: { lat: 38.7055, lng: -9.133 },
+        to: { lat: 38.6916, lng: -9.2159 },
+        transportType: 'Auto',
+      });
+
+      expect(truncatedRes.reason).toContain('Gateway Error');
+      expect(truncatedRes.reason).not.toContain('.leak');
+      expect(truncatedRes.reason).not.toContain('display: none');
+
+      const encodedHtml =
+        '<html><body><p>Encoded payload: &amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;</p></body></html>';
+
+      vi.spyOn(global, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 502,
+        statusText: 'Bad Gateway',
+        text: async () => encodedHtml,
+      } as unknown as Response);
+
+      const encodedRes = await getDirections({
+        from: { lat: 38.7055, lng: -9.133 },
+        to: { lat: 38.6916, lng: -9.2159 },
+        transportType: 'Auto',
+      });
+
+      expect(encodedRes.reason).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+      expect(encodedRes.reason).not.toContain('<script>');
+    });
   });
 });

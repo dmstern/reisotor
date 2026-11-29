@@ -45,11 +45,24 @@ const MAX_STACK_LENGTH = 1800;
 const REDUNDANT_MESSAGE_THRESHOLD = 100;
 const MAX_FEEDBACK_DESCRIPTION_PREFILL_LENGTH = 3800;
 const MIN_STACK_BUDGET = 80;
+const MIN_CODE_FENCE_LENGTH = 3;
+const STACK_BLOCK_SEPARATOR = '\n\n';
 const TOAST_ERROR_DURATION_MS = 8000;
 const GIT_SHA_PREVIEW_LENGTH = 7;
 const HTML_MARKUP_PATTERN =
   /<(?:!doctype\s+html|html|head|body|title|h[1-6]|div|p|style|script)\b/i;
 const HTML_DOC_BLOCK_PATTERN = /(?:<!doctype\s+html[^>]*>\s*)?<html\b[\s\S]*?<\/html>/gi;
+const HTML_ENTITY_MAP: Record<string, string> = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&copy;': '©',
+};
+const HTML_ENTITY_PATTERN = /&(?:nbsp|amp|lt|gt|quot|#39|apos|copy);/gi;
 
 const recentErrors = ref<CapturedError[]>([]);
 const activeError = ref<CapturedError | null>(null);
@@ -169,21 +182,20 @@ function buildSummary(
   return `Unerwarteter Anwendungsfehler: ${cleanMsg}`;
 }
 
+function decodeHtmlEntities(text: string): string {
+  return text.replace(
+    HTML_ENTITY_PATTERN,
+    (entity) => HTML_ENTITY_MAP[entity.toLowerCase()] ?? entity
+  );
+}
+
 function htmlToPlainText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<\/?[a-z!][^>]*>/gi, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&copy;/gi, '©')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const stripped = html
+    .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?(?:<\/style\s*>|$)/gi, ' ')
+    .replace(/<!--[\s\S]*?(?:--!?>|$)/g, ' ')
+    .replace(/<\/?[a-z!][^>]*(?:>|$)/gi, ' ');
+  return decodeHtmlEntities(stripped).replace(/\s+/g, ' ').trim();
 }
 
 function stripHtmlIfMarkup(text: string): string {
@@ -191,13 +203,17 @@ function stripHtmlIfMarkup(text: string): string {
     return text;
   }
 
-  const cleaned = text.replace(HTML_DOC_BLOCK_PATTERN, (block) => htmlToPlainText(block));
+  let hadHtmlDoc = false;
+  const remainingOutsideDocs = text.replace(HTML_DOC_BLOCK_PATTERN, () => {
+    hadHtmlDoc = true;
+    return ' ';
+  });
 
-  if (HTML_MARKUP_PATTERN.test(cleaned)) {
-    return htmlToPlainText(cleaned);
+  if (hadHtmlDoc && !HTML_MARKUP_PATTERN.test(remainingOutsideDocs)) {
+    return text.replace(HTML_DOC_BLOCK_PATTERN, (block) => htmlToPlainText(block));
   }
 
-  return cleaned;
+  return htmlToPlainText(text);
 }
 
 function truncateText(text: string, maxLength: number): string {
@@ -217,15 +233,49 @@ function normalizeSingleLine(text: string, maxLength: number): string {
 }
 
 function stripLeadingErrorFromStack(stack: string, errorName: string, rawMessage: string): string {
-  const candidates = [`${errorName}: ${rawMessage}`, `${errorName}: ${rawMessage.trim()}`];
+  const trimmedMessage = rawMessage.trim();
+  const names = errorName === 'Error' ? [errorName] : [errorName, 'Error'];
+  const messages =
+    trimmedMessage && trimmedMessage !== rawMessage ? [rawMessage, trimmedMessage] : [rawMessage];
 
-  for (const prefix of candidates) {
-    if (prefix.length > errorName.length + 2 && stack.startsWith(prefix)) {
-      return stack.slice(prefix.length).replace(/^\s+/, '');
+  for (const name of names) {
+    for (const message of messages) {
+      if (!message) {
+        continue;
+      }
+
+      const prefix = `${name}: ${message}`;
+
+      if (!stack.startsWith(prefix)) {
+        continue;
+      }
+
+      const rest = stack.slice(prefix.length);
+
+      if (rest === '' || rest.startsWith('\n') || rest.startsWith('\r')) {
+        return rest.replace(/^\s+/, '');
+      }
     }
   }
 
   return stack;
+}
+
+function boundStackText(text: string): string | undefined {
+  const trimmed = text.trim();
+
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const lines = trimmed.split('\n');
+  const limitedLines =
+    lines.length > MAX_STACK_LINES
+      ? [...lines.slice(0, MAX_STACK_LINES), '… (weitere Frames gekürzt)'].join('\n')
+      : trimmed;
+  const bounded = truncateText(limitedLines, MAX_STACK_LENGTH).trim();
+
+  return bounded || undefined;
 }
 
 function normalizeStack(
@@ -238,24 +288,25 @@ function normalizeStack(
   }
 
   const withoutHeader = stripLeadingErrorFromStack(stack, errorName, originalRawMessage);
-  const sanitized = stripHtmlIfMarkup(withoutHeader).trim();
+  const sanitized = stripHtmlIfMarkup(withoutHeader);
 
-  if (!sanitized) {
-    return undefined;
+  return boundStackText(sanitized);
+}
+
+function getCodeFence(content: string): string {
+  let maxBacktickRun = 0;
+
+  for (const match of content.matchAll(/`+/g)) {
+    if (match[0].length > maxBacktickRun) {
+      maxBacktickRun = match[0].length;
+    }
   }
 
-  const lines = sanitized.split('\n');
-  const limitedLines =
-    lines.length > MAX_STACK_LINES
-      ? [...lines.slice(0, MAX_STACK_LINES), '… (weitere Frames gekürzt)'].join('\n')
-      : sanitized;
-  const bounded = truncateText(limitedLines, MAX_STACK_LENGTH).trim();
-
-  return bounded || undefined;
+  return '`'.repeat(Math.max(MIN_CODE_FENCE_LENGTH, maxBacktickRun + 1));
 }
 
 function formatCodeFence(content: string, lang = 'text'): string {
-  const fence = content.includes('```') ? '~~~' : '```';
+  const fence = getCodeFence(content);
   return `${fence}${lang}\n${content}\n${fence}`;
 }
 
@@ -330,22 +381,39 @@ export function formatDiagnosticMarkdown(
       initialCleanMessage,
       Math.max(0, initialCleanMessage.length - overflow)
     );
-    metadataMarkdown = buildMetadataMarkdown(shortenedMessage || '…');
+    const candidate = buildMetadataMarkdown(shortenedMessage || '…');
+
+    if (candidate.length < metadataMarkdown.length) {
+      metadataMarkdown = candidate;
+    }
+
+    if (metadataMarkdown.length > maxLength) {
+      const minimalCandidate = buildMetadataMarkdown('…');
+
+      if (minimalCandidate.length < metadataMarkdown.length) {
+        metadataMarkdown = minimalCandidate;
+      }
+    }
+
+    if (metadataMarkdown.length > maxLength) {
+      metadataMarkdown = truncateText(metadataMarkdown, maxLength);
+    }
   }
 
   if (!cleanStack) {
-    return maxLength !== undefined ? truncateText(metadataMarkdown, maxLength) : metadataMarkdown;
+    return metadataMarkdown;
   }
 
   const stackBlock = formatCodeFence(cleanStack, 'text');
-  const fullMarkdown = `${metadataMarkdown}\n\n${stackBlock}`;
+  const fullMarkdown = `${metadataMarkdown}${STACK_BLOCK_SEPARATOR}${stackBlock}`;
 
   if (maxLength === undefined || fullMarkdown.length <= maxLength) {
     return fullMarkdown;
   }
 
-  const emptyStackFence = formatCodeFence('', 'text');
-  const stackWrapperOverhead = 2 + emptyStackFence.length;
+  const stackFence = getCodeFence(cleanStack);
+  const stackWrapperOverhead =
+    STACK_BLOCK_SEPARATOR.length + `${stackFence}text\n\n${stackFence}`.length;
   const availableStackBudget = maxLength - metadataMarkdown.length - stackWrapperOverhead;
 
   if (availableStackBudget < MIN_STACK_BUDGET) {
@@ -353,7 +421,7 @@ export function formatDiagnosticMarkdown(
   }
 
   const boundedStack = truncateText(cleanStack, availableStackBudget);
-  return `${metadataMarkdown}\n\n${formatCodeFence(boundedStack, 'text')}`;
+  return `${metadataMarkdown}${STACK_BLOCK_SEPARATOR}${formatCodeFence(boundedStack, 'text')}`;
 }
 
 export function buildFeedbackPrefill(err: CapturedError): { title: string; description: string } {
@@ -490,10 +558,9 @@ function resolveErrorDetails(
     !rawMessage.includes(dataDetails) &&
     (!stack || !stack.includes(dataDetails))
   ) {
-    stack = truncateText(
-      stack ? `${stack}\n\nResponse Details:\n${dataDetails}` : `Response Details:\n${dataDetails}`,
-      MAX_STACK_LENGTH
-    );
+    const detailsBlock = `Response Details:\n${dataDetails}`;
+    const combined = stack ? `${detailsBlock}\n\n${stack}` : detailsBlock;
+    stack = boundStackText(combined);
   }
 
   return {
