@@ -417,8 +417,8 @@ onMounted(() => {
 
 .weather-days {
   --horizontal-scroller-gap: var(--space-sm);
-  --horizontal-scroller-padding: var(--space-1-5);
-  margin: calc(-1 * var(--space-1-5));
+  --horizontal-scroller-padding: var(--space-sm);
+  margin: calc(-1 * var(--space-sm));
 }
 
 .weather-source {

@@ -726,7 +726,8 @@
   }
 }
 
-/// Versenkte, ruhige Innenfläche für Fieldsets, Vorschau-Boxen und Inset-Bereiche
+/// Versenkte, ruhige Innenfläche für Fieldsets, Vorschau-Boxen, nicht-interaktive
+/// Info-Kacheln (z. B. stündliches Wetter im WeatherDayDetailDialog) und Inset-Bereiche
 /// (analog zu CollapsibleFieldset). Sorgt für konsistenten Kontrast im Light- und
 /// Dark-Mode inkl. korrekter Input-Hintergrundfarbe für darin liegende Eingabefelder.
 /// @param {Length|String} $radius - Eckenradius (Standard: var(--radius-sm-squircle))
@@ -737,6 +738,64 @@
   border-radius: $radius;
   corner-shape: squircle;
   --color-input-bg: var(--color-input-bg-sunken);
+}
+
+/// Einheitliche, taktile Mini-Kachel für interaktive/anklickbare Sub-Boxen innerhalb von Cards
+/// (z. B. Kalendertage in CalendarWeek.vue, Wetter-Tage in DashboardWeatherDayItem.vue).
+///
+/// Visuelles Gegenstück zu `surface-sunken-box` (ruhig, nicht-interaktiv):
+/// Interaktive Kacheln liegen leicht erhaben auf der Card (--gradient-surface-3d + --shadow-control),
+/// nutzen denselben verschachtelten Squircle-Radius (--radius-sm-squircle) und reagieren haptisch
+/// auf Hover, Active und Tastatur-Fokus.
+/// @param {Length|String} $radius - Eckenradius (Standard: var(--radius-sm-squircle))
+@mixin surface-tile-interactive($radius: var(--radius-sm-squircle)) {
+  background-color: var(--color-surface);
+  background-image: var(--gradient-surface-3d);
+  background-origin: border-box;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: $radius;
+  corner-shape: squircle;
+  box-shadow: var(--shadow-control);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    translate 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+
+  @include can-hover {
+    &:hover {
+      translate: 0 -1px;
+      border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+      box-shadow: var(--shadow-control-hover);
+    }
+  }
+
+  &:active {
+    transform: translateY(1px) scale(0.985);
+    translate: 0 0;
+    box-shadow: var(--shadow-control-active);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+    outline-offset: var(--focus-ring-offset, 2px);
+    box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface)), var(--shadow-control);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast),
+      box-shadow var(--transition-fast) !important;
+
+    &:hover,
+    &:active {
+      translate: none !important;
+      transform: none !important;
+    }
+  }
 }
 
 /// Kräftiger, abgerundeter Brand-Fokus-Rahmen für Karten- und Listen-Elemente

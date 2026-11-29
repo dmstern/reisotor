@@ -16,6 +16,10 @@ const meta: Meta<typeof Alert> = {
       control: 'select',
       options: ['sm', 'md'],
     },
+    actionsPlacement: {
+      control: 'select',
+      options: ['inline', 'bottom'],
+    },
     title: { control: 'text' },
     description: { control: 'text' },
     icon: { control: 'boolean' },
@@ -134,4 +138,25 @@ export const ReportableError: Story = {
     description: 'Drittanbieter antwortet nicht (HTTP 503).',
     errorContext: 'Storybook Demo',
   },
+};
+
+export const WithBottomActions: Story = {
+  render: () => ({
+    components: { Alert, Button },
+    template: `
+      <div style="max-width: 420px;">
+        <Alert
+          variant="info"
+          size="md"
+          actions-placement="bottom"
+          title="Wettermodell: ICON / Seamless"
+          description="Wetterdaten können je nach Modell abweichen."
+        >
+          <template #actions>
+            <Button size="sm" variant="secondary">Modell in Urlaubs-Einstellungen ändern</Button>
+          </template>
+        </Alert>
+      </div>
+    `,
+  }),
 };

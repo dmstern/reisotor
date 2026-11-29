@@ -6,6 +6,7 @@ import WeatherIcon from './WeatherIcon.vue';
 import AppIcon from './AppIcon.vue';
 import Button from './primitives/Button.vue';
 import Badge from './primitives/Badge.vue';
+import Alert from './primitives/Alert.vue';
 import PagerButton from './primitives/PagerButton.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
@@ -514,12 +515,6 @@ function formatDate(dateStr: string) {
         />
       </div>
 
-      <!-- Standort-Information -->
-      <div v-if="currentLocationLabel" class="location-badge">
-        <AppIcon :icon="currentLocationIcon" :size="14" :group="currentLocationIconGroup" />
-        <span>{{ currentLocationLabel }}</span>
-      </div>
-
       <!-- Unwetter- / Wetter-Warnungen für diesen Tag (Issue #296) -->
       <div v-if="dayAlerts.length" class="weather-dialog-alerts">
         <WeatherAlertCard
@@ -532,36 +527,48 @@ function formatDate(dateStr: string) {
       </div>
 
       <!-- Haupt-Zusammenfassung -->
-      <div v-if="displayDay" class="summary-card" :class="{ 'is-unknown': isDayUnknown }">
-        <div class="main-weather">
-          <WeatherIcon :code="displayDay.weatherCode" :size="42" />
-          <div class="meta">
-            <span class="label">{{ weatherCodeMeta(displayDay.weatherCode).label }}</span>
-            <div class="temps">
-              <template v-if="displayDay.tempMax != null && displayDay.tempMin != null">
-                <span class="temp-max">{{ Math.round(displayDay.tempMax) }}°</span>
-                <span class="temp-min">{{ Math.round(displayDay.tempMin) }}°</span>
-              </template>
-              <template v-else-if="displayDay.tempMax != null">
-                <span class="temp-max">{{ Math.round(displayDay.tempMax) }}°</span>
-              </template>
-              <template v-else-if="displayDay.tempMin != null">
-                <span class="temp-min">{{ Math.round(displayDay.tempMin) }}°</span>
-              </template>
-              <span v-else class="temp-unavailable">–</span>
+      <div
+        class="summary-card"
+        :class="{ 'is-unknown': displayDay && isDayUnknown, 'empty-card': !displayDay }"
+      >
+        <div v-if="currentLocationLabel" class="location-badge">
+          <AppIcon :icon="currentLocationIcon" :size="14" :group="currentLocationIconGroup" />
+          <span class="location-badge-text">{{ currentLocationLabel }}</span>
+        </div>
+
+        <template v-if="displayDay">
+          <div class="main-weather">
+            <WeatherIcon :code="displayDay.weatherCode" :size="48" />
+            <div class="meta">
+              <span class="label">{{ weatherCodeMeta(displayDay.weatherCode).label }}</span>
+              <div class="temps">
+                <template v-if="displayDay.tempMax != null && displayDay.tempMin != null">
+                  <span class="temp-max">{{ Math.round(displayDay.tempMax) }}°</span>
+                  <span class="temp-sep" aria-hidden="true">/</span>
+                  <span class="temp-min">{{ Math.round(displayDay.tempMin) }}°</span>
+                </template>
+                <template v-else-if="displayDay.tempMax != null">
+                  <span class="temp-max">{{ Math.round(displayDay.tempMax) }}°</span>
+                </template>
+                <template v-else-if="displayDay.tempMin != null">
+                  <span class="temp-min">{{ Math.round(displayDay.tempMin) }}°</span>
+                </template>
+                <span v-else class="temp-unavailable">–</span>
+              </div>
             </div>
           </div>
-        </div>
-        <p v-if="isDayUnknown" class="unknown-explanation">
-          {{ weatherUnknownExplanation }}
-        </p>
-        <div v-else-if="displayDay.precipitationProbability != null" class="rain-meta">
-          <span class="rain-label">Regenwahrscheinlichkeit</span>
-          <span class="rain-val">💧 {{ displayDay.precipitationProbability }}%</span>
-        </div>
-      </div>
-      <div v-else class="summary-card empty-card">
-        <p class="hint">
+          <p v-if="isDayUnknown" class="unknown-explanation">
+            {{ weatherUnknownExplanation }}
+          </p>
+          <div v-else-if="displayDay.precipitationProbability != null" class="rain-meta">
+            <span class="rain-label">Regenwahrscheinlichkeit</span>
+            <span class="rain-val">
+              <AppIcon :icon="ACTION_ICONS.rain" :size="14" group="actions" />
+              <span>{{ displayDay.precipitationProbability }}%</span>
+            </span>
+          </div>
+        </template>
+        <p v-else class="hint">
           {{ weatherUnknownExplanation }}
         </p>
       </div>
@@ -626,14 +633,16 @@ function formatDate(dateStr: string) {
                 }"
               >
                 <span class="time">{{ h.time }}</span>
-                <WeatherIcon :code="h.weatherCode" :size="20" />
+                <WeatherIcon :code="h.weatherCode" :size="22" />
                 <span class="temp">{{ h.temp != null ? `${Math.round(h.temp)}°` : '–' }}</span>
                 <span
                   v-if="h.precipitationProbability != null && h.precipitationProbability > 0"
                   class="rain"
                   title="Regenwahrscheinlichkeit"
-                  >{{ h.precipitationProbability }}%</span
                 >
+                  <AppIcon :icon="ACTION_ICONS.rain" :size="11" group="actions" />
+                  <span>{{ h.precipitationProbability }}%</span>
+                </span>
                 <span v-else class="rain rain-placeholder" aria-hidden="true">&nbsp;</span>
               </div>
             </div>
@@ -645,16 +654,21 @@ function formatDate(dateStr: string) {
       </div>
 
       <!-- Modell-Hinweis & Einstellungen (Issue #133) -->
-      <div class="model-info-box">
-        <div class="model-text">
-          <span class="model-title">Wettermodell: {{ weatherModelLabel }}</span>
-          <span class="model-sub">Wetterdaten können je nach Modell abweichen.</span>
-        </div>
-        <Button variant="secondary" size="sm" class="model-btn" @click="goToSettings">
-          <AppIcon :icon="ACTION_ICONS.filterSettings" :size="14" group="actions" /> Modell in
-          Urlaubs-Einstellungen ändern
-        </Button>
-      </div>
+      <Alert
+        variant="info"
+        size="md"
+        actions-placement="bottom"
+        :title="`Wettermodell: ${weatherModelLabel}`"
+        description="Wetterdaten können je nach Modell abweichen."
+        class="model-info-alert"
+      >
+        <template #actions>
+          <Button variant="secondary" size="sm" class="model-btn" @click="goToSettings">
+            <AppIcon :icon="ACTION_ICONS.filterSettings" :size="14" group="actions" /> Modell in
+            Urlaubs-Einstellungen ändern
+          </Button>
+        </template>
+      </Alert>
     </div>
   </Modal>
 </template>
@@ -663,7 +677,7 @@ function formatDate(dateStr: string) {
 .weather-detail-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-lg);
 }
 
 .location-toggle-wrap {
@@ -675,123 +689,166 @@ function formatDate(dateStr: string) {
   width: 100%;
 }
 
+.weather-dialog-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.summary-card {
+  @include surface-sunken-box(var(--radius-sm-squircle));
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
 .summary-card.empty-card {
+  align-items: center;
   text-align: center;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-lg);
 }
 
 .empty-card .hint {
   margin: 0;
   color: var(--color-text-muted);
-}
-
-.weather-dialog-alerts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
 }
 
 .location-badge {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-snug);
   color: var(--color-text-muted);
-  font-weight: 500;
+  min-width: 0;
 }
 
-.summary-card {
-  background: var(--color-hover);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+.location-badge :deep(.app-icon) {
+  color: var(--color-primary-dark);
+  flex-shrink: 0;
+}
+
+.location-badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .main-weather {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-lg);
 }
 
 .meta {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
 }
 
 .label {
   font-weight: 600;
   font-size: var(--font-size-md);
+  line-height: var(--line-height-snug);
+  color: var(--color-text);
 }
 
 .temps {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
   align-items: baseline;
+  font-variant-numeric: tabular-nums;
 }
 
 .temp-max {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-2xl);
   font-weight: 700;
+  line-height: var(--line-height-none);
+  color: var(--color-text);
+}
+
+.temp-sep {
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  opacity: 0.65;
 }
 
 .temp-min {
   font-size: var(--font-size-md);
+  font-weight: 500;
+  line-height: var(--line-height-none);
   color: var(--color-text-muted);
 }
 
 .temp-unavailable {
   font-size: var(--font-size-xl);
   font-weight: 600;
+  line-height: var(--line-height-none);
   color: var(--color-text-muted);
 }
 
 .unknown-explanation {
-  margin: var(--space-1) 0 0;
+  margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   line-height: var(--line-height-snug);
+  padding-top: var(--space-md);
+  @include divider-engraved('top');
 }
 
 .rain-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: var(--space-sm);
   font-size: var(--font-size-sm);
-  padding-top: var(--space-1);
-  border-top: 1px solid var(--color-border-divider);
+  line-height: var(--line-height-snug);
+  padding-top: var(--space-md);
+  @include divider-engraved('top');
+}
+
+.rain-label {
+  color: var(--color-text-muted);
 }
 
 .rain-val {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
   font-weight: 600;
-  color: var(--color-primary-dark);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent-secondary);
 }
 
 .hourly-section {
   display: flex;
   flex-direction: column;
+  gap: var(--space-sm);
   transition: min-height 0.35s cubic-bezier(0.34, 1.2, 0.64, 1);
-  min-height: 110px;
-}
-
-@include container-down('mobile') {
-  .hourly-section {
-    min-height: 190px;
-  }
+  min-height: 128px;
 }
 
 .hourly-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space-2);
+  gap: var(--space-sm);
+  min-height: 22px;
 }
 
 .hourly-header h3 {
   font-size: var(--font-size-sm);
-  margin-bottom: 0;
+  font-weight: 600;
+  line-height: var(--line-height-snug);
+  color: var(--color-text);
+  margin: 0;
 }
 
 .badge-fade-enter-active,
@@ -814,41 +871,36 @@ function formatDate(dateStr: string) {
 
 .hourly-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: var(--space-2);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-1-5);
 }
 
-@include container-down('mobile') {
+@include container-down('modal', 'mobile-sm') {
+  .hourly-section {
+    min-height: 234px;
+  }
+
   .hourly-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-sm);
   }
 }
 
 .hourly-item {
+  @include surface-sunken-box(var(--radius-sm-squircle));
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: var(--space-xs);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-divider);
-  border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-xs);
-  min-height: 76px;
-  transition:
-    transform 0.2s cubic-bezier(0.34, 1.2, 0.64, 1),
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
+  min-height: 98px;
+  min-width: 0;
 }
 
 .hourly-item.loaded-item {
   animation: hourly-snake-in 0.52s cubic-bezier(0.34, 1.35, 0.64, 1) both;
   animation-delay: calc(var(--index, 0) * 55ms);
-}
-
-.hourly-item.loaded-item:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: var(--shadow-sm);
-  border-color: var(--color-primary-light, var(--color-border-divider));
 }
 
 @keyframes hourly-snake-in {
@@ -870,19 +922,14 @@ function formatDate(dateStr: string) {
 
 /* Skeleton Kacheln während des Ladens */
 .skeleton-item {
+  @include surface-sunken-box(var(--radius-sm-squircle), dashed);
   position: relative;
   overflow: hidden;
-  border-style: dashed;
-  background: var(--color-surface);
-  border-color: var(--color-border-divider);
 }
 
 .skeleton-shimmer {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background: linear-gradient(
     90deg,
     transparent 0%,
@@ -897,8 +944,7 @@ function formatDate(dateStr: string) {
   pointer-events: none;
 }
 
-[data-theme='dark'] .skeleton-shimmer,
-:root:not([data-theme='light']) .skeleton-shimmer {
+:root[data-theme='dark'] .skeleton-shimmer {
   background: linear-gradient(
     90deg,
     transparent 0%,
@@ -909,6 +955,19 @@ function formatDate(dateStr: string) {
   );
 }
 
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.03) 35%,
+      rgba(255, 255, 255, 0.08) 50%,
+      rgba(255, 255, 255, 0.03) 65%,
+      transparent 100%
+    );
+  }
+}
+
 @keyframes shimmer-sweep {
   100% {
     transform: translateX(100%);
@@ -917,7 +976,7 @@ function formatDate(dateStr: string) {
 
 .skeleton-bar {
   background: var(--color-hover);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
 }
 
 .skeleton-time {
@@ -926,19 +985,19 @@ function formatDate(dateStr: string) {
 }
 
 .skeleton-icon-placeholder {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: var(--radius-pill);
   background: var(--color-hover);
 }
 
 .skeleton-temp {
-  width: 22px;
+  width: 24px;
   height: 12px;
 }
 
 .skeleton-rain {
-  width: 24px;
+  width: 26px;
   height: 8px;
   opacity: 0.5;
 }
@@ -955,20 +1014,31 @@ function formatDate(dateStr: string) {
 
 .time {
   font-size: var(--font-size-xs);
+  font-weight: 600;
   color: var(--color-text-muted);
+  line-height: var(--line-height-tight);
+  font-variant-numeric: tabular-nums;
 }
 
 .temp {
   font-weight: 600;
   font-size: var(--font-size-sm);
+  color: var(--color-text);
+  line-height: var(--line-height-tight);
+  font-variant-numeric: tabular-nums;
 }
 
 .rain {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
   font-size: var(--font-size-xs);
-  color: #3b82f6;
+  font-weight: 500;
+  color: var(--color-accent-secondary);
   min-height: 14px;
   line-height: var(--line-height-none);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .rain.rain-placeholder {
@@ -977,51 +1047,30 @@ function formatDate(dateStr: string) {
 }
 
 .hourly-empty {
+  @include surface-sunken-box(var(--radius-sm-squircle), dashed);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 98px;
   font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
   color: var(--color-text-muted);
   text-align: center;
-  padding: var(--space-3);
+  padding: var(--space-lg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pulse-ring,
-  .skeleton-shimmer,
+  .skeleton-shimmer {
+    animation: none !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+  }
+
   .hourly-item.loaded-item {
     animation: none !important;
     transition: none !important;
     transform: none !important;
   }
-}
-
-.model-info-box {
-  margin-top: var(--space-1);
-  padding: var(--space-3);
-  background: var(--color-primary-tint);
-  border-radius: var(--radius-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.model-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
-}
-
-.model-title {
-  font-weight: 600;
-  font-size: var(--font-size-sm);
-  color: var(--color-primary-dark);
-}
-
-.model-sub {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-}
-
-.model-btn {
-  align-self: flex-start;
 }
 
 .weather-pager {
