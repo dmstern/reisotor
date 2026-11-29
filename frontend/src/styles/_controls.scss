@@ -726,8 +726,8 @@
   }
 }
 
-/// Versenkte, ruhige Innenfläche für Fieldsets, Vorschau-Boxen, nicht-interaktive
-/// Info-Kacheln (z. B. stündliches Wetter im WeatherDayDetailDialog) und Inset-Bereiche
+/// Versenkte, ruhige Innenfläche für Fieldsets, Vorschau-Boxen, gruppierte
+/// Zusammenfassungen (z. B. Tageszusammenfassung im WeatherDayDetailDialog) und Inset-Bereiche
 /// (analog zu CollapsibleFieldset). Sorgt für konsistenten Kontrast im Light- und
 /// Dark-Mode inkl. korrekter Input-Hintergrundfarbe für darin liegende Eingabefelder.
 /// @param {Length|String} $radius - Eckenradius (Standard: var(--radius-sm-squircle))

@@ -249,7 +249,7 @@ export const ShadowsAndRadiiSystem: Story = {
           <div style="padding: var(--space-sm); border: 1px solid var(--color-border-divider); border-radius: var(--radius-sm-squircle); corner-shape: squircle; background: var(--color-surface-sunken); display: flex; flex-direction: column; gap: 4px; text-align: center;">
             <strong style="font-size: 0.85rem;">Ruhige Info-Box</strong>
             <code style="font-size: 0.72rem; color: var(--color-primary-dark);">surface-sunken-box</code>
-            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Stundenverlauf &amp; Fieldsets (kein Hover)</span>
+            <span style="font-size: 0.75rem; color: var(--color-text-muted);">Tageszusammenfassung &amp; Fieldsets (kein Hover)</span>
           </div>
           <div style="padding: var(--space-sm); border: 1px dashed var(--color-border-divider); border-radius: var(--radius-sm-squircle); corner-shape: squircle; background: var(--color-surface-sunken); display: flex; flex-direction: column; gap: 4px; text-align: center;">
             <strong style="font-size: 0.85rem;">Platzhalter / Inaktiv</strong>

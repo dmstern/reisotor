@@ -607,7 +607,6 @@ function formatDate(dateStr: string) {
                 class="hourly-item skeleton-item"
                 :style="{ '--index': idx - 1 }"
               >
-                <div class="skeleton-shimmer"></div>
                 <div class="skeleton-bar skeleton-time"></div>
                 <div class="skeleton-icon-placeholder"></div>
                 <div class="skeleton-bar skeleton-temp"></div>
@@ -633,7 +632,7 @@ function formatDate(dateStr: string) {
                 }"
               >
                 <span class="time">{{ h.time }}</span>
-                <WeatherIcon :code="h.weatherCode" :size="22" />
+                <WeatherIcon :code="h.weatherCode" :size="24" />
                 <span class="temp">{{ h.temp != null ? `${Math.round(h.temp)}°` : '–' }}</span>
                 <span
                   v-if="h.precipitationProbability != null && h.precipitationProbability > 0"
@@ -832,7 +831,7 @@ function formatDate(dateStr: string) {
   flex-direction: column;
   gap: var(--space-sm);
   transition: min-height 0.35s cubic-bezier(0.34, 1.2, 0.64, 1);
-  min-height: 128px;
+  min-height: 118px;
 }
 
 .hourly-header {
@@ -872,30 +871,34 @@ function formatDate(dateStr: string) {
 .hourly-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--space-1-5);
+  column-gap: var(--space-sm);
+  row-gap: var(--space-lg);
 }
 
 @include container-down('modal', 'mobile-sm') {
   .hourly-section {
-    min-height: 234px;
+    min-height: 224px;
   }
 
   .hourly-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-sm);
+    column-gap: var(--space-md);
+    row-gap: var(--space-lg);
   }
 }
 
 .hourly-item {
-  @include surface-sunken-box(var(--radius-sm-squircle));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-xs);
-  min-height: 98px;
+  gap: var(--space-1-5);
+  padding: var(--space-xs) 0;
+  min-height: 88px;
   min-width: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .hourly-item.loaded-item {
@@ -920,86 +923,47 @@ function formatDate(dateStr: string) {
   }
 }
 
-/* Skeleton Kacheln während des Ladens */
-.skeleton-item {
-  @include surface-sunken-box(var(--radius-sm-squircle), dashed);
-  position: relative;
-  overflow: hidden;
-}
-
-.skeleton-shimmer {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.15) 35%,
-    rgba(255, 255, 255, 0.35) 50%,
-    rgba(255, 255, 255, 0.15) 65%,
-    transparent 100%
-  );
-  transform: translateX(-100%);
-  animation: shimmer-sweep 1.8s infinite;
-  animation-delay: calc(var(--index, 0) * 110ms);
-  pointer-events: none;
-}
-
-:root[data-theme='dark'] .skeleton-shimmer {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.03) 35%,
-    rgba(255, 255, 255, 0.08) 50%,
-    rgba(255, 255, 255, 0.03) 65%,
-    transparent 100%
-  );
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .skeleton-shimmer {
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      rgba(255, 255, 255, 0.03) 35%,
-      rgba(255, 255, 255, 0.08) 50%,
-      rgba(255, 255, 255, 0.03) 65%,
-      transparent 100%
-    );
-  }
-}
-
-@keyframes shimmer-sweep {
-  100% {
-    transform: translateX(100%);
-  }
+/* Luftige Skeleton-Platzhalter während des Ladens */
+.skeleton-bar,
+.skeleton-icon-placeholder {
+  background: var(--color-hover);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--index, 0) * 90ms);
 }
 
 .skeleton-bar {
-  background: var(--color-hover);
   border-radius: var(--radius-xs);
 }
 
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
 .skeleton-time {
-  width: 28px;
-  height: 10px;
+  width: 30px;
+  height: 11px;
 }
 
 .skeleton-icon-placeholder {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--radius-pill);
-  background: var(--color-hover);
 }
 
 .skeleton-temp {
-  width: 24px;
-  height: 12px;
+  width: 26px;
+  height: 14px;
 }
 
 .skeleton-rain {
-  width: 26px;
-  height: 8px;
-  opacity: 0.5;
+  width: 28px;
+  height: 10px;
 }
 
 .hourly-swap-enter-active,
@@ -1014,17 +978,17 @@ function formatDate(dateStr: string) {
 
 .time {
   font-size: var(--font-size-xs);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-muted);
-  line-height: var(--line-height-tight);
+  line-height: var(--line-height-none);
   font-variant-numeric: tabular-nums;
 }
 
 .temp {
-  font-weight: 600;
-  font-size: var(--font-size-sm);
+  font-weight: 700;
+  font-size: var(--font-size-md);
   color: var(--color-text);
-  line-height: var(--line-height-tight);
+  line-height: var(--line-height-none);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1051,7 +1015,7 @@ function formatDate(dateStr: string) {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 98px;
+  min-height: 88px;
   font-size: var(--font-size-sm);
   line-height: var(--line-height-snug);
   color: var(--color-text-muted);
@@ -1060,10 +1024,10 @@ function formatDate(dateStr: string) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-shimmer {
+  .skeleton-bar,
+  .skeleton-icon-placeholder {
     animation: none !important;
     animation-iteration-count: 1 !important;
-    transition: none !important;
   }
 
   .hourly-item.loaded-item {
