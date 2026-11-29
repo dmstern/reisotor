@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, type ComponentPublicInstance } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue';
 import type { Spot, SpotViewMode } from '../api/types';
 import { useDrawersStore } from '../stores/drawers';
 import { useDiaryStore } from '../stores/diary';
@@ -172,6 +172,107 @@ function onShowOnMap() {
 }
 
 const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.id}`);
+
+const LIST_ANIMATION_FALLBACK_MS = 340;
+let listAnimToken = 0;
+let listAnimTimer: ReturnType<typeof setTimeout> | null = null;
+let listAnimEndHandler: ((event: TransitionEvent) => void) | null = null;
+let listAnimCardEl: HTMLElement | null = null;
+
+function cleanupListAnimation() {
+  if (listAnimTimer !== null) {
+    clearTimeout(listAnimTimer);
+    listAnimTimer = null;
+  }
+
+  if (listAnimCardEl && listAnimEndHandler) {
+    listAnimCardEl.removeEventListener('transitionend', listAnimEndHandler);
+  }
+
+  if (listAnimCardEl) {
+    listAnimCardEl.classList.remove('is-list-animating');
+    listAnimCardEl.style.height = '';
+  }
+
+  listAnimEndHandler = null;
+  listAnimCardEl = null;
+}
+
+watch(
+  () => props.expanded,
+  async (newExpanded, oldExpanded) => {
+    if (props.layout !== 'list' || newExpanded === oldExpanded) {
+      return;
+    }
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      cleanupListAnimation();
+      return;
+    }
+
+    const cardEl = getCardDomElement();
+
+    if (!cardEl) {
+      return;
+    }
+
+    const fromHeight = Math.round(cardEl.getBoundingClientRect().height);
+    cleanupListAnimation();
+    const token = ++listAnimToken;
+
+    await nextTick();
+
+    if (token !== listAnimToken) {
+      return;
+    }
+
+    const currentEl = getCardDomElement();
+
+    if (!currentEl) {
+      return;
+    }
+
+    const toHeight = Math.round(currentEl.getBoundingClientRect().height);
+
+    if ((fromHeight === 0 && toHeight === 0) || fromHeight === toHeight) {
+      return;
+    }
+
+    listAnimCardEl = currentEl;
+    currentEl.style.height = `${fromHeight}px`;
+    currentEl.classList.add('is-list-animating');
+    // Reflow erzwingen, damit die Browser-Transition von fromHeight nach toHeight startet
+    void currentEl.offsetHeight;
+    currentEl.style.height = `${toHeight}px`;
+
+    const finish = () => {
+      if (token !== listAnimToken) {
+        return;
+      }
+
+      cleanupListAnimation();
+    };
+
+    listAnimEndHandler = (event: TransitionEvent) => {
+      if (event.target === currentEl && event.propertyName === 'height') {
+        finish();
+      }
+    };
+
+    currentEl.addEventListener('transitionend', listAnimEndHandler);
+    listAnimTimer = setTimeout(finish, LIST_ANIMATION_FALLBACK_MS);
+  },
+  { flush: 'pre' }
+);
+
+onBeforeUnmount(() => {
+  listAnimToken++;
+  cleanupListAnimation();
+});
 </script>
 
 <template>
@@ -1058,7 +1159,6 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
 }
 
 /* Kompakte Listendarstellung (analog ExcursionCard.vue, Issue #928) */
-.card.spot-card.is-list-item,
 .spot-card.is-list-item {
   position: relative;
   z-index: var(--z-card, 1);
@@ -1070,8 +1170,8 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
   min-height: 4.5rem;
   height: auto;
   width: auto;
-  margin-inline: var(--space-2xs);
-  border: var(--border-width) solid transparent;
+  margin-inline: 0;
+  border: 0 solid transparent;
   background: transparent !important;
   cursor: pointer;
   overflow: visible;
@@ -1080,12 +1180,10 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
     box-shadow 0.2s ease;
 }
 
-.card.spot-card.is-list-item:not(.is-map-focused):not(:focus),
 .spot-card.is-list-item:not(.is-map-focused):not(:focus) {
-  border-color: transparent !important;
   border-radius: 0 !important;
   corner-shape: auto !important;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .spot-card.is-list-item::before {
@@ -1107,15 +1205,9 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
 }
 
 @include can-hover {
-  .card.spot-card.is-list-item:hover,
   .spot-card.is-list-item:hover {
     transform: none;
     background: var(--color-hover) !important;
-  }
-
-  .card.spot-card.is-list-item:not(.is-map-focused):not(:focus):hover,
-  .spot-card.is-list-item:not(.is-map-focused):not(:focus):hover {
-    box-shadow: none !important;
   }
 
   .spot-card.is-list-item:hover::before {
@@ -1134,6 +1226,55 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
 .spot-card.is-list-expanded {
   width: auto;
   margin: var(--space-sm) var(--spots-col-pad, var(--space-lg));
+}
+
+@keyframes spot-list-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes spot-list-row-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.spot-card.is-list-animating {
+  overflow: hidden !important;
+  transition:
+    height 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    margin 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    padding 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    background 0.22s ease,
+    box-shadow 0.22s ease,
+    border-color 0.22s ease,
+    border-radius 0.22s ease !important;
+}
+
+.spot-card.is-list-animating.is-list-expanded > * {
+  animation: spot-list-content-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.spot-card.is-list-animating.is-list-item > .spot-list-row {
+  animation: spot-list-row-in 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot-card.is-list-animating,
+  .spot-card.is-list-animating.is-list-expanded > *,
+  .spot-card.is-list-animating.is-list-item > .spot-list-row {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .spot-list-row {

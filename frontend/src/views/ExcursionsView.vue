@@ -3136,11 +3136,13 @@ onUnmounted(() => {
   margin-right: calc(var(--spots-col-pad, var(--space-lg)) * -1);
 }
 
-.cards.is-list-mode > :deep(.spot-card.is-list-item) {
+.cards.is-list-mode > :deep(.spot-card.is-list-item:not(.is-map-focused):not(:focus)) {
   @include divider-engraved('bottom');
 }
 
-.cards.is-list-mode > :deep(.spot-card.is-list-item:first-child) {
+.cards.is-list-mode > :deep(.spot-card.is-list-item:first-child:not(.is-map-focused):not(:focus)),
+.cards.is-list-mode
+  > :deep(.spot-card.is-list-expanded + .spot-card.is-list-item:not(.is-map-focused):not(:focus)) {
   @include divider-engraved('both');
 }
 
