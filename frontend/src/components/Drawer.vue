@@ -507,9 +507,7 @@ onBeforeUnmount(() => {
   }
 
   .drawer-header-actions {
-    top: calc(
-      var(--space-xl) + (var(--control-height-md, 46px) - var(--control-height-md, 36px)) / 2
-    );
+    top: var(--space-xl);
     right: var(--space-lg);
     gap: var(--space-xs);
   }

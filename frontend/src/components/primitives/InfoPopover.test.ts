@@ -25,9 +25,29 @@ describe('InfoPopover', () => {
     const html = await renderToString(app);
     expect(html).toContain('info-popover-btn');
     expect(html).toContain('btn--ghost');
+    expect(html).toContain('btn--sm');
     expect(html).toContain('title="Erklärung zum Bereich"');
     expect(html).toContain('aria-label="Hilfe zum Bereich"');
     expect(html).toContain('aria-expanded="false"');
+  });
+
+  it('supports compact xs trigger size via size prop', async () => {
+    const pinia = createPinia();
+    const app = createApp({
+      render: () =>
+        h(
+          InfoPopover,
+          {
+            title: 'Kompakter Hinweis',
+            size: 'xs',
+          },
+          () => h('p', 'Kompakter Text')
+        ),
+    });
+    app.use(pinia);
+
+    const html = await renderToString(app);
+    expect(html).toContain('btn--xs');
   });
 
   it('toggles open state and renders popover content in DOM', async () => {

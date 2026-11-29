@@ -487,6 +487,7 @@ function formatDate(dateStr: string) {
       <div v-if="hasMultipleDays" class="weather-pager">
         <PagerButton
           direction="prev"
+          size="md"
           :disabled="!canGoPrev"
           :aria-label="prevDayLabel"
           :title="prevDayTitle"
@@ -494,6 +495,7 @@ function formatDate(dateStr: string) {
         />
         <PagerButton
           direction="next"
+          size="md"
           :disabled="!canGoNext"
           :aria-label="nextDayLabel"
           :title="nextDayTitle"

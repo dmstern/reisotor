@@ -1097,6 +1097,7 @@ async function handleGenerateVapid() {
               <InfoPopover
                 title="Informationen zum GitHub-Repository"
                 aria-label="Informationen zum GitHub-Repository"
+                size="xs"
                 :icon-size="14"
                 :menu-width="320"
               >
@@ -1124,6 +1125,7 @@ async function handleGenerateVapid() {
                 <InfoPopover
                   title="Informationen zum GitHub Personal Access Token"
                   aria-label="Informationen zum GitHub Personal Access Token"
+                  size="xs"
                   :icon-size="14"
                   :menu-width="320"
                 >
@@ -1198,6 +1200,7 @@ async function handleGenerateVapid() {
               <InfoPopover
                 title="Informationen zur Relay-Ziel-URL"
                 aria-label="Informationen zur Relay-Ziel-URL"
+                size="xs"
                 :icon-size="14"
                 :menu-width="320"
               >
