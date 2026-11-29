@@ -149,6 +149,8 @@ const filter = useExcursionsFilter({
   spotAccommodationDistances,
 });
 const {
+  spotViewMode,
+  spotGroupBy,
   sortMode,
   groupMode,
   categoryFilter,
@@ -166,6 +168,7 @@ const {
   groupIconDef,
   groupIconColor,
   applyRouteQuery,
+  loadPreferences,
   spotGroups,
   filterCategoryOptions,
   excursionForGroupTitle,
@@ -210,6 +213,7 @@ const activeSearchAndFilterCount = computed(() => {
     statusFilter.value.length +
     tourRoleFilter.value.length +
     (sortMode.value !== 'date' ? 1 : 0) +
+    (groupMode.value === 'category' && spotGroupBy.value !== 'category' ? 1 : 0) +
     (searchQuery.value.trim() ? 1 : 0)
   );
 });
@@ -1411,6 +1415,7 @@ onMounted(async () => {
       spotsStore.load(),
       excursionsStore.load(),
       diaryStore.load(),
+      loadPreferences(),
     ]);
     users.value = usersRes;
     social.excursionLikes.value = likesRes;
@@ -1847,10 +1852,13 @@ onUnmounted(() => {
                 <SearchFilterBar
                   ref="searchFilterBarRef"
                   v-model:search-query="searchQuery"
+                  v-model:spot-view-mode="spotViewMode"
+                  v-model:spot-group-by="spotGroupBy"
                   v-model:sort-mode="sortMode"
                   v-model:category-filter="categoryFilter"
                   v-model:status-filter="statusFilter"
                   v-model:tour-role-filter="tourRoleFilter"
+                  :show-spot-display-options="groupMode === 'category'"
                   :category-options="filterCategoryOptions"
                   :search-placeholder="searchPlaceholder"
                 />
@@ -1927,6 +1935,7 @@ onUnmounted(() => {
             :underline-width="underlineWidth"
             :can-scroll-left="canScrollNavLeft"
             :can-scroll-right="canScrollNavRight"
+            :aria-label="spotGroupBy === 'status' ? 'Zu Status springen' : 'Zu Kategorie springen'"
             :group-icon-color="groupIconColor"
             :set-sentinel-ref="setCategoryNavSentinelRef"
             :set-nav-ref="setCategoryNavRef"
@@ -2078,19 +2087,25 @@ onUnmounted(() => {
                     <h3 class="category-heading" :ref="(el) => setCategoryRef(grp.category, el)">
                       <AppIcon
                         :icon="grp.iconDef"
-                        group="categories"
+                        :group="grp.iconGroup ?? 'categories'"
                         :color="groupIconColor(grp)"
                       />
                       {{ grp.category }}
                     </h3>
-                    <!-- Nicht-Touren (Kategorie-Modus): Standard-Grid -->
-                    <TransitionGroup tag="div" name="list" class="grid cards">
+                    <!-- Nicht-Touren (Kategorie-Modus): Standard-Grid oder kompakte Liste (#928) -->
+                    <TransitionGroup
+                      tag="div"
+                      name="list"
+                      class="grid cards"
+                      :class="{ 'is-list-mode': spotViewMode === 'list' }"
+                    >
                       <template v-for="(item, index) in grp.items" :key="`spot-${item.spot.id}`">
                         <SpotCard
                           :ref="(el) => setSpotRef(item.spot.id, el, null)"
                           class="staggered-spot"
                           :style="[{ '--stagger-idx': index, '--stagger-total': grp.items.length }]"
                           :spot="item.spot"
+                          :layout="spotViewMode"
                           :highlighted="highlightedSpotIds.has(item.spot.id)"
                           :focused="dayFocusSpotIds.has(item.spot.id)"
                           :expanded="expandedSpotId === item.spot.id"
@@ -3110,6 +3125,22 @@ onUnmounted(() => {
 .cards {
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   align-items: start;
+}
+
+.cards.is-list-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-left: calc(var(--spots-col-pad, var(--space-lg)) * -1);
+  margin-right: calc(var(--spots-col-pad, var(--space-lg)) * -1);
+}
+
+.cards.is-list-mode > :deep(.spot-card.is-list-item) {
+  @include divider-engraved('bottom');
+}
+
+.cards.is-list-mode > :deep(.spot-card.is-list-item:first-child) {
+  @include divider-engraved('both');
 }
 
 .tour-detail-screen,

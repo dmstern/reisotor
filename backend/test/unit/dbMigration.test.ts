@@ -1072,4 +1072,66 @@ describe('todo_items.period Migration & Persistenz', () => {
     const columns = db.prepare('PRAGMA table_info(ideas)').all() as { name: string }[];
     expect(columns.some((c) => c.name === 'destination_spot_id')).toBe(false);
   });
+
+  it('legt trip_user_preferences additiv mit Defaults und Cascade-Deletes an (Issue #928)', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'reisotor-trip-user-prefs-test-'));
+    dbPath = path.join(dir, 'test.sqlite');
+
+    process.env.DB_PATH = dbPath;
+    const { db } = await import('../../src/db/index.js');
+
+    const columns = db.prepare('PRAGMA table_info(trip_user_preferences)').all() as {
+      name: string;
+      dflt_value: string | null;
+    }[];
+    const colNames = columns.map((c) => c.name);
+    expect(colNames).toEqual([
+      'trip_id',
+      'user_id',
+      'spots_view_mode',
+      'spots_group_by',
+      'spots_sort_mode',
+      'spots_category_filter',
+      'spots_status_filter',
+      'spots_tour_role_filter',
+      'updated_at',
+    ]);
+
+    const userRes = db
+      .prepare('INSERT INTO users (username, password_hash, avatar) VALUES (?, ?, ?)')
+      .run('alice', 'hash', '🧭');
+    const tripRes = db.prepare('INSERT INTO trips (name) VALUES (?)').run('Testurlaub');
+
+    const userId = Number(userRes.lastInsertRowid);
+    const tripId = Number(tripRes.lastInsertRowid);
+
+    db.prepare('INSERT INTO trip_user_preferences (trip_id, user_id) VALUES (?, ?)').run(
+      tripId,
+      userId
+    );
+
+    const row = db
+      .prepare('SELECT * FROM trip_user_preferences WHERE trip_id = ? AND user_id = ?')
+      .get(tripId, userId) as {
+      spots_view_mode: string;
+      spots_group_by: string;
+      spots_sort_mode: string;
+      spots_category_filter: string;
+      spots_status_filter: string;
+      spots_tour_role_filter: string;
+    };
+
+    expect(row.spots_view_mode).toBe('cards');
+    expect(row.spots_group_by).toBe('category');
+    expect(row.spots_sort_mode).toBe('date');
+    expect(row.spots_category_filter).toBe('[]');
+    expect(row.spots_status_filter).toBe('[]');
+    expect(row.spots_tour_role_filter).toBe('[]');
+
+    db.prepare('DELETE FROM trips WHERE id = ?').run(tripId);
+    const remaining = db
+      .prepare('SELECT * FROM trip_user_preferences WHERE trip_id = ? AND user_id = ?')
+      .get(tripId, userId);
+    expect(remaining).toBeUndefined();
+  });
 });

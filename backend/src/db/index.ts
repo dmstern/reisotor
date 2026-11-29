@@ -2456,6 +2456,22 @@ const migrateCalendarLinks800 = db.transaction(() => {
 
 migrateCalendarLinks800();
 
+// Nutzer- und urlaubsspezifische Darstellungs- & Filter-Präferenzen für die Spots-Liste (Issue #928)
+db.exec(`
+  CREATE TABLE IF NOT EXISTS trip_user_preferences (
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    spots_view_mode TEXT NOT NULL DEFAULT 'cards',
+    spots_group_by TEXT NOT NULL DEFAULT 'category',
+    spots_sort_mode TEXT NOT NULL DEFAULT 'date',
+    spots_category_filter TEXT NOT NULL DEFAULT '[]',
+    spots_status_filter TEXT NOT NULL DEFAULT '[]',
+    spots_tour_role_filter TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (trip_id, user_id)
+  );
+`);
+
 /**
  * Leert alle Anwendungs-Tabellen in der Datenbank und setzt Auto-Inkrement-Sequenzen zurück.
  * Optional werden auch hochgeladene Dateien bereinigt.

@@ -152,6 +152,8 @@ import {
   IconColumnInsertRight,
   IconColumnRemove,
   IconTableRow,
+  IconLayoutGrid,
+  IconLayoutList,
 } from '@tabler/icons-vue';
 import type { IconDef } from './icon';
 
@@ -286,7 +288,9 @@ export type ActionIconKey =
   | 'shieldCheck'
   | 'mail'
   | 'externalLink'
-  | 'dragHandle';
+  | 'dragHandle'
+  | 'viewCards'
+  | 'viewList';
 
 export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
   edit: { id: 'pencil', emoji: '✏️', outline: IconPencil, filled: IconPencilFilled },
@@ -614,5 +618,15 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
     id: 'grip-vertical',
     emoji: '⋮',
     outline: IconGripVertical,
+  },
+  viewCards: {
+    id: 'layout-grid',
+    emoji: '▦',
+    outline: IconLayoutGrid,
+  },
+  viewList: {
+    id: 'layout-list',
+    emoji: '☰',
+    outline: IconLayoutList,
   },
 };

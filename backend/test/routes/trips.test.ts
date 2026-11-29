@@ -540,4 +540,155 @@ describe('trips routes', () => {
       });
     });
   });
+
+  describe('trip user preferences (Issue #928)', () => {
+    it('returns default preferences and persists partial/full updates per trip and user', async () => {
+      const tripRes = await app.inject({
+        method: 'POST',
+        url: '/api/trips',
+        headers: { cookie },
+        payload: { name: 'Prefs Trip', create_default_entries: false },
+      });
+      expect(tripRes.statusCode).toBe(201);
+      const tripId = tripRes.json().id as number;
+
+      const otherTripRes = await app.inject({
+        method: 'POST',
+        url: '/api/trips',
+        headers: { cookie },
+        payload: { name: 'Other Trip', create_default_entries: false },
+      });
+      const otherTripId = otherTripRes.json().id as number;
+
+      // Default preferences
+      const initialGet = await app.inject({
+        method: 'GET',
+        url: `/api/trips/${tripId}/preferences`,
+        headers: { cookie },
+      });
+      expect(initialGet.statusCode).toBe(200);
+      expect(initialGet.json()).toEqual({
+        spots_view_mode: 'cards',
+        spots_group_by: 'category',
+        spots_sort_mode: 'date',
+        spots_category_filter: [],
+        spots_status_filter: [],
+        spots_tour_role_filter: [],
+      });
+
+      // Partial update
+      const firstPut = await app.inject({
+        method: 'PUT',
+        url: `/api/trips/${tripId}/preferences`,
+        headers: { cookie },
+        payload: {
+          spots_view_mode: 'list',
+          spots_group_by: 'status',
+          spots_category_filter: ['Strand', 'Strand', 'Kulinarik'],
+        },
+      });
+      expect(firstPut.statusCode).toBe(200);
+      expect(firstPut.json()).toEqual({
+        spots_view_mode: 'list',
+        spots_group_by: 'status',
+        spots_sort_mode: 'date',
+        spots_category_filter: ['Strand', 'Kulinarik'],
+        spots_status_filter: [],
+        spots_tour_role_filter: [],
+      });
+
+      // Second partial update preserves earlier fields
+      const secondPut = await app.inject({
+        method: 'PUT',
+        url: `/api/trips/${tripId}/preferences`,
+        headers: { cookie },
+        payload: {
+          spots_sort_mode: 'likes',
+          spots_status_filter: ['planned', 'done'],
+          spots_tour_role_filter: ['excursion'],
+        },
+      });
+      expect(secondPut.statusCode).toBe(200);
+      expect(secondPut.json()).toEqual({
+        spots_view_mode: 'list',
+        spots_group_by: 'status',
+        spots_sort_mode: 'likes',
+        spots_category_filter: ['Strand', 'Kulinarik'],
+        spots_status_filter: ['planned', 'done'],
+        spots_tour_role_filter: ['excursion'],
+      });
+
+      // Verify other trip still has defaults
+      const otherTripGet = await app.inject({
+        method: 'GET',
+        url: `/api/trips/${otherTripId}/preferences`,
+        headers: { cookie },
+      });
+      expect(otherTripGet.statusCode).toBe(200);
+      expect(otherTripGet.json().spots_view_mode).toBe('cards');
+      expect(otherTripGet.json().spots_group_by).toBe('category');
+
+      // Invite second user and verify user isolation
+      const regRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: {
+          username: 'seconduser',
+          email: 'second@example.com',
+          password: 'correct-horse-password',
+          avatar: '🧭',
+        },
+      });
+      expect(regRes.statusCode).toBe(201);
+      const secondCookie = regRes.headers['set-cookie'] as string;
+      const secondUserId = regRes.json().id as number;
+
+      // Non-member gets 403
+      const forbiddenGet = await app.inject({
+        method: 'GET',
+        url: `/api/trips/${tripId}/preferences`,
+        headers: { cookie: secondCookie },
+      });
+      expect(forbiddenGet.statusCode).toBe(403);
+
+      await app.inject({
+        method: 'POST',
+        url: `/api/trips/${tripId}/members`,
+        headers: { cookie },
+        payload: { user_id: secondUserId },
+      });
+
+      const secondUserGet = await app.inject({
+        method: 'GET',
+        url: `/api/trips/${tripId}/preferences`,
+        headers: { cookie: secondCookie },
+      });
+      expect(secondUserGet.statusCode).toBe(200);
+      expect(secondUserGet.json()).toEqual({
+        spots_view_mode: 'cards',
+        spots_group_by: 'category',
+        spots_sort_mode: 'date',
+        spots_category_filter: [],
+        spots_status_filter: [],
+        spots_tour_role_filter: [],
+      });
+
+      // Invalid payload returns 400
+      const invalidPut = await app.inject({
+        method: 'PUT',
+        url: `/api/trips/${tripId}/preferences`,
+        headers: { cookie },
+        payload: { spots_view_mode: 'invalid-mode' },
+      });
+      expect(invalidPut.statusCode).toBe(400);
+
+      const invalidFilterPut = await app.inject({
+        method: 'PUT',
+        url: `/api/trips/${tripId}/preferences`,
+        headers: { cookie },
+        payload: { spots_status_filter: ['unknown'] },
+      });
+      expect(invalidFilterPut.statusCode).toBe(400);
+    });
+  });
 });

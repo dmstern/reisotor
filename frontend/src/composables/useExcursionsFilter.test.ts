@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
@@ -6,6 +6,7 @@ import { useExcursionsFilter } from './useExcursionsFilter';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
 import { useLiveSyncStore } from '../stores/liveSync';
+import { api } from '../api/client';
 import type { Excursion, Spot } from '../api/types';
 
 function createMockSpot(partial: Partial<Spot>): Spot {
@@ -34,6 +35,11 @@ describe('useExcursionsFilter', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.stubGlobal('localStorage', createMemoryStorage());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   const mockRoute = {
@@ -320,5 +326,126 @@ describe('useExcursionsFilter', () => {
     await nextTick();
 
     expect([...highlightedExcursionIds.value]).toEqual([]);
+  });
+
+  it('gruppiert Spots nach Status (Geplant, Ungeplant, Gemacht) und liefert passende Icon-Gruppen', () => {
+    const spotsStore = useSpotsStore();
+
+    spotsStore.spots = [
+      createMockSpot({
+        id: 1,
+        trip_id: 1,
+        title: 'Abgehakter Strand',
+        category: 'Strand',
+        done: 1,
+        dates: [{ id: 10, trip_id: 1, spot_id: 1, date: '2026-06-15', done: 1, created_at: '' }],
+      }),
+      createMockSpot({
+        id: 2,
+        trip_id: 1,
+        title: 'Geplantes Museum',
+        category: 'Kultur',
+        done: 0,
+        dates: [{ id: 11, trip_id: 1, spot_id: 2, date: '2026-06-16', done: 0, created_at: '' }],
+      }),
+      createMockSpot({
+        id: 3,
+        trip_id: 1,
+        title: 'Offener Aussichtspunkt',
+        category: 'Aussichtspunkt',
+        done: 0,
+        dates: [],
+      }),
+    ];
+
+    const filter = useExcursionsFilter({
+      route: mockRoute,
+      router: mockRouter,
+      tripId: 1,
+      userId: 1,
+    });
+
+    expect(filter.spotViewMode.value).toBe('cards');
+    expect(filter.spotGroupBy.value).toBe('category');
+
+    filter.spotGroupBy.value = 'status';
+    const groups = filter.spotGroups.value;
+    expect(groups.map((grp) => grp.category)).toEqual(['Geplant', 'Ungeplant', 'Gemacht']);
+    expect(groups[0].items.map((item) => item.spot.title)).toEqual(['Geplantes Museum']);
+    expect(groups[0].iconGroup).toBe('formFields');
+    expect(groups[1].items.map((item) => item.spot.title)).toEqual(['Offener Aussichtspunkt']);
+    expect(groups[1].iconGroup).toBe('formFields');
+    expect(groups[2].items.map((item) => item.spot.title)).toEqual(['Abgehakter Strand']);
+    expect(groups[2].iconGroup).toBe('actions');
+  });
+
+  it('lädt Präferenzen aus der DB, respektiert explizite Route-Query-Filter und speichert Änderungen debounced', async () => {
+    vi.useFakeTimers();
+
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({
+      spots_view_mode: 'list',
+      spots_group_by: 'status',
+      spots_sort_mode: 'likes',
+      spots_category_filter: ['Strand'],
+      spots_status_filter: ['planned'],
+      spots_tour_role_filter: [],
+    });
+    const putSpy = vi.spyOn(api, 'put').mockResolvedValue({
+      spots_view_mode: 'list',
+      spots_group_by: 'status',
+      spots_sort_mode: 'likes',
+      spots_category_filter: ['Strand'],
+      spots_status_filter: ['planned'],
+      spots_tour_role_filter: ['excursion'],
+    });
+
+    const queryRoute = {
+      path: '/trip/7/excursions',
+      query: { category: 'Unterkunft' },
+      hash: '',
+    } as unknown as RouteLocationNormalizedLoaded;
+
+    const filter = useExcursionsFilter({
+      route: queryRoute,
+      router: mockRouter,
+      tripId: 7,
+      userId: 3,
+    });
+
+    filter.applyRouteQuery();
+    await filter.loadPreferences();
+    await nextTick();
+
+    expect(getSpy).toHaveBeenCalledWith('/trips/7/preferences');
+    expect(filter.spotViewMode.value).toBe('list');
+    expect(filter.spotGroupBy.value).toBe('status');
+    expect(filter.sortMode.value).toBe('likes');
+    // Expliziter Query-Filter bleibt erhalten statt von DB überschrieben zu werden
+    expect(filter.categoryFilter.value).toEqual(['Unterkunft']);
+    expect(filter.statusFilter.value).toEqual(['planned']);
+    // Hydration selbst löst keinen PUT aus
+    vi.advanceTimersByTime(300);
+    expect(putSpy).not.toHaveBeenCalled();
+
+    // Schnelle Nutzeränderungen werden zusammengefasst gespeichert
+    filter.spotViewMode.value = 'cards';
+    filter.tourRoleFilter.value = ['excursion'];
+    await nextTick();
+    vi.advanceTimersByTime(250);
+    await Promise.resolve();
+
+    expect(putSpy).toHaveBeenCalledTimes(1);
+    expect(putSpy).toHaveBeenCalledWith('/trips/7/preferences', {
+      spots_view_mode: 'cards',
+      spots_group_by: 'status',
+      spots_sort_mode: 'likes',
+      spots_category_filter: ['Unterkunft'],
+      spots_status_filter: ['planned'],
+      spots_tour_role_filter: ['excursion'],
+    });
+
+    vi.useRealTimers();
+    getSpy.mockRestore();
+    putSpy.mockRestore();
   });
 });

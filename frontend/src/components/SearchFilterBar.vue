@@ -13,40 +13,52 @@ import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS, type TourRoleFilterOption } from '../utils/travelRole';
 import { observePopoverPosition, type PopoverPositionResult } from '../utils/popoverPosition';
+import type { SpotGroupBy, SpotSortMode, SpotStatusFilter, SpotViewMode } from '../api/types';
 
 export interface SortOption {
-  value: 'alpha' | 'likes' | 'date' | 'distance';
+  value: SpotSortMode;
   label: string;
 }
 
-export type FilterSectionKey = 'sort' | 'spots' | 'status' | 'tours';
+export type FilterSectionKey = 'group' | 'sort' | 'spots' | 'status' | 'tours';
 
 const DEFAULT_FILTER_MENU_WIDTH_PX = 240;
 const DEFAULT_FILTER_MENU_HEIGHT_PX = 260;
 const FILTER_MENU_OFFSET_PX = 6;
 const FILTER_MENU_VIEWPORT_PADDING_PX = 8;
 
-const SORT_SHORT_LABELS: Record<'alpha' | 'likes' | 'date' | 'distance', string> = {
+const SORT_SHORT_LABELS: Record<SpotSortMode, string> = {
   date: 'Datum',
   alpha: 'A–Z',
   likes: 'Likes',
   distance: 'Distanz',
 };
 
+const GROUP_BY_SHORT_LABELS: Record<SpotGroupBy, string> = {
+  category: 'Kategorie',
+  status: 'Status',
+};
+
 const props = withDefaults(
   defineProps<{
     searchQuery?: string;
     searchPlaceholder?: string;
-    sortMode?: 'alpha' | 'likes' | 'date' | 'distance';
+    sortMode?: SpotSortMode;
+    spotViewMode?: SpotViewMode;
+    spotGroupBy?: SpotGroupBy;
+    showSpotDisplayOptions?: boolean;
     categoryFilter?: string[];
     categoryOptions?: string[];
-    statusFilter?: ('planned' | 'unplanned' | 'done')[] | undefined;
+    statusFilter?: SpotStatusFilter[] | undefined;
     tourRoleFilter?: TourRoleFilterOption[];
   }>(),
   {
     searchQuery: '',
     searchPlaceholder: 'Spots oder Touren suchen...',
     sortMode: 'date',
+    spotViewMode: 'cards',
+    spotGroupBy: 'category',
+    showSpotDisplayOptions: false,
     categoryFilter: () => [],
     categoryOptions: () => [],
     statusFilter: () => [],
@@ -56,9 +68,11 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'update:searchQuery', value: string): void;
-  (e: 'update:sortMode', value: 'alpha' | 'likes' | 'date' | 'distance'): void;
+  (e: 'update:sortMode', value: SpotSortMode): void;
+  (e: 'update:spotViewMode', value: SpotViewMode): void;
+  (e: 'update:spotGroupBy', value: SpotGroupBy): void;
   (e: 'update:categoryFilter', value: string[]): void;
-  (e: 'update:statusFilter', value: ('planned' | 'unplanned' | 'done')[]): void;
+  (e: 'update:statusFilter', value: SpotStatusFilter[]): void;
   (e: 'update:tourRoleFilter', value: TourRoleFilterOption[]): void;
 }>();
 
@@ -81,8 +95,9 @@ const filterMenuStyle = ref<PopoverPositionResult>({
 });
 let stopObserveFilterMenu: (() => void) | null = null;
 
-// Aufklapp-Zustand der 4 Sektionen (Smart-Default: Sortierung + aktive Filter-Sektionen offen)
+// Aufklapp-Zustand der Sektionen (Smart-Default: Sortierung + aktive Filter-Sektionen offen)
 const openSections = ref<Record<FilterSectionKey, boolean>>({
+  group: false,
   sort: true,
   spots: (props.categoryFilter?.length || 0) > 0,
   status: (props.statusFilter?.length || 0) > 0,
@@ -202,7 +217,17 @@ const isSortActive = computed(() => props.sortMode !== 'date');
 
 const activeSortShortLabel = computed(() => SORT_SHORT_LABELS[props.sortMode ?? 'date']);
 
-const totalActiveCount = computed(() => activeFilterCount.value + (isSortActive.value ? 1 : 0));
+const isGroupByActive = computed(() =>
+  Boolean(props.showSpotDisplayOptions && props.spotGroupBy !== 'category')
+);
+
+const activeGroupByShortLabel = computed(
+  () => GROUP_BY_SHORT_LABELS[props.spotGroupBy ?? 'category']
+);
+
+const totalActiveCount = computed(
+  () => activeFilterCount.value + (isSortActive.value ? 1 : 0) + (isGroupByActive.value ? 1 : 0)
+);
 
 function toggleCategory(cat: string) {
   const current = [...(props.categoryFilter || [])];
@@ -243,8 +268,16 @@ function toggleTourRole(role: TourRoleFilterOption) {
   emit('update:tourRoleFilter', current);
 }
 
-function selectSort(mode: 'alpha' | 'likes' | 'date' | 'distance') {
+function selectSort(mode: SpotSortMode) {
   emit('update:sortMode', mode);
+}
+
+function selectViewMode(mode: SpotViewMode) {
+  emit('update:spotViewMode', mode);
+}
+
+function selectGroupBy(groupBy: SpotGroupBy) {
+  emit('update:spotGroupBy', groupBy);
 }
 
 function clearFilters() {
@@ -252,6 +285,10 @@ function clearFilters() {
   emit('update:statusFilter', []);
   emit('update:tourRoleFilter', []);
   emit('update:sortMode', 'date');
+
+  if (props.showSpotDisplayOptions) {
+    emit('update:spotGroupBy', 'category');
+  }
 }
 </script>
 
@@ -313,7 +350,85 @@ function clearFilters() {
             :style="filterMenuStyle"
             @close="filterMenuOpen = false"
           >
-            <!-- Sektion 1: Sortieren nach -->
+            <!-- Kompakte Ansichts-Umschaltung (nur im Spots-Modus) -->
+            <div v-if="showSpotDisplayOptions" class="popover-view-bar">
+              <span class="popover-view-label">Ansicht</span>
+              <div class="popover-view-toggle" role="group" aria-label="Darstellung wählen">
+                <button
+                  type="button"
+                  class="popover-view-option"
+                  :class="{ 'is-active': spotViewMode === 'cards' }"
+                  :aria-pressed="spotViewMode === 'cards'"
+                  @click="selectViewMode('cards')"
+                >
+                  <AppIcon :icon="ACTION_ICONS.viewCards" group="actions" :size="14" />
+                  <span>Karten</span>
+                </button>
+                <button
+                  type="button"
+                  class="popover-view-option"
+                  :class="{ 'is-active': spotViewMode === 'list' }"
+                  :aria-pressed="spotViewMode === 'list'"
+                  @click="selectViewMode('list')"
+                >
+                  <AppIcon :icon="ACTION_ICONS.viewList" group="actions" :size="14" />
+                  <span>Liste</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Sektion: Gruppieren nach (nur im Spots-Modus) -->
+            <div v-if="showSpotDisplayOptions" class="popover-section">
+              <Button
+                variant="ghost"
+                size="sm"
+                class="popover-section-header popover-section-toggle"
+                :aria-expanded="openSections.group"
+                @click="toggleSection('group')"
+              >
+                <AppIcon
+                  :icon="ACTION_ICONS.group"
+                  group="actions"
+                  :size="13"
+                  class="section-icon"
+                />
+                <span class="popover-section-title">Gruppieren nach</span>
+                <span class="popover-section-hint" :class="{ 'is-active': isGroupByActive }">
+                  {{ activeGroupByShortLabel }}
+                </span>
+                <AppIcon
+                  :icon="ACTION_ICONS.chevronDown"
+                  group="actions"
+                  :size="13"
+                  class="section-chevron"
+                  :class="{ 'is-open': openSections.group }"
+                />
+              </Button>
+              <Accordion :expanded="openSections.group" stagger inner-class="popover-options-list">
+                <DropdownMenuItem
+                  label="Kategorie"
+                  :icon="FORM_FIELD_ICONS.category"
+                  icon-group="formFields"
+                  :active="spotGroupBy === 'category'"
+                  :trailing-icon="spotGroupBy === 'category' ? ACTION_ICONS.done : undefined"
+                  trailing-icon-group="actions"
+                  :trailing-icon-size="14"
+                  @click="selectGroupBy('category')"
+                />
+                <DropdownMenuItem
+                  label="Status"
+                  :icon="ACTION_ICONS.done"
+                  icon-group="actions"
+                  :active="spotGroupBy === 'status'"
+                  :trailing-icon="spotGroupBy === 'status' ? ACTION_ICONS.done : undefined"
+                  trailing-icon-group="actions"
+                  :trailing-icon-size="14"
+                  @click="selectGroupBy('status')"
+                />
+              </Accordion>
+            </div>
+
+            <!-- Sektion: Sortieren nach -->
             <div class="popover-section">
               <Button
                 variant="ghost"
@@ -376,7 +491,7 @@ function clearFilters() {
               </Accordion>
             </div>
 
-            <!-- Sektion 2: Spots (Kategorien) -->
+            <!-- Sektion: Kategorie -->
             <div v-if="categoryOptions.length" class="popover-section">
               <Button
                 variant="ghost"
@@ -391,7 +506,7 @@ function clearFilters() {
                   :size="13"
                   class="section-icon"
                 />
-                <span class="popover-section-title">Spots</span>
+                <span class="popover-section-title">Kategorie</span>
                 <Badge
                   v-if="categoryFilter.length > 0"
                   variant="primary"
@@ -482,7 +597,7 @@ function clearFilters() {
               </Accordion>
             </div>
 
-            <!-- Sektion 4: Touren -->
+            <!-- Sektion: Tour -->
             <div class="popover-section">
               <Button
                 variant="ghost"
@@ -497,7 +612,7 @@ function clearFilters() {
                   :size="13"
                   class="section-icon"
                 />
-                <span class="popover-section-title">Touren</span>
+                <span class="popover-section-title">Tour</span>
                 <Badge
                   v-if="tourRoleFilter.length > 0"
                   variant="primary"
@@ -642,6 +757,62 @@ function clearFilters() {
   interpolate-size: allow-keywords;
 }
 
+.popover-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-1) var(--space-sm) var(--space-sm);
+  @include divider-engraved('bottom');
+  margin-bottom: var(--space-sm);
+}
+
+.popover-view-label {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.popover-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--control-radius-sm);
+  background: var(--color-surface-sunken, var(--color-hover));
+  gap: 2px;
+}
+
+.popover-view-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  padding: 4px var(--space-2);
+  border-radius: calc(var(--control-radius-sm) - 2px);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.popover-view-option.is-active {
+  background: var(--color-surface);
+  color: var(--color-primary-dark);
+  box-shadow: var(--shadow-xs);
+}
+
+.popover-view-option:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: 1px;
+}
+
 .popover-section {
   display: flex;
   flex-direction: column;
@@ -649,8 +820,8 @@ function clearFilters() {
 
 .popover-section + .popover-section {
   @include divider-engraved('top');
-  margin-top: var(--space-md);
-  padding-top: var(--space-md);
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
 }
 
 .popover-section-header.popover-section-toggle {
