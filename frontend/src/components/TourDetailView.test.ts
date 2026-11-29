@@ -232,6 +232,82 @@ describe('TourDetailView', () => {
 
     expect(html).toContain('class="btn btn--ghost btn--sm tour-detail-weather-btn"');
     expect(html).toContain('title="Überwiegend klar (22 °C) – Tagesverlauf anzeigen"');
+    expect(html).not.toContain('tour-detail-cost-toggle');
+  });
+
+  it('renders total tour costs in header and toggles breakdown accordion with legs, spots and accommodation note', async () => {
+    const stationsWithCosts: Spot[] = [
+      {
+        ...mockStations[0],
+        title: 'Hotel Alpen',
+        category: 'Unterkunft',
+        amount: 200,
+      } as Spot,
+      {
+        ...mockStations[1],
+        title: 'Bergmuseum',
+        category: 'Museum',
+        amount: 15,
+        paid_by_user_id: 1,
+        budget_expense_id: 99,
+      } as Spot,
+    ];
+    const excursionWithCosts = {
+      ...mockExcursion,
+      spot_ids: [10, 11, 10],
+      legs: [
+        {
+          id: 1,
+          position: 0,
+          from_spot_id: 10,
+          to_spot_id: 11,
+          transport_type: 'Bus',
+          amount: 4.5,
+        },
+      ],
+    } as unknown as Excursion;
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(TourDetailView, {
+          excursion: excursionWithCosts,
+          creatorLabel: 'Daniel',
+          likeCount: 0,
+          liked: false,
+          comments: [],
+          stations: stationsWithCosts,
+          travelItems: [],
+        }),
+    });
+    app.use(createPinia());
+    app.mount(container);
+    await nextTick();
+
+    const toggleBtn = container.querySelector('.tour-detail-cost-toggle') as HTMLButtonElement;
+    const accordion = container.querySelector('.tour-detail-cost-accordion') as HTMLElement;
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn.textContent).toContain('19,50\u00A0€');
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(accordion.classList.contains('is-expanded')).toBe(false);
+
+    toggleBtn.click();
+    await nextTick();
+
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(accordion.classList.contains('is-expanded')).toBe(true);
+    expect(accordion.textContent).toContain('Wege');
+    expect(accordion.textContent).toContain('Hotel Alpen → Bergmuseum');
+    expect(accordion.textContent).toContain('Spots');
+    expect(accordion.textContent).toContain('Bergmuseum');
+    expect(accordion.textContent).toContain('Im Budget');
+    expect(accordion.textContent).toContain(
+      'Unterkunftskosten (Hotel Alpen) sind nicht in der Tour-Summe enthalten.'
+    );
+
+    app.unmount();
+    container.remove();
   });
 
   it('rendert das Datum auch ohne Wetter und Meta-Text und blendet es ohne Datum aus', async () => {

@@ -453,4 +453,47 @@ describe('SpotFormModal', () => {
     expect(chip.classList.contains('is-done')).toBe(true);
     cleanUp();
   });
+
+  it('renders collapsible Kosten section for non-accommodation spots with single-user checkbox and multi-user select', async () => {
+    const secondUser: User = {
+      id: 2,
+      username: 'Mia',
+      avatar: '🐻',
+      email: 'mia@example.com',
+    };
+
+    const { cleanUp } = mountModal({
+      show: true,
+      spot: {
+        ...dummySpot,
+        amount: 25,
+        paid_by_user_id: null,
+      },
+      tripId: 1,
+      users: [dummyUser],
+      spotScheduledDates: new Map(),
+    });
+    await nextTick();
+
+    expect(document.body.textContent).toContain('Kosten');
+    expect(document.body.textContent).toContain('25,00\u00A0€');
+    expect(document.body.textContent).toContain('Bereits bezahlt – ins Budget übernehmen');
+    const paidCheckbox = document.querySelector('#spotSingleUserPaid') as HTMLInputElement;
+    expect(paidCheckbox).not.toBeNull();
+    expect(paidCheckbox.checked).toBe(false);
+    cleanUp();
+
+    const multi = mountModal({
+      show: true,
+      spot: dummySpot,
+      tripId: 1,
+      users: [dummyUser, secondUser],
+      spotScheduledDates: new Map(),
+    });
+    await nextTick();
+
+    expect(document.body.textContent).toContain('Bezahlt von');
+    expect(document.querySelector('#spotSingleUserPaid')).toBeNull();
+    multi.cleanUp();
+  });
 });

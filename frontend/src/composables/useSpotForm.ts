@@ -157,6 +157,15 @@ export function extractCityFromAddress(address?: string): string | undefined {
   return undefined;
 }
 
+export function hasPositiveSpotAmount(amount: string | number | null | undefined): boolean {
+  if (amount === '' || amount == null) {
+    return false;
+  }
+
+  const parsed = Number(amount);
+  return Number.isFinite(parsed) && parsed > 0;
+}
+
 export interface UseSpotFormOptions {
   tripId: number;
   users: Ref<User[]>;
@@ -182,6 +191,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
   const showSpotLocationSection = ref(false);
   const showEditSpotLocationSection = ref(false);
   const showSpotScheduleSection = ref(false);
+  const showSpotCostSection = ref(false);
 
   const editingSpot = ref<Spot | null>(null);
   const isSpotUploadingAttachments = ref(false);
@@ -390,6 +400,10 @@ export function useSpotForm(options: UseSpotFormOptions) {
       spotForm.value.tourTitles.push(pendingInitialTourTitle);
       showSpotScheduleSection.value = true;
     }
+
+    if (restored && hasPositiveSpotAmount(spotForm.value.amount)) {
+      showSpotCostSection.value = true;
+    }
   });
 
   function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
@@ -428,6 +442,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
     showSpotScheduleSection.value =
       spotForm.value.tourTitles.length > 0 || spotForm.value.scheduledDates.length > 0;
+    showSpotCostSection.value = hasPositiveSpotAmount(spotForm.value.amount);
     showSpotForm.value = true;
   }
 
@@ -531,9 +546,11 @@ export function useSpotForm(options: UseSpotFormOptions) {
         (val.lat != null && val.lng != null);
       showSpotScheduleSection.value =
         editSpotForm.value.tourTitles.length > 0 || editSpotForm.value.scheduledDates.length > 0;
+      showSpotCostSection.value = hasPositiveSpotAmount(editSpotForm.value.amount);
     } else {
       showEditSpotLocationSection.value = false;
       showSpotScheduleSection.value = false;
+      showSpotCostSection.value = false;
     }
   });
 
@@ -939,16 +956,28 @@ export function useSpotForm(options: UseSpotFormOptions) {
       lng = parsed?.lng ?? fallback?.lng ?? undefined;
     }
 
-    let paidByUserId: number | undefined;
+    const isAccommodation = formData.category === 'Unterkunft';
+    const parsedAmount =
+      formData.amount !== '' && formData.amount != null ? Number(formData.amount) : undefined;
+    const hasValidAmount =
+      parsedAmount != null && Number.isFinite(parsedAmount) && parsedAmount > 0;
 
-    if (formData.paid_by_user_id) {
-      paidByUserId = Number(formData.paid_by_user_id);
-    } else if (formData.amount) {
-      if (users.value.length === 1) {
-        paidByUserId = users.value[0].id;
-      } else {
-        paidByUserId = auth.user?.id ?? undefined;
+    let paidByUserId: number | null | undefined;
+
+    if (isAccommodation) {
+      if (formData.paid_by_user_id) {
+        paidByUserId = Number(formData.paid_by_user_id);
+      } else if (hasValidAmount) {
+        if (users.value.length === 1) {
+          paidByUserId = users.value[0].id;
+        } else {
+          paidByUserId = auth.user?.id ?? undefined;
+        }
       }
+    } else if (hasValidAmount && formData.paid_by_user_id) {
+      paidByUserId = Number(formData.paid_by_user_id);
+    } else {
+      paidByUserId = null;
     }
 
     let normalizedDates = Array.isArray(formData.scheduledDates) ? formData.scheduledDates : [];
@@ -981,7 +1010,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
       checkin: formData.checkin || undefined,
       checkout: formData.checkout || undefined,
       contact: formData.contact || undefined,
-      amount: formData.amount ? Number(formData.amount) : undefined,
+      amount: hasValidAmount ? parsedAmount : undefined,
       paid_by_user_id: paidByUserId,
       link: formData.link?.trim() ? normalizeWebUrl(formData.link) : null,
       done: effectiveDone,
@@ -1004,6 +1033,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
     spotPendingFixId.value = null;
     showSpotLocationSection.value = false;
     showSpotScheduleSection.value = false;
+    showSpotCostSection.value = false;
     isSpotUploadingCoverImage.value = false;
     spotPreviewImages.value = [];
     selectedSpotCity.value = null;
@@ -1024,6 +1054,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
     spotPendingFixId.value = null;
     showSpotLocationSection.value = false;
     showSpotScheduleSection.value = false;
+    showSpotCostSection.value = false;
     isSpotUploadingCoverImage.value = false;
     spotPreviewImages.value = [];
     selectedSpotCity.value = null;
@@ -1385,6 +1416,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
     showSpotLocationSection,
     showEditSpotLocationSection,
     showSpotScheduleSection,
+    showSpotCostSection,
     isScheduledDateDone,
     toggleScheduledDateDone,
     removeScheduledDate,

@@ -7,6 +7,7 @@ import { ACTION_ICONS } from '../utils/actionIcons';
 import { linkLabel } from '../utils/linkLabel';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { formatTravelDuration } from '../utils/travelDuration';
+import { formatEuroAmount } from '../utils/tourCosts';
 import {
   formatSpotDistance,
   type SpotAccommodationDistanceInfo,
@@ -25,9 +26,12 @@ const props = defineProps<{
   accommodationDistance?: SpotAccommodationDistanceInfo | null;
 }>();
 
+const hasSpotAmount = computed(() => props.spot.amount != null && props.spot.amount > 0);
+
 const hasDetails = computed(
   () =>
     props.isAccommodation ||
+    hasSpotAmount.value ||
     !!props.spot.address ||
     !!props.spot.link ||
     !!props.accommodationDistance
@@ -152,18 +156,27 @@ const addressChunks = computed(() => {
             toast-message="Kontakt in die Zwischenablage kopiert."
           />
         </DetailRow>
-        <DetailRow v-if="spot.amount != null" label="Kosten" icon="amount">
-          <span class="nobr">{{ spot.amount.toFixed(2) }}&nbsp;€</span>
-          <span v-if="hasMultipleMembers !== false && spot.paid_by_user_id" class="detail-chunk">
-            · bezahlt von {{ payerLabel }}</span
-          >
-          <CopyButton
-            :text="`${spot.amount.toFixed(2)} €`"
-            label="Kosten kopieren"
-            toast-message="Kosten in die Zwischenablage kopiert."
-          />
-        </DetailRow>
       </template>
+      <DetailRow v-if="hasSpotAmount" label="Kosten" icon="amount">
+        <span class="nobr">{{ formatEuroAmount(spot.amount!) }}</span>
+        <span
+          v-if="hasMultipleMembers !== false && spot.paid_by_user_id && payerLabel"
+          class="detail-chunk"
+        >
+          · bezahlt von {{ payerLabel }}</span
+        >
+        <span
+          v-else-if="!isAccommodation && hasMultipleMembers === false && spot.paid_by_user_id"
+          class="detail-chunk"
+        >
+          · bezahlt</span
+        >
+        <CopyButton
+          :text="formatEuroAmount(spot.amount!).replace('\u00A0', ' ')"
+          label="Kosten kopieren"
+          toast-message="Kosten in die Zwischenablage kopiert."
+        />
+      </DetailRow>
       <DetailRow v-if="spot.link" :label="isAccommodation ? 'Buchung' : 'Website'" icon="link">
         <a
           :href="spot.link"

@@ -331,4 +331,49 @@ describe('SpotCard', () => {
       cleanup();
     }
   });
+
+  it('shows subtle cost badge only when collapsed and amount > 0', async () => {
+    const pricedSpot: Spot = {
+      ...mockSpot,
+      amount: 14.5,
+      paid_by_user_id: 1,
+    };
+
+    const collapsedHtml = await mountComponent({
+      spot: pricedSpot,
+      creatorLabel: 'Daniel',
+      likeCount: 0,
+      liked: false,
+      comments: [],
+      expanded: false,
+      scheduledDate: null,
+      groupMode: 'tours',
+    });
+    expect(collapsedHtml).toContain('spot-cost-badge');
+    expect(collapsedHtml).toContain('14,50\u00A0€');
+
+    const expandedHtml = await mountComponent({
+      spot: pricedSpot,
+      creatorLabel: 'Daniel',
+      likeCount: 0,
+      liked: false,
+      comments: [],
+      expanded: true,
+      scheduledDate: null,
+      groupMode: 'tours',
+    });
+    expect(expandedHtml).not.toContain('spot-cost-badge');
+
+    const zeroHtml = await mountComponent({
+      spot: { ...mockSpot, amount: 0 },
+      creatorLabel: 'Daniel',
+      likeCount: 0,
+      liked: false,
+      comments: [],
+      expanded: false,
+      scheduledDate: null,
+      groupMode: 'tours',
+    });
+    expect(zeroHtml).not.toContain('spot-cost-badge');
+  });
 });

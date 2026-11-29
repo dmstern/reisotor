@@ -8,6 +8,7 @@ import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
 import ToggleSwitch from './primitives/ToggleSwitch.vue';
+import Checkbox from './primitives/Checkbox.vue';
 import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import LocationPicker from './LocationPicker.vue';
 import CoverImagePicker from './CoverImagePicker.vue';
@@ -29,7 +30,9 @@ import {
   isVacationCategory,
 } from '../utils/spotCategory';
 import { normalizeWebUrl } from '../utils/linkLabel';
-import { useSpotForm } from '../composables/useSpotForm';
+import { formatEuroAmount } from '../utils/tourCosts';
+import { useAuthStore } from '../stores/auth';
+import { hasPositiveSpotAmount, useSpotForm } from '../composables/useSpotForm';
 
 const props = defineProps<{
   show: boolean;
@@ -48,6 +51,7 @@ const emit = defineEmits<{
   (e: 'created', spot: Spot): void;
 }>();
 
+const authStore = useAuthStore();
 const usersRef = toRef(props, 'users');
 const spotScheduledDatesRef = toRef(props, 'spotScheduledDates');
 
@@ -92,6 +96,7 @@ const {
   editSpotReferencePoints,
   spotPickerCenter,
   showSpotScheduleSection,
+  showSpotCostSection,
   isScheduledDateDone,
   toggleScheduledDateDone,
   removeScheduledDate,
@@ -132,6 +137,27 @@ const {
 } = spotFormComposable;
 
 const isAccommodation = computed(() => activeSpotForm.value.category === 'Unterkunft');
+
+const hasActiveSpotAmount = computed(() => hasPositiveSpotAmount(activeSpotForm.value.amount));
+
+const spotCostSectionSummary = computed(() => {
+  if (!hasActiveSpotAmount.value) {
+    return '';
+  }
+
+  return formatEuroAmount(Number(activeSpotForm.value.amount));
+});
+
+const singleUserPayerId = computed(() => props.users[0]?.id ?? authStore.user?.id ?? null);
+const isSingleUserSpotPaid = computed(() => Boolean(activeSpotForm.value.paid_by_user_id));
+
+function onSingleUserSpotPaidToggle(checked: unknown) {
+  if (checked && singleUserPayerId.value != null) {
+    activeSpotForm.value.paid_by_user_id = String(singleUserPayerId.value);
+  } else {
+    activeSpotForm.value.paid_by_user_id = '';
+  }
+}
 
 function onLinkBlur() {
   if (activeSpotForm.value.link?.trim()) {
@@ -679,6 +705,75 @@ function handleOpenScheduledDate(date: string) {
         </div>
       </CollapsibleFieldset>
 
+      <CollapsibleFieldset
+        v-if="!isAccommodation"
+        v-model="showSpotCostSection"
+        label="Kosten"
+        :icon="FORM_FIELD_ICONS.amount"
+        icon-group="formFields"
+      >
+        <template #count>
+          <span v-if="spotCostSectionSummary" class="picker-count">
+            ({{ spotCostSectionSummary }})
+          </span>
+        </template>
+        <div class="row">
+          <FormField
+            icon="amount"
+            label="Kosten"
+            :modified="isEditSpotAmountModified"
+            v-slot="{ modified }"
+          >
+            <Input
+              v-model="activeSpotForm.amount"
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="Kosten (€)"
+              :modified="modified"
+            />
+          </FormField>
+          <FormField
+            v-if="users.length > 1"
+            icon="shared"
+            label="Bezahlt von"
+            :modified="isEditSpotPaidByModified"
+            v-slot="{ modified }"
+          >
+            <Select v-model="activeSpotForm.paid_by_user_id" :modified="modified">
+              <option value="">– wählen –</option>
+              <option v-for="u in users" :key="u.id" :value="String(u.id)">
+                {{ u.avatar }} {{ u.username }}
+              </option>
+            </Select>
+          </FormField>
+        </div>
+        <p
+          v-if="users.length > 1 && hasActiveSpotAmount && !activeSpotForm.paid_by_user_id"
+          class="spot-cost-hint"
+        >
+          Ohne Zahler:in wird der Betrag als Richtwert gespeichert und nicht ins Budget übernommen.
+        </p>
+        <div v-else-if="users.length <= 1" class="spot-cost-paid-row">
+          <Checkbox
+            id="spotSingleUserPaid"
+            size="sm"
+            :model-value="isSingleUserSpotPaid"
+            @update:model-value="onSingleUserSpotPaidToggle"
+          />
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label for="spotSingleUserPaid" class="spot-cost-paid-label">
+            <span>Bereits bezahlt – ins Budget übernehmen</span>
+            <span
+              v-if="isEditSpotPaidByModified"
+              class="modified-dot"
+              title="Geändert"
+              aria-label="Geändert"
+            />
+          </label>
+        </div>
+      </CollapsibleFieldset>
+
       <DiaryEntryPicker
         v-model="activeSpotForm.diary_ids"
         :dates="spotDiaryReferenceDates"
@@ -868,6 +963,29 @@ function handleOpenScheduledDate(date: string) {
 .spot-region-override-btn:focus-visible {
   outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
   outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.spot-cost-hint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  color: var(--color-text-muted);
+}
+
+.spot-cost-paid-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.spot-cost-paid-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  user-select: none;
 }
 
 .schedule-controls {

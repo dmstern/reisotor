@@ -96,7 +96,7 @@ describe('SpotDetails', () => {
     expect(html).toContain('tel:+4930123456');
     expect(html).toContain('Telefonnummer kopieren');
     expect(html).toContain('Kosten');
-    expect(html).toContain('450.00');
+    expect(html).toContain('450,00');
     expect(html).toContain('bezahlt von Sarah');
     expect(html).toContain('Kosten kopieren');
   });
@@ -153,5 +153,39 @@ describe('SpotDetails', () => {
     expect(html).toContain('4,5\u00A0km');
     expect(html).toContain('ca. 8\u00A0Min.');
     expect(html).toContain('Hotel Alpenblick');
+  });
+
+  it('renders cost row with payer or paid status for non-accommodation spots', async () => {
+    const htmlMulti = await mountComponent({
+      spot: {
+        ...baseSpot,
+        category: 'Museum',
+        address: null,
+        amount: 18,
+        paid_by_user_id: 2,
+      },
+      expanded: true,
+      isAccommodation: false,
+      payerLabel: 'Sarah',
+      hasMultipleMembers: true,
+    });
+    expect(htmlMulti).toContain('Kosten');
+    expect(htmlMulti).toContain('18,00');
+    expect(htmlMulti).toContain('bezahlt von Sarah');
+
+    const htmlSolo = await mountComponent({
+      spot: {
+        ...baseSpot,
+        category: 'Museum',
+        address: null,
+        amount: 18,
+        paid_by_user_id: 1,
+      },
+      expanded: true,
+      isAccommodation: false,
+      hasMultipleMembers: false,
+    });
+    expect(htmlSolo).toContain('18,00');
+    expect(htmlSolo).toContain('· bezahlt');
   });
 });
