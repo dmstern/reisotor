@@ -3130,6 +3130,7 @@ onUnmounted(() => {
 .cards.is-list-mode {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 0;
   margin-left: calc(var(--spots-col-pad, var(--space-lg)) * -1);
   margin-right: calc(var(--spots-col-pad, var(--space-lg)) * -1);
