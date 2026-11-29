@@ -338,15 +338,22 @@ onMounted(async () => {
 }
 
 .calendar-drawer-content:not(.standalone) .calendar-header {
-  padding-right: calc(var(--control-height-sm, 36px) * 2 + var(--space-xs) + var(--space-sm));
+  padding-right: calc(var(--control-height-md, 46px) * 2 + var(--space-sm));
 }
 
 @include container-down('schedule-view', 'mobile-compact') {
   .calendar-drawer-content:not(.standalone) .calendar-header {
-    gap: var(--space-xs);
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space-xs);
     padding-right: calc(
-      var(--control-height-sm, 36px) * 2 + var(--space-xs) * 2 + var(--space-lg) - var(--space-xl)
+      var(--control-height-md, 46px) * 2 + var(--space-xs) * 2 + var(--space-lg) - var(--space-xl)
     );
+  }
+
+  .calendar-drawer-content:not(.standalone) .calendar-header h2 {
+    display: flex;
+    align-items: center;
+    min-height: var(--control-height-md, 46px);
   }
 
   .calendar-drawer-content:not(.standalone) .calendar-header .add-btn {

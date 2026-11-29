@@ -223,7 +223,7 @@ onBeforeUnmount(() => {
         <IconButton
           class="maximize-btn"
           variant="ghost"
-          size="sm"
+          size="md"
           :icon="ACTION_ICONS.minimize"
           v-if="maximized"
           :aria-pressed="true"
@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
         <IconButton
           class="maximize-btn"
           variant="ghost"
-          size="sm"
+          size="md"
           :icon="ACTION_ICONS.maximize"
           v-else
           :aria-pressed="false"
@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
         <IconButton
           class="close-drawer-btn"
           variant="ghost"
-          size="sm"
+          size="md"
           :icon="ACTION_ICONS.close"
           :aria-label="'Schließen: ' + label"
           title="Schließen"
@@ -507,9 +507,7 @@ onBeforeUnmount(() => {
   }
 
   .drawer-header-actions {
-    top: calc(
-      var(--space-xl) + (var(--control-height-md, 46px) - var(--control-height-sm, 36px)) / 2
-    );
+    top: var(--space-xl);
     right: var(--space-lg);
     gap: var(--space-xs);
   }

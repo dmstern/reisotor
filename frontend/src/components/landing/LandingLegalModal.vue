@@ -132,7 +132,7 @@ onUnmounted(() => {
                 <IconButton
                   ref="closeBtnRef"
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   :icon="ACTION_ICONS.close"
                   class="close-button"
                   aria-label="Schließen"

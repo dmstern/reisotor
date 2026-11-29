@@ -424,7 +424,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
                 variant="ghost"
                 class="close-btn"
                 :icon="ACTION_ICONS.close"
-                size="sm"
+                size="md"
                 title="Schließen"
                 aria-label="Schließen"
                 @click="close"

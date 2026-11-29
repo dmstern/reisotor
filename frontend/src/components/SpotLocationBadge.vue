@@ -106,6 +106,7 @@ function onEditClick(closePopover?: () => void) {
       "
       placement="bottom"
       :align="popoverAlign"
+      size="xs"
       :icon-size="13"
       :menu-width="context === 'dialog' ? 260 : 290"
       @click.stop

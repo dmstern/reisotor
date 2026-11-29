@@ -118,6 +118,7 @@ function onDropdownScroll(e: Event) {
             <InfoPopover
               title="Suchtipps, Maps- & Buchungs-Links"
               aria-label="Suchtipps und Maps-Links anzeigen"
+              size="xs"
               align="right"
               placement="bottom"
               :menu-width="290"

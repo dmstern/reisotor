@@ -17,6 +17,8 @@ const props = withDefaults(
     ariaLabel?: string;
     /** Größe des Info-Icons (Standard: 16) */
     iconSize?: number;
+    /** Größe des Trigger-Buttons ('xs' = 30px, 'sm' = 36px, 'md' = 46px; Standard: 'sm') */
+    size?: 'xs' | 'sm' | 'md';
     /** Breite des Popover-Menüs (Standard: 280) */
     menuWidth?: number;
     /** Bevorzugte Platzierung ('auto' | 'bottom' | 'top') */
@@ -32,6 +34,7 @@ const props = withDefaults(
     title: 'Informationen anzeigen',
     ariaLabel: 'Informationen anzeigen',
     iconSize: 16,
+    size: 'sm',
     menuWidth: 280,
     placement: 'auto',
     align: 'left',
@@ -107,7 +110,7 @@ defineExpose({
       ref="triggerRef"
       variant="ghost"
       shape="circle"
-      size="xs"
+      :size="size"
       :active="open"
       class="info-popover-btn"
       :title="title"
