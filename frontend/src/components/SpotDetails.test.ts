@@ -96,7 +96,7 @@ describe('SpotDetails', () => {
     expect(html).toContain('tel:+4930123456');
     expect(html).toContain('Telefonnummer kopieren');
     expect(html).toContain('Kosten');
-    expect(html).toContain('450.00');
+    expect(html).toContain('450,00');
     expect(html).toContain('bezahlt von Sarah');
     expect(html).toContain('Kosten kopieren');
   });
@@ -170,7 +170,7 @@ describe('SpotDetails', () => {
       hasMultipleMembers: true,
     });
     expect(htmlMulti).toContain('Kosten');
-    expect(htmlMulti).toContain('18.00');
+    expect(htmlMulti).toContain('18,00');
     expect(htmlMulti).toContain('bezahlt von Sarah');
 
     const htmlSolo = await mountComponent({
@@ -185,7 +185,7 @@ describe('SpotDetails', () => {
       isAccommodation: false,
       hasMultipleMembers: false,
     });
-    expect(htmlSolo).toContain('18.00');
+    expect(htmlSolo).toContain('18,00');
     expect(htmlSolo).toContain('· bezahlt');
   });
 });

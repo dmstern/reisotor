@@ -139,13 +139,14 @@ function planBudgetExpense({
 
   if (existingBudgetExpenseId) {
     db.prepare(
-      'UPDATE budget_items SET title = ?, category = ?, amount = ?, paid_by_user_id = ?, date = ?, budget_id = ? WHERE id = ?'
+      'UPDATE budget_items SET title = ?, category = ?, amount = ?, paid_by_user_id = ?, date = ?, note = ?, budget_id = ? WHERE id = ?'
     ).run(
       body.title,
       expenseCategory,
       body.amount,
       body.paid_by_user_id,
       expenseDate,
+      expenseNote,
       sharedBudgetId,
       existingBudgetExpenseId
     );

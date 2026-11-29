@@ -7,6 +7,7 @@ import { ACTION_ICONS } from '../utils/actionIcons';
 import { linkLabel } from '../utils/linkLabel';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { formatTravelDuration } from '../utils/travelDuration';
+import { formatEuroAmount } from '../utils/tourCosts';
 import {
   formatSpotDistance,
   type SpotAccommodationDistanceInfo,
@@ -157,7 +158,7 @@ const addressChunks = computed(() => {
         </DetailRow>
       </template>
       <DetailRow v-if="hasSpotAmount" label="Kosten" icon="amount">
-        <span class="nobr">{{ spot.amount!.toFixed(2) }}&nbsp;€</span>
+        <span class="nobr">{{ formatEuroAmount(spot.amount!) }}</span>
         <span
           v-if="hasMultipleMembers !== false && spot.paid_by_user_id && payerLabel"
           class="detail-chunk"
@@ -171,7 +172,7 @@ const addressChunks = computed(() => {
           · bezahlt</span
         >
         <CopyButton
-          :text="`${spot.amount!.toFixed(2)} €`"
+          :text="formatEuroAmount(spot.amount!).replace('\u00A0', ' ')"
           label="Kosten kopieren"
           toast-message="Kosten in die Zwischenablage kopiert."
         />

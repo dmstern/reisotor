@@ -32,7 +32,7 @@ import {
 import { normalizeWebUrl } from '../utils/linkLabel';
 import { formatEuroAmount } from '../utils/tourCosts';
 import { useAuthStore } from '../stores/auth';
-import { useSpotForm } from '../composables/useSpotForm';
+import { hasPositiveSpotAmount, useSpotForm } from '../composables/useSpotForm';
 
 const props = defineProps<{
   show: boolean;
@@ -138,16 +138,7 @@ const {
 
 const isAccommodation = computed(() => activeSpotForm.value.category === 'Unterkunft');
 
-const hasActiveSpotAmount = computed(() => {
-  const raw = activeSpotForm.value.amount;
-
-  if (raw === '' || raw == null) {
-    return false;
-  }
-
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0;
-});
+const hasActiveSpotAmount = computed(() => hasPositiveSpotAmount(activeSpotForm.value.amount));
 
 const spotCostSectionSummary = computed(() => {
   if (!hasActiveSpotAmount.value) {

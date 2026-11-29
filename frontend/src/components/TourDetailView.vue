@@ -748,7 +748,7 @@ const costToggleAriaLabel = computed(
 
 .tour-detail-cost-toggle.is-open {
   color: var(--tour-theme-dark, var(--color-primary));
-  background-color: var(--tour-theme-tint, var(--color-surface-subtle));
+  background-color: var(--tour-theme-tint, var(--color-surface-sunken));
   border-color: var(--tour-theme-border, var(--color-border));
 }
 
@@ -860,7 +860,7 @@ const costToggleAriaLabel = computed(
   gap: 2px;
   padding: 1px var(--space-1-5);
   border-radius: var(--radius-pill);
-  background: var(--color-surface-subtle, rgba(0, 0, 0, 0.04));
+  background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: 0.7rem;
   font-weight: 500;
@@ -879,7 +879,7 @@ const costToggleAriaLabel = computed(
   gap: var(--space-1-5);
   margin: 0;
   padding-top: var(--space-1);
-  border-top: 1px solid var(--color-border-subtle, var(--color-border));
+  border-top: 1px solid var(--color-border-divider);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-snug);
   color: var(--color-text-muted);
