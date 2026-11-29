@@ -84,6 +84,49 @@ describe('mapRoute - getRouteColor and addCasedRoutePolyline', () => {
     expect(getRouteColor('ÖPNV')).toBe('#06b6d4');
   });
 
+  it('prioritizes routingProfile over transportType and normalizes transport names', () => {
+    expect(getRouteColor('Zu Fuß')).toBe('#a855f7');
+    expect(getRouteColor(' zu fuss ')).toBe('#a855f7');
+    expect(getRouteColor('fahrrad')).toBe('#10b981');
+    expect(getRouteColor('auto')).toBe('#3b82f6');
+
+    expect(getRouteColor('Fahrrad', 'foot-walking')).toBe('#a855f7');
+    expect(getRouteColor('zu Fuß', 'driving-car')).toBe('#3b82f6');
+    expect(getRouteColor('Auto', 'cycling-regular')).toBe('#10b981');
+  });
+
+  it('uses default solid options when optional parameters are omitted', () => {
+    const layer = leaflet.layerGroup();
+    const mainPolyline = addCasedRoutePolyline(
+      layer,
+      [
+        [38.71, -9.14],
+        [38.72, -9.13],
+      ],
+      {
+        color: '#3b82f6',
+      }
+    );
+
+    const layers = layer.getLayers() as leaflet.Polyline[];
+    expect(layers).toHaveLength(2);
+
+    const [casing, main] = layers;
+    expect(main).toBe(mainPolyline);
+    expect(casing.options.color).toBe('#ffffff');
+    expect(casing.options.weight).toBe(7);
+    expect(casing.options.opacity).toBe(0.85);
+    expect(casing.options.dashArray).toBeUndefined();
+    expect(casing.options.interactive).toBe(false);
+    expect(casing.options.className).toBe('route-polyline-casing');
+
+    expect(main.options.color).toBe('#3b82f6');
+    expect(main.options.weight).toBe(4);
+    expect(main.options.opacity).toBe(0.95);
+    expect(main.options.dashArray).toBeUndefined();
+    expect(main.options.className).toBe('route-polyline-main');
+  });
+
   it('adds a non-interactive casing polyline underneath the main route polyline', () => {
     const layer = leaflet.layerGroup();
     const mainPolyline = addCasedRoutePolyline(

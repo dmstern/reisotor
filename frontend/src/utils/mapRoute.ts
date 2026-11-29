@@ -277,6 +277,7 @@ const ROUTE_COLOR_CYCLING = '#10b981';
 const ROUTE_COLOR_WALKING = '#a855f7';
 const ROUTE_COLOR_DRIVING = '#3b82f6';
 const ROUTE_COLOR_DEFAULT = '#06b6d4';
+const CASING_DEFAULT_COLOR = '#ffffff';
 
 const CASING_EXTRA_WEIGHT = 3;
 const DEFAULT_ROUTE_WEIGHT = 4;
@@ -302,15 +303,29 @@ export function getRouteColor(
   transportType?: string | null,
   routingProfile?: string | null
 ): string {
-  if (routingProfile === 'cycling-regular' || transportType === 'Fahrrad') {
+  if (routingProfile === 'cycling-regular') {
     return ROUTE_COLOR_CYCLING;
   }
 
-  if (routingProfile === 'foot-walking' || transportType === 'zu Fuß') {
+  if (routingProfile === 'foot-walking') {
     return ROUTE_COLOR_WALKING;
   }
 
-  if (routingProfile === 'driving-car' || transportType === 'Auto') {
+  if (routingProfile === 'driving-car') {
+    return ROUTE_COLOR_DRIVING;
+  }
+
+  const normalizedType = transportType?.trim().toLowerCase();
+
+  if (normalizedType === 'fahrrad') {
+    return ROUTE_COLOR_CYCLING;
+  }
+
+  if (normalizedType === 'zu fuß' || normalizedType === 'zu fuss') {
+    return ROUTE_COLOR_WALKING;
+  }
+
+  if (normalizedType === 'auto') {
     return ROUTE_COLOR_DRIVING;
   }
 
@@ -332,7 +347,7 @@ export function addCasedRoutePolyline(
 
   leaflet
     .polyline(coords, {
-      color: '#ffffff',
+      color: CASING_DEFAULT_COLOR,
       weight: weight + CASING_EXTRA_WEIGHT,
       opacity: isDashed ? CASING_DASHED_OPACITY : CASING_SOLID_OPACITY,
       dashArray: options.dashArray,
