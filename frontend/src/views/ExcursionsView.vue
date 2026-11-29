@@ -1556,7 +1556,6 @@ onUnmounted(() => {
                     :text="
                       groupMode === 'tours' ? 'Touren' : groupMode === 'tracks' ? 'Tracks' : 'Spots'
                     "
-                    :options="['Spots', 'Touren', 'Tracks']"
                     :direction="groupMode === 'tours' ? 'up' : 'down'"
                   />
                   <span class="sr-only">{{
@@ -1567,6 +1566,7 @@ onUnmounted(() => {
               <InfoPopover
                 v-if="sheetState !== 'collapsed'"
                 class="header-info-popover"
+                size="xs"
                 :title="
                   groupMode === 'tours'
                     ? 'Was sind Touren?'
@@ -1705,7 +1705,6 @@ onUnmounted(() => {
                 :text="
                   groupMode === 'tours' ? 'Touren' : groupMode === 'tracks' ? 'Tracks' : 'Spots'
                 "
-                :options="['Spots', 'Touren', 'Tracks']"
                 :direction="groupMode === 'tours' ? 'up' : 'down'"
               />
               <!-- Der frühere, immer sichtbare Erklärtext nahm spürbar Platz weg, v. a. auf mobile
@@ -1714,6 +1713,7 @@ onUnmounted(() => {
                eines neuen Tooltip-Mechanismus. -->
               <InfoPopover
                 class="header-info-popover"
+                size="xs"
                 :title="
                   groupMode === 'tours'
                     ? 'Was sind Touren?'
@@ -2492,8 +2492,18 @@ onUnmounted(() => {
 .sheet-title-group {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-xs);
   min-width: 0;
+}
+
+.sheet-title-group .header-info-popover :deep(.info-popover-btn)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
 }
 
 .sheet-title-group.is-collapsed-search {
@@ -2587,6 +2597,7 @@ onUnmounted(() => {
 .sheet-handle {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--space-1-5);
   min-width: 0;
   cursor: grab;
@@ -2911,7 +2922,7 @@ onUnmounted(() => {
 .header h2 {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-xs);
   margin: 0;
   min-width: 0;
 }
@@ -2948,9 +2959,31 @@ onUnmounted(() => {
   .spots-col.full .spots-col-body {
     --spots-col-pad: var(--space-lg);
   }
+}
+
+@include container-spots-col-down('mobile') {
+  .sheet-handle-actions {
+    gap: var(--space-1);
+  }
+
+  .sheet-handle-actions .add-button {
+    width: var(--control-height-md, 46px);
+    min-width: var(--control-height-md, 46px);
+    padding: 0;
+  }
 
   .sheet-handle-actions .add-button__label {
     display: none;
+  }
+
+  .sheet-stepper {
+    gap: 0;
+    margin-left: 0;
+  }
+
+  .sheet-step-btn.btn.btn--icon-only.btn--md {
+    width: var(--control-height-xs, 30px);
+    min-width: var(--control-height-xs, 30px);
   }
 }
 
