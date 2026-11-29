@@ -27,7 +27,7 @@ describe('excursionCoverOrder', () => {
   it('returns empty or single-station arrays unchanged', () => {
     expect(
       orderExcursionCoverStations({
-        excursion: { title: 'Leer', role: null },
+        excursion: { title: 'Leer' },
         stations: [],
       })
     ).toEqual([]);
@@ -35,7 +35,7 @@ describe('excursionCoverOrder', () => {
     const single = [makeStation({ id: 1, title: 'See' })];
     expect(
       orderExcursionCoverStations({
-        excursion: { title: 'Zum See', role: null },
+        excursion: { title: 'Zum See' },
         stations: single,
       }).map((station) => station.id)
     ).toEqual([1]);
@@ -44,7 +44,7 @@ describe('excursionCoverOrder', () => {
   it('deduplicates identical start and end station when no other stations exist', () => {
     const start = makeStation({ id: 1, title: 'Zuhausii' });
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Spaziergang', role: null },
+      excursion: { title: 'Spaziergang' },
       stations: [start, start],
     });
     expect(result.map((station) => station.id)).toEqual([1]);
@@ -88,7 +88,7 @@ describe('excursionCoverOrder', () => {
     ]);
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Waldausflug nach Barnim', role: null },
+      excursion: { title: 'Waldausflug nach Barnim' },
       stations: [hub, intermediate, destination],
       spotTourFrequency: freq,
     });
@@ -104,7 +104,7 @@ describe('excursionCoverOrder', () => {
     const home = makeStation({ id: 4, title: 'Mein Zuhause', category: 'Sonstiges', isHome: true });
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Ausflug', role: null },
+      excursion: { title: 'Ausflug' },
       stations: [hotel, lake, parking, home],
     });
 
@@ -130,13 +130,13 @@ describe('excursionCoverOrder', () => {
     });
 
     const koepenickResult = orderExcursionCoverStations({
-      excursion: { title: 'Köpenick', role: null },
+      excursion: { title: 'Köpenick' },
       stations: [hotel, destination],
     });
     expect(koepenickResult[0].id).toBe(2);
 
     const compoundResult = orderExcursionCoverStations({
-      excursion: { title: 'Ausflug zur Küste', role: null },
+      excursion: { title: 'Ausflug zur Küste' },
       stations: [hotel, coastalSpot, destination],
     });
     expect(compoundResult[0].id).toBe(3);
@@ -148,7 +148,7 @@ describe('excursionCoverOrder', () => {
     const stopC = makeStation({ id: 3, title: 'Gipfelkreuz' });
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Tagestour', role: null },
+      excursion: { title: 'Tagestour' },
       stations: [stopA, stopB, stopC],
     });
 
@@ -161,7 +161,7 @@ describe('excursionCoverOrder', () => {
     const far = makeStation({ id: 3, title: 'Fernziel', lat: 52.7, lng: 13.6 });
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Rundtour', role: null },
+      excursion: { title: 'Rundtour' },
       stations: [start, near, far, start],
     });
 
@@ -175,7 +175,7 @@ describe('excursionCoverOrder', () => {
     const stop3 = makeStation({ id: 4, title: 'Rückweg' });
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Runde', role: null },
+      excursion: { title: 'Runde' },
       stations: [start, stop1, mid, stop3, start],
     });
 
@@ -189,7 +189,7 @@ describe('excursionCoverOrder', () => {
     const end = makeStation({ id: 3, title: 'Eingang Süd', lat: 52.5005, lng: 13.4005 });
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Spaziergang', role: null },
+      excursion: { title: 'Spaziergang' },
       stations: [start, farTarget, end],
     });
 
@@ -202,7 +202,7 @@ describe('excursionCoverOrder', () => {
     const end = makeStation({ id: 3, title: 'Rathaus', lat: 52.5012, lng: 13.4 });
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Altstadtbummel', role: null },
+      excursion: { title: 'Altstadtbummel' },
       stations: [start, mid, end],
     });
 
@@ -230,14 +230,14 @@ describe('excursionCoverOrder', () => {
     });
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Tour', role: null },
+      excursion: { title: 'Tour' },
       stations: [hubWithPhoto, spotWithoutPhoto, spotWithPhoto, hubWithPhoto],
     });
 
     expect(result[0].id).toBe(3);
 
     const logisticsVsNoPhoto = orderExcursionCoverStations({
-      excursion: { title: 'Tour', role: null },
+      excursion: { title: 'Tour' },
       stations: [hubWithPhoto, spotWithoutPhoto],
     });
 
@@ -249,10 +249,51 @@ describe('excursionCoverOrder', () => {
     const station = makeStation({ id: 2, title: 'Hauptbahnhof', category: 'Bahnhof' });
 
     const result = orderExcursionCoverStations({
-      excursion: { title: 'Abreise', role: 'departure' },
+      excursion: { title: 'Abreise' },
       stations: [hotel, station],
     });
 
     expect(result[0].id).toBe(2);
+  });
+
+  it('does not falsely match short station names as substrings inside longer tour title tokens', () => {
+    const bar = makeStation({ id: 1, title: 'Bar', category: 'Bar' });
+    const destination = makeStation({ id: 2, title: 'Waldsee', category: 'Natur' });
+
+    const result = orderExcursionCoverStations({
+      excursion: { title: 'Waldausflug nach Barnim' },
+      stations: [bar, destination],
+    });
+
+    expect(result[0].id).toBe(2);
+  });
+
+  it('demotes isHome spots consistently below vacation Unterkunft spots on arrival and departure legs', () => {
+    const home = makeStation({
+      id: 1,
+      title: 'Daheim',
+      category: 'Sonstiges',
+      isHome: true,
+      imageUrl: 'https://example.com/home.jpg',
+    });
+    const hotel = makeStation({
+      id: 2,
+      title: 'Berghotel',
+      category: 'Unterkunft',
+      isHome: false,
+      imageUrl: null,
+    });
+
+    const arrival = orderExcursionCoverStations({
+      excursion: { title: 'Anreise' },
+      stations: [home, hotel],
+    });
+    expect(arrival[0].id).toBe(2);
+
+    const departure = orderExcursionCoverStations({
+      excursion: { title: 'Abreise' },
+      stations: [hotel, home],
+    });
+    expect(departure[0].id).toBe(2);
   });
 });

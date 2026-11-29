@@ -102,7 +102,7 @@ interface ScoredCandidate {
 }
 
 export interface OrderExcursionCoverStationsOptions {
-  excursion: Pick<Excursion, 'title' | 'role'>;
+  excursion: Pick<Excursion, 'title'>;
   stations: ReadonlyArray<ExcursionStation>;
   spotTourFrequency?: ReadonlyMap<number, number>;
 }
@@ -130,7 +130,7 @@ export function buildSpotTourFrequency(
 function hasCoordinates(
   station: ExcursionStation
 ): station is ExcursionStation & { lat: number; lng: number } {
-  return station.lat != null && station.lng != null;
+  return Number.isFinite(station.lat) && Number.isFinite(station.lng);
 }
 
 function detectRoundtrip(stations: ReadonlyArray<ExcursionStation>): boolean {
@@ -218,16 +218,6 @@ function matchesTourTitle(tourTitle: string, stationTitle: string): boolean {
 
   if (!tourTokens.length || !stationTokens.length) {
     return false;
-  }
-
-  const normalizedTour = tourTokens.join(' ');
-  const normalizedStation = stationTokens.join(' ');
-
-  if (
-    normalizedStation.length >= MIN_TITLE_TOKEN_LENGTH &&
-    normalizedTour.includes(normalizedStation)
-  ) {
-    return true;
   }
 
   const tourTokenSet = new Set(tourTokens);
@@ -356,7 +346,10 @@ export function orderExcursionCoverStations(
     const { station } = candidate;
     let score = 0;
 
+    const isHomeSpot = Boolean(station.isHome) || isHomeCategory(station.category);
+
     if (
+      isHomeSpot ||
       isLogisticsSpotCategory(station.category) ||
       station.kind === 'travel-from' ||
       station.kind === 'travel-to'
@@ -364,7 +357,7 @@ export function orderExcursionCoverStations(
       score += LOGISTICS_CATEGORY_PENALTY;
     }
 
-    if (Boolean(station.isHome) || isHomeCategory(station.category)) {
+    if (isHomeSpot) {
       score += HOME_SPOT_PENALTY;
     }
 
