@@ -161,12 +161,48 @@ function onChange(val: boolean) {
   transition: var(--transition-control);
 }
 
-/* Field-Variante: Eingebettete Formularfeld-Box im Input-Look für <FormField> */
+/* Field-Variante: Eingebettete Formularfeld-Box im Input-Look für <FormField>.
+   Bewusst über :has(:focus-visible) statt :focus-within (wie bei Textfeldern),
+   damit ein regulärer Mausklick auf den Switch keinen Fokusring stehen lässt. */
 .toggle-switch-card--field {
-  @include control-field-inset($focus-within: true);
   min-height: var(--input-height, 46px);
   padding: var(--space-xs) var(--space-md);
   margin: 0;
+  background: var(--color-input-bg);
+  border: 1.5px solid var(--input-border-color);
+  border-radius: var(--control-radius-md);
+  box-shadow: var(--control-field-rest-shadow, none);
+
+  &:hover:not(.is-disabled):not(:focus-visible):not(:has(:focus-visible)) {
+    border-color: color-mix(in srgb, var(--color-primary) 35%, var(--input-border-color));
+    box-shadow: var(--shadow-control-inset-hover);
+  }
+
+  &:focus-visible,
+  &:has(:focus-visible) {
+    outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+    outline-offset: var(--focus-ring-offset, 2px);
+    box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface)), var(--shadow-control-inset);
+  }
+
+  &.is-modified {
+    @include control-modified-outline;
+    box-shadow: var(--shadow-control-inset);
+
+    &:hover:not(.is-disabled):not(:focus-visible):not(:has(:focus-visible)) {
+      @include control-modified-outline;
+      box-shadow: var(--shadow-control-inset-hover);
+    }
+
+    &:focus-visible,
+    &:has(:focus-visible) {
+      border-color: var(--input-border-color);
+      outline: var(--focus-ring-width, 3px) solid var(--color-success);
+      outline-offset: var(--focus-ring-offset, 2px);
+      box-shadow:
+        var(--focus-ring-halo, 0 0 0 2px var(--color-surface)), var(--shadow-control-inset);
+    }
+  }
 }
 
 .toggle-switch-card--field .toggle-switch-card__label {
@@ -186,7 +222,7 @@ function onChange(val: boolean) {
 }
 
 .toggle-switch-card--card:hover:not(.is-disabled),
-.toggle-switch-card--card:focus-within:not(.is-disabled) {
+.toggle-switch-card--card:has(:focus-visible):not(.is-disabled) {
   background-color: color-mix(in srgb, white 2.5%, var(--color-surface));
   border-color: var(--color-primary-dark);
   box-shadow: var(--shadow-card-hover);
@@ -216,6 +252,7 @@ function onChange(val: boolean) {
   margin: var(--space-2) 0;
   background: transparent;
   border: none;
+  border-radius: var(--radius-sm);
 }
 
 .toggle-switch-card--row:hover:not(.is-disabled) .toggle-switch-card__label {
@@ -272,6 +309,11 @@ function onChange(val: boolean) {
   flex-shrink: 0;
 }
 
+.toggle-switch-card__control :deep(.toggle-switch:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
 .toggle-switch-card--card:focus-visible,
 .toggle-switch-card--card:has(:focus-visible),
 .toggle-switch-card--row:focus-visible,
@@ -318,11 +360,16 @@ function onChange(val: boolean) {
   pointer-events: none;
 }
 
+.toggle-switch-card.is-disabled :deep(.toggle-switch) {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toggle-switch-card,
   .toggle-switch-card__label {
     transition: none !important;
     transform: none !important;
+    translate: none !important;
   }
 }
 </style>
