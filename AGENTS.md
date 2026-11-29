@@ -57,7 +57,8 @@ Jede Änderung an `backend/src/db/index.ts` braucht diesen Check:
 1. **Thread-Hygiene & situationsbezogener Kontext-Check:** Pro Chat 1 zusammenhängende Aufgabe (~30–50 Schritte). Nach Meilensteinen kurze, ehrliche Empfehlung geben:
    - **Schlank (`< ~20` Schritte):** Bei direkter Fortsetzung **im Chat bleiben**; bei neuem Thema optional neuer Chat.
    - **Fortgeschritten (`~20–35` Schritte):** Für letzten Feinschliff bleiben, vor großem nächstem Block neuer Chat.
-   - **Schwer (`> ~35–50` Schritte / große Logs):** Dringend **neuer Chat** (oder `/compact`).
+   - **Schwer (`> ~35–50` Schritte / `> ~150k` Tokens / große Logs):** **Harter Chat-Wechsel** (oder `/compact`) vor jedem neuen Block bzw. vor Nacharbeiten – niemals über > 100 Schritte im aufgeblähten Kontext weiterbauen.
+   - **Plan-zu-Code-Reset:** Verbraucht eine Planungsphase bereits `> ~40` Schritte / `> ~100k` Tokens oder umfasst der Plan `> 8` Dateien (z. B. DB + Backend + größere UI), Plan sichern (Artifact/Issue-Kommentar) und die Umsetzung in einem **frischen Chat** starten.
    - **Kopplung mit Model-Routing:** Bei Triage-Stopp **kein** Kontext-Check; bei `T4`-Phasenwechsel Kontext-Check + Ziel-Modell in **einem** Block; bei laufendem `T3`-Orchestrator **kein** manueller Modellwechsel.
 2. **Keine Voll-Testsuiten:** Immer gezielte Einzeldateien mit `--bail 1`.
 3. **Kompakte Outputs:** Erst `git diff --stat`; lange Listen mit `| head -n 30` begrenzen.
@@ -99,6 +100,7 @@ _\*`T4`-Umsetzung:_ Bei vollständig ausformuliertem Plan reicht `4 Hydrogen (Hi
    > - **Stufe:** _[Stufe & Label]_ | **Setup:** _[Modell + Thinking]_ | **Bereich:** _[1 Zeile]_
    > - **👉 Nächster Schritt:** _[„Setup passt – ich lege los“ ODER „Bitte auf **<Ziel-Modell>** wechseln und kurz ‚weiter‘ schreiben“]_
 4. **Leitprinzipien:** Start-Low-and-Escalate (`4 Hydrogen Low`); kein Wechsel bei `T1`/`T2`; dynamische Eskalation nach 2 Fehlversuchen ohne Label-Drift; neue selbst erstellte Issues immer mit `--label "🚦️ complexity:<...>"`.
+5. **Scope-Cap & Refinement-Gate:** Kombiniert eine Aufgabe **DB-Migration + API + Store + größere UI-Umbauten** (`> 8–10` Dateien) oder trägt das Issue noch `⚠️ needs-refinement` mit offenen UX-Zuständen (z. B. neues Layout-/Aufklapp-Verhalten), im Kompass explizit **Split (Backend/State vs. UI) oder `T4`** empfehlen und offene UX-Fragen (2–3 Punkte) vor Implementierungsstart klären – statt einen > 100-Schritte-`T3`-Orchestrator durchlaufen zu lassen.
 
 ## PR-Workflow
 
@@ -109,7 +111,8 @@ Vor jedem Commit/PR (insbesondere bei `T3`-Execution ohne separates Review) zwin
 1. **Release-Notes:** Sichtbare Endnutzer-Änderung gegenüber dem letzten Release-Tag (`$LAST_TAG`)? → Fragment unter `release-notes/pending/<slug>.md` anlegen und `npm run check:release-notes` ausführen.
 2. **Lockfile-Sync:** Wurde eine `package.json` (Root, `frontend/`, `backend/`, `e2e/`) geändert? → Zugehörige `package-lock.json` mit aktualisieren (`npm install --package-lock-only` im jeweiligen Paket), niemals desynchronisiert committen.
 3. **Optimistic UI & Concurrency:** Werden wiederholte schnelle Nutzer-Aktionen (z. B. Checklisten-Toggles, Likes, Sortierung) optimistisch gespeichert? → Parallele Requests pro Entität serialisieren / coalescen, damit ältere Antworten keinen neueren State überschreiben und Fehler-Rollbacks keinen Folge-Klick vernichten.
-4. **Vollständige Verdrahtung & Cleanup:** Alle Caller/Varianten der geänderten Komponente bzw. Props geprüft, keine verwaisten Referenzen, gezielte Formatierung (`npx -y prettier --write <dateien>`), `npm run typecheck`, `npx -y eslint <dateien>` und fokussierte Tests grün.
+4. **UI-Primitives, Styling & E2E-Selektoren:** Vor neuen UI-Controls bestehende Primitives (`frontend/src/components/`, z. B. `SegmentedToggle`, `PickerMenu`, `Button`, `Accordion`) und `frontend/src/styles/_controls.scss` (`divider-engraved` etc.) prüfen statt Eigenbau; bei Listen-/Karten-Umbauten Container-Alignment, CSS-Spezifität/`!important`, Auf-/Zuklapp-Animationen und Popover-Positionierung verifizieren; bei umbenannten UI-Labels/Klassen per `rg "<alter-text>" e2e/tests/` betroffene E2E-Selektoren prüfen.
+5. **Vollständige Verdrahtung & Cleanup:** Alle Caller/Varianten der geänderten Komponente bzw. Props geprüft, keine verwaisten Referenzen, gezielte Formatierung (`npx -y prettier --write <dateien>`), `npm run typecheck`, `npx -y eslint <dateien>` und fokussierte Tests grün.
 
 ### PR-Erstellung, Screenshots & Release-Notes
 
