@@ -2587,6 +2587,7 @@ onUnmounted(() => {
 .sheet-handle {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--space-1-5);
   min-width: 0;
   cursor: grab;
@@ -2949,8 +2950,28 @@ onUnmounted(() => {
     --spots-col-pad: var(--space-lg);
   }
 
+  .sheet-handle-actions {
+    gap: var(--space-1);
+  }
+
+  .sheet-handle-actions .add-button {
+    width: var(--control-height-md, 46px);
+    min-width: var(--control-height-md, 46px);
+    padding: 0;
+  }
+
   .sheet-handle-actions .add-button__label {
     display: none;
+  }
+
+  .sheet-stepper {
+    gap: 0;
+    margin-left: var(--space-1);
+  }
+
+  .sheet-step-btn.btn.btn--icon-only.btn--md {
+    width: var(--control-height-sm, 36px);
+    min-width: var(--control-height-sm, 36px);
   }
 }
 
