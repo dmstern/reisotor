@@ -120,7 +120,7 @@ describe('ExcursionFormModal', () => {
     cleanUp();
   });
 
-  it('places the date field below the role field and renders an editable Geplant/Gemacht status toggle with top label', async () => {
+  it('places the date field below the role field and renders an editable Gemacht ToggleSwitchCard with top label', async () => {
     const { cleanUp } = mountModal({
       show: true,
       excursion: { ...dummyExcursion, done: 1 },
@@ -140,34 +140,28 @@ describe('ExcursionFormModal', () => {
     const fieldLabel = document.querySelector('.tour-done-field .form-field-label');
     expect(fieldLabel?.textContent).toContain('Status');
 
+    const switchCard = document.querySelector(
+      '.tour-done-field .toggle-switch-card--field'
+    ) as HTMLLabelElement;
+    expect(switchCard).not.toBeNull();
+    expect(switchCard.textContent).toContain('Gemacht');
+    expect(document.querySelectorAll('.tour-done-state-option')).toHaveLength(0);
+
     const doneSwitch = document.querySelector(
       '.tour-done-field button[role="switch"]'
     ) as HTMLButtonElement;
-    const stateButtons = Array.from(
-      document.querySelectorAll('.tour-done-state-option')
-    ) as HTMLButtonElement[];
-    const [plannedBtn, doneBtn] = stateButtons;
     expect(doneSwitch).not.toBeNull();
-    expect(stateButtons).toHaveLength(2);
-    expect(plannedBtn?.textContent?.trim()).toBe('Geplant');
-    expect(doneBtn?.textContent?.trim()).toBe('Gemacht');
     expect(doneSwitch.getAttribute('aria-checked')).toBe('true');
-    expect(doneBtn?.classList.contains('is-active')).toBe(true);
-    expect(plannedBtn?.classList.contains('is-active')).toBe(false);
 
     doneSwitch.click();
     await nextTick();
     expect(doneSwitch.getAttribute('aria-checked')).toBe('false');
-    expect(plannedBtn?.classList.contains('is-active')).toBe(true);
-    expect(doneBtn?.classList.contains('is-active')).toBe(false);
 
-    doneBtn?.click();
+    const cardLabelText = switchCard.querySelector('.toggle-switch-card__label') as HTMLElement;
+    expect(cardLabelText).not.toBeNull();
+    cardLabelText.click();
     await nextTick();
     expect(doneSwitch.getAttribute('aria-checked')).toBe('true');
-
-    plannedBtn?.click();
-    await nextTick();
-    expect(doneSwitch.getAttribute('aria-checked')).toBe('false');
     cleanUp();
   });
 });
