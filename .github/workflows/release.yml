@@ -55,6 +55,11 @@ jobs:
           # Kommentar oben) - der Workflow bleibt dadurch auch ohne RELEASE_TOKEN lauffähig.
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
       - name: Configure git identity
         run: |
           git config user.name "github-actions[bot]"
@@ -132,10 +137,11 @@ jobs:
 
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${next}\n`);
           EOF
+          npm install --package-lock-only --ignore-scripts
 
       - name: Commit and tag
         run: |
-          git add package.json CHANGELOG.md release-notes/pending
+          git add package.json package-lock.json CHANGELOG.md release-notes/pending
           git commit -m "chore(release): v${{ steps.bump.outputs.version }}"
           git tag -a "v${{ steps.bump.outputs.version }}" -m "v${{ steps.bump.outputs.version }}"
           git push origin main
