@@ -14,6 +14,7 @@ const props = withDefaults(
     modelValue: string;
     disabled?: boolean;
     modified?: boolean;
+    size?: 'md' | 'sm';
     // dot: optionaler roter "neu"-Punkt je Option (z. B. Spots/Touren-Umschalter in
     // ExcursionsView.vue), gleiches Aussehen wie NavBar.vue's .unseen-dot. Optional, bestehende
     // Verwendungsstellen ohne dot bleiben unverändert.
@@ -37,6 +38,7 @@ const props = withDefaults(
   {
     disabled: false,
     modified: false,
+    size: 'md',
   }
 );
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>();
@@ -128,7 +130,7 @@ watch(
   <div
     ref="toggleEl"
     class="segmented-toggle"
-    :class="{ 'is-disabled': disabled, 'is-modified': modified }"
+    :class="{ 'is-disabled': disabled, 'is-modified': modified, 'is-sm': size === 'sm' }"
     :style="{ '--count': options.length, '--active-index': Math.max(0, activeIndex) }"
   >
     <span
@@ -171,7 +173,7 @@ watch(
         :force-style="option.forceStyle"
         :force-variant="option.forceVariant"
         :active="option.value === modelValue"
-        :size="14"
+        :size="size === 'sm' ? 13 : 14"
       />
       <span class="segmented-option-label">{{ option.label }}</span>
       <span v-if="option.dot" class="segmented-dot" aria-label="Neue Änderungen" />
@@ -204,6 +206,16 @@ watch(
 
 .segmented-toggle.is-modified {
   @include control-modified-outline;
+}
+
+.segmented-toggle.is-sm {
+  min-height: 32px;
+  padding: 3px;
+}
+
+.segmented-toggle.is-sm .segmented-option {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-xs);
 }
 
 /* Gleitet per transform zum aktiven Button. Durch Messung von offsetLeft/offsetWidth (analog NavBar.vue/

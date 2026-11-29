@@ -8,6 +8,7 @@ import Badge from './primitives/Badge.vue';
 import Input from './primitives/Input.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
@@ -39,6 +40,11 @@ const GROUP_BY_SHORT_LABELS: Record<SpotGroupBy, string> = {
   category: 'Kategorie',
   status: 'Status',
 };
+
+const VIEW_MODE_OPTIONS = [
+  { value: 'cards', label: 'Karten', icon: ACTION_ICONS.viewCards },
+  { value: 'list', label: 'Liste', icon: ACTION_ICONS.viewList },
+];
 
 const props = withDefaults(
   defineProps<{
@@ -354,28 +360,13 @@ function clearFilters() {
             <!-- Kompakte Ansichts-Umschaltung (nur im Spots-Modus) -->
             <div v-if="showSpotDisplayOptions" class="popover-view-bar">
               <span class="popover-view-label">Ansicht</span>
-              <div class="popover-view-toggle" role="group" aria-label="Darstellung wählen">
-                <button
-                  type="button"
-                  class="popover-view-option"
-                  :class="{ 'is-active': spotViewMode === 'cards' }"
-                  :aria-pressed="spotViewMode === 'cards'"
-                  @click="selectViewMode('cards')"
-                >
-                  <AppIcon :icon="ACTION_ICONS.viewCards" group="actions" :size="14" />
-                  <span>Karten</span>
-                </button>
-                <button
-                  type="button"
-                  class="popover-view-option"
-                  :class="{ 'is-active': spotViewMode === 'list' }"
-                  :aria-pressed="spotViewMode === 'list'"
-                  @click="selectViewMode('list')"
-                >
-                  <AppIcon :icon="ACTION_ICONS.viewList" group="actions" :size="14" />
-                  <span>Liste</span>
-                </button>
-              </div>
+              <SegmentedToggle
+                :model-value="spotViewMode"
+                size="sm"
+                :options="VIEW_MODE_OPTIONS"
+                aria-label="Darstellung wählen"
+                @update:model-value="selectViewMode($event as SpotViewMode)"
+              />
             </div>
 
             <!-- Sektion: Gruppieren nach (nur im Spots-Modus) -->
@@ -774,44 +765,6 @@ function clearFilters() {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-text-muted);
-}
-
-.popover-view-toggle {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: var(--control-radius-sm);
-  background: var(--color-surface-sunken, var(--color-hover));
-  gap: 2px;
-}
-
-.popover-view-option {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  border: none;
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  padding: 4px var(--space-2);
-  border-radius: calc(var(--control-radius-sm) - 2px);
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.popover-view-option.is-active {
-  background: var(--color-surface);
-  color: var(--color-primary-dark);
-  box-shadow: var(--shadow-xs);
-}
-
-.popover-view-option:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: 1px;
 }
 
 .popover-section {

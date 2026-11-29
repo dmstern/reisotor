@@ -170,9 +170,9 @@ describe('SearchFilterBar', () => {
     ]);
     expect(headers[0].getAttribute('aria-expanded')).toBe('false');
 
-    const viewButtons = document.querySelectorAll<HTMLButtonElement>('.popover-view-option');
+    const viewButtons = document.querySelectorAll<HTMLButtonElement>('.segmented-option');
     expect(viewButtons.length).toBe(2);
-    expect(viewButtons[1].classList.contains('is-active')).toBe(true);
+    expect(viewButtons[1].classList.contains('active')).toBe(true);
     viewButtons[0].click();
     expect(onUpdateViewMode).toHaveBeenCalledWith('cards');
 

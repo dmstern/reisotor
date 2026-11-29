@@ -201,8 +201,8 @@ onUnmounted(() => {
   white-space: normal;
 }
 
-/* Einheitlicher Menüpunkt-Reset für native <button> und <a> innerhalb des Menüs (schließt Primitives wie Button.vue aus) */
-.picker-menu :deep(button:not(.btn)),
+/* Einheitlicher Menüpunkt-Reset für native <button> und <a> innerhalb des Menüs (schließt Primitives wie Button.vue und SegmentedToggle.vue aus) */
+.picker-menu :deep(button:not(.btn, .segmented-option)),
 .picker-menu :deep(a:not(.btn)) {
   display: flex;
   align-items: center;
@@ -231,25 +231,25 @@ onUnmounted(() => {
 }
 
 @include can-hover {
-  .picker-menu :deep(button:not(.btn):hover:not(:disabled)),
+  .picker-menu :deep(button:not(.btn, .segmented-option):hover:not(:disabled)),
   .picker-menu :deep(a:not(.btn):hover) {
     background: var(--color-menu-item-hover);
   }
 }
 
-.picker-menu :deep(button:not(.btn):active:not(:disabled)),
+.picker-menu :deep(button:not(.btn, .segmented-option):active:not(:disabled)),
 .picker-menu :deep(a:not(.btn):active) {
   background: var(--color-menu-item-active);
   transform: scale(0.99);
 }
 
-.picker-menu :deep(button:not(.btn):disabled) {
+.picker-menu :deep(button:not(.btn, .segmented-option):disabled) {
   opacity: 0.4;
   cursor: not-allowed;
 }
 
-.picker-menu :deep(button:not(.btn).active),
-.picker-menu :deep(button:not(.btn).is-active),
+.picker-menu :deep(button:not(.btn, .segmented-option).active),
+.picker-menu :deep(button:not(.btn, .segmented-option).is-active),
 .picker-menu :deep(a:not(.btn).active),
 .picker-menu :deep(a:not(.btn).is-active) {
   background: var(--color-primary-tint);
@@ -258,8 +258,8 @@ onUnmounted(() => {
 }
 
 @include can-hover {
-  .picker-menu :deep(button:not(.btn).active:hover:not(:disabled)),
-  .picker-menu :deep(button:not(.btn).is-active:hover:not(:disabled)),
+  .picker-menu :deep(button:not(.btn, .segmented-option).active:hover:not(:disabled)),
+  .picker-menu :deep(button:not(.btn, .segmented-option).is-active:hover:not(:disabled)),
   .picker-menu :deep(a:not(.btn).active:hover),
   .picker-menu :deep(a:not(.btn).is-active:hover) {
     background: var(--color-control-active-tint-hover);
@@ -267,7 +267,7 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .picker-menu :deep(button:not(.btn):active:not(:disabled)),
+  .picker-menu :deep(button:not(.btn, .segmented-option):active:not(:disabled)),
   .picker-menu :deep(a:not(.btn):active) {
     transform: none;
   }
