@@ -107,7 +107,7 @@ defineExpose({
       ref="triggerRef"
       variant="ghost"
       shape="circle"
-      size="xs"
+      size="sm"
       :active="open"
       class="info-popover-btn"
       :title="title"
