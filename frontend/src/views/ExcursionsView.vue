@@ -2506,16 +2506,6 @@ onUnmounted(() => {
   transform: translate(-50%, -50%);
 }
 
-.sheet-title-group .header-info-popover :deep(.info-popover-btn)::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
-
 .sheet-title-group.is-collapsed-search {
   flex: 1 1 auto;
 }
