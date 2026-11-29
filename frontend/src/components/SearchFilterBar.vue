@@ -10,6 +10,7 @@ import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS, type TourRoleFilterOption } from '../utils/travelRole';
 import { observePopoverPosition, type PopoverPositionResult } from '../utils/popoverPosition';
@@ -607,8 +608,8 @@ function clearFilters() {
                 @click="toggleSection('tours')"
               >
                 <AppIcon
-                  :icon="TOUR_ROLE_META.excursion.tabler"
-                  group="categories"
+                  :icon="SECTION_ICON_DEFS.excursions"
+                  group="navigation"
                   :size="13"
                   class="section-icon"
                 />
