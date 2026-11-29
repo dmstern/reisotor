@@ -32,6 +32,7 @@ const targetRoute = computed(() => {
     return {
       name: 'budget',
       params: { tripId: String(props.tripId) },
+      ...(props.categoryName ? { query: { category: props.categoryName } } : {}),
     };
   }
 
@@ -44,6 +45,10 @@ const targetRoute = computed(() => {
 
 const targetHref = computed(() => {
   if (props.activeType === 'expense') {
+    if (props.categoryName) {
+      return `/trip/${props.tripId}/budget?category=${encodeURIComponent(props.categoryName)}`;
+    }
+
     return `/trip/${props.tripId}/budget`;
   }
 

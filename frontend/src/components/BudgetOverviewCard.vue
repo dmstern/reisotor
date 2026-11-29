@@ -43,9 +43,9 @@ const totalIncomes = computed(() =>
         <Badge
           v-if="incomeCount > 0"
           variant="success"
-          :title="`Gesamtsumme Einnahmen: ${totalIncomes.toFixed(2)} €`"
+          :title="`Gesamtsumme Gutschriften: ${totalIncomes.toFixed(2)} €`"
         >
-          {{ incomeCount }} {{ incomeCount === 1 ? 'Einnahme' : 'Einnahmen' }} (+{{
+          {{ incomeCount }} {{ incomeCount === 1 ? 'Gutschrift' : 'Gutschriften' }} (+{{
             totalIncomes.toFixed(2)
           }}&nbsp;€)
         </Badge>

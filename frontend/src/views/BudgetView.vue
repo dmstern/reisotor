@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import type { Budget, BudgetExpense, BudgetTransfer } from '../api/types';
 import type { SettlementSuggestion } from '../utils/budgetBalances';
 import { useSpotsStore } from '../stores/spots';
@@ -21,11 +22,18 @@ import EmptyState from '../components/primitives/EmptyState.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { useBudgetSources } from '../composables/useBudgetSources';
 
+const route = useRoute();
 const spotsStore = useSpotsStore();
 const budgetStore = useBudgetStore();
 const liveSync = useLiveSyncStore();
 const loading = ref(true);
 const highlightedIds = ref<Set<number>>(new Set());
+
+const categoryFilterFromQuery = computed(() =>
+  typeof route.query.category === 'string' && route.query.category.trim()
+    ? route.query.category.trim()
+    : null
+);
 
 // Modals state
 const showPotModal = ref(false);
@@ -133,9 +141,9 @@ function openTransferWithSuggestion(suggestion: SettlementSuggestion) {
 
     <!-- Main Content Grid: Linke Spalte Budgets/Töpfe & Übersicht, Rechte Spalte Bezahlungen, Überweisungen & Abrechnung -->
     <div class="budget-main-grid">
-      <!-- Linke Spalte: Gesamt-Übersicht & Budgets / Töpfe -->
+      <!-- Linke Spalte: Gesamt-Übersicht & Budgets -->
       <div class="budget-col-pots">
-        <BudgetOverviewCard />
+        <BudgetOverviewCard v-if="budgetStore.hasMultipleSharedBudgets" />
 
         <Card class="pots-card">
           <div class="pots-head-group">
@@ -146,18 +154,9 @@ function openTransferWithSuggestion(suggestion: SettlementSuggestion) {
                 anlegen</Button
               >
             </div>
-            <div class="pots-intro">
-              <p class="hint">Ganz einfach: ein Topf mit nur einer Gesamtsumme.</p>
-              <p v-if="budgetStore.users.length > 1" class="hint">
-                Oder detaillierter: in Kategorien aufteilen, um daraus ein Gesamtbudget
-                zusammenzustellen. Geteilte Töpfe sehen alle Mitreisenden, private Töpfe nur du
-                selbst.
-              </p>
-              <p v-else class="hint">
-                Oder detaillierter: in Kategorien aufteilen, um daraus ein Gesamtbudget
-                zusammenzustellen.
-              </p>
-            </div>
+            <p v-if="budgetStore.users.length > 1" class="hint">
+              Geteilte Budgets sehen alle Mitreisenden, private Budgets nur du selbst.
+            </p>
           </div>
 
           <TransitionGroup tag="div" name="list" class="pot-grid">
@@ -165,7 +164,9 @@ function openTransferWithSuggestion(suggestion: SettlementSuggestion) {
               v-for="budget in budgetStore.budgets"
               :key="budget.id"
               :budget="budget"
+              :auto-source-for="autoSourceFor"
               @edit="openEditBudget"
+              @edit-expense="openEditExpense"
             />
             <EmptyState v-if="!budgetStore.budgets.length" key="empty">
               Noch keine Budgets angelegt.
@@ -182,19 +183,20 @@ function openTransferWithSuggestion(suggestion: SettlementSuggestion) {
           @use-suggestion="openTransferWithSuggestion"
         />
 
-        <!-- Ausgaben & Einnahmen -->
+        <!-- Ausgaben & Gutschriften -->
         <Card class="expenses-card">
           <div class="header">
-            <h2>Ausgaben & Einnahmen</h2>
+            <h2>Ausgaben & Gutschriften</h2>
             <Button @click="openCreateExpense('expense')"
               ><AppIcon :icon="ACTION_ICONS.cashBanknotePlus" :size="14" group="actions" /> Ausgabe
-              / Einnahme eintragen</Button
+              / Gutschrift eintragen</Button
             >
           </div>
 
           <BudgetExpenseList
             :highlighted-ids="highlightedIds"
             :auto-source-for="autoSourceFor"
+            :initial-category="categoryFilterFromQuery"
             @edit="openEditExpense"
           />
         </Card>
@@ -347,12 +349,6 @@ function openTransferWithSuggestion(suggestion: SettlementSuggestion) {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-}
-
-.pots-intro {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
 }
 
 .hint {

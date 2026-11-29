@@ -6,21 +6,20 @@ import {
 } from './expenseCategory';
 
 describe('expenseCategory', () => {
-  it('has a comprehensive list of suggestions', () => {
-    expect(EXPENSE_CATEGORY_SUGGESTIONS.length).toBeGreaterThanOrEqual(25);
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Unterkunft');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Essen & Trinken');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Transport');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Aktivitäten & Spaß');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Supermarkt & Lebensmittel');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Tanken & Laden');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Maut & Vignetten');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Parken & Stellplatz');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Kurtaxe & Gebühren');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Trinkgelder');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('SIM-Karte & Internet');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Souvenirs');
-    expect(EXPENSE_CATEGORY_SUGGESTIONS).toContain('Sonstiges');
+  it('provides the 8 streamlined core expense category suggestions', () => {
+    expect(EXPENSE_CATEGORY_SUGGESTIONS).toHaveLength(8);
+    expect(EXPENSE_CATEGORY_SUGGESTIONS).toEqual(
+      [
+        'Unterkunft',
+        'An- & Abreise',
+        'Mobilität vor Ort',
+        'Essen & Trinken',
+        'Supermarkt & Lebensmittel',
+        'Aktivitäten & Ausflüge',
+        'Shopping & Souvenirs',
+        'Sonstiges',
+      ].sort((a, b) => a.localeCompare(b, 'de'))
+    );
   });
 
   it('provides valid IconDef and emoji for all known categories', () => {
@@ -41,7 +40,7 @@ describe('expenseCategory', () => {
     expect(meta.color).toBe('#e34948');
   });
 
-  it('resolves aliases to the correct parent category', () => {
+  it('resolves aliases and legacy free-text terms to matching icons', () => {
     expect(expenseCategoryMeta('hotel').icon).toBe('🛏️');
     expect(expenseCategoryMeta('restaurant').icon).toBe('🍽️');
     expect(expenseCategoryMeta('zug').icon).toBe('🚆');

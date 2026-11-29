@@ -7,12 +7,10 @@ import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
-import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import CategoryCombobox from './CategoryCombobox.vue';
 import FileAttachments from './FileAttachments.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
-import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { useBudgetStore } from '../stores/budget';
 import { useTripStore } from '../stores/trip';
@@ -24,7 +22,7 @@ import { toLocalDateString } from '../utils/dateFormat';
 
 const TYPE_OPTIONS = [
   { value: 'expense', label: 'Ausgabe', icon: ACTION_ICONS.moneybagMinus },
-  { value: 'income', label: 'Einnahme', icon: ACTION_ICONS.moneybagPlus },
+  { value: 'income', label: 'Erstattung / Gutschrift', icon: ACTION_ICONS.moneybagPlus },
 ];
 
 const props = defineProps<{
@@ -44,12 +42,17 @@ const tripStore = useTripStore();
 const auth = useAuthStore();
 const { showToast } = useToast();
 
+const hasMultipleBudgets = computed(() => budgetStore.budgets.length >= 2);
+const showBudgetField = computed(() => hasMultipleBudgets.value);
+
 const selectedBudget = computed(() => {
   if (!form.value.budget_id) {
     return null;
   }
 
-  return budgetStore.budgets.find((b) => String(b.id) === String(form.value.budget_id)) ?? null;
+  return (
+    budgetStore.budgets.find((item) => String(item.id) === String(form.value.budget_id)) ?? null
+  );
 });
 
 const isPrivateBudget = computed(() => selectedBudget.value?.owner_id != null);
@@ -74,17 +77,17 @@ const form = ref<{
   budget_id: '',
 });
 
-const showDetails = ref(false);
 const isUploading = ref(false);
+const hasAttemptedSubmit = ref(false);
 
 const isEdit = computed(() => Boolean(props.expense));
 const isIncome = computed(() => form.value.type === 'income');
 const modalTitle = computed(() => {
   if (isEdit.value) {
-    return isIncome.value ? 'Einnahme bearbeiten' : 'Ausgabe bearbeiten';
+    return isIncome.value ? 'Gutschrift bearbeiten' : 'Ausgabe bearbeiten';
   }
 
-  return isIncome.value ? 'Einnahme eintragen' : 'Ausgabe eintragen';
+  return isIncome.value ? 'Gutschrift eintragen' : 'Ausgabe eintragen';
 });
 
 const submitLabel = computed(() => {
@@ -92,21 +95,7 @@ const submitLabel = computed(() => {
     return 'Speichern';
   }
 
-  return isIncome.value ? 'Einnahme eintragen' : 'Ausgabe eintragen';
-});
-
-const detailsCount = computed(() => {
-  let count = 0;
-
-  if (form.value.budget_id) {
-    count++;
-  }
-
-  if (form.value.note) {
-    count++;
-  }
-
-  return count > 0 ? count : undefined;
+  return isIncome.value ? 'Gutschrift eintragen' : 'Ausgabe eintragen';
 });
 
 const initialSnapshot = ref<{
@@ -120,60 +109,114 @@ const initialSnapshot = ref<{
   budget_id: string;
 } | null>(null);
 
+function resolveDefaultBudgetId(): string {
+  const tripId = tripStore.currentTripId;
+
+  if (tripId != null) {
+    const preferred = budgetStore.preferredBudgetId(tripId, auth.user?.id);
+
+    if (preferred != null) {
+      return String(preferred);
+    }
+  }
+
+  return budgetStore.budgets[0] ? String(budgetStore.budgets[0].id) : '';
+}
+
+function buildEditFormState(exp: BudgetExpense) {
+  const income = exp.amount < 0;
+  const resolvedBudgetId = exp.budget_id != null ? String(exp.budget_id) : resolveDefaultBudgetId();
+  let initialPaidBy = exp.paid_by_user_id != null ? String(exp.paid_by_user_id) : '';
+  const linkedBudget = resolvedBudgetId
+    ? budgetStore.budgets.find((item) => String(item.id) === resolvedBudgetId)
+    : null;
+
+  if (linkedBudget?.owner_id != null) {
+    initialPaidBy = String(linkedBudget.owner_id);
+  }
+
+  return {
+    type: (income ? 'income' : 'expense') as 'expense' | 'income',
+    title: exp.title,
+    category: exp.category ?? '',
+    amount: String(Math.abs(exp.amount)),
+    paid_by_user_id: initialPaidBy,
+    date: exp.date ?? toLocalDateString(new Date()),
+    note: exp.note ?? '',
+    budget_id: resolvedBudgetId,
+  };
+}
+
+function buildCreateFormState() {
+  const defaultBudgetId = resolveDefaultBudgetId();
+  const linkedBudget = defaultBudgetId
+    ? budgetStore.budgets.find((item) => String(item.id) === defaultBudgetId)
+    : null;
+  const isInitialIncome = (props.initialType ?? 'expense') === 'income';
+  let defaultPaidBy = '';
+
+  if (linkedBudget?.owner_id != null) {
+    defaultPaidBy = String(linkedBudget.owner_id);
+  } else if (
+    !isInitialIncome &&
+    auth.user?.id &&
+    budgetStore.users.some((member) => member.id === auth.user?.id)
+  ) {
+    defaultPaidBy = String(auth.user.id);
+  }
+
+  return {
+    type: props.initialType ?? ('expense' as const),
+    title: '',
+    category: '',
+    amount: '',
+    paid_by_user_id: defaultPaidBy,
+    date: toLocalDateString(new Date()),
+    note: '',
+    budget_id: defaultBudgetId,
+  };
+}
+
 watch(
   () => [props.modelValue, props.expense] as const,
   ([isOpen, exp]) => {
+    hasAttemptedSubmit.value = false;
+
     if (isOpen) {
       if (exp) {
-        const income = exp.amount < 0;
-        let initialPaidBy = exp.paid_by_user_id != null ? String(exp.paid_by_user_id) : '';
-        const b =
-          exp.budget_id != null ? budgetStore.budgets.find((x) => x.id === exp.budget_id) : null;
-
-        if (b?.owner_id != null) {
-          initialPaidBy = String(b.owner_id);
-        }
-
-        const initial = {
-          type: (income ? 'income' : 'expense') as 'expense' | 'income',
-          title: exp.title,
-          category: exp.category ?? '',
-          amount: String(Math.abs(exp.amount)),
-          paid_by_user_id: initialPaidBy,
-          date: exp.date ?? toLocalDateString(new Date()),
-          note: exp.note ?? '',
-          budget_id: exp.budget_id != null ? String(exp.budget_id) : '',
-        };
+        const initial = buildEditFormState(exp);
         form.value = { ...initial };
         initialSnapshot.value = initial;
-        showDetails.value = Boolean(exp.budget_id || exp.note);
       } else {
-        const isInitialIncome = (props.initialType ?? 'expense') === 'income';
-        const defaultPaidBy =
-          !isInitialIncome &&
-          auth.user?.id &&
-          budgetStore.users.some((member) => member.id === auth.user?.id)
-            ? String(auth.user.id)
-            : '';
-
-        form.value = {
-          type: props.initialType ?? 'expense',
-          title: '',
-          category: '',
-          amount: '',
-          paid_by_user_id: defaultPaidBy,
-          date: toLocalDateString(new Date()),
-          note: '',
-          budget_id: '',
-        };
+        form.value = buildCreateFormState();
         initialSnapshot.value = null;
-        showDetails.value = false;
       }
     } else {
       initialSnapshot.value = null;
     }
   },
   { immediate: true }
+);
+
+watch(
+  () => budgetStore.budgets,
+  (budgets) => {
+    if (!props.modelValue || budgets.length === 0) {
+      return;
+    }
+
+    if (budgets.length === 1) {
+      form.value.budget_id = String(budgets[0].id);
+      return;
+    }
+
+    if (
+      !form.value.budget_id ||
+      !budgets.some((item) => String(item.id) === form.value.budget_id)
+    ) {
+      form.value.budget_id = resolveDefaultBudgetId();
+    }
+  }
 );
 
 const isTypeModified = computed(
@@ -218,19 +261,10 @@ watch(
       return;
     }
 
-    const b = budgetStore.budgets.find((x) => String(x.id) === String(budgetId));
+    const linkedBudget = budgetStore.budgets.find((item) => String(item.id) === String(budgetId));
 
-    if (b?.owner_id != null) {
-      form.value.paid_by_user_id = String(b.owner_id);
-    }
-  }
-);
-
-watch(
-  () => [props.modelValue, form.value.budget_id, form.value.note],
-  ([isOpen, budgetId, note]) => {
-    if (isOpen && (budgetId || note)) {
-      showDetails.value = true;
+    if (linkedBudget?.owner_id != null) {
+      form.value.paid_by_user_id = String(linkedBudget.owner_id);
     }
   }
 );
@@ -242,106 +276,110 @@ function handleClose() {
 
 function discardDraft() {
   if (props.expense) {
-    const exp = props.expense;
-    const income = exp.amount < 0;
-    let initialPaidBy = exp.paid_by_user_id != null ? String(exp.paid_by_user_id) : '';
-    const b =
-      exp.budget_id != null ? budgetStore.budgets.find((x) => x.id === exp.budget_id) : null;
-
-    if (b?.owner_id != null) {
-      initialPaidBy = String(b.owner_id);
-    }
-
-    form.value = {
-      type: income ? 'income' : 'expense',
-      title: exp.title,
-      category: exp.category ?? '',
-      amount: String(Math.abs(exp.amount)),
-      paid_by_user_id: initialPaidBy,
-      date: exp.date ?? toLocalDateString(new Date()),
-      note: exp.note ?? '',
-      budget_id: exp.budget_id != null ? String(exp.budget_id) : '',
-    };
+    form.value = buildEditFormState(props.expense);
     draft.clear();
     showToast({ message: 'Änderungen verworfen.', type: 'info' });
   } else {
-    const isInitialIncome = (props.initialType ?? 'expense') === 'income';
-    const defaultPaidBy =
-      !isInitialIncome &&
-      auth.user?.id &&
-      budgetStore.users.some((member) => member.id === auth.user?.id)
-        ? String(auth.user.id)
-        : '';
-    form.value = {
-      type: props.initialType ?? 'expense',
-      title: '',
-      category: '',
-      amount: '',
-      paid_by_user_id: defaultPaidBy,
-      date: toLocalDateString(new Date()),
-      note: '',
-      budget_id: '',
-    };
-    showDetails.value = false;
+    form.value = buildCreateFormState();
     draft.clear();
     showToast({ message: 'Entwurf verworfen.', type: 'info' });
   }
 }
 
-async function handleSubmit() {
+function resolvePaidByForSubmit(): number | null {
+  if (isPrivateBudget.value && selectedBudget.value?.owner_id != null) {
+    return selectedBudget.value.owner_id;
+  }
+
+  if (form.value.paid_by_user_id) {
+    return Number(form.value.paid_by_user_id);
+  }
+
+  return budgetStore.users.length === 1 ? budgetStore.users[0].id : null;
+}
+
+interface SubmitExpensePayload {
+  trip_id: number;
+  title: string;
+  category?: string;
+  amount: number;
+  paid_by_user_id: number | null;
+  date?: string;
+  note?: string;
+  budget_id: number;
+}
+
+function buildValidatedExpensePayload(): SubmitExpensePayload | null {
   const numericAmount = Math.abs(Number(form.value.amount));
 
   if (!form.value.title.trim()) {
     showToast({ message: 'Bitte einen Titel eingeben.', type: 'warning' });
-    return;
+    return null;
   }
 
   if (!form.value.amount || isNaN(numericAmount) || numericAmount <= 0) {
     showToast({ message: 'Bitte einen Betrag größer als 0 eingeben.', type: 'warning' });
-    return;
+    return null;
   }
 
   if (isUploading.value) {
-    return;
+    return null;
   }
 
-  const fallbackPaidBy = budgetStore.users.length === 1 ? budgetStore.users[0].id : null;
-  let paidBy: number | null = null;
+  const effectiveBudgetId = form.value.budget_id
+    ? Number(form.value.budget_id)
+    : Number(resolveDefaultBudgetId());
 
-  if (isPrivateBudget.value && selectedBudget.value?.owner_id != null) {
-    paidBy = selectedBudget.value.owner_id;
-  } else if (form.value.paid_by_user_id) {
-    paidBy = Number(form.value.paid_by_user_id);
-  } else {
-    paidBy = fallbackPaidBy;
+  if (!Number.isInteger(effectiveBudgetId) || effectiveBudgetId <= 0) {
+    showToast({ message: 'Bitte ein Budget auswählen.', type: 'warning' });
+    return null;
   }
 
   const finalAmount = isIncome.value ? -numericAmount : numericAmount;
+  const tripId = tripStore.currentTripId as number;
 
-  const body = {
-    trip_id: tripStore.currentTripId as number,
+  return {
+    trip_id: tripId,
     title: form.value.title.trim(),
     category: form.value.category || undefined,
     amount: finalAmount,
-    paid_by_user_id: paidBy,
+    paid_by_user_id: resolvePaidByForSubmit(),
     date: form.value.date || undefined,
     note: form.value.note || undefined,
-    budget_id: form.value.budget_id ? Number(form.value.budget_id) : undefined,
+    budget_id: effectiveBudgetId,
   };
+}
+
+function saveExpensePayload(body: SubmitExpensePayload): Promise<unknown> {
+  if (isEdit.value && props.expense) {
+    return budgetStore.updateExpense(props.expense.id, body);
+  }
+
+  return budgetStore.submitExpense(body);
+}
+
+function resolveSubmitSuccessMessage(): string {
+  if (isEdit.value) {
+    return isIncome.value ? 'Gutschrift aktualisiert.' : 'Ausgabe aktualisiert.';
+  }
+
+  return isIncome.value ? 'Gutschrift eingetragen.' : 'Ausgabe eingetragen.';
+}
+
+async function handleSubmit() {
+  hasAttemptedSubmit.value = true;
+  const body = buildValidatedExpensePayload();
+
+  if (!body) {
+    return;
+  }
 
   try {
-    if (isEdit.value && props.expense) {
-      await budgetStore.updateExpense(props.expense.id, body);
-      showToast({
-        message: isIncome.value ? 'Einnahme aktualisiert.' : 'Ausgabe aktualisiert.',
-        type: 'success',
-      });
-    } else {
-      await budgetStore.submitExpense(body);
-      showToast({
-        message: isIncome.value ? 'Einnahme eingetragen.' : 'Ausgabe eingetragen.',
-        type: 'success',
-      });
+    await saveExpensePayload(body);
+    showToast({ message: resolveSubmitSuccessMessage(), type: 'success' });
+
+    if (body.trip_id != null) {
+      budgetStore.savePreferredBudgetId(body.trip_id, body.budget_id);
     }
 
     draft.clear();
@@ -354,27 +392,29 @@ async function handleSubmit() {
 }
 
 async function handleDelete() {
-  if (props.expense) {
-    try {
-      const expenseId = props.expense.id;
-      await budgetStore.removeExpense(expenseId);
-      showToast({
-        message: isIncome.value
-          ? 'Einnahme gelöscht. Sie befindet sich nun im Papierkorb.'
-          : 'Ausgabe gelöscht. Sie befindet sich nun im Papierkorb.',
-        type: 'info',
-        onRestore: async () => {
-          await restoreTrashItem('budget_item', expenseId);
-          await budgetStore.load();
-        },
-      });
-      draft.clear();
-      emit('update:modelValue', false);
-      emit('deleted');
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Fehler beim Löschen';
-      showToast({ message, type: 'error' });
-    }
+  if (!props.expense) {
+    return;
+  }
+
+  try {
+    const expenseId = props.expense.id;
+    await budgetStore.removeExpense(expenseId);
+    showToast({
+      message: isIncome.value
+        ? 'Gutschrift gelöscht. Sie befindet sich nun im Papierkorb.'
+        : 'Ausgabe gelöscht. Sie befindet sich nun im Papierkorb.',
+      type: 'info',
+      onRestore: async () => {
+        await restoreTrashItem('budget_item', expenseId);
+        await budgetStore.load();
+      },
+    });
+    draft.clear();
+    emit('update:modelValue', false);
+    emit('deleted');
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Fehler beim Löschen';
+    showToast({ message, type: 'error' });
   }
 }
 </script>
@@ -385,8 +425,8 @@ async function handleDelete() {
     :title="modalTitle"
     :confirm-close="draft.isDirty.value"
     :confirm-close-mode="isEdit ? undefined : 'draft'"
-    :confirm-close-entity="isIncome ? 'Einnahme' : 'Ausgabe'"
-    @update:model-value="(v) => !v && handleClose()"
+    :confirm-close-entity="isIncome ? 'Gutschrift' : 'Ausgabe'"
+    @update:model-value="(isOpen) => !isOpen && handleClose()"
   >
     <form class="edit-form add-form" @submit.prevent="handleSubmit">
       <div class="type-toggle-wrapper">
@@ -411,7 +451,7 @@ async function handleDelete() {
           type="text"
           :placeholder="
             isIncome
-              ? 'Titel (z. B. Zuschuss Oma, Pfand, Verkauf)'
+              ? 'Titel (z. B. Kaution zurück, Teil-Storno, Pfand)'
               : 'Titel (z. B. Restaurant, Tickets)'
           "
           required
@@ -469,7 +509,7 @@ async function handleDelete() {
             :disabled="isPrivateBudget"
             :modified="modified"
             :title="
-              isPrivateBudget ? 'Bei privaten Töpfen fest dem Besitzer zugeordnet' : undefined
+              isPrivateBudget ? 'Bei privaten Budgets fest dem Besitzer zugeordnet' : undefined
             "
           >
             <option value="">
@@ -483,15 +523,17 @@ async function handleDelete() {
               v-if="
                 isEdit &&
                 form.paid_by_user_id &&
-                !budgetStore.users.some((u) => String(u.id) === String(form.paid_by_user_id))
+                !budgetStore.users.some(
+                  (member) => String(member.id) === String(form.paid_by_user_id)
+                )
               "
               :value="String(form.paid_by_user_id)"
               disabled
             >
               👤 Ehemaliges Mitglied
             </option>
-            <option v-for="u in budgetStore.users" :key="u.id" :value="String(u.id)">
-              {{ u.avatar }} {{ u.username }}
+            <option v-for="member in budgetStore.users" :key="member.id" :value="String(member.id)">
+              {{ member.avatar }} {{ member.username }}
             </option>
           </Select>
         </FormField>
@@ -500,36 +542,31 @@ async function handleDelete() {
         </FormField>
       </div>
 
-      <CollapsibleFieldset
-        v-model="showDetails"
-        label="Weitere Angaben"
-        :count="detailsCount"
-        :icon="FORM_FIELD_ICONS.pot"
-        icon-group="formFields"
+      <FormField
+        v-if="showBudgetField"
+        icon="pot"
+        label="Budget"
+        required
+        :modified="isBudgetIdModified"
+        v-slot="{ id, modified }"
       >
-        <FormField
-          icon="pot"
-          label="Budget-Topf"
-          :modified="isBudgetIdModified"
-          v-slot="{ id, modified }"
+        <Select
+          :id="id"
+          v-model="form.budget_id"
+          required
+          :invalid="hasAttemptedSubmit && !form.budget_id"
+          :modified="modified"
         >
-          <Select :id="id" v-model="form.budget_id" :modified="modified">
-            <option value="">Kein Budget</option>
-            <option v-for="b in budgetStore.budgets" :key="b.id" :value="String(b.id)">
-              {{ b.name }} ({{ budgetStore.budgetLabel(b) }})
-            </option>
-          </Select>
-        </FormField>
-        <FormField icon="note" label="Notiz" :modified="isNoteModified" v-slot="{ id, modified }">
-          <Input
-            :id="id"
-            v-model="form.note"
-            type="text"
-            placeholder="Notiz"
-            :modified="modified"
-          />
-        </FormField>
-      </CollapsibleFieldset>
+          <option value="" disabled hidden>Budget wählen …</option>
+          <option v-for="pot in budgetStore.budgets" :key="pot.id" :value="String(pot.id)">
+            {{ pot.name }} ({{ budgetStore.budgetLabel(pot) }})
+          </option>
+        </Select>
+      </FormField>
+
+      <FormField icon="note" label="Notiz" :modified="isNoteModified" v-slot="{ id, modified }">
+        <Input :id="id" v-model="form.note" type="text" placeholder="Notiz" :modified="modified" />
+      </FormField>
 
       <FileAttachments
         v-if="isEdit && expense"

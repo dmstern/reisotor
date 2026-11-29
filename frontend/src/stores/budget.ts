@@ -1,16 +1,14 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { api } from '../api/client';
-import type { Budget, BudgetAllocation, BudgetExpense, BudgetTransfer, User } from '../api/types';
+import type { Budget, BudgetExpense, BudgetTransfer, User } from '../api/types';
 import {
   computeBalances,
   computeSettlementSuggestions,
   isSharedExpense,
 } from '../utils/budgetBalances';
-import { effectiveBudgetTarget, grandTotalTarget } from '../utils/budgetTargets';
 import { useTripStore } from './trip';
 import { useLiveSyncStore } from './liveSync';
-import { useToast } from '../composables/useToast';
 import { useTripCategoriesStore } from './tripCategories';
 
 export interface BudgetFormInput {
@@ -27,7 +25,7 @@ export interface ExpenseInput {
   paid_by_user_id?: number | null;
   date?: string;
   note?: string;
-  budget_id?: number | null;
+  budget_id: number;
 }
 
 export interface TransferInput {
@@ -39,10 +37,16 @@ export interface TransferInput {
   note?: string;
 }
 
-/** Zentralisiert Fetching + Berechnungen für die Budget-Domäne (vorher lauter lokale Refs/Computeds
- *  in BudgetView.vue, dupliziert in DashboardView.vue's Budget-Kachel) - reine Wiring-Logik, keine
- *  eigene Rechenlogik (die bleibt in utils/budgetBalances.ts + utils/budgetTargets.ts, damit sie
- *  unabhängig von einer Pinia-Instanz testbar bleibt). */
+export interface RemoveBudgetOptions {
+  targetBudgetId?: number;
+  deleteExpenses?: boolean;
+}
+
+function lastBudgetStorageKey(tripId: number): string {
+  return `reisotor:lastBudget:${tripId}`;
+}
+
+/** Zentralisiert Fetching + Berechnungen für die Budget-Domäne. */
 export const useBudgetStore = defineStore('budget', () => {
   const tripStore = useTripStore();
   const liveSync = useLiveSyncStore();
@@ -50,15 +54,10 @@ export const useBudgetStore = defineStore('budget', () => {
   const users = shallowRef<User[]>([]);
   const expenses = shallowRef<BudgetExpense[]>([]);
   const budgets = shallowRef<Budget[]>([]);
-  const allocations = shallowRef<BudgetAllocation[]>([]);
   const transfers = shallowRef<BudgetTransfer[]>([]);
   const loaded = ref(false);
+  const preferredBudgetCache = new Map<number, number>();
 
-  // Liest currentTripId selbst (statt eine tripId per Parameter zu bekommen, wie vorher) und ist an
-  // watch(currentTripId, ...) unten angebunden - analog zu stores/spots.ts. Vorher wurde load()
-  // nur einmalig mit einer beim setup() nicht-reaktiv erfassten tripId aufgerufen, wodurch nach
-  // einem Nutzerwechsel im selben Tab (siehe stores/trip.ts's reset()) veraltete Budget-Daten eines
-  // fremden Trip-Kontexts stehen bleiben konnten.
   async function load() {
     const tripId = tripStore.currentTripId;
 
@@ -66,34 +65,26 @@ export const useBudgetStore = defineStore('budget', () => {
       users.value = [];
       expenses.value = [];
       budgets.value = [];
-      allocations.value = [];
       transfers.value = [];
       loaded.value = false;
       return;
     }
 
     try {
-      const [fetchedUsers, fetchedExpenses, fetchedBudgets, fetchedAllocations, fetchedTransfers] =
-        await Promise.all([
-          api.get<User[]>(`/trips/${tripId}/members`),
-          api.get<BudgetExpense[]>(`/budget?trip_id=${tripId}`),
-          api.get<Budget[]>(`/budget/budgets?trip_id=${tripId}`),
-          api.get<BudgetAllocation[]>(`/budget/allocations?trip_id=${tripId}`),
-          api.get<BudgetTransfer[]>(`/budget/transfers?trip_id=${tripId}`),
-        ]);
+      const [fetchedUsers, fetchedExpenses, fetchedBudgets, fetchedTransfers] = await Promise.all([
+        api.get<User[]>(`/trips/${tripId}/members`),
+        api.get<BudgetExpense[]>(`/budget?trip_id=${tripId}`),
+        api.get<Budget[]>(`/budget/budgets?trip_id=${tripId}`),
+        api.get<BudgetTransfer[]>(`/budget/transfers?trip_id=${tripId}`),
+      ]);
       users.value = fetchedUsers;
       expenses.value = fetchedExpenses;
       budgets.value = fetchedBudgets;
-      allocations.value = fetchedAllocations;
       transfers.value = fetchedTransfers;
     } catch {
-      // Fehlschlag (offline ohne Cache, oder 403 durch einen inzwischen ungültigen Trip-Kontext,
-      // siehe stores/trip.ts's reset()) - Arrays leeren statt stillschweigend die Daten des
-      // vorherigen Aufrufs (ggf. eines anderen Trips/Nutzers) stehen zu lassen.
       users.value = [];
       expenses.value = [];
       budgets.value = [];
-      allocations.value = [];
       transfers.value = [];
     } finally {
       loaded.value = true;
@@ -107,8 +98,8 @@ export const useBudgetStore = defineStore('budget', () => {
     users.value = [];
     expenses.value = [];
     budgets.value = [];
-    allocations.value = [];
     transfers.value = [];
+    preferredBudgetCache.clear();
     loaded.value = false;
   }
 
@@ -135,20 +126,19 @@ export const useBudgetStore = defineStore('budget', () => {
   }
 
   // --- Budgets (persönlich oder geteilt) ---
-  function allocationsFor(budgetId: number) {
-    return allocations.value.filter((allocation) => allocation.budget_id === budgetId);
+  const sharedBudgets = computed(() => budgets.value.filter((b) => b.owner_id == null));
+  const hasMultipleSharedBudgets = computed(() => sharedBudgets.value.length >= 2);
+
+  function budgetTarget(budget: Budget): number {
+    return budget.target_amount ?? 0;
   }
 
-  function budgetTarget(budget: Budget) {
-    return effectiveBudgetTarget(budget, allocations.value);
-  }
-
-  const grandTotal = computed(() => grandTotalTarget(budgets.value, allocations.value));
+  const grandTotal = computed(() =>
+    sharedBudgets.value.reduce((sum, budget) => sum + (budget.target_amount ?? 0), 0)
+  );
 
   // "Ausgegeben" zählt bewusst nur geteilte Ausgaben (dieselbe Definition wie die Schulden-
-  // Berechnung unten, siehe utils/budgetBalances.ts's isSharedExpense) - eine private Ausgabe ist
-  // nicht "des Urlaubs" Geld, sondern reines Einzel-Tracking. Sichtbare, bewusste Verhaltens-
-  // änderung ggü. vorher (dort zählten ausnahmslos alle Ausgaben).
+  // Berechnung unten, siehe utils/budgetBalances.ts's isSharedExpense).
   const totalSpent = computed(() =>
     expenses.value
       .filter((expense) => isSharedExpense(expense, budgets.value))
@@ -156,115 +146,92 @@ export const useBudgetStore = defineStore('budget', () => {
   );
   const remaining = computed(() => grandTotal.value - totalSpent.value);
 
-  /** Berechnet die Ausgaben für eine bestimmte Kategorie innerhalb eines Budgets (Finanzguru-Modell):
-   *  Eine Ausgabe fließt nur dann ein, wenn ihre Kategorie übereinstimmt.
-   *  - Geteilte Budgets (owner_id null) erfassen alle geteilten Ausgaben dieser Kategorie.
-   *  - Private Budgets (owner_id gesetzt) erfassen private Ausgaben dieses Nutzers dieser Kategorie. */
-  function spentFor(budget: Budget, category: string) {
-    const normCategory = category.trim().toLowerCase();
-    return expenses.value
-      .filter((expense) => {
-        if ((expense.category ?? '').trim().toLowerCase() !== normCategory) {
-          return false;
-        }
-
-        if (budget.owner_id == null) {
-          if (!isSharedExpense(expense, budgets.value)) {
-            return false;
-          }
-
-          // Wenn eine Ausgabe explizit einem Budget zugeordnet ist, fließt sie vorrangig
-          // in genau diesen Topf. Nur wenn budget_id null ist, greift der automatische Kategorie-Fallback.
-          if (expense.budget_id != null) {
-            return expense.budget_id === budget.id;
-          }
-
-          return true;
-        }
-
-        if (isSharedExpense(expense, budgets.value)) {
-          return false;
-        }
-
-        if (expense.budget_id != null) {
-          return expense.budget_id === budget.id;
-        }
-
-        return expense.paid_by_user_id === budget.owner_id;
-      })
-      .reduce((sum, expense) => sum + expense.amount, 0);
-  }
-
   const expenseCategories = computed(() => {
     const hidden = tripCategoriesStore.hiddenNamesByType.get('expense') ?? new Set();
     const replaced = tripCategoriesStore.replacedDefaultNamesByType.get('expense') ?? new Set();
     const set = new Set<string>(tripCategoriesStore.activeExpenseCategories);
 
-    const addIfActive = (cat?: string | null) => {
+    for (const expense of expenses.value) {
+      const cat = expense.category?.trim();
+
       if (!cat) {
-        return;
+        continue;
       }
 
-      const lower = cat.trim().toLowerCase();
+      const lower = cat.toLowerCase();
 
       if (!hidden.has(lower) && !replaced.has(lower)) {
-        set.add(cat.trim());
+        set.add(cat);
       }
-    };
+    }
 
-    allocations.value.forEach((a) => addIfActive(a.category));
-    expenses.value.forEach((e) => addIfActive(e.category));
     return [...set].sort((a, b) => a.localeCompare(b, 'de'));
   });
 
-  /** Liefert ein Set von Schlüsseln `${b.id}:${a.category.toLowerCase()}` für Allokationen,
-   *  deren Kategorie in mindestens zwei Budgets desselben Scopes (geteilt vs. privat desselben
-   *  Nutzers) vorkommt. Ausgaben für solche Kategorien fließen in mehrere Budgets ein. */
-  const duplicateAllocations = computed(() => {
-    const countsByScope = new Map<string, Map<string, number>>();
-
-    for (const a of allocations.value) {
-      const b = budgets.value.find((b) => b.id === a.budget_id);
-
-      if (!b) {
-        continue;
-      }
-
-      const scope = b.owner_id == null ? 'shared' : `user:${b.owner_id}`;
-      let catCounts = countsByScope.get(scope);
-
-      if (!catCounts) {
-        catCounts = new Map<string, number>();
-        countsByScope.set(scope, catCounts);
-      }
-
-      const cat = a.category.trim().toLowerCase();
-      catCounts.set(cat, (catCounts.get(cat) ?? 0) + 1);
+  function savePreferredBudgetId(tripId: number | null, budgetId: number): void {
+    if (tripId == null) {
+      return;
     }
 
-    const duplicates = new Set<string>();
+    preferredBudgetCache.set(tripId, budgetId);
 
-    for (const a of allocations.value) {
-      const b = budgets.value.find((b) => b.id === a.budget_id);
+    if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') {
+      return;
+    }
 
-      if (!b) {
-        continue;
+    try {
+      localStorage.setItem(lastBudgetStorageKey(tripId), String(budgetId));
+    } catch {
+      // Speicher voll oder blockiert – unkritisch
+    }
+  }
+
+  function preferredBudgetId(tripId: number | null, currentUserId?: number | null): number | null {
+    if (budgets.value.length === 0) {
+      return null;
+    }
+
+    if (budgets.value.length === 1) {
+      return budgets.value[0].id;
+    }
+
+    if (tripId != null) {
+      const cached = preferredBudgetCache.get(tripId);
+
+      if (cached != null && budgets.value.some((b) => b.id === cached)) {
+        return cached;
       }
 
-      const scope = b.owner_id == null ? 'shared' : `user:${b.owner_id}`;
-      const catCounts = countsByScope.get(scope);
-      const cat = a.category.trim().toLowerCase();
+      if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+        try {
+          const raw = localStorage.getItem(lastBudgetStorageKey(tripId));
+          const parsed = raw ? Number(raw) : NaN;
 
-      if (catCounts && (catCounts.get(cat) ?? 0) > 1) {
-        duplicates.add(`${b.id}:${cat}`);
+          if (Number.isInteger(parsed) && budgets.value.some((b) => b.id === parsed)) {
+            preferredBudgetCache.set(tripId, parsed);
+            return parsed;
+          }
+        } catch {
+          // Ignorieren
+        }
       }
     }
 
-    return duplicates;
-  });
+    const firstShared = sharedBudgets.value[0];
 
-  function isDuplicateCategory(budgetId: number, category: string): boolean {
-    return duplicateAllocations.value.has(`${budgetId}:${category.trim().toLowerCase()}`);
+    if (firstShared) {
+      return firstShared.id;
+    }
+
+    if (currentUserId != null) {
+      const ownPrivate = budgets.value.find((b) => b.owner_id === currentUserId);
+
+      if (ownPrivate) {
+        return ownPrivate.id;
+      }
+    }
+
+    return budgets.value[0].id;
   }
 
   // --- Salden / Schulden (Berechnung in utils/budgetBalances.ts) ---
@@ -292,42 +259,27 @@ export const useBudgetStore = defineStore('budget', () => {
     return updated;
   }
 
-  async function removeBudget(id: number) {
-    await api.delete(`/budget/budgets/${id}`);
-    budgets.value = budgets.value.filter((b) => b.id !== id);
-    allocations.value = allocations.value.filter((a) => a.budget_id !== id);
-  }
+  async function removeBudget(id: number, options?: RemoveBudgetOptions) {
+    const params = new URLSearchParams();
 
-  async function saveAllocation(budgetId: number, category: string, amount: number) {
-    const updated = await api.put<BudgetAllocation>('/budget/allocations', {
-      budget_id: budgetId,
-      category,
-      amount,
-    });
-    const idx = allocations.value.findIndex((a) => a.id === updated.id);
-
-    if (idx !== -1) {
-      const next = [...allocations.value];
-      next[idx] = updated;
-      allocations.value = next;
-    } else {
-      allocations.value = [...allocations.value, updated];
+    if (options?.targetBudgetId != null) {
+      params.set('target_budget_id', String(options.targetBudgetId));
+    } else if (options?.deleteExpenses) {
+      params.set('delete_expenses', 'true');
     }
 
-    return updated;
-  }
+    const query = params.toString();
+    await api.delete(`/budget/budgets/${id}${query ? `?${query}` : ''}`);
+    budgets.value = budgets.value.filter((b) => b.id !== id);
 
-  async function removeAllocation(id: number) {
-    const { showToast } = useToast();
-    const allocation = allocations.value.find((a) => a.id === id);
-    await api.delete(`/budget/allocations/${id}`);
-    allocations.value = allocations.value.filter((a) => a.id !== id);
-    showToast({
-      message: allocation?.category
-        ? `Kategorie „${allocation.category}“ aus dem Budget entfernt.`
-        : 'Kategorie aus dem Budget entfernt.',
-      type: 'info',
-    });
+    if (options?.targetBudgetId != null) {
+      const targetId = options.targetBudgetId;
+      expenses.value = expenses.value.map((e) =>
+        e.budget_id === id ? { ...e, budget_id: targetId } : e
+      );
+    } else {
+      expenses.value = expenses.value.filter((e) => e.budget_id !== id);
+    }
   }
 
   // --- Ausgaben (Bezahlungen) ---
@@ -387,7 +339,8 @@ export const useBudgetStore = defineStore('budget', () => {
     users,
     expenses,
     budgets,
-    allocations,
+    sharedBudgets,
+    hasMultipleSharedBudgets,
     transfers,
     loaded,
     load,
@@ -395,21 +348,18 @@ export const useBudgetStore = defineStore('budget', () => {
     userName,
     userAvatar,
     budgetLabel,
-    allocationsFor,
     budgetTarget,
     grandTotal,
     totalSpent,
     remaining,
-    spentFor,
     expenseCategories,
-    isDuplicateCategory,
+    preferredBudgetId,
+    savePreferredBudgetId,
     balances,
     settlementSuggestions,
     addBudget,
     updateBudget,
     removeBudget,
-    saveAllocation,
-    removeAllocation,
     submitExpense,
     updateExpense,
     removeExpense,

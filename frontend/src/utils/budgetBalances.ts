@@ -15,11 +15,10 @@ export interface SettlementSuggestion {
 
 const BALANCE_EPSILON = 0.01;
 
-/** Eine Ausgabe zählt zur gleichmäßig aufgeteilten Gruppen-Schuld, wenn sie keinem Budget
- *  zugeordnet ist (Alt-Ausgaben/legacy) ODER einem geteilten Budget (owner_id null). Ausgaben in
- *  einem persönlichen Budget sind reines Einzel-Tracking und fließen NICHT in den
- *  Schulden-Ausgleich ein. Fällt "offen" auf geteilt zurück, falls das verknüpfte Budget nicht
- *  auflösbar ist (sollte durch die serverseitige Privatsphäre-Filterung ohnehin nicht vorkommen). */
+/** Eine Ausgabe zählt zur gleichmäßig aufgeteilten Gruppen-Schuld, wenn sie einem geteilten
+ *  Budget (owner_id null) zugeordnet ist. Ausgaben in einem persönlichen Budget sind reines
+ *  Einzel-Tracking und fließen NICHT in den Schulden-Ausgleich ein. Fällt "offen" auf geteilt
+ *  zurück, falls das verknüpfte Budget (z. B. während des Ladens) noch nicht auflösbar ist. */
 export function isSharedExpense(expense: BudgetExpense, budgets: Budget[]): boolean {
   if (expense.budget_id == null) {
     return true;
