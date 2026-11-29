@@ -1717,6 +1717,22 @@ p + .btn {
   color: var(--color-text) !important;
 }
 
+/* Kontur (Casing) für Routen-Polylines auf der OSM-Wimmelkarte: trennt farbige Linien
+   sauber von gleichfarbigen Straßen, Schienen und Parkflächen in Light- & Dark-Mode. */
+.route-polyline-casing {
+  stroke: #ffffff;
+}
+
+:root[data-theme='dark'] .route-polyline-casing {
+  stroke: #0f172a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .route-polyline-casing {
+    stroke: #0f172a;
+  }
+}
+
 /* Globale Action-Row (z.B. für Buttons am Ende eines Formulars in Modals) */
 .actions-row {
   display: flex;

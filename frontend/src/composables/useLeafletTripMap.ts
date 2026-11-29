@@ -7,6 +7,7 @@ import type { ExcursionStation } from '../utils/excursionStations';
 import { excursionStationKeys, resolveStations } from '../utils/excursionStations';
 import { interpolateTrackPosition } from '../utils/trackGeometry';
 import {
+  addCasedRoutePolyline,
   arcPoints,
   arcRoute,
   cachedEmojiPin,
@@ -638,28 +639,23 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
         const geometryCoords = parseRouteGeometry(leg?.route_geometry);
 
         if (geometryCoords) {
-          leaflet
-            .polyline(geometryCoords, {
-              color: getRouteColor(travelItem.type, leg?.routing_profile),
-              weight: 4,
-              opacity: 0.85,
-            })
-            .addTo(routesLayer);
+          addCasedRoutePolyline(routesLayer, geometryCoords, {
+            color: getRouteColor(travelItem.type, leg?.routing_profile),
+            weight: 4,
+          });
         } else {
-          leaflet
-            .polyline(
-              arcRoute([
-                [travelItem.from_lat, travelItem.from_lng],
-                [travelItem.to_lat, travelItem.to_lng],
-              ]),
-              {
-                color: TRAVEL_COLOR,
-                weight: 3,
-                opacity: 0.65,
-                dashArray: '6 6',
-              }
-            )
-            .addTo(routesLayer);
+          addCasedRoutePolyline(
+            routesLayer,
+            arcRoute([
+              [travelItem.from_lat, travelItem.from_lng],
+              [travelItem.to_lat, travelItem.to_lng],
+            ]),
+            {
+              color: TRAVEL_COLOR,
+              weight: 3,
+              dashArray: '6 6',
+            }
+          );
         }
       }
     }
@@ -670,14 +666,11 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
         .map((station): leaflet.LatLngExpression => [station.lat as number, station.lng as number]);
 
       if (coords.length >= 2) {
-        leaflet
-          .polyline(arcRoute(coords), {
-            color: '#e08e45',
-            weight: 3,
-            opacity: 0.65,
-            dashArray: '6 6',
-          })
-          .addTo(routesLayer);
+        addCasedRoutePolyline(routesLayer, arcRoute(coords), {
+          color: getRouteColor(),
+          weight: 3,
+          dashArray: '6 6',
+        });
       }
 
       return;
@@ -726,22 +719,16 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
         const geometryCoords = parseRouteGeometry(leg?.route_geometry);
 
         if (geometryCoords) {
-          leaflet
-            .polyline(geometryCoords, {
-              color: getRouteColor(leg?.transport_type, leg?.routing_profile),
-              weight: 4,
-              opacity: 0.85,
-            })
-            .addTo(routesLayer);
+          addCasedRoutePolyline(routesLayer, geometryCoords, {
+            color: getRouteColor(leg?.transport_type, leg?.routing_profile),
+            weight: 4,
+          });
         } else {
-          leaflet
-            .polyline(arcPoints([s1.lat, s1.lng], [s2.lat, s2.lng]), {
-              color: getRouteColor(leg?.transport_type, leg?.routing_profile),
-              weight: 3,
-              opacity: 0.65,
-              dashArray: '6 6',
-            })
-            .addTo(routesLayer);
+          addCasedRoutePolyline(routesLayer, arcPoints([s1.lat, s1.lng], [s2.lat, s2.lng]), {
+            color: getRouteColor(leg?.transport_type, leg?.routing_profile),
+            weight: 3,
+            dashArray: '6 6',
+          });
         }
       }
     }

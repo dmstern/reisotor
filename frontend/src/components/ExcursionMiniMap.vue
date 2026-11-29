@@ -4,7 +4,13 @@ import leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { ExcursionStation } from '../utils/excursionStations';
 import type { ExcursionLeg } from '../api/types';
-import { arcPoints, cachedEmojiPin, getRouteColor, parseRouteGeometry } from '../utils/mapRoute';
+import {
+  addCasedRoutePolyline,
+  arcPoints,
+  cachedEmojiPin,
+  getRouteColor,
+  parseRouteGeometry,
+} from '../utils/mapRoute';
 
 // Kleine, eigenständige Leaflet-Instanz für den Ausflug-Detail-Dialog – bewusst lazy erzeugt (erst
 // beim Mounten des Dialogs) und beim Schließen wieder mit map.remove() abgebaut (Pi-2-Ressourcen-
@@ -61,22 +67,16 @@ function render() {
     const geometryCoords = parseRouteGeometry(leg?.route_geometry);
 
     if (geometryCoords) {
-      leaflet
-        .polyline(geometryCoords, {
-          color: props.routeColor ?? getRouteColor(leg?.transport_type, leg?.routing_profile),
-          weight: 3,
-          opacity: 0.85,
-        })
-        .addTo(routesLayer);
+      addCasedRoutePolyline(routesLayer, geometryCoords, {
+        color: props.routeColor ?? getRouteColor(leg?.transport_type, leg?.routing_profile),
+        weight: 3,
+      });
     } else {
-      leaflet
-        .polyline(arcPoints([s1.lat, s1.lng], [s2.lat, s2.lng]), {
-          color: props.routeColor ?? getRouteColor(leg?.transport_type, leg?.routing_profile),
-          weight: 3,
-          opacity: 0.65,
-          dashArray: '6 6',
-        })
-        .addTo(routesLayer);
+      addCasedRoutePolyline(routesLayer, arcPoints([s1.lat, s1.lng], [s2.lat, s2.lng]), {
+        color: props.routeColor ?? getRouteColor(leg?.transport_type, leg?.routing_profile),
+        weight: 3,
+        dashArray: '6 6',
+      });
     }
   }
 

@@ -4,7 +4,7 @@ import leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Spot, RouteResult } from '../api/types';
 import { spotCategoryMeta } from '../utils/spotCategory';
-import { arcPoints, cachedEmojiPin, getRouteColor } from '../utils/mapRoute';
+import { addCasedRoutePolyline, arcPoints, cachedEmojiPin, getRouteColor } from '../utils/mapRoute';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { useMobileMapLock } from '../composables/useMobileMapLock';
 import Button from './primitives/Button.vue';
@@ -177,14 +177,12 @@ async function render() {
     const selected = props.routes[props.selectedRouteIndex];
 
     if (selected) {
-      const activePoly = leaflet
-        .polyline(selected.coordinates, {
-          color: getRouteColor(props.transportType, selected.profile),
-          weight: 5,
-          opacity: 0.95,
-          className: 'active-route-polyline',
-        })
-        .addTo(routesLayer!);
+      const activePoly = addCasedRoutePolyline(routesLayer!, selected.coordinates, {
+        color: getRouteColor(props.transportType, selected.profile),
+        weight: 5,
+        opacity: 0.95,
+        className: 'active-route-polyline',
+      });
       activePoly.bringToFront();
 
       if (selected.coordinates.length) {
@@ -201,15 +199,12 @@ async function render() {
     const s1: [number, number] = [props.fromSpot.lat, props.fromSpot.lng];
     const s2: [number, number] = [props.toSpot.lat, props.toSpot.lng];
     const arc = arcPoints(s1, s2);
-    leaflet
-      .polyline(arc, {
-        color: getRouteColor(props.transportType),
-        weight: 3,
-        opacity: 0.65,
-        dashArray: '6 6',
-        className: 'direct-line-polyline',
-      })
-      .addTo(routesLayer);
+    addCasedRoutePolyline(routesLayer, arc, {
+      color: getRouteColor(props.transportType),
+      weight: 3,
+      dashArray: '6 6',
+      className: 'direct-line-polyline',
+    });
     boundsPoints.push(...arc);
   }
 
