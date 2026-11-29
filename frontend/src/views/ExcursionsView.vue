@@ -2492,7 +2492,7 @@ onUnmounted(() => {
 .sheet-title-group {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-md);
   min-width: 0;
 }
 
