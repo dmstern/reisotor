@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { BudgetExpense } from '../api/types';
 import { useBudgetStore } from '../stores/budget';
 import EditButton from './EditButton.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import Button from './primitives/Button.vue';
 import Badge from './primitives/Badge.vue';
 import Select from './primitives/Select.vue';
@@ -13,6 +14,14 @@ import { UNCATEGORIZED_LABEL } from '../utils/budgetBreakdown';
 
 const FILTER_ALL = 'all';
 const FILTER_UNCATEGORIZED = '__uncategorized__';
+
+type ExpenseTypeFilter = 'all' | 'expense' | 'credit';
+
+const TYPE_FILTER_OPTIONS: { value: ExpenseTypeFilter; label: string }[] = [
+  { value: 'all', label: 'Alle' },
+  { value: 'expense', label: 'Ausgaben' },
+  { value: 'credit', label: 'Gutschriften' },
+];
 
 const props = defineProps<{
   highlightedIds: Set<number>;
@@ -28,7 +37,7 @@ const filterBudgetId = ref<string>(FILTER_ALL);
 const filterCategory = ref<string>(
   props.initialCategory?.trim() ? props.initialCategory.trim() : FILTER_ALL
 );
-const filterType = ref<'all' | 'expense' | 'credit'>('all');
+const filterType = ref<ExpenseTypeFilter>('all');
 
 watch(
   () => props.initialCategory,
@@ -154,35 +163,13 @@ function resetFilters() {
 <template>
   <div class="expense-list-wrap">
     <div v-if="showFilters" class="expense-filters">
-      <div class="type-filter-group" role="group" aria-label="Buchungsart filtern">
-        <button
-          type="button"
-          class="type-pill"
-          :class="{ 'is-active': filterType === 'all' }"
-          :aria-pressed="filterType === 'all'"
-          @click="filterType = 'all'"
-        >
-          Alle
-        </button>
-        <button
-          type="button"
-          class="type-pill"
-          :class="{ 'is-active': filterType === 'expense' }"
-          :aria-pressed="filterType === 'expense'"
-          @click="filterType = 'expense'"
-        >
-          Ausgaben
-        </button>
-        <button
-          type="button"
-          class="type-pill"
-          :class="{ 'is-active': filterType === 'credit' }"
-          :aria-pressed="filterType === 'credit'"
-          @click="filterType = 'credit'"
-        >
-          Gutschriften
-        </button>
-      </div>
+      <SegmentedToggle
+        :model-value="filterType"
+        :options="TYPE_FILTER_OPTIONS"
+        class="type-filter-toggle"
+        aria-label="Buchungsart filtern"
+        @update:model-value="filterType = $event as ExpenseTypeFilter"
+      />
 
       <Select
         v-if="store.budgets.length >= 2"
@@ -302,31 +289,8 @@ function resetFilters() {
   min-width: 0;
 }
 
-.type-filter-group {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-border) 35%, transparent);
-}
-
-.type-pill {
-  border: none;
-  background: transparent;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-
-.type-pill.is-active {
-  background: var(--color-surface);
-  color: var(--color-primary-dark);
-  box-shadow: var(--shadow-sm);
+.type-filter-toggle {
+  max-width: 100%;
 }
 
 .filter-select {
