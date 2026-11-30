@@ -343,6 +343,15 @@ describe('budget routes', () => {
       });
       expect(delSharedWhileMemberHasNone.statusCode).toBe(400);
 
+      // Owner darf das gemeinsame Budget nicht auf ein anderes Mitglied privatisieren (403)
+      const stealPrivateAttempt = await app.inject({
+        method: 'PUT',
+        url: `/api/budget/budgets/${defaultBudgetId}`,
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, name: 'Fremd-Privat', owner_id: member.userId },
+      });
+      expect(stealPrivateAttempt.statusCode).toBe(403);
+
       // Sobald auch Member ein privates Budget hat, darf das gemeinsame gelöscht werden
       const memberPriv = await app.inject({
         method: 'POST',
@@ -358,6 +367,21 @@ describe('budget routes', () => {
         headers: { cookie: owner.cookie },
       });
       expect(delSharedNowAllowed.statusCode).toBe(204);
+
+      // Wird danach ein neues Mitglied eingeladen, entsteht wieder ein gemeinsames Standard-Budget
+      const thirdMember = await register('delprot_third', 'delprot_third@example.com');
+      await invite(owner.cookie, tripId, thirdMember.userId);
+      const thirdBudgets = await app.inject({
+        method: 'GET',
+        url: `/api/budget/budgets?trip_id=${tripId}`,
+        headers: { cookie: thirdMember.cookie },
+      });
+      expect(thirdBudgets.statusCode).toBe(200);
+      expect(thirdBudgets.json()).toHaveLength(1);
+      expect(thirdBudgets.json()[0]).toMatchObject({
+        name: 'Gemeinsames Budget',
+        owner_id: null,
+      });
     });
 
     it('returns 409 on non-empty budget and supports moving expenses vs. deleting them without NULL leaks', async () => {

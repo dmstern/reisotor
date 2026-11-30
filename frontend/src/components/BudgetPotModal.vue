@@ -184,8 +184,9 @@ function saveBudgetChanges(parsedTarget: number | undefined): Promise<unknown> {
   const trimmedName = form.value.name.trim();
 
   if (isEdit.value && props.budget) {
+    const persistedName = !isNameModified.value ? props.budget.name : trimmedName;
     return budgetStore.updateBudget(props.budget.id, {
-      name: trimmedName,
+      name: persistedName,
       owner_id: ownerId,
       target_amount: parsedTarget ?? null,
     });

@@ -50,6 +50,14 @@ const breakdown = computed(() =>
   computeCategoryBreakdown(props.budget.id, store.expenses, props.budget.target_amount)
 );
 
+const showRemainingLine = computed(
+  () => summary.value.hasTarget && summary.value.remaining !== null && summary.value.remaining >= 0
+);
+
+const showTransparencyRow = computed(
+  () => !summary.value.hasTarget || showRemainingLine.value || summary.value.totalCredits > 0
+);
+
 const isLowRemaining = computed(() => {
   const current = summary.value;
 
@@ -122,9 +130,9 @@ function categoryIcon(row: CategoryBreakdownRow) {
         />
       </div>
 
-      <div v-if="summary.hasTarget || summary.totalCredits > 0" class="pot-transparency">
+      <div v-if="showTransparencyRow" class="pot-transparency">
         <p
-          v-if="summary.hasTarget && summary.remaining !== null && summary.remaining >= 0"
+          v-if="showRemainingLine && summary.remaining !== null"
           class="remaining-line"
           :class="{ 'is-low': isLowRemaining }"
         >
@@ -153,18 +161,6 @@ function categoryIcon(row: CategoryBreakdownRow) {
         >
           +{{ summary.totalCredits.toFixed(2) }}&nbsp;€ Gutschriften ({{ summary.creditCount }})
         </Badge>
-      </div>
-
-      <div v-else class="pot-transparency">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          class="set-target-btn"
-          @click="emit('edit', budget)"
-        >
-          Ziel festlegen
-        </Button>
       </div>
     </div>
 

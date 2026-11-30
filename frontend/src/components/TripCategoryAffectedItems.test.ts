@@ -45,7 +45,27 @@ describe('TripCategoryAffectedItems', () => {
     expect(html).toContain('Supermarkt');
     expect(html).toContain('45,50 €');
     expect(html).toContain('Im Budget anzeigen');
-    expect(html).toContain('href="/trip/42/budget"');
+    expect(html).toContain('href="/trip/42/budget?category=Lebensmittel"');
+  });
+
+  it('encodes special characters in expense category link and falls back without categoryName', async () => {
+    const encodedHtml = await render({
+      items: [{ id: '12', title: 'Abendessen', amount: 30 }],
+      totalCount: 1,
+      activeType: 'expense',
+      categoryName: 'Essen & Trinken',
+      tripId: 42,
+    });
+    expect(encodedHtml).toContain('href="/trip/42/budget?category=Essen%20%26%20Trinken"');
+
+    const fallbackHtml = await render({
+      items: [{ id: '13', title: 'Sonstiges', amount: 10 }],
+      totalCount: 1,
+      activeType: 'expense',
+      categoryName: '',
+      tripId: 42,
+    });
+    expect(fallbackHtml).not.toContain('affected-items-link');
   });
 
   it('renders more items hint when totalCount exceeds items length', async () => {

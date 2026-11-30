@@ -38,26 +38,48 @@ watch(
 );
 
 const availableCategories = computed(() => {
-  const seen = new Set<string>();
+  const byLower = new Map<string, string>();
 
   for (const expense of store.expenses) {
     const trimmed = expense.category?.trim();
 
     if (trimmed) {
-      seen.add(trimmed);
+      const lower = trimmed.toLowerCase();
+
+      if (!byLower.has(lower)) {
+        byLower.set(lower, trimmed);
+      }
     }
   }
 
-  if (
-    filterCategory.value !== FILTER_ALL &&
-    filterCategory.value !== FILTER_UNCATEGORIZED &&
-    !seen.has(filterCategory.value)
-  ) {
-    seen.add(filterCategory.value);
+  if (filterCategory.value !== FILTER_ALL && filterCategory.value !== FILTER_UNCATEGORIZED) {
+    const lowerFilter = filterCategory.value.toLowerCase();
+
+    if (!byLower.has(lowerFilter)) {
+      byLower.set(lowerFilter, filterCategory.value);
+    }
   }
 
-  return Array.from(seen).sort((left, right) => left.localeCompare(right, 'de'));
+  return Array.from(byLower.values()).sort((left, right) => left.localeCompare(right, 'de'));
 });
+
+watch(
+  [availableCategories, () => filterCategory.value],
+  ([categories, currentFilter]) => {
+    if (currentFilter === FILTER_ALL || currentFilter === FILTER_UNCATEGORIZED) {
+      return;
+    }
+
+    const canonical = categories.find(
+      (category) => category.toLowerCase() === currentFilter.toLowerCase()
+    );
+
+    if (canonical && canonical !== currentFilter) {
+      filterCategory.value = canonical;
+    }
+  },
+  { immediate: true }
+);
 
 const hasUncategorized = computed(() =>
   store.expenses.some((expense) => !expense.category?.trim())
@@ -99,7 +121,9 @@ const filteredExpenses = computed(() =>
     }
 
     if (filterCategory.value !== FILTER_ALL) {
-      return (expense.category?.trim() ?? '') === filterCategory.value;
+      return (
+        (expense.category?.trim().toLowerCase() ?? '') === filterCategory.value.trim().toLowerCase()
+      );
     }
 
     return true;

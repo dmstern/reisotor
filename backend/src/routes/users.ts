@@ -631,36 +631,6 @@ export const usersRoutes: FastifyPluginAsync = async (app) => {
       safeDelete('password_reset_tokens', 'user_id');
       safeDelete('email_verification_tokens', 'user_id');
 
-      // Private Budgets des Users vor ON DELETE CASCADE bereinigen, damit private Ausgaben
-      // nicht über budget_items.budget_id ON DELETE SET NULL an andere Mitglieder durchsickern.
-      if (hasTable('budgets') && hasTable('budget_items')) {
-        const privateBudgetItems = db
-          .prepare(
-            'SELECT id FROM budget_items WHERE budget_id IN (SELECT id FROM budgets WHERE owner_id = ?)'
-          )
-          .all(id) as { id: number }[];
-        const privateItemIds = privateBudgetItems.map((row) => row.id);
-
-        if (privateItemIds.length > 0) {
-          for (const refTable of ['spots', 'ideas', 'excursion_legs']) {
-            if (hasTable(refTable) && hasColumn(refTable, 'budget_expense_id')) {
-              db.prepare(
-                `UPDATE ${refTable}
-                 SET budget_expense_id = NULL
-                 WHERE budget_expense_id IN (
-                   SELECT id FROM budget_items WHERE budget_id IN (SELECT id FROM budgets WHERE owner_id = ?)
-                 )`
-              ).run(id);
-            }
-          }
-
-          purgeAttachmentsForEntities('budget', privateItemIds);
-          db.prepare(
-            'DELETE FROM budget_items WHERE budget_id IN (SELECT id FROM budgets WHERE owner_id = ?)'
-          ).run(id);
-        }
-      }
-
       // Private Ausgaben privater Budgets des Nutzers vor dem Löschen entfernen, damit
       // ON DELETE CASCADE auf budgets keine privaten Ausgaben via SET NULL veröffentlicht.
       if (hasTable('budgets') && hasTable('budget_items')) {

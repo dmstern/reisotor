@@ -118,6 +118,20 @@ const findMemberWithoutBudgetStmt = db.prepare(
      )
    LIMIT 1`
 );
+const findOtherMemberWithoutBudgetStmt = db.prepare(
+  `SELECT tm.user_id
+   FROM trip_members tm
+   WHERE tm.trip_id = ?
+     AND tm.user_id != ?
+     AND NOT EXISTS (
+       SELECT 1
+       FROM budgets b
+       WHERE b.trip_id = ?
+         AND b.id != ?
+         AND (b.owner_id IS NULL OR b.owner_id = tm.user_id)
+     )
+   LIMIT 1`
+);
 const selectTransfersByTripStmt = db.prepare(
   'SELECT * FROM budget_transfers WHERE trip_id = ? AND deleted_at IS NULL ORDER BY date DESC, id DESC'
 );
@@ -443,12 +457,26 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error: 'Besitzer:in muss Mitglied dieses Urlaubs sein' });
       }
 
+      if (
+        owner_id != null &&
+        owner_id !== req.session.userId &&
+        owner_id !== existingBudget.owner_id
+      ) {
+        return reply
+          .code(403)
+          .send({ error: 'Private Budgets können nur dir selbst zugeordnet werden' });
+      }
+
       const budgetId = Number(req.params.id);
 
       if (
-        existingBudget.owner_id == null &&
         owner_id != null &&
-        !hasRemainingBudgetForAllMembers(existingBudget.trip_id, budgetId)
+        findOtherMemberWithoutBudgetStmt.get(
+          existingBudget.trip_id,
+          owner_id,
+          existingBudget.trip_id,
+          budgetId
+        )
       ) {
         return reply
           .code(400)

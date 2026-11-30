@@ -209,6 +209,79 @@ describe('BudgetPotModal', () => {
     cleanUp();
   });
 
+  it('preserves underlying "Gemeinsames Budget" name on solo trips when only target_amount is edited', async () => {
+    const mockBudget: Budget = {
+      id: 7,
+      trip_id: 1,
+      name: 'Gemeinsames Budget',
+      owner_id: null,
+      target_amount: 300,
+    };
+    const { cleanUp, store } = await mountModal({ modelValue: true, budget: mockBudget });
+    store.users = [];
+    const updateSpy = vi
+      .spyOn(store, 'updateBudget')
+      .mockResolvedValue({ id: 7 } as unknown as Budget);
+    await nextTick();
+
+    const nameInput = document.querySelector('input[type="text"]') as HTMLInputElement;
+    expect(nameInput.value).toBe('Hauptbudget');
+
+    const targetInput = document.querySelector('input[type="number"]') as HTMLInputElement;
+    targetInput.value = '450';
+    targetInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    const form = document.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await nextTick();
+
+    expect(updateSpy).toHaveBeenCalledWith(7, {
+      name: 'Gemeinsames Budget',
+      owner_id: null,
+      target_amount: 450,
+    });
+
+    cleanUp();
+  });
+
+  it('preserves "Gemeinsames Budget" in DB when editing target_amount on a solo trip without changing the name', async () => {
+    const mockBudget: Budget = {
+      id: 7,
+      trip_id: 1,
+      name: 'Gemeinsames Budget',
+      owner_id: null,
+      target_amount: null,
+    };
+    const onSaved = vi.fn();
+    const { cleanUp, store } = await mountModal({ modelValue: true, budget: mockBudget, onSaved });
+    store.users = [{ id: 1, username: 'Solo', avatar: '🧑' }];
+    const updateSpy = vi
+      .spyOn(store, 'updateBudget')
+      .mockResolvedValue({ id: 7 } as unknown as Budget);
+    await nextTick();
+
+    const nameInput = document.querySelector('input[type="text"]') as HTMLInputElement;
+    expect(nameInput.value).toBe('Hauptbudget');
+
+    const targetInput = document.querySelector('input[type="number"]') as HTMLInputElement;
+    targetInput.value = '450';
+    targetInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    const form = document.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await nextTick();
+
+    expect(updateSpy).toHaveBeenCalledWith(7, {
+      name: 'Gemeinsames Budget',
+      owner_id: null,
+      target_amount: 450,
+    });
+
+    cleanUp();
+  });
+
   it('shows honest toast "Budget gelöscht." when deleting an empty budget', async () => {
     const mockBudget: Budget = {
       id: 5,
