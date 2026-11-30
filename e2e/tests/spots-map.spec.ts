@@ -4,15 +4,27 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mockOsmTiles } from './helpers/externalMocks';
 
-test.beforeEach(async ({ page }) => {
-  await mockOsmTiles(page);
-});
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const seeded = JSON.parse(
   fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'seeded-data.json'), 'utf-8')
 );
 const tripId = seeded.trip.id;
+
+test.beforeEach(async ({ page }) => {
+  await mockOsmTiles(page);
+  // Sicherstellen, dass in der DB gespeicherte Filter/Ansichts-Präferenzen (#928)
+  // nicht aus vorherigen Tests in dieser Suite durchsickern.
+  await page.request.put(`/api/trips/${tripId}/preferences`, {
+    data: {
+      spots_view_mode: 'cards',
+      spots_group_by: 'category',
+      spots_sort_mode: 'date',
+      spots_category_filter: [],
+      spots_status_filter: [],
+      spots_tour_role_filter: [],
+    },
+  });
+});
 
 // Regressionstest für den neuen "✅ Gemacht"-Status-Filter (ExcursionsView.vue's statusFilter/
 // itemDone()) - unabhängig von planned/unplanned per ODER kombinierbar (ein Spot kann gleichzeitig
