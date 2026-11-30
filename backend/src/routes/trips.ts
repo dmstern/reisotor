@@ -576,16 +576,23 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nutzer:in nicht gefunden' });
       }
 
-      db.prepare(
-        'INSERT OR IGNORE INTO trip_members (trip_id, user_id, created_at) VALUES (?, ?, ?)'
-      ).run(req.params.id, user_id, new Date().toISOString());
-      recordActivity(
-        Number(req.params.id),
-        'members',
-        user_id,
-        'member_added',
-        req.session.userId!
-      );
+      const numericTripId = Number(req.params.id);
+      db.transaction(() => {
+        db.prepare(
+          'INSERT OR IGNORE INTO trip_members (trip_id, user_id, created_at) VALUES (?, ?, ?)'
+        ).run(numericTripId, user_id, new Date().toISOString());
+
+        const hasAccessibleBudget = db
+          .prepare(
+            'SELECT 1 FROM budgets WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) LIMIT 1'
+          )
+          .get(numericTripId, user_id);
+
+        if (!hasAccessibleBudget) {
+          ensureDefaultSharedBudget(numericTripId);
+        }
+      })();
+      recordActivity(numericTripId, 'members', user_id, 'member_added', req.session.userId!);
       reply.code(201);
       return user;
     }

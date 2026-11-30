@@ -76,7 +76,7 @@ describe('BudgetSettlementCard', () => {
         category: null,
         date: null,
         note: null,
-        budget_id: null,
+        budget_id: 1,
       },
     ];
     store.transfers = [
@@ -138,7 +138,7 @@ describe('BudgetSettlementCard', () => {
         category: null,
         date: null,
         note: null,
-        budget_id: null,
+        budget_id: 1,
       },
     ];
 
@@ -172,7 +172,7 @@ describe('BudgetSettlementCard', () => {
         category: null,
         date: null,
         note: null,
-        budget_id: null,
+        budget_id: 1,
       },
     ];
 

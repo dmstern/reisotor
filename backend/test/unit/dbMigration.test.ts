@@ -1073,3 +1073,166 @@ describe('todo_items.period Migration & Persistenz', () => {
     expect(columns.some((c) => c.name === 'destination_spot_id')).toBe(false);
   });
 });
+
+describe('Budget-Vereinfachung Migration (#694)', () => {
+  let dbPath: string | undefined;
+
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    delete process.env.DB_PATH;
+
+    if (dbPath) {
+      rmSync(path.dirname(dbPath), { recursive: true, force: true });
+    }
+  });
+
+  it('übernimmt Summen > 0 nach target_amount, droppt budget_allocations, konsolidiert Alt-Kategorien und verknüpft Waisen', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'reisotor-budget-694-test-'));
+    dbPath = path.join(dir, 'legacy.sqlite');
+    const recentDeletedAt = new Date().toISOString();
+
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL);
+      CREATE TABLE trips (id INTEGER PRIMARY KEY, name TEXT NOT NULL, start_date TEXT, end_date TEXT);
+      CREATE TABLE budgets (id INTEGER PRIMARY KEY, trip_id INTEGER NOT NULL, name TEXT NOT NULL, owner_id INTEGER, target_amount REAL);
+      CREATE TABLE budget_allocations (id INTEGER PRIMARY KEY, budget_id INTEGER NOT NULL, category TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0);
+      CREATE TABLE budget_items (id INTEGER PRIMARY KEY, trip_id INTEGER, title TEXT NOT NULL, category TEXT, amount REAL NOT NULL, paid_by_user_id INTEGER, date TEXT, note TEXT, budget_id INTEGER, deleted_at TEXT);
+      CREATE TABLE ideas (id INTEGER PRIMARY KEY, trip_id INTEGER, title TEXT NOT NULL, role TEXT, budget_expense_id INTEGER, deleted_at TEXT);
+      CREATE TABLE excursion_legs (id INTEGER PRIMARY KEY, idea_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, from_spot_id INTEGER NOT NULL, to_spot_id INTEGER NOT NULL, transport_type TEXT, departure_time TEXT, arrival_time TEXT, checkin_info TEXT, seat TEXT, luggage TEXT, ticket_link TEXT, amount REAL, paid_by_user_id INTEGER, budget_expense_id INTEGER);
+      CREATE TABLE trip_categories (id INTEGER PRIMARY KEY, trip_id INTEGER NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, default_name TEXT, icon TEXT, emoji TEXT, color TEXT, is_hidden INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), deleted_at TEXT);
+    `);
+    legacy
+      .prepare(
+        `INSERT INTO users (id, username, password_hash) VALUES (1, 'anna', 'x'), (2, 'ben', 'x')`
+      )
+      .run();
+    legacy
+      .prepare(
+        `INSERT INTO trips (id, name, start_date, end_date) VALUES (1, 'Sommerurlaub', '2026-08-01', '2026-08-10'), (2, 'Privat-Trip', '2026-09-01', '2026-09-05')`
+      )
+      .run();
+
+    legacy
+      .prepare(
+        `INSERT INTO budgets (id, trip_id, name, owner_id, target_amount)
+         VALUES
+           (1, 1, 'Gemeinsames Budget', NULL, NULL),
+           (2, 1, 'Detailliertes Budget', NULL, NULL),
+           (3, 1, 'Explizites Budget', NULL, 900),
+           (4, 2, 'Annas Privatbudget', 1, 300)`
+      )
+      .run();
+
+    legacy
+      .prepare(
+        `INSERT INTO budget_allocations (budget_id, category, amount)
+         VALUES
+           (1, 'Essen & Trinken', 0),
+           (1, 'Transport', 0),
+           (2, 'Essen & Trinken', 400),
+           (2, 'Souvenirs', 150),
+           (3, 'Unterkunft', 200)`
+      )
+      .run();
+
+    legacy
+      .prepare(
+        `INSERT INTO budget_items (id, trip_id, title, category, amount, paid_by_user_id, budget_id, deleted_at)
+         VALUES
+           (10, 1, 'Hinflug', 'Transport', 180, 1, NULL, NULL),
+           (11, 1, 'Inlandszug Leg', 'Transport', 45, 1, 1, NULL),
+           (12, 1, 'Straßenbahn', 'Transport', 3.5, 1, 1, NULL),
+           (13, 1, 'Flughafenbus', 'Flug & Anreise', 18, 1, 1, NULL),
+           (14, 1, 'Museum', 'Kultur & Sehenswürdigkeiten', 15, 2, 1, NULL),
+           (15, 1, 'Magnet', 'souvenirs', 6, 1, 1, NULL),
+           (16, 1, 'Cocktailbar', 'Nachtleben & Bars', 24, 1, 1, NULL),
+           (17, 1, 'Pflaster', 'Gesundheit & Apotheke', 8, 1, 1, NULL),
+           (18, 1, 'Tauchschein', 'Tauchkurs', 250, 1, 1, NULL),
+           (19, 1, 'Gelöschte Waise', 'Trinkgelder', 5, 1, NULL, ?),
+           (20, 2, 'Privat-Snack', 'Supermarkt & Lebensmittel', 9, 1, NULL, NULL)`
+      )
+      .run(recentDeletedAt);
+
+    legacy
+      .prepare(
+        `INSERT INTO ideas (id, trip_id, title, role, budget_expense_id) VALUES (1, 1, 'Anreise', 'arrival', 10), (2, 1, 'Weiterreise', 'onward', NULL)`
+      )
+      .run();
+    legacy
+      .prepare(
+        `INSERT INTO excursion_legs (id, idea_id, position, from_spot_id, to_spot_id, budget_expense_id) VALUES (1, 2, 0, 1, 2, 11)`
+      )
+      .run();
+
+    legacy
+      .prepare(
+        `INSERT INTO trip_categories (trip_id, type, name, default_name, icon, emoji, color)
+         VALUES
+           (1, 'expense', 'Souvenirs', NULL, NULL, NULL, NULL),
+           (1, 'expense', 'Transport', 'Transport', NULL, NULL, NULL),
+           (1, 'expense', 'Trinkgelder', NULL, NULL, NULL, '#f59e0b'),
+           (1, 'expense', 'Tauchkurs', NULL, 'scuba-diving', NULL, '#0ea5e9')`
+      )
+      .run();
+    legacy.close();
+
+    process.env.DB_PATH = dbPath;
+    const { db } = await import('../../src/db/index.js');
+
+    expect(
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='budget_allocations'")
+        .get()
+    ).toBeUndefined();
+
+    const budgets = db.prepare('SELECT id, target_amount FROM budgets ORDER BY id').all() as {
+      id: number;
+      target_amount: number | null;
+    }[];
+    expect(budgets).toEqual([
+      { id: 1, target_amount: null },
+      { id: 2, target_amount: 550 },
+      { id: 3, target_amount: 900 },
+      { id: 4, target_amount: 300 },
+    ]);
+
+    const trip2Budgets = db.prepare('SELECT id FROM budgets WHERE trip_id = 2').all();
+    expect(trip2Budgets).toHaveLength(1);
+
+    const items = db
+      .prepare('SELECT id, category, budget_id FROM budget_items ORDER BY id')
+      .all() as { id: number; category: string | null; budget_id: number | null }[];
+    expect(items).toEqual([
+      { id: 10, category: 'An- & Abreise', budget_id: 1 },
+      { id: 11, category: 'An- & Abreise', budget_id: 1 },
+      { id: 12, category: 'Mobilität vor Ort', budget_id: 1 },
+      { id: 13, category: 'An- & Abreise', budget_id: 1 },
+      { id: 14, category: 'Aktivitäten & Ausflüge', budget_id: 1 },
+      { id: 15, category: 'Shopping & Souvenirs', budget_id: 1 },
+      { id: 16, category: 'Essen & Trinken', budget_id: 1 },
+      { id: 17, category: 'Sonstiges', budget_id: 1 },
+      { id: 18, category: 'Tauchkurs', budget_id: 1 },
+      { id: 19, category: 'Sonstiges', budget_id: 1 },
+      { id: 20, category: 'Supermarkt & Lebensmittel', budget_id: 4 },
+    ]);
+
+    const cats = db
+      .prepare(
+        "SELECT name, default_name FROM trip_categories WHERE trip_id = 1 AND type = 'expense'"
+      )
+      .all() as { name: string; default_name: string | null }[];
+    const catNames = cats.map((c) => c.name);
+    expect(catNames).not.toContain('Souvenirs');
+    expect(catNames).not.toContain('Transport');
+    expect(catNames).toContain('Trinkgelder');
+    expect(catNames).toContain('Tauchkurs');
+    expect(catNames).toContain('An- & Abreise');
+    expect(catNames).toContain('Mobilität vor Ort');
+    expect(catNames).toContain('Aktivitäten & Ausflüge');
+    expect(catNames).toContain('Shopping & Souvenirs');
+  });
+});

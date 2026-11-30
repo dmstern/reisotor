@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { db, ensureDefaultSharedBudget, purgeAttachmentsForEntities } from '../db/index.js';
+import { db, purgeAttachmentsForEntities, resolveExpenseBudgetId } from '../db/index.js';
 import { requireTripMember } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
@@ -298,6 +298,7 @@ interface SyncExcursionLegsOptions {
   legs: ExcursionLegInput[] | undefined;
   tourTitle: string;
   tourDate?: string | null;
+  isTravelRole: boolean;
 }
 
 function syncExcursionLegs({
@@ -306,6 +307,7 @@ function syncExcursionLegs({
   legs,
   tourTitle,
   tourDate,
+  isTravelRole,
 }: SyncExcursionLegsOptions) {
   const existingLegs = selectLegsByIdeaStmt.all(ideaId) as ExcursionLegRow[];
   const existingBudgetIds = new Set(
@@ -351,6 +353,7 @@ function syncExcursionLegs({
           date: tourDate,
           amount: leg.amount,
           paidByUserId: leg.paid_by_user_id,
+          isTravelRole,
         });
         budgetExpenseId = plannedId;
 
@@ -455,6 +458,7 @@ interface PlanIdeaBudgetExpenseOptions {
   date: string | null | undefined;
   amount: number | null | undefined;
   paidByUserId: number | null | undefined;
+  isTravelRole: boolean;
 }
 
 function planIdeaBudgetExpense({
@@ -464,6 +468,7 @@ function planIdeaBudgetExpense({
   date,
   amount,
   paidByUserId,
+  isTravelRole,
 }: PlanIdeaBudgetExpenseOptions) {
   const hasAmount = amount != null && amount > 0 && paidByUserId != null;
 
@@ -471,16 +476,17 @@ function planIdeaBudgetExpense({
     return { budgetExpenseId: null as number | null, staleIdToDelete: existingBudgetExpenseId };
   }
 
-  const sharedBudgetId = ensureDefaultSharedBudget(tripId);
+  const category = isTravelRole ? 'An- & Abreise' : 'Mobilität vor Ort';
+  const targetBudgetId = resolveExpenseBudgetId(tripId, existingBudgetExpenseId, paidByUserId);
 
   if (existingBudgetExpenseId) {
     updateBudgetItemForIdeaStmt.run(
       title,
-      'Transport',
+      category,
       amount,
       paidByUserId,
       date ?? null,
-      sharedBudgetId,
+      targetBudgetId,
       existingBudgetExpenseId
     );
     return { budgetExpenseId: existingBudgetExpenseId, staleIdToDelete: null };
@@ -489,12 +495,12 @@ function planIdeaBudgetExpense({
   const result = insertBudgetItemForIdeaStmt.run(
     tripId,
     title,
-    'Transport',
+    category,
     amount,
     paidByUserId,
     date ?? null,
     'Automatisch aus Tour',
-    sharedBudgetId
+    targetBudgetId
   );
   return { budgetExpenseId: result.lastInsertRowid as number, staleIdToDelete: null };
 }
@@ -549,6 +555,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       date: normalizedDate,
       amount,
       paidByUserId: paid_by_user_id,
+      isTravelRole: Boolean(role),
     });
 
     const hasLegs = Array.isArray(legs) && legs.length > 0;
@@ -613,6 +620,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       legs,
       tourTitle: title,
       tourDate: normalizedDate,
+      isTravelRole: Boolean(role),
     });
 
     if (Array.isArray(req.body.diary_ids)) {
@@ -670,6 +678,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       date: normalizedDate,
       amount,
       paidByUserId: paid_by_user_id,
+      isTravelRole: Boolean(role),
     });
 
     const hasLegs = Array.isArray(legs) && legs.length > 0;
@@ -746,6 +755,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       legs,
       tourTitle: title,
       tourDate: normalizedDate,
+      isTravelRole: Boolean(role),
     });
 
     if (Array.isArray(req.body.diary_ids)) {

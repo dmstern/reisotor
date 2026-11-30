@@ -4,7 +4,6 @@
 // im Backend-Seed, damit die Demo immer aktuell wirkt.
 import type {
   Budget,
-  BudgetAllocation,
   BudgetExpense,
   BudgetTransfer,
   DiaryEntry,
@@ -52,7 +51,6 @@ export interface DemoDataSet {
   schedule: ScheduleItem[];
   excursions: Excursion[];
   budgets: Budget[];
-  budgetAllocations: BudgetAllocation[];
   budgetExpenses: BudgetExpense[];
   budgetTransfers: BudgetTransfer[];
   packing: PackingItem[];
@@ -606,11 +604,6 @@ export function createDemoData(baseDate: Date = new Date()): DemoDataSet {
   const DEMO_BUDGETS: Budget[] = [
     { id: 1, trip_id: 1, name: 'Gemeinsame Kasse', owner_id: null, target_amount: 1200 },
   ];
-  const DEMO_BUDGET_ALLOCATIONS: BudgetAllocation[] = [
-    { id: 1, budget_id: 1, category: 'Unterkunft', amount: 560 },
-    { id: 2, budget_id: 1, category: 'Essen & Trinken', amount: 350 },
-    { id: 3, budget_id: 1, category: 'Aktivitäten', amount: 290 },
-  ];
   const DEMO_BUDGET_EXPENSES: BudgetExpense[] = [
     {
       id: 1,
@@ -627,7 +620,7 @@ export function createDemoData(baseDate: Date = new Date()): DemoDataSet {
       id: 2,
       trip_id: 1,
       title: 'Zugtickets Sintra',
-      category: 'Aktivitäten',
+      category: 'Mobilität vor Ort',
       amount: 24,
       paid_by_user_id: 2,
       date: addDays(-2),
@@ -900,7 +893,6 @@ export function createDemoData(baseDate: Date = new Date()): DemoDataSet {
     schedule: DEMO_SCHEDULE,
     excursions: DEMO_EXCURSIONS,
     budgets: DEMO_BUDGETS,
-    budgetAllocations: DEMO_BUDGET_ALLOCATIONS,
     budgetExpenses: DEMO_BUDGET_EXPENSES,
     budgetTransfers: DEMO_BUDGET_TRANSFERS,
     packing: DEMO_PACKING,
@@ -927,7 +919,6 @@ export const DEMO_SPOTS = defaultData.spots;
 export const DEMO_SCHEDULE = defaultData.schedule;
 export const DEMO_EXCURSIONS = defaultData.excursions;
 export const DEMO_BUDGETS = defaultData.budgets;
-export const DEMO_BUDGET_ALLOCATIONS = defaultData.budgetAllocations;
 export const DEMO_BUDGET_EXPENSES = defaultData.budgetExpenses;
 export const DEMO_BUDGET_TRANSFERS = defaultData.budgetTransfers;
 export const DEMO_PACKING = defaultData.packing;

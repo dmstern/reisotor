@@ -233,4 +233,53 @@ describe('trash (soft delete + restore)', () => {
       listAfterRestore.json().categories.find((c: { id: number }) => c.id === catId)
     ).toBeDefined();
   });
+
+  it('restoring a budget_item without valid budget_id falls back to default budget', async () => {
+    const budgetsRes = await app.inject({
+      method: 'GET',
+      url: `/api/budget/budgets?trip_id=${tripId}`,
+      headers: { cookie },
+    });
+    const defaultBudgetId = budgetsRes.json()[0].id as number;
+
+    const secondBudgetRes = await app.inject({
+      method: 'POST',
+      url: '/api/budget/budgets',
+      headers: { cookie },
+      payload: { trip_id: tripId, name: 'Temporäres Budget' },
+    });
+    const tempBudgetId = secondBudgetRes.json().id as number;
+
+    const expenseRes = await app.inject({
+      method: 'POST',
+      url: '/api/budget',
+      headers: { cookie },
+      payload: {
+        trip_id: tripId,
+        title: 'Gelöschte Ausgabe',
+        amount: 19.5,
+        budget_id: tempBudgetId,
+      },
+    });
+    expect(expenseRes.statusCode).toBe(201);
+    const expenseId = expenseRes.json().id as number;
+
+    await app.inject({
+      method: 'DELETE',
+      url: `/api/budget/${expenseId}`,
+      headers: { cookie },
+    });
+
+    // Budget per Verschieben löschen oder budget_id nullen (simuliert Alt-Papierkorb-Zeile)
+    const { db } = await import('../../src/db/index.js');
+    db.prepare('UPDATE budget_items SET budget_id = NULL WHERE id = ?').run(expenseId);
+
+    const restore = await app.inject({
+      method: 'POST',
+      url: `/api/trash/budget_item/${expenseId}/restore`,
+      headers: { cookie },
+    });
+    expect(restore.statusCode).toBe(200);
+    expect(restore.json().budget_id).toBe(defaultBudgetId);
+  });
 });

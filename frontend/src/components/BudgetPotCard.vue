@@ -1,154 +1,100 @@
 <script setup lang="ts">
-import Button from './primitives/Button.vue';
-import Input from './primitives/Input.vue';
-import { computed, ref, watch } from 'vue';
-import type { Budget } from '../api/types';
+import { computed, ref } from 'vue';
+import type { Budget, BudgetExpense } from '../api/types';
 import { useBudgetStore } from '../stores/budget';
 import { useTripCategoriesStore } from '../stores/tripCategories';
-import { isSharedExpense } from '../utils/budgetBalances';
+import {
+  computeBudgetSummary,
+  computeCategoryBreakdown,
+  type CategoryBreakdownRow,
+} from '../utils/budgetBreakdown';
+import { ACTION_ICONS } from '../utils/actionIcons';
+import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import BudgetMeter from './BudgetMeter.vue';
 import EditButton from './EditButton.vue';
-import FormField from './FormField.vue';
 import AppIcon from './AppIcon.vue';
 import Card from './primitives/Card.vue';
+import Badge from './primitives/Badge.vue';
+import Button from './primitives/Button.vue';
 import Accordion from './primitives/Accordion.vue';
-import CategoryCombobox from './CategoryCombobox.vue';
-import IconButton from './primitives/IconButton.vue';
-import { ACTION_ICONS } from '../utils/actionIcons';
+
+const LOW_REMAINING_THRESHOLD = 0.2;
+const FULL_PERCENT = 100;
 
 const props = defineProps<{
   budget: Budget;
+  autoSourceFor?: (id: number) => { label: string; path: string } | null;
 }>();
 
 const emit = defineEmits<{
   (e: 'edit', budget: Budget): void;
+  (e: 'edit-expense', expense: BudgetExpense): void;
 }>();
 
 const store = useBudgetStore();
 const tripCategoriesStore = useTripCategoriesStore();
 
-const allocations = computed(() => store.allocationsFor(props.budget.id));
-const effectiveTarget = computed(() => store.budgetTarget(props.budget));
+const showCredits = ref(false);
+const showCategories = ref(false);
+const expandedCategoryKey = ref<string | null>(null);
 
-// Einfacher Modus (nur target_amount, keine Kategorien): Wenn es im Urlaub nur einen einzigen
-// geteilten Topf gibt (oder dieser als Hauptbudget deklariert ist), werden unzugeordnete geteilte
-// Ausgaben (budget_id == null) diesem Topf standardmäßig zugerechnet. Detaillierter Modus: Summe je
-// Kategorie über spentFor (das auch Alt-Ausgaben ohne budget_id per Kategorienamen dem geteilten
-// Topf zuordnet).
-const totalSpentForBudget = computed(() => {
-  if (allocations.value.length > 0) {
-    return allocations.value.reduce(
-      (sum, alloc) => sum + store.spentFor(props.budget, alloc.category),
-      0
-    );
+const displayBudgetName = computed(() => store.budgetDisplayName(props.budget));
+
+const summary = computed(() => computeBudgetSummary(props.budget, store.expenses));
+
+const breakdown = computed(() =>
+  computeCategoryBreakdown(props.budget.id, store.expenses, props.budget.target_amount)
+);
+
+const showRemainingLine = computed(
+  () => summary.value.hasTarget && summary.value.remaining !== null && summary.value.remaining >= 0
+);
+
+const showTransparencyRow = computed(
+  () => !summary.value.hasTarget || showRemainingLine.value || summary.value.totalCredits > 0
+);
+
+const isLowRemaining = computed(() => {
+  const current = summary.value;
+
+  if (
+    !current.hasTarget ||
+    current.remaining === null ||
+    current.remaining < 0 ||
+    current.target <= 0
+  ) {
+    return false;
   }
 
-  const sharedBudgets = store.budgets.filter((b) => b.owner_id == null);
-  const isOnlySharedBudget =
-    props.budget.owner_id == null &&
-    (sharedBudgets.length === 1 ||
-      props.budget.name.trim().toLowerCase() === 'hauptbudget' ||
-      props.budget.name.trim().toLowerCase() === 'gemeinsames budget');
-
-  return store.expenses
-    .filter((e) => {
-      if (e.budget_id === props.budget.id) {
-        return true;
-      }
-
-      if (e.budget_id == null && isOnlySharedBudget && isSharedExpense(e, store.budgets)) {
-        return true;
-      }
-
-      return false;
-    })
-    .reduce((sum, expense) => sum + expense.amount, 0);
+  return current.remaining / current.target <= LOW_REMAINING_THRESHOLD;
 });
 
-const targetInput = ref<string>(
-  props.budget.target_amount != null ? String(props.budget.target_amount) : ''
-);
-
-watch(
-  () => props.budget.target_amount,
-  (val) => {
-    targetInput.value = val != null ? String(val) : '';
-  }
-);
-
-async function updateTargetAmount() {
-  const value = targetInput.value.trim();
-  await store.updateBudget(props.budget.id, {
-    name: props.budget.name,
-    owner_id: props.budget.owner_id,
-    target_amount: value ? Number(value) : null,
-  });
+function toggleCategoryRow(key: string) {
+  expandedCategoryKey.value = expandedCategoryKey.value === key ? null : key;
 }
 
-const showAddCategory = ref(false);
-const newCategory = ref('');
-const newCategoryAmount = ref('');
-
-async function addCategory() {
-  if (!newCategory.value.trim()) {
-    return;
-  }
-
-  await store.saveAllocation(
-    props.budget.id,
-    newCategory.value.trim(),
-    Number(newCategoryAmount.value) || 0
-  );
-  newCategory.value = '';
-  newCategoryAmount.value = '';
-  showAddCategory.value = false;
+function sharePercent(row: CategoryBreakdownRow): number {
+  const ratio = row.shareOfTarget ?? row.shareOfGross;
+  return Math.min(FULL_PERCENT, Math.max(0, Math.round(ratio * FULL_PERCENT)));
 }
 
-const displayBudgetName = computed(() =>
-  props.budget.name === 'Gemeinsames Budget' && store.users.length <= 1
-    ? 'Hauptbudget'
-    : props.budget.name
-);
-
-function updateAllocationAmount(category: string, value: string) {
-  store.saveAllocation(props.budget.id, category, Number(value) || 0);
+function resolveAutoSource(expenseId: number) {
+  return props.autoSourceFor ? props.autoSourceFor(expenseId) : null;
 }
 
-const isExpanded = ref(true);
-const hasCategories = computed(() => allocations.value.length > 0);
-
-function toggleExpand() {
-  if (hasCategories.value) {
-    isExpanded.value = !isExpanded.value;
-  }
-}
-
-function onHeaderClick() {
-  if (hasCategories.value) {
-    toggleExpand();
-  }
-}
-
-function onTotalSectionClick(e: MouseEvent) {
-  if (isExpanded.value || !hasCategories.value) {
-    return;
+function categoryIcon(row: CategoryBreakdownRow) {
+  if (row.isUncategorized) {
+    return FORM_FIELD_ICONS.category;
   }
 
-  const target = e.target as HTMLElement | null;
-
-  if (target?.closest('input, button, select, textarea, label')) {
-    return;
-  }
-
-  isExpanded.value = true;
+  return tripCategoriesStore.categoryMeta(row.category, 'expense').tabler;
 }
 </script>
 
 <template>
-  <Card class="pot-card" :class="{ 'is-collapsed': !isExpanded && hasCategories }">
+  <Card class="pot-card">
     <div class="pot-top">
-      <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-      <div class="pot-head" :class="{ 'is-collapsible': hasCategories }" @click="onHeaderClick">
+      <div class="pot-head">
         <div class="pot-title">
           <h3>{{ displayBudgetName }}</h3>
           <span v-if="store.users.length > 1" class="kind-badge">
@@ -167,202 +113,198 @@ function onTotalSectionClick(e: MouseEvent) {
             aria-label="Budget bearbeiten"
             @click="emit('edit', budget)"
           />
-          <IconButton
-            v-if="hasCategories"
-            variant="ghost"
-            size="sm"
-            class="collapse-btn"
-            :class="{ 'is-open': isExpanded }"
-            :icon="ACTION_ICONS.chevronDown"
-            :aria-expanded="isExpanded"
-            :aria-controls="`budget-categories-${budget.id}`"
-            :aria-label="isExpanded ? 'Kategorien einklappen' : 'Kategorien ausklappen'"
-            :title="isExpanded ? 'Kategorien einklappen' : 'Kategorien ausklappen'"
-            @click.stop="toggleExpand"
-          />
         </div>
       </div>
 
-      <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-      <div
-        class="total-section"
-        :class="{
-          'has-categories': hasCategories,
-          'is-collapsed': !isExpanded && hasCategories,
-        }"
-        @click="onTotalSectionClick"
-      >
-        <div class="total-row">
-          <BudgetMeter
-            label="Gesamt"
-            :icon="ACTION_ICONS.moneybag"
-            :spent="totalSpentForBudget"
-            :target="effectiveTarget"
-            :prominent="hasCategories"
-          />
-          <div class="category-edit total-edit">
-            <Input
-              :id="`budget-target-${budget.id}`"
-              v-model="targetInput"
-              type="number"
-              step="0.01"
-              size="sm"
-              class="category-amount-input"
-              :aria-label="`Ziel (gesamt) für ${displayBudgetName}`"
-              :placeholder="effectiveTarget > 0 ? String(effectiveTarget) : '0'"
-              @change="updateTargetAmount"
-            />
-            <span v-if="hasCategories" class="btn-spacer" aria-hidden="true"></span>
-          </div>
-        </div>
+      <div class="total-section">
+        <BudgetMeter
+          label="Gesamt"
+          :icon="ACTION_ICONS.moneybag"
+          icon-group="actions"
+          :spent="summary.netSpent"
+          :target="summary.target"
+          :prominent="true"
+        />
+      </div>
+
+      <div v-if="showTransparencyRow" class="pot-transparency">
+        <p
+          v-if="showRemainingLine && summary.remaining !== null"
+          class="remaining-line"
+          :class="{ 'is-low': isLowRemaining }"
+        >
+          Noch <strong class="nobr">{{ summary.remaining.toFixed(2) }}&nbsp;€</strong> übrig
+        </p>
+        <Button
+          v-else-if="!summary.hasTarget"
+          type="button"
+          variant="ghost"
+          size="xs"
+          class="set-target-btn"
+          @click="emit('edit', budget)"
+        >
+          Ziel festlegen
+        </Button>
+
+        <Badge
+          v-if="summary.totalCredits > 0"
+          as="button"
+          variant="success"
+          interactive
+          class="credits-toggle-badge"
+          :aria-expanded="showCredits"
+          :aria-controls="`budget-credits-${budget.id}`"
+          @click="showCredits = !showCredits"
+        >
+          +{{ summary.totalCredits.toFixed(2) }}&nbsp;€ Gutschriften ({{ summary.creditCount }})
+        </Badge>
       </div>
     </div>
 
-    <!-- Bei vorhandenen Kategorien: Alle Kategorie-Details im Accordion zusammengefasst -->
     <Accordion
-      v-if="hasCategories"
-      :id="`budget-categories-${budget.id}`"
-      :expanded="isExpanded"
+      v-if="summary.totalCredits > 0"
+      :id="`budget-credits-${budget.id}`"
+      :expanded="showCredits"
       :inert-when-closed="true"
-      class="categories-accordion"
+      class="credits-accordion"
     >
-      <div class="categories-wrapper">
-        <div class="categories-header">
-          <span class="categories-title">Kategorien</span>
-        </div>
-        <div class="categories-list">
-          <div class="category-row" v-for="(a, idx) in allocations" :key="a.id">
-            <BudgetMeter
-              :label="a.category"
-              :icon="tripCategoriesStore.categoryMeta(a.category, 'expense').tabler"
-              :spent="store.spentFor(budget, a.category)"
-              :target="a.amount"
-              :delay="(idx + 1) * 45"
-              :warning="
-                store.isDuplicateCategory(budget.id, a.category)
-                  ? 'Diese Kategorie ist mehreren Budgets zugeordnet – Ausgaben dafür fließen in mehrere Budgets ein.'
-                  : undefined
-              "
-            />
-            <div class="category-edit">
-              <Input
-                type="number"
-                step="0.01"
-                size="sm"
-                class="category-amount-input"
-                :aria-label="`Betrag für Kategorie ${a.category}`"
-                :model-value="String(a.amount)"
-                @change="
-                  updateAllocationAmount(a.category, ($event.target as HTMLInputElement).value)
-                "
-              />
-              <IconButton
-                variant="ghost"
-                size="sm"
-                :icon="ACTION_ICONS.close"
-                class="remove-category-btn"
-                :title="`Kategorie „${a.category}“ aus dem Budget entfernen`"
-                :aria-label="`Kategorie ${a.category} aus dem Budget entfernen`"
-                @click.stop="store.removeAllocation(a.id)"
-              />
+      <div class="credits-box">
+        <span class="sub-heading">Enthaltene Gutschriften</span>
+        <ul class="drilldown-list">
+          <li v-for="credit in summary.creditItems" :key="credit.id" class="drilldown-row">
+            <div class="drilldown-main">
+              <span class="drilldown-title">{{ credit.title }}</span>
+              <span class="drilldown-meta">
+                <span v-if="credit.date">{{ credit.date }}</span>
+                <span v-if="credit.category">{{ credit.category }}</span>
+                <span v-if="store.users.length > 1">{{
+                  store.userName(credit.paid_by_user_id)
+                }}</span>
+              </span>
             </div>
-          </div>
-        </div>
-
-        <div class="add-category">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="add-category-toggle"
-            :aria-expanded="showAddCategory"
-            @click="showAddCategory = !showAddCategory"
-          >
-            <AppIcon :icon="ACTION_ICONS.categoryPlus" :size="14" group="actions" />
-            <span>Kategorie hinzufügen</span>
-            <AppIcon
-              :icon="ACTION_ICONS.chevronDown"
-              :size="14"
-              group="actions"
-              class="toggle-chevron"
-              :class="{ 'is-open': showAddCategory }"
+            <strong class="drilldown-amount is-income">
+              + {{ Math.abs(credit.amount).toFixed(2) }}&nbsp;€
+            </strong>
+            <EditButton
+              v-if="!resolveAutoSource(credit.id)"
+              small
+              :icon="ACTION_ICONS.cashBanknoteEdit"
+              aria-label="Gutschrift bearbeiten"
+              @click="emit('edit-expense', credit)"
             />
-          </Button>
-
-          <Accordion :expanded="showAddCategory" :inert-when-closed="false">
-            <form class="add-category-form" @submit.prevent="addCategory">
-              <FormField icon="category" label="Neue Kategorie" v-slot="{ id }">
-                <CategoryCombobox
-                  :id="id"
-                  v-model="newCategory"
-                  type="expense"
-                  placeholder="Neue Kategorie"
-                />
-              </FormField>
-              <FormField icon="amount" label="Ziel" v-slot="{ id }">
-                <Input
-                  :id="id"
-                  v-model="newCategoryAmount"
-                  type="number"
-                  step="0.01"
-                  placeholder="Ziel €"
-                />
-              </FormField>
-              <Button type="submit">
-                <AppIcon :icon="ACTION_ICONS.categoryPlus" :size="14" group="actions" /> Hinzufügen
-              </Button>
-            </form>
-          </Accordion>
-        </div>
+          </li>
+        </ul>
       </div>
     </Accordion>
 
-    <!-- Bei einfachem Budget (0 Kategorien): "+ Kategorie hinzufügen" direkt anbieten -->
-    <div v-else class="add-category">
+    <div v-if="breakdown.length > 0" class="breakdown-section">
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        class="add-category-toggle"
-        :aria-expanded="showAddCategory"
-        @click="showAddCategory = !showAddCategory"
+        size="xs"
+        class="breakdown-toggle"
+        :aria-expanded="showCategories"
+        :aria-controls="`budget-categories-${budget.id}`"
+        @click="showCategories = !showCategories"
       >
-        <AppIcon :icon="ACTION_ICONS.categoryPlus" :size="14" group="actions" />
-        <span>Kategorie hinzufügen</span>
+        <AppIcon :icon="FORM_FIELD_ICONS.category" :size="14" group="formFields" />
+        <span>Nach Kategorien ({{ breakdown.length }})</span>
         <AppIcon
           :icon="ACTION_ICONS.chevronDown"
           :size="14"
           group="actions"
           class="toggle-chevron"
-          :class="{ 'is-open': showAddCategory }"
+          :class="{ 'is-open': showCategories }"
         />
       </Button>
 
-      <Accordion :expanded="showAddCategory" :inert-when-closed="false">
-        <form class="add-category-form" @submit.prevent="addCategory">
-          <FormField icon="category" label="Neue Kategorie" v-slot="{ id }">
-            <CategoryCombobox
-              :id="id"
-              v-model="newCategory"
-              type="expense"
-              placeholder="Neue Kategorie"
-            />
-          </FormField>
-          <FormField icon="amount" label="Ziel" v-slot="{ id }">
-            <Input
-              :id="id"
-              v-model="newCategoryAmount"
-              type="number"
-              step="0.01"
-              placeholder="Ziel €"
-            />
-          </FormField>
-          <Button type="submit">
-            <AppIcon :icon="ACTION_ICONS.categoryPlus" :size="14" group="actions" /> Hinzufügen
-          </Button>
-        </form>
+      <Accordion
+        :id="`budget-categories-${budget.id}`"
+        :expanded="showCategories"
+        :inert-when-closed="true"
+        class="categories-accordion"
+      >
+        <div class="breakdown-list">
+          <div v-for="row in breakdown" :key="row.key" class="breakdown-group">
+            <button
+              type="button"
+              class="breakdown-row-btn"
+              :class="{ 'is-open': expandedCategoryKey === row.key }"
+              :aria-expanded="expandedCategoryKey === row.key"
+              :aria-controls="`budget-cat-${budget.id}-${row.key}`"
+              @click="toggleCategoryRow(row.key)"
+            >
+              <span class="breakdown-row-label">
+                <AppIcon
+                  :icon="categoryIcon(row)"
+                  :size="15"
+                  :group="row.isUncategorized ? 'formFields' : 'categories'"
+                />
+                <span :class="{ 'is-muted': row.isUncategorized }">{{ row.category }}</span>
+                <span class="item-count">({{ row.items.length }})</span>
+              </span>
+              <span class="breakdown-row-values">
+                <span v-if="row.shareOfTarget !== null" class="share-pct">
+                  {{ sharePercent(row) }}&nbsp;%
+                </span>
+                <strong class="nobr breakdown-amount">{{ row.netAmount.toFixed(2) }}&nbsp;€</strong>
+                <AppIcon
+                  :icon="ACTION_ICONS.chevronDown"
+                  :size="14"
+                  group="actions"
+                  class="toggle-chevron"
+                  :class="{ 'is-open': expandedCategoryKey === row.key }"
+                />
+              </span>
+              <span class="share-track" aria-hidden="true">
+                <span class="share-fill" :style="{ width: `${sharePercent(row)}%` }"></span>
+              </span>
+            </button>
+
+            <ul
+              v-if="expandedCategoryKey === row.key"
+              :id="`budget-cat-${budget.id}-${row.key}`"
+              class="drilldown-list"
+            >
+              <li v-for="item in row.items" :key="item.id" class="drilldown-row">
+                <div class="drilldown-main">
+                  <span class="drilldown-title">{{ item.title }}</span>
+                  <span class="drilldown-meta">
+                    <span v-if="item.date">{{ item.date }}</span>
+                    <span v-if="store.users.length > 1">{{
+                      store.userName(item.paid_by_user_id)
+                    }}</span>
+                  </span>
+                </div>
+                <strong
+                  class="drilldown-amount"
+                  :class="item.amount < 0 ? 'is-income' : 'is-expense'"
+                >
+                  {{ item.amount < 0 ? '+ ' : '- ' }}{{ Math.abs(item.amount).toFixed(2) }}&nbsp;€
+                </strong>
+                <Button
+                  v-if="resolveAutoSource(item.id)"
+                  variant="tonal"
+                  size="xs"
+                  :to="resolveAutoSource(item.id)!.path"
+                >
+                  {{ resolveAutoSource(item.id)!.label }}
+                </Button>
+                <EditButton
+                  v-else
+                  small
+                  :icon="ACTION_ICONS.cashBanknoteEdit"
+                  :aria-label="item.amount < 0 ? 'Gutschrift bearbeiten' : 'Ausgabe bearbeiten'"
+                  @click="emit('edit-expense', item)"
+                />
+              </li>
+            </ul>
+          </div>
+        </div>
       </Accordion>
     </div>
+
+    <p v-else class="pot-empty">Noch keine Buchungen in diesem Budget.</p>
   </Card>
 </template>
 
@@ -370,7 +312,7 @@ function onTotalSectionClick(e: MouseEvent) {
 .pot-card {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: var(--space-sm);
   min-width: 0;
   width: 100%;
   padding: var(--space-lg);
@@ -390,36 +332,6 @@ function onTotalSectionClick(e: MouseEvent) {
   flex-wrap: wrap;
   gap: var(--space-sm);
   min-width: 0;
-}
-
-.pot-head.is-collapsible {
-  cursor: pointer;
-  user-select: none;
-}
-
-.pot-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex-shrink: 0;
-}
-
-.collapse-btn :deep(svg),
-.collapse-btn :deep(.btn__icon) {
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-  color: var(--color-text-muted);
-}
-
-.collapse-btn.is-open :deep(svg),
-.collapse-btn.is-open :deep(.btn__icon) {
-  transform: rotate(180deg);
-}
-
-@include can-hover {
-  .pot-head.is-collapsible:hover .collapse-btn :deep(svg),
-  .pot-head.is-collapsible:hover .collapse-btn :deep(.btn__icon) {
-    color: var(--color-primary);
-  }
 }
 
 .pot-title {
@@ -445,9 +357,10 @@ function onTotalSectionClick(e: MouseEvent) {
   color: var(--color-text-muted);
 }
 
-.btn-spacer {
-  width: var(--control-height-sm, 36px);
-  height: var(--control-height-sm, 36px);
+.pot-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
   flex-shrink: 0;
 }
 
@@ -456,123 +369,212 @@ function onTotalSectionClick(e: MouseEvent) {
   min-width: 0;
 }
 
-.total-section.is-collapsed {
-  cursor: pointer;
-}
-
-.total-section.is-collapsed .category-edit {
-  cursor: default;
-}
-
-.categories-accordion {
-  width: 100%;
-  margin-top: 0;
-}
-
-.categories-wrapper {
+.pot-transparency {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
   min-width: 0;
 }
 
-.categories-accordion.is-expanded .categories-wrapper {
-  padding-top: var(--space-md);
-}
-
-.categories-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
+.remaining-line {
   margin: 0;
-  padding: 0;
-}
-
-.categories-title {
   font-size: var(--font-size-xs);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--color-text-muted);
 }
 
-.categories-list {
+.remaining-line strong {
+  color: var(--color-success);
+  font-variant-numeric: tabular-nums;
+}
+
+.remaining-line.is-low strong {
+  color: var(--color-warning);
+}
+
+.set-target-btn {
+  padding-left: 0;
+  padding-right: var(--space-xs);
+  color: var(--color-primary-dark);
+}
+
+.credits-box {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-success) 7%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-success) 20%, transparent);
+}
+
+.sub-heading {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-success);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.breakdown-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.breakdown-toggle {
+  align-self: flex-start;
+  padding-left: 0;
+  padding-right: var(--space-xs);
+  color: var(--color-primary-dark);
+}
+
+@include can-hover {
+  .breakdown-row-btn:hover {
+    background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  }
+}
+
+.breakdown-row-btn:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.breakdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
   border-left: 2px solid color-mix(in srgb, var(--color-primary) 20%, var(--color-border));
-  margin-left: 0;
   padding-left: var(--space-md);
   min-width: 0;
 }
 
-.category-row,
-.total-row {
+.breakdown-group {
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--space-xs);
   min-width: 0;
 }
 
-.category-row :deep(.meter-row),
-.total-row :deep(.meter-row) {
-  flex: 1 1 140px;
+.breakdown-row-btn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2xs) var(--space-sm);
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.breakdown-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
   min-width: 0;
 }
 
-.category-edit {
-  display: flex;
+.breakdown-row-label span {
+  overflow-wrap: anywhere;
+}
+
+.is-muted,
+.item-count,
+.share-pct {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.breakdown-row-values {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
   flex-shrink: 0;
-  margin-left: auto;
 }
 
-.category-amount-input {
-  width: 90px;
-  max-width: 30vw;
+.breakdown-amount {
   font-variant-numeric: tabular-nums;
 }
 
-.remove-category-btn {
-  color: var(--color-text-muted);
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
+.share-track {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-border) 55%, transparent);
+  overflow: hidden;
 }
 
-@include can-hover {
-  .remove-category-btn:hover {
-    color: var(--color-text);
-  }
+.share-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
 }
 
-.add-category {
+.drilldown-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--space-xs) var(--space-md);
   display: flex;
   flex-direction: column;
-  margin-top: 0;
+  gap: var(--space-xs);
+}
+
+.drilldown-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-2xs) 0;
   min-width: 0;
 }
 
-.pot-card > .add-category {
-  margin-top: var(--space-sm);
+.drilldown-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
-.add-category-toggle {
-  align-self: flex-start;
-  color: var(--color-primary-dark);
+.drilldown-title {
   font-size: var(--font-size-xs);
   font-weight: 600;
-  padding: var(--space-xs) var(--space-sm);
-  gap: var(--space-xs);
-  border-radius: var(--control-radius-xs);
+  overflow-wrap: anywhere;
 }
 
-@include can-hover {
-  .add-category-toggle:hover {
-    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
-  }
+.drilldown-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.drilldown-amount {
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.drilldown-amount.is-expense {
+  color: var(--color-danger);
+}
+
+.drilldown-amount.is-income {
+  color: var(--color-success);
+}
+
+.pot-empty {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
 }
 
 .toggle-chevron {
@@ -584,33 +586,7 @@ function onTotalSectionClick(e: MouseEvent) {
   transform: rotate(180deg);
 }
 
-.add-category-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  margin-top: var(--space-sm);
-  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
-  border: 1px dashed color-mix(in srgb, var(--color-primary) 20%, transparent);
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
-  min-width: 0;
-}
-
-.add-category-form .form-field {
-  flex: 1 1 110px;
-  min-width: 0;
-}
-
-.add-category-form :deep(.combobox) {
-  min-width: 0;
-  width: 100%;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .collapse-btn :deep(svg),
-  .collapse-btn :deep(.btn__icon),
   .toggle-chevron {
     transition: none;
   }

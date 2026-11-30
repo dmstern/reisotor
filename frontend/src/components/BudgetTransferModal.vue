@@ -8,8 +8,7 @@ import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
-import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
-import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import RichTextEditor from './RichTextEditor.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { useBudgetStore } from '../stores/budget';
 import { useBudgetTransferForm } from '../composables/useBudgetTransferForm';
@@ -33,7 +32,6 @@ const budgetStore = useBudgetStore();
 const { showToast } = useToast();
 const {
   transferForm,
-  showTransferDetails,
   initFromTransfer,
   submitTransfer,
   closeTransferForm,
@@ -215,23 +213,15 @@ async function handleDelete() {
         </FormField>
       </div>
 
-      <CollapsibleFieldset
-        v-model="showTransferDetails"
-        label="Weitere Angaben"
-        :count="transferForm.note ? 1 : undefined"
-        :icon="FORM_FIELD_ICONS.note"
-        icon-group="formFields"
-      >
-        <FormField icon="note" label="Notiz" :modified="isNoteModified" v-slot="{ id, modified }">
-          <Input
-            :id="id"
-            v-model="transferForm.note"
-            type="text"
-            placeholder="Notiz"
-            :modified="modified"
-          />
-        </FormField>
-      </CollapsibleFieldset>
+      <FormField icon="note" label="Notiz" :modified="isNoteModified" v-slot="{ modified }">
+        <RichTextEditor
+          v-model="transferForm.note"
+          placeholder="Notiz"
+          compact
+          expandable
+          :modified="modified"
+        />
+      </FormField>
 
       <ButtonGroup no-margin class="actions-row">
         <Button

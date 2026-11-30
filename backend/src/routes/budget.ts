@@ -1,8 +1,9 @@
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
-import { db } from '../db/index.js';
+import { db, purgeAttachmentsForEntities } from '../db/index.js';
 import { isTripMember, requireTripMember } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { ensureTripCategory } from './tripCategories.js';
+import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 
 interface ExpenseBody {
   trip_id: number;
@@ -20,12 +21,6 @@ interface BudgetBody {
   name: string;
   owner_id?: number | null;
   target_amount?: number | null;
-}
-
-interface AllocationBody {
-  budget_id: number;
-  category: string;
-  amount: number;
 }
 
 interface TransferBody {
@@ -100,25 +95,44 @@ const updateBudgetStmt = db.prepare(
   'UPDATE budgets SET name = ?, owner_id = ?, target_amount = ? WHERE id = ?'
 );
 const deleteBudgetStmt = db.prepare('DELETE FROM budgets WHERE id = ?');
-const selectAllocationsByTripStmt = db.prepare(
-  `SELECT a.* FROM budget_allocations a
-   JOIN budgets b ON b.id = a.budget_id
-   WHERE b.trip_id = ? AND (b.owner_id IS NULL OR b.owner_id = ?)
-   ORDER BY a.category`
+const countActiveBudgetItemsStmt = db.prepare(
+  'SELECT COUNT(*) as cnt FROM budget_items WHERE budget_id = ? AND deleted_at IS NULL'
 );
-const upsertAllocationStmt = db.prepare(
-  `INSERT INTO budget_allocations (budget_id, category, amount) VALUES (?, ?, ?)
-   ON CONFLICT(budget_id, category) DO UPDATE SET amount = excluded.amount`
+const selectBudgetItemIdsByBudgetStmt = db.prepare(
+  'SELECT id FROM budget_items WHERE budget_id = ?'
 );
-const selectAllocationByCategoryStmt = db.prepare(
-  'SELECT * FROM budget_allocations WHERE budget_id = ? AND category = ?'
+const moveBudgetItemsStmt = db.prepare('UPDATE budget_items SET budget_id = ? WHERE budget_id = ?');
+const deleteBudgetItemsByBudgetStmt = db.prepare('DELETE FROM budget_items WHERE budget_id = ?');
+const countTripBudgetsExceptStmt = db.prepare(
+  'SELECT COUNT(*) as cnt FROM budgets WHERE trip_id = ? AND id != ?'
 );
-const selectAllocationAuthStmt = db.prepare(
-  `SELECT budget_allocations.id, budgets.trip_id, budgets.owner_id FROM budget_allocations
-   JOIN budgets ON budgets.id = budget_allocations.budget_id
-   WHERE budget_allocations.id = ?`
+const findMemberWithoutBudgetStmt = db.prepare(
+  `SELECT tm.user_id
+   FROM trip_members tm
+   WHERE tm.trip_id = ?
+     AND NOT EXISTS (
+       SELECT 1
+       FROM budgets b
+       WHERE b.trip_id = ?
+         AND b.id != ?
+         AND (b.owner_id IS NULL OR b.owner_id = tm.user_id)
+     )
+   LIMIT 1`
 );
-const deleteAllocationStmt = db.prepare('DELETE FROM budget_allocations WHERE id = ?');
+const findOtherMemberWithoutBudgetStmt = db.prepare(
+  `SELECT tm.user_id
+   FROM trip_members tm
+   WHERE tm.trip_id = ?
+     AND tm.user_id != ?
+     AND NOT EXISTS (
+       SELECT 1
+       FROM budgets b
+       WHERE b.trip_id = ?
+         AND b.id != ?
+         AND (b.owner_id IS NULL OR b.owner_id = tm.user_id)
+     )
+   LIMIT 1`
+);
 const selectTransfersByTripStmt = db.prepare(
   'SELECT * FROM budget_transfers WHERE trip_id = ? AND deleted_at IS NULL ORDER BY date DESC, id DESC'
 );
@@ -158,6 +172,64 @@ function requireBudgetAccessIfLinked(
   return true;
 }
 
+function requireAccessibleTripBudget(
+  reply: FastifyReply,
+  budgetId: unknown,
+  tripId: number,
+  userId: number | undefined
+): budgetId is number {
+  if (typeof budgetId !== 'number' || !Number.isInteger(budgetId) || budgetId <= 0) {
+    reply.code(400).send({ error: 'Gültiges Budget erforderlich' });
+    return false;
+  }
+
+  const budget = selectBudgetAuthStmt.get(budgetId) as
+    { trip_id: number; owner_id: number | null } | undefined;
+
+  if (!budget || budget.trip_id !== Number(tripId)) {
+    reply.code(400).send({ error: 'Budget nicht gefunden' });
+    return false;
+  }
+
+  if (!isBudgetVisibleTo(budget, userId)) {
+    reply.code(403).send({ error: 'Kein Zugriff auf dieses Budget' });
+    return false;
+  }
+
+  return true;
+}
+
+function hasRemainingBudgetForAllMembers(tripId: number, excludedBudgetId: number): boolean {
+  const remaining = countTripBudgetsExceptStmt.get(tripId, excludedBudgetId) as { cnt: number };
+
+  if (remaining.cnt === 0) {
+    return false;
+  }
+
+  return !findMemberWithoutBudgetStmt.get(tripId, tripId, excludedBudgetId);
+}
+
+function purgeBudgetAndItems(budgetId: number): number {
+  const itemIds = (selectBudgetItemIdsByBudgetStmt.all(budgetId) as { id: number }[]).map(
+    (row) => row.id
+  );
+
+  if (itemIds.length > 0) {
+    for (const refTable of ['spots', 'ideas', 'excursion_legs']) {
+      db.prepare(
+        `UPDATE ${refTable}
+         SET budget_expense_id = NULL
+         WHERE budget_expense_id IN (SELECT id FROM budget_items WHERE budget_id = ?)`
+      ).run(budgetId);
+    }
+
+    purgeAttachmentsForEntities('budget', itemIds);
+    deleteBudgetItemsByBudgetStmt.run(budgetId);
+  }
+
+  return deleteBudgetStmt.run(budgetId).changes;
+}
+
 export const budgetRoutes: FastifyPluginAsync = async (app) => {
   // --- Ausgaben (Bezahlungen) ---
 
@@ -170,9 +242,6 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    // LEFT JOIN, da budget_id NULL sein kann (Alt-Ausgaben/nicht zugeordnet - gelten als geteilt).
-    // Eine Ausgabe ist sichtbar, wenn sie keinem Budget zugeordnet ist, einem geteilten Budget
-    // zugeordnet ist, oder einem eigenen privaten Budget zugeordnet ist.
     return selectBudgetItemsByTripStmt.all(req.query.trip_id, req.session.userId ?? null);
   });
 
@@ -187,7 +256,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'Betrag darf nicht 0 sein' });
     }
 
-    if (!requireBudgetAccessIfLinked(reply, budget_id, req.session.userId)) {
+    if (!requireAccessibleTripBudget(reply, budget_id, trip_id, req.session.userId)) {
       return;
     }
 
@@ -203,7 +272,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       paid_by_user_id ?? null,
       date ?? null,
       note ?? null,
-      budget_id ?? null
+      budget_id
     );
     recordActivity(
       trip_id,
@@ -238,7 +307,9 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'Betrag darf nicht 0 sein' });
     }
 
-    if (!requireBudgetAccessIfLinked(reply, budget_id, req.session.userId)) {
+    if (
+      !requireAccessibleTripBudget(reply, budget_id, existingExpense.trip_id, req.session.userId)
+    ) {
       return;
     }
 
@@ -253,7 +324,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       paid_by_user_id ?? null,
       date ?? null,
       note ?? null,
-      budget_id ?? null,
+      budget_id,
       req.params.id
     );
 
@@ -334,6 +405,10 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'Zielbetrag muss positiv sein oder leer bleiben' });
     }
 
+    if (owner_id != null && !isTripMember(trip_id, owner_id)) {
+      return reply.code(400).send({ error: 'Besitzer:in muss Mitglied dieses Urlaubs sein' });
+    }
+
     const result = insertBudgetStmt.run(
       trip_id,
       name.trim(),
@@ -379,6 +454,36 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error: 'Zielbetrag muss positiv sein oder leer bleiben' });
       }
 
+      if (owner_id != null && !isTripMember(existingBudget.trip_id, owner_id)) {
+        return reply.code(400).send({ error: 'Besitzer:in muss Mitglied dieses Urlaubs sein' });
+      }
+
+      if (
+        owner_id != null &&
+        owner_id !== req.session.userId &&
+        owner_id !== existingBudget.owner_id
+      ) {
+        return reply
+          .code(403)
+          .send({ error: 'Private Budgets können nur dir selbst zugeordnet werden' });
+      }
+
+      const budgetId = Number(req.params.id);
+
+      if (
+        owner_id != null &&
+        findOtherMemberWithoutBudgetStmt.get(
+          existingBudget.trip_id,
+          owner_id,
+          existingBudget.trip_id,
+          budgetId
+        )
+      ) {
+        return reply
+          .code(400)
+          .send({ error: 'Das letzte gemeinsame Budget kann nicht privat gemacht werden' });
+      }
+
       const result = updateBudgetStmt.run(
         name.trim(),
         owner_id ?? null,
@@ -390,18 +495,15 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      recordActivity(
-        existingBudget.trip_id,
-        'budget',
-        Number(req.params.id),
-        'updated',
-        req.session.userId!
-      );
+      recordActivity(existingBudget.trip_id, 'budget', budgetId, 'updated', req.session.userId!);
       return selectBudgetByIdStmt.get(req.params.id);
     }
   );
 
-  app.delete<{ Params: { id: string } }>('/budget/budgets/:id', async (req, reply) => {
+  app.delete<{
+    Params: { id: string };
+    Querystring: { target_budget_id?: string; delete_expenses?: string };
+  }>('/budget/budgets/:id', async (req, reply) => {
     const existingBudget = selectBudgetAuthStmt.get(req.params.id) as
       { trip_id: number; owner_id: number | null } | undefined;
 
@@ -417,88 +519,66 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(403).send({ error: 'Kein Zugriff auf dieses Budget' });
     }
 
-    const result = deleteBudgetStmt.run(req.params.id);
+    const budgetId = Number(req.params.id);
 
-    if (result.changes === 0) {
+    if (!hasRemainingBudgetForAllMembers(existingBudget.trip_id, budgetId)) {
+      return reply
+        .code(400)
+        .send({ error: 'Das letzte gemeinsame Budget kann nicht gelöscht werden' });
+    }
+
+    const targetBudgetIdRaw = req.query.target_budget_id;
+    const hasTargetBudget = targetBudgetIdRaw !== undefined && targetBudgetIdRaw !== '';
+    const deleteExpenses = req.query.delete_expenses === 'true';
+
+    if (hasTargetBudget && deleteExpenses) {
+      return reply.code(400).send({ error: 'Ungültige Lösch-Optionen' });
+    }
+
+    let changes = 0;
+
+    if (hasTargetBudget) {
+      const targetBudgetId = Number(targetBudgetIdRaw);
+
+      if (!Number.isInteger(targetBudgetId) || targetBudgetId <= 0 || targetBudgetId === budgetId) {
+        return reply.code(400).send({ error: 'Ungültiges Ziel-Budget' });
+      }
+
+      const targetBudget = selectBudgetAuthStmt.get(targetBudgetId) as
+        { trip_id: number; owner_id: number | null } | undefined;
+
+      if (!targetBudget || targetBudget.trip_id !== existingBudget.trip_id) {
+        return reply.code(400).send({ error: 'Ziel-Budget nicht gefunden' });
+      }
+
+      if (!isBudgetVisibleTo(targetBudget, req.session.userId)) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf das Ziel-Budget' });
+      }
+
+      const moveAndDeleteTx = db.transaction(() => {
+        moveBudgetItemsStmt.run(targetBudgetId, budgetId);
+        return deleteBudgetStmt.run(budgetId).changes;
+      });
+      changes = moveAndDeleteTx();
+    } else {
+      const { cnt: expenseCount } = countActiveBudgetItemsStmt.get(budgetId) as { cnt: number };
+
+      if (!deleteExpenses && expenseCount > 0) {
+        return reply.code(409).send({
+          error: 'Budget enthält noch Ausgaben',
+          expense_count: expenseCount,
+        });
+      }
+
+      const deleteWithItemsTx = db.transaction(() => purgeBudgetAndItems(budgetId));
+      changes = deleteWithItemsTx();
+    }
+
+    if (changes === 0) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    recordActivity(
-      existingBudget.trip_id,
-      'budget',
-      Number(req.params.id),
-      'deleted',
-      req.session.userId!
-    );
-    return reply.code(204).send();
-  });
-
-  // --- Kategorien-Aufteilung je Budget ---
-
-  app.get<{ Querystring: { trip_id?: string } }>('/budget/allocations', async (req, reply) => {
-    if (!requireTripId(req.query, reply)) {
-      return;
-    }
-
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
-      return;
-    }
-
-    return selectAllocationsByTripStmt.all(req.query.trip_id, req.session.userId ?? null);
-  });
-
-  app.put<{ Body: AllocationBody }>('/budget/allocations', async (req, reply) => {
-    const { budget_id, category, amount } = req.body;
-    const parentBudget = selectBudgetAuthStmt.get(budget_id) as
-      { trip_id: number; owner_id: number | null } | undefined;
-
-    if (!parentBudget) {
-      return reply.code(404).send({ error: 'Budget nicht gefunden' });
-    }
-
-    if (!requireTripMember(reply, parentBudget.trip_id, req.session.userId)) {
-      return;
-    }
-
-    if (!isBudgetVisibleTo(parentBudget, req.session.userId)) {
-      return reply.code(403).send({ error: 'Kein Zugriff auf dieses Budget' });
-    }
-
-    if (!category?.trim()) {
-      return reply.code(400).send({ error: 'Kategorie erforderlich' });
-    }
-
-    if (amount != null && amount < 0) {
-      return reply.code(400).send({ error: 'Betrag darf nicht negativ sein' });
-    }
-
-    ensureTripCategory(parentBudget.trip_id, 'expense', category);
-    upsertAllocationStmt.run(budget_id, category.trim(), amount || 0);
-    return selectAllocationByCategoryStmt.get(budget_id, category.trim());
-  });
-
-  app.delete<{ Params: { id: string } }>('/budget/allocations/:id', async (req, reply) => {
-    const allocation = selectAllocationAuthStmt.get(req.params.id) as
-      { id: number; trip_id: number; owner_id: number | null } | undefined;
-
-    if (!allocation) {
-      return reply.code(404).send({ error: 'Nicht gefunden' });
-    }
-
-    if (!requireTripMember(reply, allocation.trip_id, req.session.userId)) {
-      return;
-    }
-
-    if (!isBudgetVisibleTo(allocation, req.session.userId)) {
-      return reply.code(403).send({ error: 'Kein Zugriff auf dieses Budget' });
-    }
-
-    const result = deleteAllocationStmt.run(req.params.id);
-
-    if (result.changes === 0) {
-      return reply.code(404).send({ error: 'Nicht gefunden' });
-    }
-
+    recordActivity(existingBudget.trip_id, 'budget', budgetId, 'deleted', req.session.userId!);
     return reply.code(204).send();
   });
 
@@ -535,13 +615,14 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'Von/An müssen Mitglieder dieses Urlaubs sein' });
     }
 
+    const sanitizedNote = note ? sanitizeHtml(note) : null;
     const result = insertTransferStmt.run(
       trip_id,
       from_user_id,
       to_user_id,
       amount,
       date ?? null,
-      note ?? null
+      sanitizedNote
     );
     recordActivity(
       trip_id,
@@ -585,12 +666,13 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error: 'Von/An müssen Mitglieder dieses Urlaubs sein' });
       }
 
+      const sanitizedNote = note ? sanitizeHtml(note) : null;
       const result = updateTransferStmt.run(
         from_user_id,
         to_user_id,
         amount,
         date ?? null,
-        note ?? null,
+        sanitizedNote,
         req.params.id
       );
 

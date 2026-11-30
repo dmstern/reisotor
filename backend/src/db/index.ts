@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { uploadsDir } from '../uploads.js';
-import { STANDARD_CATEGORIES_BY_TYPE } from '../utils/standardCategories.js';
+import { findStandardCategory, STANDARD_CATEGORIES_BY_TYPE } from '../utils/standardCategories.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dbPath = process.env.DB_PATH ?? path.join(__dirname, '..', '..', 'data.sqlite');
@@ -92,24 +92,13 @@ CREATE TABLE IF NOT EXISTS budget_transfers (
   note TEXT
 );
 
--- Ein Budget ist entweder persönlich (owner_id gesetzt) oder geteilt (owner_id NULL). Es hat zwei
--- Modi: "einfach" über die weiter unten per ensureColumn ergänzte target_amount-Spalte (eine
--- direkte Gesamtsumme, keine Unterkategorien nötig) oder "detailliert" über budget_allocations
--- (Summe der Kategorie-Ziele ergibt die Gesamtsumme). Ist target_amount gesetzt, gewinnt es
--- gegenüber der Allokations-Summe (siehe frontend/src/utils/budgetTargets.ts).
+-- Ein Budget ist entweder persönlich (owner_id gesetzt) oder geteilt (owner_id NULL) und trägt
+-- optional ein Gesamtziel (target_amount, weiter unten per ensureColumn ergänzt).
 CREATE TABLE IF NOT EXISTS budgets (
   id INTEGER PRIMARY KEY,
   trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   owner_id INTEGER REFERENCES users(id) ON DELETE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS budget_allocations (
-  id INTEGER PRIMARY KEY,
-  budget_id INTEGER NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
-  category TEXT NOT NULL,
-  amount REAL NOT NULL DEFAULT 0,
-  UNIQUE(budget_id, category)
 );
 
 CREATE TABLE IF NOT EXISTS shopping_items (
@@ -558,12 +547,7 @@ ensureColumn('trips', 'maps_link', 'TEXT');
 ensureColumn('trips', 'lat', 'REAL');
 ensureColumn('trips', 'lng', 'REAL');
 ensureColumn('budget_items', 'budget_id', 'INTEGER REFERENCES budgets(id) ON DELETE SET NULL');
-// Einfacher Budget-Modus: ein Budget kann statt/zusätzlich zu Kategorie-Allokationen
-// (budget_allocations) direkt ein Gesamtziel tragen, ganz ohne Unterkategorien anzulegen. Rein
-// additiv, nullable, keine Vorbedeutung zu migrieren (budgets-Tabelle war zwar schon vor diesem
-// Commit live, aber ohne dieses Feld). Effektives Ziel eines Budgets, falls beides gesetzt ist:
-// target_amount gewinnt (siehe frontend/src/utils/budgetTargets.ts für die Regel, konsistent für
-// Gesamtbudget-KPI und Budget-Meter verwendet).
+// Optionales Gesamtziel (target_amount) auf Budgets – direktes Kostenlimit ohne Unterkategorien.
 ensureColumn('budgets', 'target_amount', 'REAL');
 ensureColumn('shopping_items', 'period', 'TEXT');
 ensureColumn('ideas', 'suggested_by_user_id', 'INTEGER REFERENCES users(id)');
@@ -696,42 +680,79 @@ if (firstTrip) {
 // Hinweis (#800): ideas.date bleibt als direkte Datums-Spalte auf Touren erhalten (wird weiter
 // unten explizit per ensureColumn gesichert und aus alten schedule_items zurückübertragen).
 
-const DEFAULT_BUDGET_CATEGORIES = [
-  'Essen & Trinken',
-  'Unterkunft',
-  'Transport',
-  'Aktivitäten & Spaß',
-  'Souvenirs',
-  'Sonstiges',
-];
-
-/** Legt für einen Urlaub das Standard-"Gemeinsame Budget" mit den Standardkategorien an,
+/** Legt für einen Urlaub das Standard-"Gemeinsame Budget" an,
  *  sofern noch kein geteiltes Budget existiert, und gibt dessen id zurück. */
 export function ensureDefaultSharedBudget(tripId: number): number {
   const existing = db
     .prepare('SELECT id FROM budgets WHERE trip_id = ? AND owner_id IS NULL ORDER BY id LIMIT 1')
     .get(tripId) as { id: number } | undefined;
-  const budgetId =
-    existing?.id ??
-    (db
-      .prepare('INSERT INTO budgets (trip_id, name, owner_id) VALUES (?, ?, NULL)')
-      .run(tripId, 'Gemeinsames Budget').lastInsertRowid as number);
 
-  const insertAllocation = db.prepare(
-    'INSERT OR IGNORE INTO budget_allocations (budget_id, category, amount) VALUES (?, ?, 0)'
-  );
-
-  for (const category of DEFAULT_BUDGET_CATEGORIES) {
-    insertAllocation.run(budgetId, category);
+  if (existing) {
+    return existing.id;
   }
 
-  return budgetId;
+  return db
+    .prepare('INSERT INTO budgets (trip_id, name, owner_id) VALUES (?, ?, NULL)')
+    .run(tripId, 'Gemeinsames Budget').lastInsertRowid as number;
 }
 
-// Einmalige Migration vom alten Modell (ein manuell eingetragenes Gesamtbudget, optionale
-// Pro-Nutzer-Ziele, trip-weite Kategorie-Ziele) zum neuen Budget-Modell (mehrere Budgets,
-// persönlich oder geteilt, jeweils in Kategorien aufgeteilt – die Gesamtsumme ergibt sich
-// automatisch aus der Summe aller Kategorien aller Budgets). Bestehende Zahlen bleiben erhalten.
+/** Ermittelt das Ziel-Budget für automatisch erzeugte oder zu verknüpfende Ausgaben:
+ *  1. Erstes geteiltes Budget des Urlaubs,
+ *  2. sonst privates Budget der zahlenden Person (vermeidet Geister-Gemeinschaftsbudgets),
+ *  3. sonst Fallback auf das Standard-"Gemeinsame Budget". */
+export function resolveDefaultBudgetForExpense(
+  tripId: number,
+  paidByUserId?: number | null
+): number {
+  const shared = db
+    .prepare('SELECT id FROM budgets WHERE trip_id = ? AND owner_id IS NULL ORDER BY id LIMIT 1')
+    .get(tripId) as { id: number } | undefined;
+
+  if (shared) {
+    return shared.id;
+  }
+
+  if (paidByUserId != null) {
+    const personal = db
+      .prepare('SELECT id FROM budgets WHERE trip_id = ? AND owner_id = ? ORDER BY id LIMIT 1')
+      .get(tripId, paidByUserId) as { id: number } | undefined;
+
+    if (personal) {
+      return personal.id;
+    }
+  }
+
+  return ensureDefaultSharedBudget(tripId);
+}
+
+/** Prüft bei Updates einer verknüpften Ausgabe, ob deren bestehende budget_id weiterhin
+ *  existiert, und fällt andernfalls auf resolveDefaultBudgetForExpense zurück. */
+export function resolveExpenseBudgetId(
+  tripId: number,
+  existingExpenseId: number | null | undefined,
+  paidByUserId?: number | null
+): number {
+  if (existingExpenseId != null) {
+    const existing = db
+      .prepare('SELECT budget_id FROM budget_items WHERE id = ?')
+      .get(existingExpenseId) as { budget_id: number | null } | undefined;
+
+    if (existing?.budget_id != null) {
+      const validBudget = db
+        .prepare('SELECT id FROM budgets WHERE id = ? AND trip_id = ?')
+        .get(existing.budget_id, tripId);
+
+      if (validBudget) {
+        return existing.budget_id;
+      }
+    }
+  }
+
+  return resolveDefaultBudgetForExpense(tripId, paidByUserId);
+}
+
+// Einmalige Migration vom ältesten Budget-Modell (budget_targets / budget_category_targets)
+// direkt auf budgets.target_amount.
 if (hasTable('budget_targets')) {
   const migrateBudgets = db.transaction(() => {
     const targets = db.prepare('SELECT * FROM budget_targets').all() as {
@@ -748,13 +769,7 @@ if (hasTable('budget_targets')) {
       : [];
 
     const insertBudget = db.prepare(
-      'INSERT INTO budgets (trip_id, name, owner_id) VALUES (?, ?, ?)'
-    );
-    // upsert statt plain insert: "Sonstiges" kann sowohl aus den alten Kategorie-Zielen als auch
-    // aus dem Rundungs-/Rest-Betrag stammen – beide Werte müssen sich addieren statt zu kollidieren.
-    const insertAllocation = db.prepare(
-      `INSERT INTO budget_allocations (budget_id, category, amount) VALUES (?, ?, ?)
-       ON CONFLICT(budget_id, category) DO UPDATE SET amount = amount + excluded.amount`
+      'INSERT INTO budgets (trip_id, name, owner_id, target_amount) VALUES (?, ?, ?, ?)'
     );
     const usernameOf = (id: number) =>
       (
@@ -764,35 +779,23 @@ if (hasTable('budget_targets')) {
 
     for (const target of targets) {
       if (target.owner_id === null) {
-        // Geteiltes Ziel: alte trip-weite Kategorie-Ziele werden zu Kategorien dieses Budgets;
-        // eine Differenz zum ehemals manuell eingetragenen Gesamtbetrag landet in "Sonstiges",
-        // damit der Zahlenwert nicht verloren geht.
-        const budgetId = insertBudget.run(target.trip_id, 'Gemeinsames Budget', null)
-          .lastInsertRowid as number;
-        const tripCategoryTargets = categoryTargets.filter(
-          (categoryTarget) => categoryTarget.trip_id === target.trip_id
+        const allocatedSum = categoryTargets
+          .filter((categoryTarget) => categoryTarget.trip_id === target.trip_id)
+          .reduce((sum, categoryTarget) => sum + categoryTarget.amount, 0);
+        const totalTarget = Math.max(target.amount, allocatedSum);
+        insertBudget.run(
+          target.trip_id,
+          'Gemeinsames Budget',
+          null,
+          totalTarget > 0 ? totalTarget : null
         );
-
-        for (const categoryTarget of tripCategoryTargets) {
-          insertAllocation.run(budgetId, categoryTarget.category, categoryTarget.amount);
-        }
-
-        const allocatedSum = tripCategoryTargets.reduce(
-          (sum, categoryTarget) => sum + categoryTarget.amount,
-          0
-        );
-        const remainder = target.amount - allocatedSum;
-
-        if (remainder > 0) {
-          insertAllocation.run(budgetId, 'Sonstiges', remainder);
-        }
       } else if (target.amount > 0) {
-        const budgetId = insertBudget.run(
+        insertBudget.run(
           target.trip_id,
           `Persönliches Budget (${usernameOf(target.owner_id)})`,
-          target.owner_id
-        ).lastInsertRowid as number;
-        insertAllocation.run(budgetId, 'Sonstiges', target.amount);
+          target.owner_id,
+          target.amount
+        );
       }
     }
 
@@ -802,32 +805,30 @@ if (hasTable('budget_targets')) {
   migrateBudgets();
 }
 
-// Für jeden Urlaub sicherstellen, dass ein geteiltes Budget mit den Standardkategorien existiert
-// (frisch angelegte Urlaube sowie ggf. eben migrierte Urlaube ohne geteiltes Ziel).
+// Für Urlaube ganz ohne Budget einmalig das Standard-"Gemeinsame Budget" anlegen
+// (Urlaube mit ausschließlich privaten Budgets bleiben unberührt).
 const allTrips = db.prepare('SELECT id FROM trips').all() as { id: number }[];
-const sharedBudgetIdByTrip = new Map<number, number>();
+const countBudgetsByTripStmt = db.prepare('SELECT COUNT(*) as cnt FROM budgets WHERE trip_id = ?');
 
 for (const trip of allTrips) {
-  sharedBudgetIdByTrip.set(trip.id, ensureDefaultSharedBudget(trip.id));
+  const { cnt } = countBudgetsByTripStmt.get(trip.id) as { cnt: number };
+
+  if (cnt === 0) {
+    ensureDefaultSharedBudget(trip.id);
+  }
 }
 
-// Bugfix-Backfill (Batch 11): Vor diesem Fix wurden automatisch aus Unterkunft-/Reise-Einträgen
-// erzeugte Ausgaben ohne budget_id angelegt und nur über den zufällig gleichen Kategorienamen in
-// der Kategorien-Visualisierung "erraten" – das brach z. B. sobald ein zweites geteiltes Budget
-// existierte. Bereits bestehende Alt-Zeilen werden hier einmalig nachträglich verknüpft.
+// Bugfix-Backfill (Batch 11): Automatisch aus Unterkunft-/Reise-Einträgen erzeugte Alt-Ausgaben
+// ohne budget_id nachträglich verknüpfen.
 const orphanedAutoExpenses = db
   .prepare(
-    "SELECT id, trip_id FROM budget_items WHERE budget_id IS NULL AND note LIKE 'Automatisch%'"
+    "SELECT id, trip_id, paid_by_user_id FROM budget_items WHERE trip_id IS NOT NULL AND budget_id IS NULL AND note LIKE 'Automatisch%'"
   )
-  .all() as { id: number; trip_id: number }[];
+  .all() as { id: number; trip_id: number; paid_by_user_id: number | null }[];
 const linkAutoExpense = db.prepare('UPDATE budget_items SET budget_id = ? WHERE id = ?');
 
 for (const row of orphanedAutoExpenses) {
-  const budgetId = sharedBudgetIdByTrip.get(row.trip_id);
-
-  if (budgetId) {
-    linkAutoExpense.run(budgetId, row.id);
-  }
+  linkAutoExpense.run(resolveDefaultBudgetForExpense(row.trip_id, row.paid_by_user_id), row.id);
 }
 
 // Datei-Anhänge (Tickets/Dokumente, siehe routes/attachments.ts): polymorphe Referenz analog zu
@@ -883,15 +884,16 @@ export function purgeAttachmentsForEntities(domain: string, entityIds: number[])
     domain,
     ...entityIds
   );
-  const deleteUploadStmt = db.prepare('DELETE FROM uploads WHERE filename = ?');
+
+  if (hasTable('uploads')) {
+    const deleteUploadStmt = db.prepare('DELETE FROM uploads WHERE filename = ?');
+
+    for (const row of rows) {
+      deleteUploadStmt.run(row.filename);
+    }
+  }
 
   for (const row of rows) {
-    try {
-      deleteUploadStmt.run(row.filename);
-    } catch {
-      // Ignorieren falls uploads-Tabelle noch nicht existiert
-    }
-
     try {
       fs.unlinkSync(path.join(uploadsDir, row.filename));
     } catch {
@@ -2455,6 +2457,135 @@ const migrateCalendarLinks800 = db.transaction(() => {
 });
 
 migrateCalendarLinks800();
+
+// Einmalige Budget-Vereinfachung (#694, gated auf hasTable('budget_allocations')):
+// 1. Zielbeträge aus budget_allocations auf budgets.target_amount retten (sofern noch NULL).
+// 2. budget_allocations droppen.
+// 3. Alt-Standardkategorien auf die 8 Kern-Kategorien konsolidieren (Reise-Etappen mit
+//    'Transport' -> 'An- & Abreise'; benutzerdefinierte Custom-Kategorien bleiben unangetastet).
+// 4. Verwaiste budget_items (budget_id IS NULL, aktiv wie Papierkorb) einem Budget zuordnen.
+if (hasTable('budget_allocations')) {
+  const CATEGORY_CONSOLIDATION_MAP: Record<string, string> = {
+    'flug & anreise': 'An- & Abreise',
+    transport: 'Mobilität vor Ort',
+    'mietwagen & roller': 'Mobilität vor Ort',
+    'tanken & laden': 'Mobilität vor Ort',
+    'maut & vignetten': 'Mobilität vor Ort',
+    'parken & stellplatz': 'Mobilität vor Ort',
+    'nachtleben & bars': 'Essen & Trinken',
+    'aktivitäten & spaß': 'Aktivitäten & Ausflüge',
+    'kultur & sehenswürdigkeiten': 'Aktivitäten & Ausflüge',
+    'tickets & events': 'Aktivitäten & Ausflüge',
+    'natur & nationalparks': 'Aktivitäten & Ausflüge',
+    'strand & wasser': 'Aktivitäten & Ausflüge',
+    'wellness & entspannung': 'Aktivitäten & Ausflüge',
+    'shopping & mode': 'Shopping & Souvenirs',
+    souvenirs: 'Shopping & Souvenirs',
+    'ausrüstung & outdoor': 'Shopping & Souvenirs',
+    'gesundheit & apotheke': 'Sonstiges',
+    'kurtaxe & gebühren': 'Sonstiges',
+    trinkgelder: 'Sonstiges',
+    'sim-karte & internet': 'Sonstiges',
+    'versicherungen & schutz': 'Sonstiges',
+    'wäsche & reinigung': 'Sonstiges',
+  };
+
+  const migrateBudgetSimplification694 = db.transaction(() => {
+    // 1. Zielbeträge retten (Standard-0€-Allokationen belassen target_amount bei NULL)
+    db.exec(`
+      UPDATE budgets
+      SET target_amount = (
+        SELECT SUM(amount)
+        FROM budget_allocations
+        WHERE budget_id = budgets.id
+      )
+      WHERE target_amount IS NULL
+        AND COALESCE((SELECT SUM(amount) FROM budget_allocations WHERE budget_id = budgets.id), 0) > 0
+    `);
+
+    // 2. budget_allocations droppen
+    db.exec('DROP TABLE budget_allocations');
+
+    // 3a. Reise-Etappen (ideas.role IS NOT NULL) mit 'Transport' -> 'An- & Abreise'
+    db.exec(`
+      UPDATE budget_items
+      SET category = 'An- & Abreise'
+      WHERE LOWER(TRIM(COALESCE(category, ''))) = 'transport'
+        AND (
+          id IN (SELECT budget_expense_id FROM ideas WHERE role IS NOT NULL AND budget_expense_id IS NOT NULL)
+          OR id IN (
+            SELECT el.budget_expense_id
+            FROM excursion_legs el
+            JOIN ideas i ON i.id = el.idea_id
+            WHERE i.role IS NOT NULL AND el.budget_expense_id IS NOT NULL
+          )
+        )
+    `);
+
+    // 3b. Alle übrigen Alt-Standardkategorien auf budget_items konsolidieren
+    const updateCategoryStmt = db.prepare(
+      "UPDATE budget_items SET category = ? WHERE LOWER(TRIM(COALESCE(category, ''))) = ?"
+    );
+
+    for (const [legacyLower, targetCategory] of Object.entries(CATEGORY_CONSOLIDATION_MAP)) {
+      updateCategoryStmt.run(targetCategory, legacyLower);
+    }
+
+    // 3c. Unveränderte Auto-Zeilen der wegfallenden Standard-Namen in trip_categories bereinigen
+    const retiredNames = Object.keys(CATEGORY_CONSOLIDATION_MAP);
+    const retiredPlaceholders = retiredNames.map(() => '?').join(',');
+    db.prepare(
+      `DELETE FROM trip_categories
+       WHERE type = 'expense'
+         AND LOWER(TRIM(name)) IN (${retiredPlaceholders})
+         AND icon IS NULL
+         AND emoji IS NULL
+         AND color IS NULL
+         AND (default_name IS NULL OR LOWER(TRIM(default_name)) = LOWER(TRIM(name)))`
+    ).run(...retiredNames);
+
+    // Ziel-Kategorien in trip_categories ergänzen, sofern genutzt und noch nicht vorhanden
+    const usedCategories = db
+      .prepare(
+        `SELECT DISTINCT trip_id, category
+         FROM budget_items
+         WHERE trip_id IS NOT NULL AND category IS NOT NULL AND TRIM(category) != ''`
+      )
+      .all() as { trip_id: number; category: string }[];
+    const hasTripCategoryStmt = db.prepare(
+      `SELECT 1 FROM trip_categories WHERE trip_id = ? AND type = 'expense' AND LOWER(name) = LOWER(?) LIMIT 1`
+    );
+    const insertTripCategoryStmt = db.prepare(
+      `INSERT OR IGNORE INTO trip_categories (trip_id, type, name, default_name, is_hidden)
+       VALUES (?, 'expense', ?, ?, 0)`
+    );
+
+    for (const row of usedCategories) {
+      const standardTarget = findStandardCategory('expense', row.category);
+
+      if (standardTarget && !hasTripCategoryStmt.get(row.trip_id, standardTarget)) {
+        insertTripCategoryStmt.run(row.trip_id, standardTarget, standardTarget);
+      }
+    }
+
+    // 4. Verwaiste budget_items (aktiv wie im Papierkorb) einem Budget zuordnen
+    const orphanedItems = db
+      .prepare(
+        'SELECT id, trip_id, paid_by_user_id FROM budget_items WHERE trip_id IS NOT NULL AND budget_id IS NULL'
+      )
+      .all() as { id: number; trip_id: number; paid_by_user_id: number | null }[];
+    const assignBudgetStmt = db.prepare('UPDATE budget_items SET budget_id = ? WHERE id = ?');
+
+    for (const item of orphanedItems) {
+      assignBudgetStmt.run(
+        resolveDefaultBudgetForExpense(item.trip_id, item.paid_by_user_id),
+        item.id
+      );
+    }
+  });
+
+  migrateBudgetSimplification694();
+}
 
 /**
  * Leert alle Anwendungs-Tabellen in der Datenbank und setzt Auto-Inkrement-Sequenzen zurück.
