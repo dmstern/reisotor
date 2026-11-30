@@ -377,6 +377,19 @@ describe('useExcursionsFilter', () => {
     expect(groups[1].iconGroup).toBe('formFields');
     expect(groups[2].items.map((item) => item.spot.title)).toEqual(['Abgehakter Strand']);
     expect(groups[2].iconGroup).toBe('actions');
+
+    filter.spotGroupBy.value = 'none';
+    const ungrouped = filter.spotGroups.value;
+    expect(ungrouped.length).toBe(1);
+    expect(ungrouped[0].category).toBe('');
+    expect(ungrouped[0].items.map((item) => item.spot.title)).toEqual([
+      'Abgehakter Strand',
+      'Geplantes Museum',
+      'Offener Aussichtspunkt',
+    ]);
+
+    filter.searchQuery.value = 'nicht-vorhanden';
+    expect(filter.spotGroups.value).toEqual([]);
   });
 
   it('lädt Präferenzen aus der DB, respektiert explizite Route-Query-Filter und speichert Änderungen debounced', async () => {

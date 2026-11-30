@@ -387,7 +387,7 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}): P
 
     if (method === 'PUT' && body && typeof body === 'object') {
       const VALID_VIEW_MODES = new Set<SpotViewMode>(['cards', 'list']);
-      const VALID_GROUP_BY = new Set<SpotGroupBy>(['category', 'status']);
+      const VALID_GROUP_BY = new Set<SpotGroupBy>(['none', 'category', 'status']);
       const VALID_SORT_MODES = new Set<SpotSortMode>(['date', 'alpha', 'likes', 'distance']);
       const VALID_STATUS_FILTERS = new Set<SpotStatusFilter>(['planned', 'unplanned', 'done']);
       const VALID_TOUR_ROLE_FILTERS = new Set<SpotTourRoleFilter>([

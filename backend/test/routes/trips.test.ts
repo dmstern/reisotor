@@ -597,12 +597,13 @@ describe('trips routes', () => {
         spots_tour_role_filter: [],
       });
 
-      // Second partial update preserves earlier fields
+      // Second partial update preserves earlier fields and supports 'none' grouping
       const secondPut = await app.inject({
         method: 'PUT',
         url: `/api/trips/${tripId}/preferences`,
         headers: { cookie },
         payload: {
+          spots_group_by: 'none',
           spots_sort_mode: 'likes',
           spots_status_filter: ['planned', 'done'],
           spots_tour_role_filter: ['excursion'],
@@ -611,7 +612,7 @@ describe('trips routes', () => {
       expect(secondPut.statusCode).toBe(200);
       expect(secondPut.json()).toEqual({
         spots_view_mode: 'list',
-        spots_group_by: 'status',
+        spots_group_by: 'none',
         spots_sort_mode: 'likes',
         spots_category_filter: ['Strand', 'Kulinarik'],
         spots_status_filter: ['planned', 'done'],

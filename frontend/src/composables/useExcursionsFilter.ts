@@ -59,6 +59,7 @@ export const STATUS_GROUP_ORDER: readonly SpotStatusFilter[] = ['planned', 'unpl
 export const SPOT_GROUP_BY_OPTIONS: readonly { value: SpotGroupBy; label: string }[] = [
   { value: 'category', label: 'Kategorie' },
   { value: 'status', label: 'Status' },
+  { value: 'none', label: 'Keine' },
 ];
 
 export const CATEGORY_GROUP_ORDER = [...new Set(['Unterkunft', ...SPOT_CATEGORY_SUGGESTIONS])];
@@ -66,7 +67,7 @@ export const CATEGORY_GROUP_ORDER = [...new Set(['Unterkunft', ...SPOT_CATEGORY_
 const PREFERENCES_SAVE_DEBOUNCE_MS = 200;
 
 const VALID_VIEW_MODES = new Set<SpotViewMode>(['cards', 'list']);
-const VALID_GROUP_BY_MODES = new Set<SpotGroupBy>(['category', 'status']);
+const VALID_GROUP_BY_MODES = new Set<SpotGroupBy>(['none', 'category', 'status']);
 const VALID_SORT_MODES = new Set<SpotSortMode>(['date', 'alpha', 'likes', 'distance']);
 
 function isValidPreferencesPayload(raw: unknown): raw is TripUserPreferences {
@@ -697,8 +698,15 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       }
     } else {
       for (const item of filteredSpotItems.value) {
-        const keys =
-          spotGroupBy.value === 'status' ? [itemPrimaryStatus(item)] : [itemCategory(item)];
+        let keys: string[];
+
+        if (spotGroupBy.value === 'none') {
+          keys = ['all'];
+        } else if (spotGroupBy.value === 'status') {
+          keys = [itemPrimaryStatus(item)];
+        } else {
+          keys = [itemCategory(item)];
+        }
 
         for (const key of keys) {
           const list = groups.get(key) ?? [];
@@ -775,6 +783,24 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
           excursion,
         };
       });
+    }
+
+    if (spotGroupBy.value === 'none') {
+      const allItems = groups.get('all') ?? [];
+
+      if (!allItems.length) {
+        return [];
+      }
+
+      return [
+        {
+          category: '',
+          iconDef: ACTION_ICONS.off,
+          iconGroup: 'actions' as IconGroup,
+          items: allItems,
+          excursion: null as Excursion | null,
+        },
+      ];
     }
 
     if (spotGroupBy.value === 'status') {

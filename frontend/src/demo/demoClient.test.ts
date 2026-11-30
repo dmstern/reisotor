@@ -523,14 +523,14 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
       method: 'PUT',
       body: JSON.stringify({
         spots_view_mode: 'list',
-        spots_group_by: 'status',
+        spots_group_by: 'none',
         spots_status_filter: ['planned'],
       }),
     });
 
     expect(updated).toEqual({
       spots_view_mode: 'list',
-      spots_group_by: 'status',
+      spots_group_by: 'none',
       spots_sort_mode: 'date',
       spots_category_filter: [],
       spots_status_filter: ['planned'],

@@ -48,7 +48,7 @@ interface TripStats {
 }
 
 type SpotsViewMode = 'cards' | 'list';
-type SpotsGroupBy = 'category' | 'status';
+type SpotsGroupBy = 'none' | 'category' | 'status';
 type SpotsSortMode = 'date' | 'alpha' | 'likes' | 'distance';
 type SpotsStatusFilter = 'planned' | 'unplanned' | 'done';
 type SpotsTourRoleFilter = 'excursion' | 'arrival' | 'departure' | 'onward';
@@ -72,7 +72,7 @@ interface TripUserPreferencesRow {
 }
 
 const VALID_VIEW_MODES = new Set<SpotsViewMode>(['cards', 'list']);
-const VALID_GROUP_BY_MODES = new Set<SpotsGroupBy>(['category', 'status']);
+const VALID_GROUP_BY_MODES = new Set<SpotsGroupBy>(['none', 'category', 'status']);
 const VALID_SORT_MODES = new Set<SpotsSortMode>(['date', 'alpha', 'likes', 'distance']);
 const VALID_STATUS_FILTERS = new Set<SpotsStatusFilter>(['planned', 'unplanned', 'done']);
 const VALID_TOUR_ROLE_FILTERS = new Set<SpotsTourRoleFilter>([

@@ -187,6 +187,13 @@ describe('SearchFilterBar', () => {
     statusOption?.click();
     expect(onUpdateGroupBy).toHaveBeenCalledWith('status');
 
+    const noneOption = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.dropdown-item')
+    ).find((item) => item.textContent?.trim() === 'Keine');
+    expect(noneOption).toBeDefined();
+    noneOption?.click();
+    expect(onUpdateGroupBy).toHaveBeenCalledWith('none');
+
     cleanUp();
   });
 
@@ -195,6 +202,19 @@ describe('SearchFilterBar', () => {
       showSpotDisplayOptions: true,
       spotGroupBy: 'status',
       spotViewMode: 'list',
+    });
+
+    const badge = container.querySelector('.active-badge');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toBe('1');
+    cleanUp();
+  });
+
+  it('counts spotGroupBy none in totalActiveCount when showSpotDisplayOptions is true', () => {
+    const { container, cleanUp } = mountBar({
+      showSpotDisplayOptions: true,
+      spotGroupBy: 'none',
+      spotViewMode: 'cards',
     });
 
     const badge = container.querySelector('.active-badge');

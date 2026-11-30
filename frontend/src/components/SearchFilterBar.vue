@@ -37,6 +37,7 @@ const SORT_SHORT_LABELS: Record<SpotSortMode, string> = {
 };
 
 const GROUP_BY_SHORT_LABELS: Record<SpotGroupBy, string> = {
+  none: 'Keine',
   category: 'Kategorie',
   status: 'Status',
 };
@@ -416,6 +417,16 @@ function clearFilters() {
                   trailing-icon-group="actions"
                   :trailing-icon-size="14"
                   @click="selectGroupBy('status')"
+                />
+                <DropdownMenuItem
+                  label="Keine"
+                  :icon="ACTION_ICONS.off"
+                  icon-group="actions"
+                  :active="spotGroupBy === 'none'"
+                  :trailing-icon="spotGroupBy === 'none' ? ACTION_ICONS.done : undefined"
+                  trailing-icon-group="actions"
+                  :trailing-icon-size="14"
+                  @click="selectGroupBy('none')"
                 />
               </Accordion>
             </div>

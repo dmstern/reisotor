@@ -1928,7 +1928,7 @@ onUnmounted(() => {
 
           <!-- Sticky Category Nav Bar (#144, #446) -->
           <ExcursionCategoryNav
-            v-if="groupMode === 'category'"
+            v-if="groupMode === 'category' && spotGroupBy !== 'none'"
             :spot-groups="spotGroups"
             :active-category="activeCategory"
             :is-stuck="isCategoryNavStuck"
@@ -2068,7 +2068,7 @@ onUnmounted(() => {
                     'is-tour-group': !!grp.excursion,
                   }"
                   v-for="grp in spotGroups"
-                  :key="grp.category"
+                  :key="grp.category || 'ungrouped'"
                 >
                   <ExcursionCard
                     v-if="grp.excursion"
@@ -2085,7 +2085,11 @@ onUnmounted(() => {
                     @open="onExcursionCardOpen(grp.excursion)"
                   />
                   <template v-else>
-                    <h3 class="category-heading" :ref="(el) => setCategoryRef(grp.category, el)">
+                    <h3
+                      v-if="groupMode !== 'category' || spotGroupBy !== 'none'"
+                      class="category-heading"
+                      :ref="(el) => setCategoryRef(grp.category, el)"
+                    >
                       <AppIcon
                         :icon="grp.iconDef"
                         :group="grp.iconGroup ?? 'categories'"

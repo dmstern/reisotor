@@ -780,7 +780,7 @@ export interface NotificationItem {
 }
 
 export type SpotViewMode = 'cards' | 'list';
-export type SpotGroupBy = 'category' | 'status';
+export type SpotGroupBy = 'none' | 'category' | 'status';
 export type SpotSortMode = 'alpha' | 'likes' | 'date' | 'distance';
 export type SpotStatusFilter = 'planned' | 'unplanned' | 'done';
 export type SpotTourRoleFilter = 'excursion' | 'arrival' | 'departure' | 'onward';
