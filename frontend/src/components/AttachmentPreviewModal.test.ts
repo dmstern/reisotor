@@ -145,7 +145,7 @@ describe('AttachmentPreviewModal', () => {
       })
     );
     await nextTick();
-    expect(track.style.transform).toBe('translateX(calc(-100% + -60px))');
+    expect(track.style.transform).toBe('translateX(calc(-100% - 60px))');
     expect(track.style.transition).toBe('none');
 
     // Release swipe
