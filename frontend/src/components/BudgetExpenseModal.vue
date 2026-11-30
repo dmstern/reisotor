@@ -559,7 +559,7 @@ async function handleDelete() {
         >
           <option value="" disabled hidden>Budget wählen …</option>
           <option v-for="pot in budgetStore.budgets" :key="pot.id" :value="String(pot.id)">
-            {{ pot.name }} ({{ budgetStore.budgetLabel(pot) }})
+            {{ budgetStore.budgetOptionLabel(pot) }}
           </option>
         </Select>
       </FormField>

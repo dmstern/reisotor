@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { BudgetExpense } from '../api/types';
 import { useBudgetStore } from '../stores/budget';
+import { useTripStore } from '../stores/trip';
 import { useTripCategoriesStore } from '../stores/tripCategories';
 import EditButton from './EditButton.vue';
 import FilterDropdownMenu, {
@@ -35,6 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'edit', expense: BudgetExpense): void }>();
 
 const store = useBudgetStore();
+const tripStore = useTripStore();
 const tripCategoriesStore = useTripCategoriesStore();
 
 const filterBudgetIds = ref<string[]>([]);
@@ -47,6 +49,29 @@ watch(
   () => props.initialCategory,
   (nextCategory) => {
     filterCategories.value = nextCategory?.trim() ? [nextCategory.trim()] : [];
+  }
+);
+
+watch(
+  () => tripStore.currentTripId,
+  () => {
+    filterBudgetIds.value = [];
+  }
+);
+
+watch(
+  () => store.budgets,
+  (budgets) => {
+    if (filterBudgetIds.value.length === 0) {
+      return;
+    }
+
+    const validIds = new Set(budgets.map((budget) => String(budget.id)));
+    const nextIds = filterBudgetIds.value.filter((id) => validIds.has(id));
+
+    if (nextIds.length !== filterBudgetIds.value.length) {
+      filterBudgetIds.value = nextIds;
+    }
   }
 );
 
@@ -166,11 +191,7 @@ function budgetNameFor(budgetId: number): string | null {
     return null;
   }
 
-  if (found.name === 'Gemeinsames Budget' && store.users.length <= 1) {
-    return 'Hauptbudget';
-  }
-
-  return found.name;
+  return store.budgetDisplayName(found);
 }
 
 const filterSections = computed<FilterDropdownSection[]>(() => {

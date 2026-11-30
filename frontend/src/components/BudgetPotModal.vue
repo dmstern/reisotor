@@ -6,7 +6,7 @@ import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
-import Radio from './primitives/Radio.vue';
+import RadioCard from './primitives/RadioCard.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
@@ -55,17 +55,9 @@ const cancelConfirmButton = ref<ComponentPublicInstance | null>(null);
 
 const isEdit = computed(() => Boolean(props.budget));
 
-const displayBudgetName = computed(() => {
-  if (!props.budget) {
-    return '';
-  }
-
-  if (props.budget.name === 'Gemeinsames Budget' && budgetStore.users.length <= 1) {
-    return 'Hauptbudget';
-  }
-
-  return props.budget.name;
-});
+const displayBudgetName = computed(() =>
+  props.budget ? budgetStore.budgetDisplayName(props.budget) : ''
+);
 
 const modalTitle = computed(() => {
   if (deleteConfirmMode.value) {
@@ -118,10 +110,7 @@ watch(
 
     if (budget) {
       const initial = {
-        name:
-          budget.name === 'Gemeinsames Budget' && budgetStore.users.length <= 1
-            ? 'Hauptbudget'
-            : budget.name,
+        name: budgetStore.budgetDisplayName(budget),
         kind: (budget.owner_id != null ? 'personal' : 'shared') as 'shared' | 'personal',
         target_amount: budget.target_amount != null ? String(budget.target_amount) : '',
       };
@@ -290,9 +279,10 @@ async function confirmDelete() {
     if (deleteStrategy.value === 'move') {
       const destinationId = Number(targetBudgetId.value);
       await budgetStore.removeBudget(props.budget.id, { targetBudgetId: destinationId });
-      const targetName = otherBudgets.value.find(
+      const targetBudget = otherBudgets.value.find(
         (budgetItem) => String(budgetItem.id) === targetBudgetId.value
-      )?.name;
+      );
+      const targetName = targetBudget ? budgetStore.budgetDisplayName(targetBudget) : undefined;
       showToast({
         message: targetName
           ? `Budget gelöscht und Buchungen nach „${targetName}“ verschoben.`
@@ -417,25 +407,19 @@ async function confirmDelete() {
         role="radiogroup"
         aria-label="Umgang mit vorhandenen Buchungen"
       >
-        <label
-          for="budget-delete-move"
-          class="strategy-option"
-          :class="{ 'is-selected': deleteStrategy === 'move' }"
-        >
-          <Radio
-            id="budget-delete-move"
-            v-model="deleteStrategy"
-            name="budgetDeleteStrategy"
-            value="move"
-          />
-          <span class="strategy-copy">
-            <strong>Buchungen verschieben</strong>
-            <span class="strategy-hint">
-              Alle {{ confirmExpenseCount }}
-              {{ confirmExpenseCount === 1 ? 'Buchung' : 'Buchungen' }} bleiben erhalten.
-            </span>
-          </span>
-        </label>
+        <RadioCard
+          id="budget-delete-move"
+          v-model="deleteStrategy"
+          name="budgetDeleteStrategy"
+          value="move"
+          variant="muted"
+          label="Buchungen verschieben"
+          :description="
+            confirmExpenseCount === 1
+              ? 'Die 1 Buchung bleibt erhalten.'
+              : `Alle ${confirmExpenseCount} Buchungen bleiben erhalten.`
+          "
+        />
 
         <FormField
           v-if="deleteStrategy === 'move'"
@@ -451,30 +435,24 @@ async function confirmDelete() {
               :key="budgetItem.id"
               :value="String(budgetItem.id)"
             >
-              {{ budgetItem.name }} ({{ budgetStore.budgetLabel(budgetItem) }})
+              {{ budgetStore.budgetOptionLabel(budgetItem) }}
             </option>
           </Select>
         </FormField>
 
-        <label
-          for="budget-delete-all"
-          class="strategy-option"
-          :class="{ 'is-selected': deleteStrategy === 'delete' }"
-        >
-          <Radio
-            id="budget-delete-all"
-            v-model="deleteStrategy"
-            name="budgetDeleteStrategy"
-            value="delete"
-          />
-          <span class="strategy-copy">
-            <strong>Budget samt aller {{ confirmExpenseCount }} Buchungen endgültig löschen</strong>
-            <span class="strategy-hint">
-              Verknüpfte Einträge behalten ihre Orte, verlieren aber den Budgetposten
-              unwiderruflich.
-            </span>
-          </span>
-        </label>
+        <RadioCard
+          id="budget-delete-all"
+          v-model="deleteStrategy"
+          name="budgetDeleteStrategy"
+          value="delete"
+          variant="muted"
+          :label="
+            confirmExpenseCount === 1
+              ? 'Budget samt der 1 Buchung endgültig löschen'
+              : `Budget samt aller ${confirmExpenseCount} Buchungen endgültig löschen`
+          "
+          description="Verknüpfte Einträge behalten ihre Orte, verlieren aber den Budgetposten unwiderruflich."
+        />
       </div>
 
       <p v-else class="delete-warning">
@@ -535,37 +513,6 @@ async function confirmDelete() {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-}
-
-.strategy-option {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.strategy-option.is-selected {
-  border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
-}
-
-.strategy-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
-  min-width: 0;
-}
-
-.strategy-hint {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  line-height: 1.4;
 }
 
 .target-budget-field {

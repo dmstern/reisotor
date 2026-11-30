@@ -38,11 +38,7 @@ const showCredits = ref(false);
 const showCategories = ref(false);
 const expandedCategoryKey = ref<string | null>(null);
 
-const displayBudgetName = computed(() =>
-  props.budget.name === 'Gemeinsames Budget' && store.users.length <= 1
-    ? 'Hauptbudget'
-    : props.budget.name
-);
+const displayBudgetName = computed(() => store.budgetDisplayName(props.budget));
 
 const summary = computed(() => computeBudgetSummary(props.budget, store.expenses));
 
@@ -202,8 +198,10 @@ function categoryIcon(row: CategoryBreakdownRow) {
     </Accordion>
 
     <div v-if="breakdown.length > 0" class="breakdown-section">
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="xs"
         class="breakdown-toggle"
         :aria-expanded="showCategories"
         :aria-controls="`budget-categories-${budget.id}`"
@@ -218,7 +216,7 @@ function categoryIcon(row: CategoryBreakdownRow) {
           class="toggle-chevron"
           :class="{ 'is-open': showCategories }"
         />
-      </button>
+      </Button>
 
       <Accordion
         :id="`budget-categories-${budget.id}`"
@@ -427,26 +425,21 @@ function categoryIcon(row: CategoryBreakdownRow) {
 }
 
 .breakdown-toggle {
-  display: inline-flex;
-  align-items: center;
   align-self: flex-start;
-  gap: var(--space-xs);
-  border: none;
-  background: transparent;
+  padding-left: 0;
+  padding-right: var(--space-xs);
   color: var(--color-primary-dark);
-  font: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--control-radius-xs);
-  cursor: pointer;
 }
 
 @include can-hover {
-  .breakdown-toggle:hover,
   .breakdown-row-btn:hover {
     background: color-mix(in srgb, var(--color-primary) 8%, transparent);
   }
+}
+
+.breakdown-row-btn:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 
 .breakdown-list {

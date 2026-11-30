@@ -125,6 +125,19 @@ export const useBudgetStore = defineStore('budget', () => {
       : `${userAvatar(budget.owner_id)} ${userName(budget.owner_id)}`;
   }
 
+  function budgetDisplayName(budget: Budget): string {
+    if (budget.name === 'Gemeinsames Budget' && users.value.length <= 1) {
+      return 'Hauptbudget';
+    }
+
+    return budget.name;
+  }
+
+  function budgetOptionLabel(budget: Budget): string {
+    const name = budgetDisplayName(budget);
+    return users.value.length > 1 ? `${name} (${budgetLabel(budget)})` : name;
+  }
+
   // --- Budgets (persönlich oder geteilt) ---
   const sharedBudgets = computed(() => budgets.value.filter((b) => b.owner_id == null));
   const hasMultipleSharedBudgets = computed(() => sharedBudgets.value.length >= 2);
@@ -348,6 +361,8 @@ export const useBudgetStore = defineStore('budget', () => {
     userName,
     userAvatar,
     budgetLabel,
+    budgetDisplayName,
+    budgetOptionLabel,
     budgetTarget,
     grandTotal,
     totalSpent,

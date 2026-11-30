@@ -147,7 +147,6 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
       key: 'tours',
       title: 'Touren',
       icon: TOUR_ROLE_META.excursion.tabler,
-      iconGroup: 'categories',
       mode: 'multi',
       activeCount: props.tourRoleFilter.length,
       options: TOUR_ROLE_OPTIONS.map((role) => ({
