@@ -47,6 +47,170 @@ interface TripStats {
   packing_total: number;
 }
 
+type SpotsViewMode = 'cards' | 'list';
+type SpotsGroupBy = 'none' | 'category' | 'status';
+type SpotsSortMode = 'date' | 'alpha' | 'likes' | 'distance';
+type SpotsStatusFilter = 'planned' | 'unplanned' | 'done';
+type SpotsTourRoleFilter = 'excursion' | 'arrival' | 'departure' | 'onward';
+
+interface TripUserPreferences {
+  spots_view_mode: SpotsViewMode;
+  spots_group_by: SpotsGroupBy;
+  spots_sort_mode: SpotsSortMode;
+  spots_category_filter: string[];
+  spots_status_filter: SpotsStatusFilter[];
+  spots_tour_role_filter: SpotsTourRoleFilter[];
+}
+
+interface TripUserPreferencesRow {
+  spots_view_mode: string;
+  spots_group_by: string;
+  spots_sort_mode: string;
+  spots_category_filter: string;
+  spots_status_filter: string;
+  spots_tour_role_filter: string;
+}
+
+const VALID_VIEW_MODES = new Set<SpotsViewMode>(['cards', 'list']);
+const VALID_GROUP_BY_MODES = new Set<SpotsGroupBy>(['none', 'category', 'status']);
+const VALID_SORT_MODES = new Set<SpotsSortMode>(['date', 'alpha', 'likes', 'distance']);
+const VALID_STATUS_FILTERS = new Set<SpotsStatusFilter>(['planned', 'unplanned', 'done']);
+const VALID_TOUR_ROLE_FILTERS = new Set<SpotsTourRoleFilter>([
+  'excursion',
+  'arrival',
+  'departure',
+  'onward',
+]);
+const MAX_CATEGORY_FILTER_ENTRIES = 100;
+const MAX_CATEGORY_FILTER_LENGTH = 100;
+
+const DEFAULT_TRIP_USER_PREFERENCES: TripUserPreferences = {
+  spots_view_mode: 'cards',
+  spots_group_by: 'category',
+  spots_sort_mode: 'date',
+  spots_category_filter: [],
+  spots_status_filter: [],
+  spots_tour_role_filter: [],
+};
+
+function parseStringArrayJson<T extends string>(raw: string | undefined, allowed?: Set<T>): T[] {
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    const result: T[] = [];
+
+    for (const item of parsed) {
+      if (typeof item !== 'string') {
+        continue;
+      }
+
+      const trimmed = item.trim();
+
+      if (!trimmed) {
+        continue;
+      }
+
+      if (allowed && !allowed.has(trimmed as T)) {
+        continue;
+      }
+
+      if (!result.includes(trimmed as T)) {
+        result.push(trimmed as T);
+      }
+    }
+
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+function normalizePreferencesRow(row: TripUserPreferencesRow | undefined): TripUserPreferences {
+  if (!row) {
+    return {
+      ...DEFAULT_TRIP_USER_PREFERENCES,
+      spots_category_filter: [],
+      spots_status_filter: [],
+      spots_tour_role_filter: [],
+    };
+  }
+
+  return {
+    spots_view_mode: VALID_VIEW_MODES.has(row.spots_view_mode as SpotsViewMode)
+      ? (row.spots_view_mode as SpotsViewMode)
+      : DEFAULT_TRIP_USER_PREFERENCES.spots_view_mode,
+    spots_group_by: VALID_GROUP_BY_MODES.has(row.spots_group_by as SpotsGroupBy)
+      ? (row.spots_group_by as SpotsGroupBy)
+      : DEFAULT_TRIP_USER_PREFERENCES.spots_group_by,
+    spots_sort_mode: VALID_SORT_MODES.has(row.spots_sort_mode as SpotsSortMode)
+      ? (row.spots_sort_mode as SpotsSortMode)
+      : DEFAULT_TRIP_USER_PREFERENCES.spots_sort_mode,
+    spots_category_filter: parseStringArrayJson<string>(row.spots_category_filter),
+    spots_status_filter: parseStringArrayJson<SpotsStatusFilter>(
+      row.spots_status_filter,
+      VALID_STATUS_FILTERS
+    ),
+    spots_tour_role_filter: parseStringArrayJson<SpotsTourRoleFilter>(
+      row.spots_tour_role_filter,
+      VALID_TOUR_ROLE_FILTERS
+    ),
+  };
+}
+
+function validateEnumArray<T extends string>(input: unknown, allowed: Set<T>): T[] | null {
+  if (!Array.isArray(input)) {
+    return null;
+  }
+
+  const deduped: T[] = [];
+
+  for (const item of input) {
+    if (typeof item !== 'string' || !allowed.has(item as T)) {
+      return null;
+    }
+
+    if (!deduped.includes(item as T)) {
+      deduped.push(item as T);
+    }
+  }
+
+  return deduped;
+}
+
+function validateCategoryFilterArray(input: unknown): string[] | null {
+  if (!Array.isArray(input) || input.length > MAX_CATEGORY_FILTER_ENTRIES) {
+    return null;
+  }
+
+  const deduped: string[] = [];
+
+  for (const item of input) {
+    if (typeof item !== 'string') {
+      return null;
+    }
+
+    const trimmed = item.trim();
+
+    if (!trimmed || trimmed.length > MAX_CATEGORY_FILTER_LENGTH) {
+      return null;
+    }
+
+    if (!deduped.includes(trimmed)) {
+      deduped.push(trimmed);
+    }
+  }
+
+  return deduped;
+}
+
 export const tripsRoutes: FastifyPluginAsync = async (app) => {
   const tripMembersStmt = db.prepare(
     `SELECT users.id, users.username, users.avatar FROM users
@@ -631,9 +795,146 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         db.prepare(
           'UPDATE packing_items SET owner_id = NULL WHERE trip_id = ? AND owner_id = ?'
         ).run(tripId, targetUserId);
+        db.prepare('DELETE FROM trip_user_preferences WHERE trip_id = ? AND user_id = ?').run(
+          tripId,
+          targetUserId
+        );
       })();
       recordActivity(tripId, 'members', targetUserId, 'member_removed', req.session.userId!);
       return reply.code(204).send();
+    }
+  );
+
+  // Nutzer- und urlaubsspezifische Darstellungs- & Filter-Präferenzen für die Spots-Liste (#928)
+  const selectPreferencesStmt = db.prepare(
+    `SELECT spots_view_mode, spots_group_by, spots_sort_mode,
+            spots_category_filter, spots_status_filter, spots_tour_role_filter
+     FROM trip_user_preferences
+     WHERE trip_id = ? AND user_id = ?`
+  );
+  const upsertPreferencesStmt = db.prepare(
+    `INSERT INTO trip_user_preferences (
+       trip_id, user_id, spots_view_mode, spots_group_by, spots_sort_mode,
+       spots_category_filter, spots_status_filter, spots_tour_role_filter, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+     ON CONFLICT(trip_id, user_id) DO UPDATE SET
+       spots_view_mode = excluded.spots_view_mode,
+       spots_group_by = excluded.spots_group_by,
+       spots_sort_mode = excluded.spots_sort_mode,
+       spots_category_filter = excluded.spots_category_filter,
+       spots_status_filter = excluded.spots_status_filter,
+       spots_tour_role_filter = excluded.spots_tour_role_filter,
+       updated_at = datetime('now')`
+  );
+
+  app.get<{ Params: { id: string } }>('/trips/:id/preferences', async (req, reply) => {
+    if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+      return;
+    }
+
+    const tripId = Number(req.params.id);
+    const userId = req.session.userId!;
+    const row = selectPreferencesStmt.get(tripId, userId) as TripUserPreferencesRow | undefined;
+    return normalizePreferencesRow(row);
+  });
+
+  app.put<{ Params: { id: string }; Body: Partial<Record<keyof TripUserPreferences, unknown>> }>(
+    '/trips/:id/preferences',
+    async (req, reply) => {
+      if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+        return;
+      }
+
+      const tripId = Number(req.params.id);
+      const userId = req.session.userId!;
+      const body = req.body;
+
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return reply.code(400).send({ error: 'Ungültiger Request-Body' });
+      }
+
+      const existingRow = selectPreferencesStmt.get(tripId, userId) as
+        TripUserPreferencesRow | undefined;
+      const merged = normalizePreferencesRow(existingRow);
+
+      if (body.spots_view_mode !== undefined) {
+        if (
+          typeof body.spots_view_mode !== 'string' ||
+          !VALID_VIEW_MODES.has(body.spots_view_mode as SpotsViewMode)
+        ) {
+          return reply.code(400).send({ error: 'Ungültiger Wert für spots_view_mode' });
+        }
+
+        merged.spots_view_mode = body.spots_view_mode as SpotsViewMode;
+      }
+
+      if (body.spots_group_by !== undefined) {
+        if (
+          typeof body.spots_group_by !== 'string' ||
+          !VALID_GROUP_BY_MODES.has(body.spots_group_by as SpotsGroupBy)
+        ) {
+          return reply.code(400).send({ error: 'Ungültiger Wert für spots_group_by' });
+        }
+
+        merged.spots_group_by = body.spots_group_by as SpotsGroupBy;
+      }
+
+      if (body.spots_sort_mode !== undefined) {
+        if (
+          typeof body.spots_sort_mode !== 'string' ||
+          !VALID_SORT_MODES.has(body.spots_sort_mode as SpotsSortMode)
+        ) {
+          return reply.code(400).send({ error: 'Ungültiger Wert für spots_sort_mode' });
+        }
+
+        merged.spots_sort_mode = body.spots_sort_mode as SpotsSortMode;
+      }
+
+      if (body.spots_category_filter !== undefined) {
+        const validatedCategories = validateCategoryFilterArray(body.spots_category_filter);
+
+        if (!validatedCategories) {
+          return reply.code(400).send({ error: 'Ungültiger Wert für spots_category_filter' });
+        }
+
+        merged.spots_category_filter = validatedCategories;
+      }
+
+      if (body.spots_status_filter !== undefined) {
+        const validatedStatuses = validateEnumArray(body.spots_status_filter, VALID_STATUS_FILTERS);
+
+        if (!validatedStatuses) {
+          return reply.code(400).send({ error: 'Ungültiger Wert für spots_status_filter' });
+        }
+
+        merged.spots_status_filter = validatedStatuses;
+      }
+
+      if (body.spots_tour_role_filter !== undefined) {
+        const validatedTourRoles = validateEnumArray(
+          body.spots_tour_role_filter,
+          VALID_TOUR_ROLE_FILTERS
+        );
+
+        if (!validatedTourRoles) {
+          return reply.code(400).send({ error: 'Ungültiger Wert für spots_tour_role_filter' });
+        }
+
+        merged.spots_tour_role_filter = validatedTourRoles;
+      }
+
+      upsertPreferencesStmt.run(
+        tripId,
+        userId,
+        merged.spots_view_mode,
+        merged.spots_group_by,
+        merged.spots_sort_mode,
+        JSON.stringify(merged.spots_category_filter),
+        JSON.stringify(merged.spots_status_filter),
+        JSON.stringify(merged.spots_tour_role_filter)
+      );
+
+      return merged;
     }
   );
 };

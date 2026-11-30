@@ -139,6 +139,41 @@ export function computePopoverPosition(
   };
 }
 
+function resolveMenuDimensions(
+  menuEl: HTMLElement | null,
+  config: ObservePopoverPositionConfig
+): { width: number | undefined; height: number | undefined } {
+  if (!menuEl) {
+    return { width: config.menuWidth, height: config.menuHeight };
+  }
+
+  const menuRect =
+    typeof menuEl.getBoundingClientRect === 'function' ? menuEl.getBoundingClientRect() : null;
+  const layoutWidth = menuEl.offsetWidth ?? 0;
+  const layoutHeight = Math.max(menuEl.offsetHeight ?? 0, menuEl.scrollHeight ?? 0);
+
+  // offsetWidth/offsetHeight/scrollHeight ignorieren CSS-Transforms (z. B. scaleY(0.68) der
+  // PickerMenu-Öffnungsanimation), sodass die finale unskalierte Größe schon beim ersten Öffnen
+  // korrekt in die Viewport-Klemmung eingeht (Fallback auf getBoundingClientRect für Test-Mocks).
+  let width = config.menuWidth;
+
+  if (layoutWidth > 0) {
+    width = layoutWidth;
+  } else if (menuRect && menuRect.width > 0) {
+    width = Math.round(menuRect.width);
+  }
+
+  let height = config.menuHeight;
+
+  if (layoutHeight > 0) {
+    height = layoutHeight;
+  } else if (menuRect && menuRect.height > 0) {
+    height = Math.round(menuRect.height);
+  }
+
+  return { width, height };
+}
+
 /**
  * Beobachtet Trigger und geöffnetes Popover-Menü (via ResizeObserver sowie Scroll-/Resize-Events)
  * und führt die Position bei Größenänderungen (z. B. Auf-/Zuklappen von Sektionen) automatisch nach.
@@ -163,14 +198,7 @@ export function observePopoverPosition(config: ObservePopoverPositionConfig): ()
       observedMenuEl = menuEl;
     }
 
-    const menuRect =
-      menuEl && typeof menuEl.getBoundingClientRect === 'function'
-        ? menuEl.getBoundingClientRect()
-        : null;
-    const measuredWidth =
-      menuRect && menuRect.width > 0 ? Math.round(menuRect.width) : config.menuWidth;
-    const measuredHeight =
-      menuRect && menuRect.height > 0 ? Math.round(menuRect.height) : config.menuHeight;
+    const { width: measuredWidth, height: measuredHeight } = resolveMenuDimensions(menuEl, config);
 
     const coords = computePopoverPosition(triggerEl, {
       ...config,

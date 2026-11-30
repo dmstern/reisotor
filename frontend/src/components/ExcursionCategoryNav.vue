@@ -2,28 +2,36 @@
 import type { ComponentPublicInstance } from 'vue';
 import type { Excursion } from '../api/types';
 import type { IconDef } from '../utils/icon';
+import type { IconGroup } from '../stores/iconStyle';
 import AppIcon from './AppIcon.vue';
 import PagerButton from './primitives/PagerButton.vue';
 
 export interface SpotGroupNavOption {
   category: string;
   iconDef: IconDef;
+  iconGroup?: IconGroup;
   excursion: Excursion | null;
 }
 
-defineProps<{
-  spotGroups: SpotGroupNavOption[];
-  activeCategory: string | null;
-  isStuck: boolean;
-  underlineLeft: number;
-  underlineWidth: number;
-  canScrollLeft: boolean;
-  canScrollRight: boolean;
-  groupIconColor?: (grp: SpotGroupNavOption) => string | undefined;
-  setSentinelRef?: (el: Element | ComponentPublicInstance | null) => void;
-  setNavRef?: (el: Element | ComponentPublicInstance | null) => void;
-  setNavItemRef?: (cat: string, el: Element | ComponentPublicInstance | null) => void;
-}>();
+withDefaults(
+  defineProps<{
+    spotGroups: SpotGroupNavOption[];
+    activeCategory: string | null;
+    isStuck: boolean;
+    underlineLeft: number;
+    underlineWidth: number;
+    canScrollLeft: boolean;
+    canScrollRight: boolean;
+    ariaLabel?: string;
+    groupIconColor?: (grp: SpotGroupNavOption) => string | undefined;
+    setSentinelRef?: (el: Element | ComponentPublicInstance | null) => void;
+    setNavRef?: (el: Element | ComponentPublicInstance | null) => void;
+    setNavItemRef?: (cat: string, el: Element | ComponentPublicInstance | null) => void;
+  }>(),
+  {
+    ariaLabel: 'Zu Gruppe springen',
+  }
+);
 
 const emit = defineEmits<{
   (e: 'selectCategory', category: string): void;
@@ -38,7 +46,7 @@ const emit = defineEmits<{
     <nav
       class="category-nav"
       :class="{ 'fade-left': canScrollLeft, 'fade-right': canScrollRight }"
-      aria-label="Zu Kategorie springen"
+      :aria-label="ariaLabel"
       :ref="setNavRef"
       @scroll="emit('updateNavArrows')"
     >
@@ -56,7 +64,7 @@ const emit = defineEmits<{
           <AppIcon
             class="category-nav-icon"
             :icon="grp.iconDef"
-            group="categories"
+            :group="grp.iconGroup ?? 'categories'"
             :active="activeCategory === grp.category"
             :color="groupIconColor ? groupIconColor(grp) : undefined"
           />

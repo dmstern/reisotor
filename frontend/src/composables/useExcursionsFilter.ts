@@ -1,6 +1,25 @@
-import { ref, computed, watch, nextTick, type Ref, type ComputedRef } from 'vue';
+import {
+  ref,
+  computed,
+  watch,
+  nextTick,
+  getCurrentScope,
+  onScopeDispose,
+  type Ref,
+  type ComputedRef,
+} from 'vue';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
-import type { Excursion, IdeaRole, Spot } from '../api/types';
+import type {
+  Excursion,
+  IdeaRole,
+  Spot,
+  SpotGroupBy,
+  SpotSortMode,
+  SpotStatusFilter,
+  SpotViewMode,
+  TripUserPreferences,
+} from '../api/types';
+import { api } from '../api/client';
 import {
   TRAVEL_ROLE_META,
   TOUR_ROLE_META,
@@ -15,29 +34,67 @@ import type { IconDef } from '../utils/icon';
 import { usePersistedRef } from './usePersistedRef';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
-import { useIconStyleStore } from '../stores/iconStyle';
+import { useIconStyleStore, type IconGroup } from '../stores/iconStyle';
 import { useLiveSyncStore } from '../stores/liveSync';
+import { useTripStore } from '../stores/trip';
+import { useAuthStore } from '../stores/auth';
 import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
 
 export type SpotsGroupItem = { kind: 'spot'; spot: Spot };
 
-export const STATUS_FILTER_LABEL: Record<'planned' | 'unplanned' | 'done', string> = {
+export const STATUS_FILTER_LABEL: Record<SpotStatusFilter, string> = {
   planned: 'Geplant',
   unplanned: 'Ungeplant',
   done: 'Gemacht',
 };
 
-export const STATUS_FILTER_ICON: Record<'planned' | 'unplanned' | 'done', IconDef> = {
+export const STATUS_FILTER_ICON: Record<SpotStatusFilter, IconDef> = {
   planned: FORM_FIELD_ICONS.date,
   unplanned: FORM_FIELD_ICONS.note,
   done: ACTION_ICONS.done,
 };
 
+export const STATUS_GROUP_ORDER: readonly SpotStatusFilter[] = ['planned', 'unplanned', 'done'];
+
+export const SPOT_GROUP_BY_OPTIONS: readonly { value: SpotGroupBy; label: string }[] = [
+  { value: 'category', label: 'Kategorie' },
+  { value: 'status', label: 'Status' },
+  { value: 'none', label: 'Keine' },
+];
+
 export const CATEGORY_GROUP_ORDER = [...new Set(['Unterkunft', ...SPOT_CATEGORY_SUGGESTIONS])];
+
+const PREFERENCES_SAVE_DEBOUNCE_MS = 200;
+
+const VALID_VIEW_MODES = new Set<SpotViewMode>(['cards', 'list']);
+const VALID_GROUP_BY_MODES = new Set<SpotGroupBy>(['none', 'category', 'status']);
+const VALID_SORT_MODES = new Set<SpotSortMode>(['date', 'alpha', 'likes', 'distance']);
+
+function isValidPreferencesPayload(raw: unknown): raw is TripUserPreferences {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return false;
+  }
+
+  const candidate = raw as Partial<TripUserPreferences>;
+
+  return (
+    typeof candidate.spots_view_mode === 'string' &&
+    VALID_VIEW_MODES.has(candidate.spots_view_mode) &&
+    typeof candidate.spots_group_by === 'string' &&
+    VALID_GROUP_BY_MODES.has(candidate.spots_group_by) &&
+    typeof candidate.spots_sort_mode === 'string' &&
+    VALID_SORT_MODES.has(candidate.spots_sort_mode) &&
+    Array.isArray(candidate.spots_category_filter) &&
+    Array.isArray(candidate.spots_status_filter) &&
+    Array.isArray(candidate.spots_tour_role_filter)
+  );
+}
 
 export interface UseExcursionsFilterOptions {
   route: RouteLocationNormalizedLoaded;
   router: Router;
+  tripId?: number | null;
+  userId?: number | null;
   highlightedSpotIds?: Ref<Set<number>>;
   highlightedExcursionIds?: Ref<Set<number>>;
   spotAccommodationDistances?:
@@ -54,9 +111,57 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   const excursionsStore = useExcursionsStore();
   const iconStyle = useIconStyleStore();
   const liveSync = useLiveSyncStore();
+  const tripStore = useTripStore();
+  const authStore = useAuthStore();
 
-  const sortMode = usePersistedRef<'alpha' | 'likes' | 'date' | 'distance'>(
-    'reisotor-excursions-sort-mode',
+  const resolvedTripId = computed(() => options.tripId ?? tripStore.currentTripId ?? null);
+  const resolvedUserId = computed(() => options.userId ?? authStore.user?.id ?? null);
+
+  function scopedPrefKey(baseKey: string): string {
+    const tripId = resolvedTripId.value;
+    const userId = resolvedUserId.value;
+
+    if (tripId != null && userId != null) {
+      return `${baseKey}-t${tripId}-u${userId}`;
+    }
+
+    if (tripId != null) {
+      return `${baseKey}-t${tripId}`;
+    }
+
+    return baseKey;
+  }
+
+  let prefsRevision = 0;
+  let isHydratingPreferences = false;
+  let isSyncingScopedKey = false;
+  let savePreferencesTimer: ReturnType<typeof setTimeout> | null = null;
+  let scheduledTripId: number | null = null;
+  let activeSaveTripId: number | null = null;
+  let isSavingPreferences = false;
+  let hasPendingPreferencesSave = false;
+
+  // Verhindert, dass das asynchrone Nachladen von authStore.user (Key-Wechsel in usePersistedRef)
+  // einen unbeabsichtigten PUT mit lokalen Default-Werten auslöst.
+  watch([resolvedTripId, resolvedUserId], () => {
+    isSyncingScopedKey = true;
+    void nextTick(() => {
+      isSyncingScopedKey = false;
+    });
+  });
+
+  const spotViewMode = usePersistedRef<SpotViewMode>(
+    () => scopedPrefKey('reisotor-excursions-view-mode'),
+    'cards'
+  );
+
+  const spotGroupBy = usePersistedRef<SpotGroupBy>(
+    () => scopedPrefKey('reisotor-excursions-group-by'),
+    'category'
+  );
+
+  const sortMode = usePersistedRef<SpotSortMode>(
+    () => scopedPrefKey('reisotor-excursions-sort-mode'),
     'date'
   );
 
@@ -65,12 +170,18 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     'category'
   );
 
-  const categoryFilter = usePersistedRef<string[]>('reisotor-excursions-category-filter', []);
-  const statusFilter = usePersistedRef<('planned' | 'unplanned' | 'done')[]>(
-    'reisotor-excursions-status-filter',
+  const categoryFilter = usePersistedRef<string[]>(
+    () => scopedPrefKey('reisotor-excursions-category-filter'),
     []
   );
-  const tourRoleFilter = ref<TourRoleFilterOption[]>([]);
+  const statusFilter = usePersistedRef<SpotStatusFilter[]>(
+    () => scopedPrefKey('reisotor-excursions-status-filter'),
+    []
+  );
+  const tourRoleFilter = usePersistedRef<TourRoleFilterOption[]>(
+    () => scopedPrefKey('reisotor-excursions-tour-role-filter'),
+    []
+  );
   const searchQuery = ref('');
 
   let lastMarkedMode: 'category' | 'tours' | 'tracks' | null = null;
@@ -158,6 +269,10 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     return !!item.spot.done;
   }
 
+  function itemPrimaryStatus(item: SpotsGroupItem): SpotStatusFilter {
+    return itemDone(item) ? 'done' : itemStatus(item);
+  }
+
   function groupIconDef(category: string): IconDef {
     if (category === 'Unterkunft') {
       return spotCategoryMeta('Unterkunft').tabler;
@@ -170,7 +285,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     category: string;
     excursion: Excursion | null;
   }): string | undefined {
-    if (groupMode.value === 'tours') {
+    if (groupMode.value === 'tours' || spotGroupBy.value !== 'category') {
       return undefined;
     }
 
@@ -312,6 +427,143 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     }
   );
 
+  function buildPreferencesPayload(): TripUserPreferences {
+    return {
+      spots_view_mode: spotViewMode.value,
+      spots_group_by: spotGroupBy.value,
+      spots_sort_mode: sortMode.value,
+      spots_category_filter: [...categoryFilter.value],
+      spots_status_filter: [...statusFilter.value],
+      spots_tour_role_filter: [...tourRoleFilter.value],
+    };
+  }
+
+  async function flushSavePreferences(targetTripId: number) {
+    if (isSavingPreferences && activeSaveTripId === targetTripId) {
+      hasPendingPreferencesSave = true;
+      return;
+    }
+
+    isSavingPreferences = true;
+    activeSaveTripId = targetTripId;
+
+    try {
+      while (true) {
+        hasPendingPreferencesSave = false;
+        const payload = buildPreferencesPayload();
+
+        try {
+          await api.put<TripUserPreferences>(`/trips/${targetTripId}/preferences`, payload);
+        } catch {
+          // Offline-Fallback über localStorage bleibt erhalten
+        }
+
+        if (!hasPendingPreferencesSave) {
+          break;
+        }
+      }
+    } finally {
+      isSavingPreferences = false;
+      activeSaveTripId = null;
+    }
+  }
+
+  function scheduleSavePreferences() {
+    const tripId = resolvedTripId.value;
+
+    if (isHydratingPreferences || isSyncingScopedKey || isSyncingQuery || tripId == null) {
+      return;
+    }
+
+    prefsRevision += 1;
+    scheduledTripId = tripId;
+
+    if (savePreferencesTimer) {
+      clearTimeout(savePreferencesTimer);
+    }
+
+    savePreferencesTimer = setTimeout(() => {
+      savePreferencesTimer = null;
+      const targetTripId = scheduledTripId;
+      scheduledTripId = null;
+
+      if (targetTripId != null) {
+        void flushSavePreferences(targetTripId);
+      }
+    }, PREFERENCES_SAVE_DEBOUNCE_MS);
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      if (savePreferencesTimer) {
+        clearTimeout(savePreferencesTimer);
+        savePreferencesTimer = null;
+        const targetTripId = scheduledTripId;
+        scheduledTripId = null;
+
+        if (targetTripId != null) {
+          void flushSavePreferences(targetTripId);
+        }
+      }
+    });
+  }
+
+  async function loadPreferences() {
+    const tripId = resolvedTripId.value;
+
+    if (tripId == null) {
+      return;
+    }
+
+    const startRevision = prefsRevision;
+
+    try {
+      const prefs = await api.get<TripUserPreferences>(`/trips/${tripId}/preferences`);
+
+      if (
+        prefsRevision !== startRevision ||
+        resolvedTripId.value !== tripId ||
+        !isValidPreferencesPayload(prefs)
+      ) {
+        return;
+      }
+
+      isHydratingPreferences = true;
+
+      try {
+        spotViewMode.value = prefs.spots_view_mode;
+        spotGroupBy.value = prefs.spots_group_by;
+        sortMode.value = prefs.spots_sort_mode;
+
+        if (!route.query.category) {
+          categoryFilter.value = [...prefs.spots_category_filter];
+        }
+
+        if (!route.query.status) {
+          statusFilter.value = [...prefs.spots_status_filter];
+        }
+
+        if (!route.query.tourRole && route.query.group !== 'travel') {
+          tourRoleFilter.value = [...prefs.spots_tour_role_filter];
+        }
+
+        await nextTick();
+      } finally {
+        isHydratingPreferences = false;
+      }
+    } catch {
+      // Offline oder noch nicht geladen – lokale Werte bleiben aktiv
+    }
+  }
+
+  watch(
+    [spotViewMode, spotGroupBy, sortMode, categoryFilter, statusFilter, tourRoleFilter],
+    () => {
+      scheduleSavePreferences();
+    },
+    { deep: true }
+  );
+
   const hasActiveFilters = computed(() => {
     return (
       searchQuery.value.trim().length > 0 ||
@@ -446,7 +698,15 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       }
     } else {
       for (const item of filteredSpotItems.value) {
-        const keys = [itemCategory(item)];
+        let keys: string[];
+
+        if (spotGroupBy.value === 'none') {
+          keys = ['all'];
+        } else if (spotGroupBy.value === 'status') {
+          keys = [itemPrimaryStatus(item)];
+        } else {
+          keys = [itemCategory(item)];
+        }
 
         for (const key of keys) {
           const list = groups.get(key) ?? [];
@@ -518,15 +778,45 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
         return {
           category: title,
           iconDef,
+          iconGroup: 'categories' as IconGroup,
           items: groups.get(title)!,
           excursion,
         };
       });
     }
 
+    if (spotGroupBy.value === 'none') {
+      const allItems = groups.get('all') ?? [];
+
+      if (!allItems.length) {
+        return [];
+      }
+
+      return [
+        {
+          category: '',
+          iconDef: ACTION_ICONS.off,
+          iconGroup: 'actions' as IconGroup,
+          items: allItems,
+          excursion: null as Excursion | null,
+        },
+      ];
+    }
+
+    if (spotGroupBy.value === 'status') {
+      return STATUS_GROUP_ORDER.filter((status) => groups.has(status)).map((status) => ({
+        category: STATUS_FILTER_LABEL[status],
+        iconDef: STATUS_FILTER_ICON[status],
+        iconGroup: (status === 'done' ? 'actions' : 'formFields') as IconGroup,
+        items: groups.get(status)!,
+        excursion: null as Excursion | null,
+      }));
+    }
+
     return sortedCategoryKeys(groups.keys()).map((category) => ({
       category,
       iconDef: groupIconDef(category),
+      iconGroup: 'categories' as IconGroup,
       items: groups.get(category)!,
       excursion: null as Excursion | null,
     }));
@@ -578,6 +868,8 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   }
 
   return {
+    spotViewMode,
+    spotGroupBy,
     sortMode,
     groupMode,
     categoryFilter,
@@ -593,6 +885,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     tourRoleIconDef,
     tourRoleLabel,
     itemStatus,
+    itemPrimaryStatus,
     itemCategory,
     itemTitle,
     itemLikeCount,
@@ -601,6 +894,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     groupIconColor,
     applyRouteQuery,
     updateRouteQuery,
+    loadPreferences,
     allSpotItems,
     filteredSpotItems,
     spotGroups,

@@ -195,6 +195,8 @@ onBeforeUnmount(() => {
           :style="filterMenuStyle"
           @close="filterMenuOpen = false"
         >
+          <slot name="header" />
+
           <div v-for="section in sections" :key="section.key" class="popover-section">
             <Button
               variant="ghost"
@@ -311,8 +313,8 @@ onBeforeUnmount(() => {
 
 .popover-section + .popover-section {
   @include divider-engraved('top');
-  margin-top: var(--space-md);
-  padding-top: var(--space-md);
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
 }
 
 .popover-section-header.popover-section-toggle {

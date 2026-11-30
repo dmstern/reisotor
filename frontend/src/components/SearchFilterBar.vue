@@ -4,37 +4,59 @@ import AppIcon from './AppIcon.vue';
 import FilterDropdownMenu, { type FilterDropdownSection } from './FilterDropdownMenu.vue';
 import IconButton from './primitives/IconButton.vue';
 import Input from './primitives/Input.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS, type TourRoleFilterOption } from '../utils/travelRole';
+import type { SpotGroupBy, SpotSortMode, SpotStatusFilter, SpotViewMode } from '../api/types';
 
 export interface SortOption {
-  value: 'alpha' | 'likes' | 'date' | 'distance';
+  value: SpotSortMode;
   label: string;
 }
 
-const SORT_SHORT_LABELS: Record<'alpha' | 'likes' | 'date' | 'distance', string> = {
+export type FilterSectionKey = 'group' | 'sort' | 'spots' | 'status' | 'tours';
+
+const SORT_SHORT_LABELS: Record<SpotSortMode, string> = {
   date: 'Datum',
   alpha: 'A–Z',
   likes: 'Likes',
   distance: 'Distanz',
 };
 
+const GROUP_BY_SHORT_LABELS: Record<SpotGroupBy, string> = {
+  none: 'Keine',
+  category: 'Kategorie',
+  status: 'Status',
+};
+
+const VIEW_MODE_OPTIONS = [
+  { value: 'cards', label: 'Karten', icon: ACTION_ICONS.viewCards },
+  { value: 'list', label: 'Liste', icon: ACTION_ICONS.viewList },
+];
+
 const props = withDefaults(
   defineProps<{
     searchQuery?: string;
     searchPlaceholder?: string;
-    sortMode?: 'alpha' | 'likes' | 'date' | 'distance';
+    sortMode?: SpotSortMode;
+    spotViewMode?: SpotViewMode;
+    spotGroupBy?: SpotGroupBy;
+    showSpotDisplayOptions?: boolean;
     categoryFilter?: string[];
     categoryOptions?: string[];
-    statusFilter?: ('planned' | 'unplanned' | 'done')[] | undefined;
+    statusFilter?: SpotStatusFilter[] | undefined;
     tourRoleFilter?: TourRoleFilterOption[];
   }>(),
   {
     searchQuery: '',
     searchPlaceholder: 'Spots oder Touren suchen...',
     sortMode: 'date',
+    spotViewMode: 'cards',
+    spotGroupBy: 'category',
+    showSpotDisplayOptions: false,
     categoryFilter: () => [],
     categoryOptions: () => [],
     statusFilter: () => [],
@@ -44,9 +66,11 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'update:searchQuery', value: string): void;
-  (e: 'update:sortMode', value: 'alpha' | 'likes' | 'date' | 'distance'): void;
+  (e: 'update:sortMode', value: SpotSortMode): void;
+  (e: 'update:spotViewMode', value: SpotViewMode): void;
+  (e: 'update:spotGroupBy', value: SpotGroupBy): void;
   (e: 'update:categoryFilter', value: string[]): void;
-  (e: 'update:statusFilter', value: ('planned' | 'unplanned' | 'done')[]): void;
+  (e: 'update:statusFilter', value: SpotStatusFilter[]): void;
   (e: 'update:tourRoleFilter', value: TourRoleFilterOption[]): void;
 }>();
 
@@ -74,31 +98,75 @@ const isSortActive = computed(() => props.sortMode !== 'date');
 
 const activeSortShortLabel = computed(() => SORT_SHORT_LABELS[props.sortMode ?? 'date']);
 
-const totalActiveCount = computed(() => activeFilterCount.value + (isSortActive.value ? 1 : 0));
+const isGroupByActive = computed(() =>
+  Boolean(props.showSpotDisplayOptions && props.spotGroupBy !== 'category')
+);
+
+const activeGroupByShortLabel = computed(
+  () => GROUP_BY_SHORT_LABELS[props.spotGroupBy ?? 'category']
+);
+
+const totalActiveCount = computed(
+  () => activeFilterCount.value + (isSortActive.value ? 1 : 0) + (isGroupByActive.value ? 1 : 0)
+);
 
 const filterSections = computed<FilterDropdownSection[]>(() => {
-  const sections: FilterDropdownSection[] = [
-    {
-      key: 'sort',
-      title: 'Sortieren nach',
-      icon: ACTION_ICONS.sort,
+  const sections: FilterDropdownSection[] = [];
+
+  if (props.showSpotDisplayOptions) {
+    sections.push({
+      key: 'group',
+      title: 'Gruppieren nach',
+      icon: ACTION_ICONS.group,
       mode: 'single',
-      hint: activeSortShortLabel.value,
-      hintActive: isSortActive.value,
-      defaultExpanded: true,
+      hint: activeGroupByShortLabel.value,
+      hintActive: isGroupByActive.value,
       options: [
-        { value: 'date', label: 'Nach Datum', selected: props.sortMode === 'date' },
-        { value: 'alpha', label: 'Alphabetisch', selected: props.sortMode === 'alpha' },
-        { value: 'likes', label: 'Nach Likes', selected: props.sortMode === 'likes' },
-        { value: 'distance', label: 'Nach Entfernung', selected: props.sortMode === 'distance' },
+        {
+          value: 'category',
+          label: 'Kategorie',
+          icon: FORM_FIELD_ICONS.category,
+          iconGroup: 'formFields',
+          selected: props.spotGroupBy === 'category',
+        },
+        {
+          value: 'status',
+          label: 'Status',
+          icon: ACTION_ICONS.done,
+          iconGroup: 'actions',
+          selected: props.spotGroupBy === 'status',
+        },
+        {
+          value: 'none',
+          label: 'Keine',
+          icon: ACTION_ICONS.off,
+          iconGroup: 'actions',
+          selected: props.spotGroupBy === 'none',
+        },
       ],
-    },
-  ];
+    });
+  }
+
+  sections.push({
+    key: 'sort',
+    title: 'Sortieren nach',
+    icon: ACTION_ICONS.sort,
+    mode: 'single',
+    hint: activeSortShortLabel.value,
+    hintActive: isSortActive.value,
+    defaultExpanded: true,
+    options: [
+      { value: 'date', label: 'Nach Datum', selected: props.sortMode === 'date' },
+      { value: 'alpha', label: 'Alphabetisch', selected: props.sortMode === 'alpha' },
+      { value: 'likes', label: 'Nach Likes', selected: props.sortMode === 'likes' },
+      { value: 'distance', label: 'Nach Entfernung', selected: props.sortMode === 'distance' },
+    ],
+  });
 
   if (props.categoryOptions.length > 0) {
     sections.push({
       key: 'spots',
-      title: 'Spots',
+      title: 'Kategorie',
       icon: ACTION_ICONS.filter,
       mode: 'multi',
       activeCount: props.categoryFilter.length,
@@ -145,8 +213,9 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
     },
     {
       key: 'tours',
-      title: 'Touren',
-      icon: TOUR_ROLE_META.excursion.tabler,
+      title: 'Tour',
+      icon: SECTION_ICON_DEFS.excursions,
+      iconGroup: 'navigation',
       mode: 'multi',
       activeCount: props.tourRoleFilter.length,
       options: TOUR_ROLE_OPTIONS.map((role) => ({
@@ -202,15 +271,21 @@ function toggleTourRole(role: TourRoleFilterOption) {
 }
 
 function onFilterSelect(payload: { sectionKey: string; value: string }) {
-  if (payload.sectionKey === 'sort') {
-    emit('update:sortMode', payload.value as 'alpha' | 'likes' | 'date' | 'distance');
+  if (payload.sectionKey === 'group') {
+    emit('update:spotGroupBy', payload.value as SpotGroupBy);
+  } else if (payload.sectionKey === 'sort') {
+    emit('update:sortMode', payload.value as SpotSortMode);
   } else if (payload.sectionKey === 'spots') {
     toggleCategory(payload.value);
   } else if (payload.sectionKey === 'status') {
-    toggleStatus(payload.value as 'planned' | 'unplanned' | 'done');
+    toggleStatus(payload.value as SpotStatusFilter);
   } else if (payload.sectionKey === 'tours') {
     toggleTourRole(payload.value as TourRoleFilterOption);
   }
+}
+
+function selectViewMode(mode: SpotViewMode) {
+  emit('update:spotViewMode', mode);
 }
 
 function clearFilters() {
@@ -218,6 +293,10 @@ function clearFilters() {
   emit('update:statusFilter', []);
   emit('update:tourRoleFilter', []);
   emit('update:sortMode', 'date');
+
+  if (props.showSpotDisplayOptions) {
+    emit('update:spotGroupBy', 'category');
+  }
 }
 </script>
 
@@ -256,7 +335,20 @@ function clearFilters() {
       reset-label="Filter & Sortierung zurücksetzen"
       @select="onFilterSelect"
       @reset="clearFilters"
-    />
+    >
+      <template v-if="showSpotDisplayOptions" #header>
+        <div class="popover-view-bar">
+          <span class="popover-view-label">Ansicht</span>
+          <SegmentedToggle
+            :model-value="spotViewMode"
+            size="sm"
+            :options="VIEW_MODE_OPTIONS"
+            aria-label="Darstellung wählen"
+            @update:model-value="selectViewMode($event as SpotViewMode)"
+          />
+        </div>
+      </template>
+    </FilterDropdownMenu>
   </div>
 </template>
 
@@ -333,5 +425,23 @@ function clearFilters() {
 
 @include container-spots-col-down('mobile-compact') {
   @include compact-search-filter-bar;
+}
+
+.popover-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-1) var(--space-sm) var(--space-sm);
+  @include divider-engraved('bottom');
+  margin-bottom: var(--space-sm);
+}
+
+.popover-view-label {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
 }
 </style>

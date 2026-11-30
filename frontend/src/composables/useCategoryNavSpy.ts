@@ -15,6 +15,7 @@ export interface UseCategoryNavSpyOptions {
   sheetHeightPx: (state: SheetState) => number;
   sheetEl: Ref<HTMLElement | null>;
   tripMapRef: Ref<InstanceType<typeof TripMap> | null>;
+  shouldFocusMapOnCategorySelect?: () => boolean;
 }
 
 export function resolveDomElement(
@@ -38,8 +39,15 @@ export function resolveDomElement(
 }
 
 export function useCategoryNavSpy(options: UseCategoryNavSpyOptions) {
-  const { spotGroups, isSheetOverlayMode, sheetState, sheetHeightPx, sheetEl, tripMapRef } =
-    options;
+  const {
+    spotGroups,
+    isSheetOverlayMode,
+    sheetState,
+    sheetHeightPx,
+    sheetEl,
+    tripMapRef,
+    shouldFocusMapOnCategorySelect = () => true,
+  } = options;
 
   const pageTitleHeight = ref(0);
   let pageTitleObserver: ResizeObserver | null = null;
@@ -657,7 +665,9 @@ export function useCategoryNavSpy(options: UseCategoryNavSpyOptions) {
       updateCategoryNavUnderline();
     });
 
-    tripMapRef.value?.focusCategory(category);
+    if (shouldFocusMapOnCategorySelect()) {
+      tripMapRef.value?.focusCategory(category);
+    }
   }
 
   function scrollToCategory(category: string) {

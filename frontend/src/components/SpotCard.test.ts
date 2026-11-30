@@ -41,10 +41,11 @@ describe('SpotCard', () => {
     comments: CommentItem[];
     expanded: boolean;
     scheduledDate: string | null;
-    groupMode: 'category' | 'tours';
+    groupMode?: 'category' | 'tours';
     layoverMinutes?: number | null;
     iconOnlyCategory?: boolean;
     accommodationDistance?: any;
+    layout?: 'cards' | 'list';
   }) {
     const app = createApp({
       render: () => h(SpotCard, props),
@@ -375,5 +376,38 @@ describe('SpotCard', () => {
       groupMode: 'tours',
     });
     expect(zeroHtml).not.toContain('spot-cost-badge');
+  });
+
+  it('renders compact list row when layout is list and expanded view when expanded is true', async () => {
+    const listHtml = await mountComponent({
+      spot: mockSpot,
+      creatorLabel: 'Daniel',
+      likeCount: 3,
+      liked: false,
+      comments: [],
+      expanded: false,
+      scheduledDate: null,
+      layout: 'list',
+    });
+    expect(listHtml).toContain('is-list-item');
+    expect(listHtml).toContain('spot-list-row');
+    expect(listHtml).toContain('Schloss Sanssouci');
+    expect(listHtml).not.toContain('show-on-map-btn');
+    expect(listHtml).not.toContain('done-toggle');
+
+    const expandedListHtml = await mountComponent({
+      spot: mockSpot,
+      creatorLabel: 'Daniel',
+      likeCount: 3,
+      liked: false,
+      comments: [],
+      expanded: true,
+      scheduledDate: null,
+      layout: 'list',
+    });
+    expect(expandedListHtml).toContain('is-list-expanded');
+    expect(expandedListHtml).not.toContain('spot-list-row');
+    expect(expandedListHtml).toContain('show-on-map-btn');
+    expect(expandedListHtml).toContain('done-toggle');
   });
 });

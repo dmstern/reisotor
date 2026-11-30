@@ -66,7 +66,7 @@ describe('SearchFilterBar', () => {
     const headerTitles = Array.from(headers).map(
       (header) => header.querySelector('.popover-section-title')?.textContent
     );
-    expect(headerTitles).toEqual(['Sortieren nach', 'Spots', 'Status', 'Touren']);
+    expect(headerTitles).toEqual(['Sortieren nach', 'Kategorie', 'Status', 'Tour']);
 
     // Smart-Default: "Sortieren nach" startet offen, Filter-Sektionen ohne aktive Filter starten eingeklappt
     expect(headers[0].getAttribute('aria-expanded')).toBe('true');
@@ -74,7 +74,7 @@ describe('SearchFilterBar', () => {
     expect(headers[2].getAttribute('aria-expanded')).toBe('false');
     expect(headers[3].getAttribute('aria-expanded')).toBe('false');
 
-    // Klick auf "Spots"-Header klappt die Sektion auf
+    // Klick auf "Kategorie"-Header klappt die Sektion auf
     headers[1].click();
     await nextTick();
     expect(headers[1].getAttribute('aria-expanded')).toBe('true');
@@ -130,6 +130,96 @@ describe('SearchFilterBar', () => {
 
     compRef.value?.focusInput();
     expect(focusSpy).toHaveBeenCalledTimes(1);
+    cleanUp();
+  });
+
+  it('renders view toggle and grouping section when showSpotDisplayOptions is true', async () => {
+    const onUpdateViewMode = vi.fn();
+    const onUpdateGroupBy = vi.fn();
+
+    const { container, cleanUp } = mountBar(
+      {
+        showSpotDisplayOptions: true,
+        spotViewMode: 'list',
+        spotGroupBy: 'category',
+        categoryOptions: ['Kultur'],
+      },
+      {
+        'onUpdate:spotViewMode': onUpdateViewMode,
+        'onUpdate:spotGroupBy': onUpdateGroupBy,
+      }
+    );
+
+    // Ansicht "Liste" zählt nicht als aktiver Filter im Badge
+    expect(container.querySelector('.active-badge')).toBeNull();
+
+    const filterBtn = container.querySelector<HTMLButtonElement>('.bar-icon-btn');
+    filterBtn?.click();
+    await nextTick();
+
+    const headers = document.querySelectorAll<HTMLButtonElement>('.popover-section-toggle');
+    const headerTitles = Array.from(headers).map(
+      (header) => header.querySelector('.popover-section-title')?.textContent
+    );
+    expect(headerTitles).toEqual([
+      'Gruppieren nach',
+      'Sortieren nach',
+      'Kategorie',
+      'Status',
+      'Tour',
+    ]);
+    expect(headers[0].getAttribute('aria-expanded')).toBe('false');
+
+    const viewButtons = document.querySelectorAll<HTMLButtonElement>('.segmented-option');
+    expect(viewButtons.length).toBe(2);
+    expect(viewButtons[1].classList.contains('active')).toBe(true);
+    viewButtons[0].click();
+    expect(onUpdateViewMode).toHaveBeenCalledWith('cards');
+
+    headers[0].click();
+    await nextTick();
+    expect(headers[0].getAttribute('aria-expanded')).toBe('true');
+
+    const statusOption = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.dropdown-item')
+    ).find((item) => item.textContent?.trim() === 'Status');
+    expect(statusOption).toBeDefined();
+    statusOption?.click();
+    expect(onUpdateGroupBy).toHaveBeenCalledWith('status');
+
+    const noneOption = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.dropdown-item')
+    ).find((item) => item.textContent?.trim() === 'Keine');
+    expect(noneOption).toBeDefined();
+    noneOption?.click();
+    expect(onUpdateGroupBy).toHaveBeenCalledWith('none');
+
+    cleanUp();
+  });
+
+  it('counts non-default spotGroupBy in totalActiveCount when showSpotDisplayOptions is true', () => {
+    const { container, cleanUp } = mountBar({
+      showSpotDisplayOptions: true,
+      spotGroupBy: 'status',
+      spotViewMode: 'list',
+    });
+
+    const badge = container.querySelector('.active-badge');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toBe('1');
+    cleanUp();
+  });
+
+  it('counts spotGroupBy none in totalActiveCount when showSpotDisplayOptions is true', () => {
+    const { container, cleanUp } = mountBar({
+      showSpotDisplayOptions: true,
+      spotGroupBy: 'none',
+      spotViewMode: 'cards',
+    });
+
+    const badge = container.querySelector('.active-badge');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toBe('1');
     cleanUp();
   });
 });

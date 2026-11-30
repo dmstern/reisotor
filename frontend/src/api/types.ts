@@ -767,3 +767,18 @@ export interface NotificationItem {
   action_label: string;
   read: boolean;
 }
+
+export type SpotViewMode = 'cards' | 'list';
+export type SpotGroupBy = 'none' | 'category' | 'status';
+export type SpotSortMode = 'alpha' | 'likes' | 'date' | 'distance';
+export type SpotStatusFilter = 'planned' | 'unplanned' | 'done';
+export type SpotTourRoleFilter = 'excursion' | 'arrival' | 'departure' | 'onward';
+
+export interface TripUserPreferences {
+  spots_view_mode: SpotViewMode;
+  spots_group_by: SpotGroupBy;
+  spots_sort_mode: SpotSortMode;
+  spots_category_filter: string[];
+  spots_status_filter: SpotStatusFilter[];
+  spots_tour_role_filter: SpotTourRoleFilter[];
+}

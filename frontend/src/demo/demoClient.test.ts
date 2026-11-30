@@ -499,4 +499,45 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
     expect(targetEntry.spot_ids).not.toContain(createdSpot.id);
     expect(targetEntry.excursion_ids).not.toContain(createdTour.id);
   });
+
+  it('liefert und speichert Trip-User-Präferenzen (/trips/:id/preferences) im Demo-Modus (#928)', async () => {
+    const initial = await demoRequest<{
+      spots_view_mode: string;
+      spots_group_by: string;
+      spots_sort_mode: string;
+      spots_category_filter: string[];
+      spots_status_filter: string[];
+      spots_tour_role_filter: string[];
+    }>('/trips/1/preferences');
+
+    expect(initial).toEqual({
+      spots_view_mode: 'cards',
+      spots_group_by: 'category',
+      spots_sort_mode: 'date',
+      spots_category_filter: [],
+      spots_status_filter: [],
+      spots_tour_role_filter: [],
+    });
+
+    const updated = await demoRequest<typeof initial>('/trips/1/preferences', {
+      method: 'PUT',
+      body: JSON.stringify({
+        spots_view_mode: 'list',
+        spots_group_by: 'none',
+        spots_status_filter: ['planned'],
+      }),
+    });
+
+    expect(updated).toEqual({
+      spots_view_mode: 'list',
+      spots_group_by: 'none',
+      spots_sort_mode: 'date',
+      spots_category_filter: [],
+      spots_status_filter: ['planned'],
+      spots_tour_role_filter: [],
+    });
+
+    const reloaded = await demoRequest<typeof initial>('/trips/1/preferences');
+    expect(reloaded).toEqual(updated);
+  });
 });

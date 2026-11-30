@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, type ComponentPublicInstance } from 'vue';
-import type { Spot } from '../api/types';
+import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue';
+import type { Spot, SpotViewMode } from '../api/types';
 import { useDrawersStore } from '../stores/drawers';
 import { useDiaryStore } from '../stores/diary';
+import { imageDisplayUrl } from '../utils/imageDisplayUrl';
+import { spotCategoryMeta } from '../utils/spotCategory';
 import CategoryChip from './CategoryChip.vue';
 import EditButton from './EditButton.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
@@ -61,16 +63,42 @@ const props = withDefaults(
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
     /** Berechnete Distanz zur zugehörigen Unterkunft */
     accommodationDistance?: SpotAccommodationDistanceInfo | null;
+    /** Darstellungsmodus in der Spot-Liste ('cards' | 'list') */
+    layout?: SpotViewMode;
   }>(),
   {
     highlighted: false,
     focused: false,
     headingTag: 'h4',
+    layout: 'cards',
   }
 );
 
+const isListRow = computed(() => props.layout === 'list' && !props.expanded);
+const isListExpanded = computed(() => props.layout === 'list' && props.expanded);
+
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
 const hasSpotCost = computed(() => props.spot.amount != null && props.spot.amount > 0);
+const hasSpotDistance = computed(
+  () => !isAccommodation.value && Boolean(props.accommodationDistance)
+);
+const spotDistanceTooltip = computed(() => {
+  const distance = props.accommodationDistance;
+
+  if (!distance) {
+    return undefined;
+  }
+
+  const formattedDistance = formatSpotDistance(distance.distanceMeters, distance.isFallback);
+
+  if (distance.durationSeconds != null) {
+    const minutes = Math.max(1, Math.round(distance.durationSeconds / 60));
+    const modeLabel = distance.profile === 'foot-walking' ? 'dem Fußweg' : 'dem Auto';
+    return `Entfernung zu ${distance.accommodationTitle}: ${formattedDistance} (ca. ${formatTravelDuration(minutes)} mit ${modeLabel})`;
+  }
+
+  return `Entfernung zu ${distance.accommodationTitle}: ${formattedDistance}`;
+});
 const spotCostTooltip = computed(() => {
   if (!hasSpotCost.value) {
     return undefined;
@@ -164,179 +192,199 @@ function onShowOnMap() {
 }
 
 const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.id}`);
+
+const LIST_ANIMATION_FALLBACK_MS = 340;
+let listAnimToken = 0;
+let listAnimTimer: ReturnType<typeof setTimeout> | null = null;
+let listAnimEndHandler: ((event: TransitionEvent) => void) | null = null;
+let listAnimCardEl: HTMLElement | null = null;
+
+function cleanupListAnimation() {
+  if (listAnimTimer !== null) {
+    clearTimeout(listAnimTimer);
+    listAnimTimer = null;
+  }
+
+  if (listAnimCardEl && listAnimEndHandler) {
+    listAnimCardEl.removeEventListener('transitionend', listAnimEndHandler);
+  }
+
+  if (listAnimCardEl) {
+    listAnimCardEl.classList.remove('is-list-animating');
+    listAnimCardEl.style.height = '';
+  }
+
+  listAnimEndHandler = null;
+  listAnimCardEl = null;
+}
+
+watch(
+  () => props.expanded,
+  async (newExpanded, oldExpanded) => {
+    if (props.layout !== 'list' || newExpanded === oldExpanded) {
+      return;
+    }
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      cleanupListAnimation();
+      return;
+    }
+
+    const cardEl = getCardDomElement();
+
+    if (!cardEl) {
+      return;
+    }
+
+    const fromHeight = Math.round(cardEl.getBoundingClientRect().height);
+    cleanupListAnimation();
+    const token = ++listAnimToken;
+
+    await nextTick();
+
+    if (token !== listAnimToken) {
+      return;
+    }
+
+    const currentEl = getCardDomElement();
+
+    if (!currentEl) {
+      return;
+    }
+
+    const toHeight = Math.round(currentEl.getBoundingClientRect().height);
+
+    if ((fromHeight === 0 && toHeight === 0) || fromHeight === toHeight) {
+      return;
+    }
+
+    listAnimCardEl = currentEl;
+    currentEl.style.height = `${fromHeight}px`;
+    currentEl.classList.add('is-list-animating');
+    // Reflow erzwingen, damit die Browser-Transition von fromHeight nach toHeight startet
+    void currentEl.offsetHeight;
+    currentEl.style.height = `${toHeight}px`;
+
+    const finish = () => {
+      if (token !== listAnimToken) {
+        return;
+      }
+
+      cleanupListAnimation();
+    };
+
+    listAnimEndHandler = (event: TransitionEvent) => {
+      if (event.target === currentEl && event.propertyName === 'height') {
+        finish();
+      }
+    };
+
+    currentEl.addEventListener('transitionend', listAnimEndHandler);
+    listAnimTimer = setTimeout(finish, LIST_ANIMATION_FALLBACK_MS);
+  },
+  { flush: 'pre' }
+);
+
+watch(
+  () => props.layout,
+  () => {
+    listAnimToken++;
+    cleanupListAnimation();
+  }
+);
+
+onBeforeUnmount(() => {
+  listAnimToken++;
+  cleanupListAnimation();
+});
 </script>
 
 <template>
   <Card
     ref="cardRoot"
-    variant="polaroid"
+    :variant="isListRow ? undefined : 'polaroid'"
     class="spot-card"
-    :class="{ expanded, 'new-highlight': highlighted, 'has-layover': layoverMinutes != null }"
+    :class="{
+      expanded,
+      'new-highlight': highlighted,
+      'has-layover': layoverMinutes != null,
+      'is-list-item': isListRow,
+      'is-list-expanded': isListExpanded,
+    }"
     :highlight="highlighted"
     :map-focused="isMapFocused"
     :focused="focused"
     @click="onCardClick"
   >
-    <SpotCoverImage
-      :spot="spot"
-      :expanded="expanded"
-      :creator-label="creatorLabel"
-      :is-accommodation="isAccommodation"
-      :heading-tag="headingTag"
-      @update-note="(html) => emit('update-note', html)"
-    />
+    <div v-if="isListRow" class="spot-list-row">
+      <div
+        class="spot-list-thumb"
+        :style="
+          spot.image_url ? { backgroundImage: `url(${imageDisplayUrl(spot.image_url)})` } : {}
+        "
+      >
+        <AppIcon
+          v-if="!spot.image_url"
+          class="spot-list-thumb-icon"
+          :size="22"
+          :icon="spotCategoryMeta(spot.category).tabler"
+          group="categories"
+        />
+      </div>
 
-    <div class="body">
-      <!-- Dynamischer Flex-Header im Body (Titel + Badges inline links, Edit-Button rechts) -->
-      <div class="card-header-row" :class="{ 'is-expanded': expanded }">
-        <div v-if="!expanded" class="card-title-block">
-          <component :is="headingTag" class="card-title" :title="spot.title">
-            {{ spot.title }}
-          </component>
-          <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
-          <SpotLocationBadge
-            v-if="spot.lat == null || spot.lng == null"
-            :spot="spot"
-            :expanded="false"
-            @edit="emit('edit', spot)"
+      <div class="spot-list-body">
+        <div class="spot-list-top">
+          <div class="spot-list-title-wrap">
+            <component :is="headingTag" class="card-title" :title="spot.title">
+              {{ spot.title }}
+            </component>
+            <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
+            <SpotLocationBadge
+              v-if="spot.lat == null || spot.lng == null"
+              :spot="spot"
+              :expanded="false"
+              @edit="emit('edit', spot)"
+            />
+            <PendingSyncBadge v-if="spot._pending" />
+          </div>
+
+          <div class="spot-list-actions">
+            <EditButton
+              size="sm"
+              shape="squircle"
+              variant="ghost"
+              class="spot-edit-btn"
+              @click="emit('edit', spot)"
+            />
+            <AppIcon
+              :icon="ACTION_ICONS.chevronDown"
+              :size="15"
+              group="actions"
+              class="spot-list-chevron"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+
+        <div v-if="spot.note" class="spot-list-note">
+          <RichTextDisplay
+            class="note is-clamped-single"
+            compact
+            :content="spot.note"
+            :format="spot.note_format"
           />
-          <PendingSyncBadge v-if="spot._pending" />
         </div>
 
         <div
-          v-else-if="spot.lat == null || spot.lng == null || spot._pending"
-          class="card-status-badges"
+          v-if="hasSpotCost || hasSpotDistance || likeCount > 0 || comments.length > 0"
+          class="spot-list-meta"
         >
-          <SpotLocationBadge
-            v-if="spot.lat == null || spot.lng == null"
-            :spot="spot"
-            :expanded="true"
-            @edit="emit('edit', spot)"
-          />
-          <PendingSyncBadge v-if="spot._pending" />
-        </div>
-
-        <div class="card-header-actions">
-          <EditButton
-            size="md"
-            shape="squircle"
-            :variant="expanded ? 'overlay' : 'ghost'"
-            class="spot-edit-btn"
-            @click="emit('edit', spot)"
-          />
-        </div>
-      </div>
-
-      <!-- Spot-Notiz: Trunkiert mit Ellipsis im collapsed Zustand (#235) -->
-      <div v-if="!expanded && spot.note" class="spot-note-container">
-        <RichTextDisplay
-          class="note is-clamped"
-          compact
-          :content="spot.note"
-          :format="spot.note_format"
-        />
-      </div>
-
-      <!-- Eigene, explizite Aktionen (#109, #381) – nur im aufgeklappten Zustand sichtbar -->
-      <div class="map-actions" v-if="expanded && spot.lat != null && spot.lng != null">
-        <Button
-          variant="tonal"
-          size="sm"
-          class="show-on-map-btn"
-          aria-label="Auf Karte anzeigen"
-          title="Auf Karte anzeigen"
-          @click.stop="onShowOnMap"
-        >
-          <AppIcon :icon="FORM_FIELD_ICONS.maps" :size="14" group="formFields" />
-          <span class="btn-label">Auf Karte anzeigen</span>
-        </Button>
-        <MapsAppPicker
-          :lat="spot.lat"
-          :lng="spot.lng"
-          :title="spot.title"
-          :maps-link="spot.maps_link"
-          @click.stop
-        />
-      </div>
-      <div class="map-actions map-actions--missing" v-else-if="expanded">
-        <Button
-          variant="tonal"
-          size="sm"
-          class="set-location-btn"
-          aria-label="Standort festlegen"
-          title="Standort jetzt im Bearbeiten-Dialog festlegen"
-          @click.stop="emit('edit', spot)"
-        >
-          <AppIcon
-            :icon="ACTION_ICONS.mapPinExclamation"
-            :size="14"
-            group="actions"
-            class="map-action-warning-icon"
-          />
-          <span class="btn-label">Standort festlegen</span>
-        </Button>
-      </div>
-
-      <SpotDetails
-        :spot="spot"
-        :expanded="expanded"
-        :is-accommodation="isAccommodation"
-        :payer-label="payerLabel"
-        :has-multiple-members="hasMultipleMembers"
-        :accommodation-distance="accommodationDistance"
-      />
-
-      <LinkedDiaryPills
-        v-if="expanded && linkedDiaryEntries.length"
-        :entries="linkedDiaryEntries"
-      />
-
-      <div class="card-actions-wrapper" :class="{ 'is-expanded': expanded }">
-        <div class="actions-accordion" :class="{ 'is-expanded': expanded }">
-          <div class="actions-accordion-inner accordion-stagger">
-            <div class="card-actions">
-              <!-- Verschmolzener Status-Button (Geplant-Status + Gemacht-Checkbox) -->
-              <SpotDoneStatus
-                v-if="!isAccommodation"
-                :spot="spot"
-                :scheduled-date="scheduledDate"
-                :expanded="expanded"
-                @card-click="onCardClick"
-              />
-
-              <!-- Expanded Social Actions: Fließt nahtlos im Aktionen-Raster mit (schließt Leerräume bei Umbrüchen) -->
-              <SocialRow
-                v-if="expanded"
-                class="is-expanded"
-                :like-count="likeCount"
-                :liked="liked"
-                :comment-count="comments.length"
-                :comments-open="showComments"
-                @toggle-like="emit('toggle-like')"
-                @toggle-comments="showComments = !showComments"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Untere Zeile (Footer): Umsteigezeit/Anhänge links, Social Actions & Aufklapp-Hinweis im collapsed Zustand -->
-      <div
-        class="card-footer-row"
-        :class="{ 'is-expanded': expanded, 'has-layover': layoverMinutes != null }"
-      >
-        <div class="card-footer-left" :class="{ 'is-expanded': expanded }">
-          <div class="card-attachments-wrap" :class="{ 'is-expanded': expanded }">
-            <FileAttachments
-              domain="spots"
-              :entity-id="spot.id"
-              :editable="false"
-              :collapsed="!expanded"
-            />
-          </div>
-
           <Badge
-            v-if="!expanded && hasSpotCost"
+            v-if="hasSpotCost"
             variant="default"
             size="sm"
             class="spot-cost-badge"
@@ -352,29 +400,11 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
           </Badge>
 
           <Badge
-            v-if="layoverMinutes != null"
-            variant="default"
-            size="sm"
-            class="spot-layover-badge"
-            :class="{ 'is-expanded': expanded }"
-            :title="`Umsteigezeit an dieser Station: ${formatTravelDuration(layoverMinutes)}`"
-          >
-            <AppIcon :icon="ACTION_ICONS.duration" :size="12" group="actions" />
-            <span class="spot-layover-text"
-              >{{ formatTravelDuration(layoverMinutes) }} Umstieg</span
-            >
-          </Badge>
-
-          <Badge
-            v-if="!isAccommodation && accommodationDistance && !expanded"
+            v-if="hasSpotDistance && accommodationDistance"
             variant="default"
             size="sm"
             class="spot-distance-badge"
-            :title="
-              accommodationDistance.durationSeconds != null
-                ? `Entfernung zu ${accommodationDistance.accommodationTitle}: ${formatSpotDistance(accommodationDistance.distanceMeters, accommodationDistance.isFallback)} (ca. ${formatTravelDuration(Math.max(1, Math.round(accommodationDistance.durationSeconds / 60)))} mit ${accommodationDistance.profile === 'foot-walking' ? 'dem Fußweg' : 'dem Auto'})`
-                : `Entfernung zu ${accommodationDistance.accommodationTitle}: ${formatSpotDistance(accommodationDistance.distanceMeters, accommodationDistance.isFallback)}`
-            "
+            :title="spotDistanceTooltip"
           >
             <AppIcon :icon="ACTION_ICONS.distance" :size="12" group="actions" />
             <span class="spot-distance-text">
@@ -403,32 +433,271 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
               >
             </span>
           </Badge>
-        </div>
 
-        <div v-if="!expanded" class="card-footer-right">
           <SocialRow
+            v-if="likeCount > 0 || comments.length > 0"
+            class="spot-list-social"
             readonly
             :like-count="likeCount"
             :liked="liked"
             :comment-count="comments.length"
           />
-          <DisclosurePill
-            :compact="likeCount > 0 || comments.length > 0 || layoverMinutes != null || hasSpotCost"
-          />
         </div>
       </div>
-
-      <Accordion class="comments-accordion" :expanded="expanded && showComments">
-        <Comments
-          :comments="comments"
-          @click.stop
-          @submit="(content) => emit('submit-comment', content)"
-          @remove="(id) => emit('remove-comment', id)"
-          @update="(id, content) => emit('update-comment', id, content)"
-          @toggle-like="(id) => emit('toggle-comment-like', id)"
-        />
-      </Accordion>
     </div>
+
+    <template v-else>
+      <SpotCoverImage
+        :spot="spot"
+        :expanded="expanded"
+        :creator-label="creatorLabel"
+        :is-accommodation="isAccommodation"
+        :heading-tag="headingTag"
+        @update-note="(html) => emit('update-note', html)"
+      />
+
+      <div class="body">
+        <!-- Dynamischer Flex-Header im Body (Titel + Badges inline links, Edit-Button rechts) -->
+        <div class="card-header-row" :class="{ 'is-expanded': expanded }">
+          <div v-if="!expanded" class="card-title-block">
+            <component :is="headingTag" class="card-title" :title="spot.title">
+              {{ spot.title }}
+            </component>
+            <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
+            <SpotLocationBadge
+              v-if="spot.lat == null || spot.lng == null"
+              :spot="spot"
+              :expanded="false"
+              @edit="emit('edit', spot)"
+            />
+            <PendingSyncBadge v-if="spot._pending" />
+          </div>
+
+          <div
+            v-else-if="spot.lat == null || spot.lng == null || spot._pending"
+            class="card-status-badges"
+          >
+            <SpotLocationBadge
+              v-if="spot.lat == null || spot.lng == null"
+              :spot="spot"
+              :expanded="true"
+              @edit="emit('edit', spot)"
+            />
+            <PendingSyncBadge v-if="spot._pending" />
+          </div>
+
+          <div class="card-header-actions">
+            <EditButton
+              size="md"
+              shape="squircle"
+              :variant="expanded ? 'overlay' : 'ghost'"
+              class="spot-edit-btn"
+              @click="emit('edit', spot)"
+            />
+          </div>
+        </div>
+
+        <!-- Spot-Notiz: Trunkiert mit Ellipsis im collapsed Zustand (#235) -->
+        <div v-if="!expanded && spot.note" class="spot-note-container">
+          <RichTextDisplay
+            class="note is-clamped"
+            compact
+            :content="spot.note"
+            :format="spot.note_format"
+          />
+        </div>
+
+        <!-- Eigene, explizite Aktionen (#109, #381) – nur im aufgeklappten Zustand sichtbar -->
+        <div class="map-actions" v-if="expanded && spot.lat != null && spot.lng != null">
+          <Button
+            variant="tonal"
+            size="sm"
+            class="show-on-map-btn"
+            aria-label="Auf Karte anzeigen"
+            title="Auf Karte anzeigen"
+            @click.stop="onShowOnMap"
+          >
+            <AppIcon :icon="FORM_FIELD_ICONS.maps" :size="14" group="formFields" />
+            <span class="btn-label">Auf Karte anzeigen</span>
+          </Button>
+          <MapsAppPicker
+            :lat="spot.lat"
+            :lng="spot.lng"
+            :title="spot.title"
+            :maps-link="spot.maps_link"
+            @click.stop
+          />
+        </div>
+        <div class="map-actions map-actions--missing" v-else-if="expanded">
+          <Button
+            variant="tonal"
+            size="sm"
+            class="set-location-btn"
+            aria-label="Standort festlegen"
+            title="Standort jetzt im Bearbeiten-Dialog festlegen"
+            @click.stop="emit('edit', spot)"
+          >
+            <AppIcon
+              :icon="ACTION_ICONS.mapPinExclamation"
+              :size="14"
+              group="actions"
+              class="map-action-warning-icon"
+            />
+            <span class="btn-label">Standort festlegen</span>
+          </Button>
+        </div>
+
+        <SpotDetails
+          :spot="spot"
+          :expanded="expanded"
+          :is-accommodation="isAccommodation"
+          :payer-label="payerLabel"
+          :has-multiple-members="hasMultipleMembers"
+          :accommodation-distance="accommodationDistance"
+        />
+
+        <LinkedDiaryPills
+          v-if="expanded && linkedDiaryEntries.length"
+          :entries="linkedDiaryEntries"
+        />
+
+        <div class="card-actions-wrapper" :class="{ 'is-expanded': expanded }">
+          <div class="actions-accordion" :class="{ 'is-expanded': expanded }">
+            <div class="actions-accordion-inner accordion-stagger">
+              <div class="card-actions">
+                <!-- Verschmolzener Status-Button (Geplant-Status + Gemacht-Checkbox) -->
+                <SpotDoneStatus
+                  v-if="!isAccommodation"
+                  :spot="spot"
+                  :scheduled-date="scheduledDate"
+                  :expanded="expanded"
+                  @card-click="onCardClick"
+                />
+
+                <!-- Expanded Social Actions: Fließt nahtlos im Aktionen-Raster mit (schließt Leerräume bei Umbrüchen) -->
+                <SocialRow
+                  v-if="expanded"
+                  class="is-expanded"
+                  :like-count="likeCount"
+                  :liked="liked"
+                  :comment-count="comments.length"
+                  :comments-open="showComments"
+                  @toggle-like="emit('toggle-like')"
+                  @toggle-comments="showComments = !showComments"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Untere Zeile (Footer): Umsteigezeit/Anhänge links, Social Actions & Aufklapp-Hinweis im collapsed Zustand -->
+        <div
+          class="card-footer-row"
+          :class="{ 'is-expanded': expanded, 'has-layover': layoverMinutes != null }"
+        >
+          <div class="card-footer-left" :class="{ 'is-expanded': expanded }">
+            <div class="card-attachments-wrap" :class="{ 'is-expanded': expanded }">
+              <FileAttachments
+                domain="spots"
+                :entity-id="spot.id"
+                :editable="false"
+                :collapsed="!expanded"
+              />
+            </div>
+
+            <Badge
+              v-if="!expanded && hasSpotCost"
+              variant="default"
+              size="sm"
+              class="spot-cost-badge"
+              :title="spotCostTooltip"
+            >
+              <AppIcon
+                :icon="FORM_FIELD_ICONS.amount"
+                :size="12"
+                group="formFields"
+                aria-hidden="true"
+              />
+              <span class="spot-cost-text">{{ formatEuroAmount(spot.amount!) }}</span>
+            </Badge>
+
+            <Badge
+              v-if="layoverMinutes != null"
+              variant="default"
+              size="sm"
+              class="spot-layover-badge"
+              :class="{ 'is-expanded': expanded }"
+              :title="`Umsteigezeit an dieser Station: ${formatTravelDuration(layoverMinutes)}`"
+            >
+              <AppIcon :icon="ACTION_ICONS.duration" :size="12" group="actions" />
+              <span class="spot-layover-text"
+                >{{ formatTravelDuration(layoverMinutes) }} Umstieg</span
+              >
+            </Badge>
+
+            <Badge
+              v-if="hasSpotDistance && accommodationDistance && !expanded"
+              variant="default"
+              size="sm"
+              class="spot-distance-badge"
+              :title="spotDistanceTooltip"
+            >
+              <AppIcon :icon="ACTION_ICONS.distance" :size="12" group="actions" />
+              <span class="spot-distance-text">
+                {{
+                  formatSpotDistance(
+                    accommodationDistance.distanceMeters,
+                    accommodationDistance.isFallback
+                  )
+                }}<template v-if="accommodationDistance.durationSeconds != null">
+                  ·
+                  <AppIcon
+                    :icon="
+                      travelTypeIconDef(
+                        accommodationDistance.profile === 'foot-walking' ? 'zu Fuß' : 'Auto'
+                      )
+                    "
+                    :size="12"
+                    group="actions"
+                    force-style="icons"
+                  />
+                  {{
+                    formatTravelDuration(
+                      Math.max(1, Math.round(accommodationDistance.durationSeconds / 60))
+                    )
+                  }}</template
+                >
+              </span>
+            </Badge>
+          </div>
+
+          <div v-if="!expanded" class="card-footer-right">
+            <SocialRow
+              readonly
+              :like-count="likeCount"
+              :liked="liked"
+              :comment-count="comments.length"
+            />
+            <DisclosurePill
+              :compact="
+                likeCount > 0 || comments.length > 0 || layoverMinutes != null || hasSpotCost
+              "
+            />
+          </div>
+        </div>
+
+        <Accordion class="comments-accordion" :expanded="expanded && showComments">
+          <Comments
+            :comments="comments"
+            @click.stop
+            @submit="(content) => emit('submit-comment', content)"
+            @remove="(id) => emit('remove-comment', id)"
+            @update="(id, content) => emit('update-comment', id, content)"
+            @toggle-like="(id) => emit('toggle-comment-like', id)"
+          />
+        </Accordion>
+      </div>
+    </template>
   </Card>
 </template>
 
@@ -661,13 +930,17 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
 }
 
 .note.is-clamped :deep(p),
-.note.is-clamped :deep(div) {
+.note.is-clamped :deep(div),
+.note.is-clamped-single :deep(p),
+.note.is-clamped-single :deep(div) {
   display: inline;
   margin: 0;
 }
 
 .note.is-clamped :deep(p + p::before),
-.note.is-clamped :deep(div + div::before) {
+.note.is-clamped :deep(div + div::before),
+.note.is-clamped-single :deep(p + p::before),
+.note.is-clamped-single :deep(div + div::before) {
   content: ' · ';
 }
 
@@ -949,5 +1222,209 @@ const isMapFocused = computed(() => drawers.mapFocusKey === `spot-${props.spot.i
     transition: none;
     transform: none !important;
   }
+}
+
+/* Kompakte Listendarstellung (analog ExcursionCard.vue, Issue #928) */
+.spot-card.is-list-item {
+  position: relative;
+  z-index: var(--z-card, 1);
+  isolation: isolate;
+  padding: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  min-height: 4.5rem;
+  height: auto;
+  width: auto;
+  margin-inline: 0;
+  border: 0 solid transparent;
+  background: transparent !important;
+  cursor: pointer;
+  overflow: visible;
+  transition:
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.spot-card.is-list-item:not(.is-map-focused):not(:focus) {
+  border-radius: 0 !important;
+  corner-shape: auto !important;
+  box-shadow: none;
+}
+
+.spot-card.is-list-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: 3px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--color-primary);
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  z-index: 3;
+}
+
+@include can-hover {
+  .spot-card.is-list-item:hover {
+    transform: none;
+    background: var(--color-hover) !important;
+  }
+
+  .spot-card.is-list-item:hover::before {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+
+  .spot-card.is-list-item:hover:not(
+      :has(.spot-edit-btn:hover, .spot-location-badge:hover, .pending-sync-badge:hover)
+    )
+    .card-title {
+    color: var(--color-primary-dark);
+  }
+}
+
+.spot-card.is-list-expanded {
+  width: auto;
+  margin: var(--space-sm) var(--spots-col-pad, var(--space-lg));
+}
+
+@keyframes spot-list-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes spot-list-row-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.spot-card.is-list-animating {
+  overflow: hidden !important;
+  transition:
+    height 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    margin 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    padding 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    background 0.22s ease,
+    box-shadow 0.22s ease,
+    border-color 0.22s ease,
+    border-radius 0.22s ease !important;
+}
+
+.spot-card.is-list-animating.is-list-expanded > * {
+  animation: spot-list-content-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.spot-card.is-list-animating.is-list-item > .spot-list-row {
+  animation: spot-list-row-in 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot-card.is-list-animating,
+  .spot-card.is-list-animating.is-list-expanded > *,
+  .spot-card.is-list-animating.is-list-item > .spot-list-row {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.spot-list-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--spots-col-pad, var(--space-lg));
+}
+
+.spot-list-thumb {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md-squircle);
+  corner-shape: squircle;
+  background: var(--color-primary-tint) center/cover no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary-dark);
+  overflow: hidden;
+}
+
+.spot-list-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.spot-list-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.spot-list-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.spot-list-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.spot-list-chevron {
+  color: var(--color-text-muted);
+}
+
+.spot-list-note {
+  overflow: hidden;
+}
+
+.note.is-clamped-single {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.spot-list-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.spot-list-social {
+  margin-left: auto;
 }
 </style>
