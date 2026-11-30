@@ -32,7 +32,7 @@
     "fastify": "^5.12.8",
     "nodemailer": "10.6.0",
     "sanitize-html": "^2.18.2",
-    "web-push": "^3.6.7"
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/archiver": "^8.0.0",
