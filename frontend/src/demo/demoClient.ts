@@ -3,7 +3,16 @@
 // rawRequest() anstelle des echten fetch() aufgerufen, wenn DEMO_MODE aktiv ist - alle
 // aufrufenden Stores/Views bleiben dadurch unverändert.
 import { createDemoData } from './demoData';
-import { DEMO_LEGAL_CONFIG, type User } from '../api/types';
+import {
+  DEMO_LEGAL_CONFIG,
+  type SpotGroupBy,
+  type SpotSortMode,
+  type SpotStatusFilter,
+  type SpotTourRoleFilter,
+  type SpotViewMode,
+  type TripUserPreferences,
+  type User,
+} from '../api/types';
 
 const STORAGE_KEY = 'reisotor-demo-store';
 
@@ -40,6 +49,7 @@ export function defaultStore(baseDate?: Date): Store {
     '/users/me/icon-settings': [],
     '/users/me/app-settings': [],
     '/trip_categories': [],
+    '/trip_user_preferences': [],
   };
 }
 
@@ -341,6 +351,94 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}): P
     return {
       publicKey: demoAdminSettings.push.vapidPublicKey || 'BC_DEMO_KEY_PUBLIC_1234567890abcdef',
     } as unknown as T;
+  }
+
+  // --- Trip user preferences endpoints (/trips/:id/preferences) ---
+  const tripPreferencesMatch = /^\/trips\/(-?\d+)\/preferences$/.exec(basePath);
+
+  if (tripPreferencesMatch) {
+    const tripId = Number(tripPreferencesMatch[1]);
+    const userId = currentDemoUser.id;
+    const list = (store['/trip_user_preferences'] ?? []) as unknown as Array<
+      TripUserPreferences & { trip_id: number; user_id: number }
+    >;
+    const existing = list.find((entry) => entry.trip_id === tripId && entry.user_id === userId);
+    const currentPrefs: TripUserPreferences = existing
+      ? {
+          spots_view_mode: existing.spots_view_mode,
+          spots_group_by: existing.spots_group_by,
+          spots_sort_mode: existing.spots_sort_mode,
+          spots_category_filter: [...existing.spots_category_filter],
+          spots_status_filter: [...existing.spots_status_filter],
+          spots_tour_role_filter: [...existing.spots_tour_role_filter],
+        }
+      : {
+          spots_view_mode: 'cards',
+          spots_group_by: 'category',
+          spots_sort_mode: 'date',
+          spots_category_filter: [],
+          spots_status_filter: [],
+          spots_tour_role_filter: [],
+        };
+
+    if (method === 'GET') {
+      return structuredClone(currentPrefs) as unknown as T;
+    }
+
+    if (method === 'PUT' && body && typeof body === 'object') {
+      const VALID_VIEW_MODES = new Set<SpotViewMode>(['cards', 'list']);
+      const VALID_GROUP_BY = new Set<SpotGroupBy>(['category', 'status']);
+      const VALID_SORT_MODES = new Set<SpotSortMode>(['date', 'alpha', 'likes', 'distance']);
+      const VALID_STATUS_FILTERS = new Set<SpotStatusFilter>(['planned', 'unplanned', 'done']);
+      const VALID_TOUR_ROLE_FILTERS = new Set<SpotTourRoleFilter>([
+        'excursion',
+        'arrival',
+        'departure',
+        'onward',
+      ]);
+
+      const nextPrefs: TripUserPreferences = {
+        spots_view_mode: VALID_VIEW_MODES.has(body.spots_view_mode as SpotViewMode)
+          ? (body.spots_view_mode as SpotViewMode)
+          : currentPrefs.spots_view_mode,
+        spots_group_by: VALID_GROUP_BY.has(body.spots_group_by as SpotGroupBy)
+          ? (body.spots_group_by as SpotGroupBy)
+          : currentPrefs.spots_group_by,
+        spots_sort_mode: VALID_SORT_MODES.has(body.spots_sort_mode as SpotSortMode)
+          ? (body.spots_sort_mode as SpotSortMode)
+          : currentPrefs.spots_sort_mode,
+        spots_category_filter: Array.isArray(body.spots_category_filter)
+          ? body.spots_category_filter.filter((v): v is string => typeof v === 'string')
+          : currentPrefs.spots_category_filter,
+        spots_status_filter: Array.isArray(body.spots_status_filter)
+          ? body.spots_status_filter.filter((v): v is SpotStatusFilter =>
+              VALID_STATUS_FILTERS.has(v as SpotStatusFilter)
+            )
+          : currentPrefs.spots_status_filter,
+        spots_tour_role_filter: Array.isArray(body.spots_tour_role_filter)
+          ? body.spots_tour_role_filter.filter((v): v is SpotTourRoleFilter =>
+              VALID_TOUR_ROLE_FILTERS.has(v as SpotTourRoleFilter)
+            )
+          : currentPrefs.spots_tour_role_filter,
+      };
+
+      const record = { ...nextPrefs, trip_id: tripId, user_id: userId };
+
+      if (!store['/trip_user_preferences']) {
+        store['/trip_user_preferences'] = [];
+      }
+
+      const idx = list.findIndex((entry) => entry.trip_id === tripId && entry.user_id === userId);
+
+      if (idx >= 0) {
+        store['/trip_user_preferences'][idx] = record;
+      } else {
+        store['/trip_user_preferences'].push(record);
+      }
+
+      persist();
+      return structuredClone(nextPrefs) as unknown as T;
+    }
   }
 
   // --- Trip categories endpoints (/trips/:id/categories, /trips/:id/categories/:id, etc.) ---

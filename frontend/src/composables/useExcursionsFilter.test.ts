@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { nextTick, ref } from 'vue';
+import { nextTick, ref, effectScope } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 import { useExcursionsFilter } from './useExcursionsFilter';
@@ -443,6 +443,44 @@ describe('useExcursionsFilter', () => {
       spots_status_filter: ['planned'],
       spots_tour_role_filter: ['excursion'],
     });
+
+    vi.useRealTimers();
+    getSpy.mockRestore();
+    putSpy.mockRestore();
+  });
+
+  it('ignoriert ungültige Preferences-Payloads und flusht offene Debounce-Saves beim Scope-Dispose für die eingefrorene tripId', async () => {
+    vi.useFakeTimers();
+
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue([] as unknown as never);
+    const putSpy = vi.spyOn(api, 'put').mockResolvedValue({} as never);
+
+    const scope = effectScope();
+    const filter = scope.run(() =>
+      useExcursionsFilter({
+        route: mockRoute,
+        router: mockRouter,
+        tripId: 11,
+        userId: 2,
+      })
+    )!;
+
+    await filter.loadPreferences();
+    expect(filter.spotViewMode.value).toBe('cards');
+    expect(filter.spotGroupBy.value).toBe('category');
+    expect(filter.sortMode.value).toBe('date');
+
+    filter.spotViewMode.value = 'list';
+    await nextTick();
+    // Noch innerhalb des 200ms Debounce-Fensters wird der Scope beendet (z. B. Trip-Wechsel)
+    scope.stop();
+    await Promise.resolve();
+
+    expect(putSpy).toHaveBeenCalledTimes(1);
+    expect(putSpy).toHaveBeenCalledWith(
+      '/trips/11/preferences',
+      expect.objectContaining({ spots_view_mode: 'list' })
+    );
 
     vi.useRealTimers();
     getSpy.mockRestore();

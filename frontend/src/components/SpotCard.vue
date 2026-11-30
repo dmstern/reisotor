@@ -269,6 +269,14 @@ watch(
   { flush: 'pre' }
 );
 
+watch(
+  () => props.layout,
+  () => {
+    listAnimToken++;
+    cleanupListAnimation();
+  }
+);
+
 onBeforeUnmount(() => {
   listAnimToken++;
   cleanupListAnimation();
@@ -868,13 +876,17 @@ onBeforeUnmount(() => {
 }
 
 .note.is-clamped :deep(p),
-.note.is-clamped :deep(div) {
+.note.is-clamped :deep(div),
+.note.is-clamped-single :deep(p),
+.note.is-clamped-single :deep(div) {
   display: inline;
   margin: 0;
 }
 
 .note.is-clamped :deep(p + p::before),
-.note.is-clamped :deep(div + div::before) {
+.note.is-clamped :deep(div + div::before),
+.note.is-clamped-single :deep(p + p::before),
+.note.is-clamped-single :deep(div + div::before) {
   content: ' · ';
 }
 

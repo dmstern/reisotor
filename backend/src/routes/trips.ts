@@ -804,6 +804,20 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
      FROM trip_user_preferences
      WHERE trip_id = ? AND user_id = ?`
   );
+  const upsertPreferencesStmt = db.prepare(
+    `INSERT INTO trip_user_preferences (
+       trip_id, user_id, spots_view_mode, spots_group_by, spots_sort_mode,
+       spots_category_filter, spots_status_filter, spots_tour_role_filter, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+     ON CONFLICT(trip_id, user_id) DO UPDATE SET
+       spots_view_mode = excluded.spots_view_mode,
+       spots_group_by = excluded.spots_group_by,
+       spots_sort_mode = excluded.spots_sort_mode,
+       spots_category_filter = excluded.spots_category_filter,
+       spots_status_filter = excluded.spots_status_filter,
+       spots_tour_role_filter = excluded.spots_tour_role_filter,
+       updated_at = datetime('now')`
+  );
 
   app.get<{ Params: { id: string } }>('/trips/:id/preferences', async (req, reply) => {
     if (!requireTripMember(reply, req.params.id, req.session.userId)) {
@@ -901,20 +915,7 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         merged.spots_tour_role_filter = validatedTourRoles;
       }
 
-      db.prepare(
-        `INSERT INTO trip_user_preferences (
-           trip_id, user_id, spots_view_mode, spots_group_by, spots_sort_mode,
-           spots_category_filter, spots_status_filter, spots_tour_role_filter, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-         ON CONFLICT(trip_id, user_id) DO UPDATE SET
-           spots_view_mode = excluded.spots_view_mode,
-           spots_group_by = excluded.spots_group_by,
-           spots_sort_mode = excluded.spots_sort_mode,
-           spots_category_filter = excluded.spots_category_filter,
-           spots_status_filter = excluded.spots_status_filter,
-           spots_tour_role_filter = excluded.spots_tour_role_filter,
-           updated_at = datetime('now')`
-      ).run(
+      upsertPreferencesStmt.run(
         tripId,
         userId,
         merged.spots_view_mode,

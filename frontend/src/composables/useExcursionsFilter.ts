@@ -1,4 +1,13 @@
-import { ref, computed, watch, nextTick, type Ref, type ComputedRef } from 'vue';
+import {
+  ref,
+  computed,
+  watch,
+  nextTick,
+  getCurrentScope,
+  onScopeDispose,
+  type Ref,
+  type ComputedRef,
+} from 'vue';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 import type {
   Excursion,
@@ -56,6 +65,30 @@ export const CATEGORY_GROUP_ORDER = [...new Set(['Unterkunft', ...SPOT_CATEGORY_
 
 const PREFERENCES_SAVE_DEBOUNCE_MS = 200;
 
+const VALID_VIEW_MODES = new Set<SpotViewMode>(['cards', 'list']);
+const VALID_GROUP_BY_MODES = new Set<SpotGroupBy>(['category', 'status']);
+const VALID_SORT_MODES = new Set<SpotSortMode>(['date', 'alpha', 'likes', 'distance']);
+
+function isValidPreferencesPayload(raw: unknown): raw is TripUserPreferences {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return false;
+  }
+
+  const candidate = raw as Partial<TripUserPreferences>;
+
+  return (
+    typeof candidate.spots_view_mode === 'string' &&
+    VALID_VIEW_MODES.has(candidate.spots_view_mode) &&
+    typeof candidate.spots_group_by === 'string' &&
+    VALID_GROUP_BY_MODES.has(candidate.spots_group_by) &&
+    typeof candidate.spots_sort_mode === 'string' &&
+    VALID_SORT_MODES.has(candidate.spots_sort_mode) &&
+    Array.isArray(candidate.spots_category_filter) &&
+    Array.isArray(candidate.spots_status_filter) &&
+    Array.isArray(candidate.spots_tour_role_filter)
+  );
+}
+
 export interface UseExcursionsFilterOptions {
   route: RouteLocationNormalizedLoaded;
   router: Router;
@@ -98,6 +131,24 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     return baseKey;
   }
 
+  let prefsRevision = 0;
+  let isHydratingPreferences = false;
+  let isSyncingScopedKey = false;
+  let savePreferencesTimer: ReturnType<typeof setTimeout> | null = null;
+  let scheduledTripId: number | null = null;
+  let activeSaveTripId: number | null = null;
+  let isSavingPreferences = false;
+  let hasPendingPreferencesSave = false;
+
+  // Verhindert, dass das asynchrone Nachladen von authStore.user (Key-Wechsel in usePersistedRef)
+  // einen unbeabsichtigten PUT mit lokalen Default-Werten auslöst.
+  watch([resolvedTripId, resolvedUserId], () => {
+    isSyncingScopedKey = true;
+    void nextTick(() => {
+      isSyncingScopedKey = false;
+    });
+  });
+
   const spotViewMode = usePersistedRef<SpotViewMode>(
     () => scopedPrefKey('reisotor-excursions-view-mode'),
     'cards'
@@ -126,14 +177,11 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     () => scopedPrefKey('reisotor-excursions-status-filter'),
     []
   );
-  const tourRoleFilter = ref<TourRoleFilterOption[]>([]);
+  const tourRoleFilter = usePersistedRef<TourRoleFilterOption[]>(
+    () => scopedPrefKey('reisotor-excursions-tour-role-filter'),
+    []
+  );
   const searchQuery = ref('');
-
-  let prefsRevision = 0;
-  let isHydratingPreferences = false;
-  let savePreferencesTimer: ReturnType<typeof setTimeout> | null = null;
-  let isSavingPreferences = false;
-  let hasPendingPreferencesSave = false;
 
   let lastMarkedMode: 'category' | 'tours' | 'tracks' | null = null;
 
@@ -378,34 +426,33 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     }
   );
 
-  async function flushSavePreferences() {
-    const tripId = resolvedTripId.value;
+  function buildPreferencesPayload(): TripUserPreferences {
+    return {
+      spots_view_mode: spotViewMode.value,
+      spots_group_by: spotGroupBy.value,
+      spots_sort_mode: sortMode.value,
+      spots_category_filter: [...categoryFilter.value],
+      spots_status_filter: [...statusFilter.value],
+      spots_tour_role_filter: [...tourRoleFilter.value],
+    };
+  }
 
-    if (tripId == null) {
-      return;
-    }
-
-    if (isSavingPreferences) {
+  async function flushSavePreferences(targetTripId: number) {
+    if (isSavingPreferences && activeSaveTripId === targetTripId) {
       hasPendingPreferencesSave = true;
       return;
     }
 
     isSavingPreferences = true;
+    activeSaveTripId = targetTripId;
 
     try {
       while (true) {
         hasPendingPreferencesSave = false;
-        const payload: TripUserPreferences = {
-          spots_view_mode: spotViewMode.value,
-          spots_group_by: spotGroupBy.value,
-          spots_sort_mode: sortMode.value,
-          spots_category_filter: [...categoryFilter.value],
-          spots_status_filter: [...statusFilter.value],
-          spots_tour_role_filter: [...tourRoleFilter.value],
-        };
+        const payload = buildPreferencesPayload();
 
         try {
-          await api.put<TripUserPreferences>(`/trips/${tripId}/preferences`, payload);
+          await api.put<TripUserPreferences>(`/trips/${targetTripId}/preferences`, payload);
         } catch {
           // Offline-Fallback über localStorage bleibt erhalten
         }
@@ -416,15 +463,19 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       }
     } finally {
       isSavingPreferences = false;
+      activeSaveTripId = null;
     }
   }
 
   function scheduleSavePreferences() {
-    if (isHydratingPreferences || isSyncingQuery || resolvedTripId.value == null) {
+    const tripId = resolvedTripId.value;
+
+    if (isHydratingPreferences || isSyncingScopedKey || isSyncingQuery || tripId == null) {
       return;
     }
 
     prefsRevision += 1;
+    scheduledTripId = tripId;
 
     if (savePreferencesTimer) {
       clearTimeout(savePreferencesTimer);
@@ -432,8 +483,28 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
 
     savePreferencesTimer = setTimeout(() => {
       savePreferencesTimer = null;
-      void flushSavePreferences();
+      const targetTripId = scheduledTripId;
+      scheduledTripId = null;
+
+      if (targetTripId != null) {
+        void flushSavePreferences(targetTripId);
+      }
     }, PREFERENCES_SAVE_DEBOUNCE_MS);
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      if (savePreferencesTimer) {
+        clearTimeout(savePreferencesTimer);
+        savePreferencesTimer = null;
+        const targetTripId = scheduledTripId;
+        scheduledTripId = null;
+
+        if (targetTripId != null) {
+          void flushSavePreferences(targetTripId);
+        }
+      }
+    });
   }
 
   async function loadPreferences() {
@@ -448,7 +519,11 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     try {
       const prefs = await api.get<TripUserPreferences>(`/trips/${tripId}/preferences`);
 
-      if (prefsRevision !== startRevision) {
+      if (
+        prefsRevision !== startRevision ||
+        resolvedTripId.value !== tripId ||
+        !isValidPreferencesPayload(prefs)
+      ) {
         return;
       }
 

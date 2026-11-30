@@ -144,6 +144,7 @@ const { spotAccommodationDistances } = useAccommodationDistances({
 const filter = useExcursionsFilter({
   route,
   router,
+  tripId,
   highlightedSpotIds,
   highlightedExcursionIds,
   spotAccommodationDistances,
