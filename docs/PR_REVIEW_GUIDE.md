@@ -50,7 +50,14 @@ flowchart TD
 - **`✅️ review:manually-tested`** bleibt bei kleineren Polish-Fixes erhalten; nur nach größeren funktionalen Umbauten wird es bewusst wieder entfernt (`--manual-test needed`), damit erneut getestet wird.
 - **Quota-Regel bei Reviewer-Fixes:** Behebt der Review-Agent seine gemeldeten Polish-Punkte auf Nutzerwunsch direkt selbst und verifiziert sie, geht der PR nach dem Push direkt auf `👍️ review:reviewed` statt erneut auf `👀️ review:needed`.
 
-## 3. Antigravity-Skill & CLI-Helfer
+## 3. UI-, Primitives- & Design-System-Gate im KI-Review
+
+Um Konsistenz und Detail-Qualität bereits im automatisierten Code-Review abzufangen (statt erst im manuellen Test), wendet der `pr-review`-Skill bei allen Änderungen an `frontend/src/**/*.{vue,scss,css}` ein zweistufiges UI-Gate an:
+
+1. **Stufe A — Statisches Diff-Gate (immer bei UI-Diffs):** Prüft gezielt gegen [`DESIGN.md`](../DESIGN.md) und [`AGENTS.md`](../AGENTS.md) auf Nutzung bestehender Primitives (`frontend/src/components/primitives/`), zentrale Varianten statt lokaler CSS-Overrides in Fachkomponenten, Design-Tokens (`--space-*`, `--color-*`, `--radius-pill`), Icon-Regeln (`<AppIcon>` statt Emojis, `group="categories"` nur für echte Kategorien/Rollen), Enge-Resilienz (`@container app-main`, `min-width: 0`, `<Teleport to="body">`, Touch-Targets) sowie Konsistenz mit 1–2 Referenz-Komponenten desselben Musters. Verstöße gelten mindestens als **🟡 Polish** (bei Layout-/Dark-Mode-Bruch **🔴 Blocker**) und setzen zwingend `🛠️ review:needs-polish`.
+2. **Stufe B — Selektives Layout-Audit (nur bei echten Layout-/Responsive-Umbauten):** Führt bei Änderungen an Grids, Flexbox-Strukturen, Toolbars, Drawern, Modals oder Responsive-CSS gezielt `AUDIT_ROUTE=<route> npm --prefix e2e run test:audit -- --reporter=line` aus (token-schlank ohne Screenshots; Routen-Mapping siehe [`UI_AUDIT_GUIDE.md`](UI_AUDIT_GUIDE.md)). Bei reinen Copy-, Logik-, Backend- oder isolierten Token-Fixes wird Stufe B übersprungen.
+
+## 4. Antigravity-Skill & CLI-Helfer
 
 Der projektspezifische Antigravity-Skill liegt unter [`.agent/skills/pr-review/SKILL.md`](../.agent/skills/pr-review/SKILL.md) und wird automatisch erkannt.
 
