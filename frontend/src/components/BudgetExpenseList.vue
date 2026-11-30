@@ -2,17 +2,20 @@
 import { computed, ref, watch } from 'vue';
 import type { BudgetExpense } from '../api/types';
 import { useBudgetStore } from '../stores/budget';
+import { useTripCategoriesStore } from '../stores/tripCategories';
 import EditButton from './EditButton.vue';
+import FilterDropdownMenu, {
+  type FilterDropdownOption,
+  type FilterDropdownSection,
+} from './FilterDropdownMenu.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
 import Button from './primitives/Button.vue';
 import Badge from './primitives/Badge.vue';
-import Select from './primitives/Select.vue';
 import CategoryChip from './CategoryChip.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { UNCATEGORIZED_LABEL } from '../utils/budgetBreakdown';
 
-const FILTER_ALL = 'all';
 const FILTER_UNCATEGORIZED = '__uncategorized__';
 
 type ExpenseTypeFilter = 'all' | 'expense' | 'credit';
@@ -32,17 +35,18 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'edit', expense: BudgetExpense): void }>();
 
 const store = useBudgetStore();
+const tripCategoriesStore = useTripCategoriesStore();
 
-const filterBudgetId = ref<string>(FILTER_ALL);
-const filterCategory = ref<string>(
-  props.initialCategory?.trim() ? props.initialCategory.trim() : FILTER_ALL
+const filterBudgetIds = ref<string[]>([]);
+const filterCategories = ref<string[]>(
+  props.initialCategory?.trim() ? [props.initialCategory.trim()] : []
 );
 const filterType = ref<ExpenseTypeFilter>('all');
 
 watch(
   () => props.initialCategory,
   (nextCategory) => {
-    filterCategory.value = nextCategory?.trim() ? nextCategory.trim() : FILTER_ALL;
+    filterCategories.value = nextCategory?.trim() ? [nextCategory.trim()] : [];
   }
 );
 
@@ -61,11 +65,13 @@ const availableCategories = computed(() => {
     }
   }
 
-  if (filterCategory.value !== FILTER_ALL && filterCategory.value !== FILTER_UNCATEGORIZED) {
-    const lowerFilter = filterCategory.value.toLowerCase();
+  for (const selected of filterCategories.value) {
+    if (selected !== FILTER_UNCATEGORIZED) {
+      const lowerFilter = selected.toLowerCase();
 
-    if (!byLower.has(lowerFilter)) {
-      byLower.set(lowerFilter, filterCategory.value);
+      if (!byLower.has(lowerFilter)) {
+        byLower.set(lowerFilter, selected);
+      }
     }
   }
 
@@ -73,18 +79,28 @@ const availableCategories = computed(() => {
 });
 
 watch(
-  [availableCategories, () => filterCategory.value],
-  ([categories, currentFilter]) => {
-    if (currentFilter === FILTER_ALL || currentFilter === FILTER_UNCATEGORIZED) {
-      return;
-    }
+  [availableCategories, filterCategories],
+  ([categories, currentFilters]) => {
+    let changed = false;
+    const nextFilters = currentFilters.map((currentFilter) => {
+      if (currentFilter === FILTER_UNCATEGORIZED) {
+        return currentFilter;
+      }
 
-    const canonical = categories.find(
-      (category) => category.toLowerCase() === currentFilter.toLowerCase()
-    );
+      const canonical = categories.find(
+        (category) => category.toLowerCase() === currentFilter.toLowerCase()
+      );
 
-    if (canonical && canonical !== currentFilter) {
-      filterCategory.value = canonical;
+      if (canonical && canonical !== currentFilter) {
+        changed = true;
+        return canonical;
+      }
+
+      return currentFilter;
+    });
+
+    if (changed) {
+      filterCategories.value = nextFilters;
     }
   },
   { immediate: true }
@@ -99,21 +115,22 @@ const showFilters = computed(
     store.expenses.length > 0 &&
     (store.budgets.length >= 2 ||
       availableCategories.value.length > 0 ||
-      filterCategory.value !== FILTER_ALL ||
+      hasUncategorized.value ||
+      filterCategories.value.length > 0 ||
       filterType.value !== 'all' ||
-      filterBudgetId.value !== FILTER_ALL)
+      filterBudgetIds.value.length > 0)
 );
 
-const hasActiveFilter = computed(
-  () =>
-    filterBudgetId.value !== FILTER_ALL ||
-    filterCategory.value !== FILTER_ALL ||
-    filterType.value !== 'all'
+const dropdownActiveCount = computed(
+  () => filterCategories.value.length + filterBudgetIds.value.length
 );
 
 const filteredExpenses = computed(() =>
   store.expenses.filter((expense) => {
-    if (filterBudgetId.value !== FILTER_ALL && String(expense.budget_id) !== filterBudgetId.value) {
+    if (
+      filterBudgetIds.value.length > 0 &&
+      !filterBudgetIds.value.includes(String(expense.budget_id))
+    ) {
       return false;
     }
 
@@ -125,13 +142,16 @@ const filteredExpenses = computed(() =>
       return false;
     }
 
-    if (filterCategory.value === FILTER_UNCATEGORIZED) {
-      return !expense.category?.trim();
-    }
+    if (filterCategories.value.length > 0) {
+      const trimmedCategory = expense.category?.trim();
 
-    if (filterCategory.value !== FILTER_ALL) {
-      return (
-        (expense.category?.trim().toLowerCase() ?? '') === filterCategory.value.trim().toLowerCase()
+      if (!trimmedCategory) {
+        return filterCategories.value.includes(FILTER_UNCATEGORIZED);
+      }
+
+      const lowerCategory = trimmedCategory.toLowerCase();
+      return filterCategories.value.some(
+        (cat) => cat !== FILTER_UNCATEGORIZED && cat.toLowerCase() === lowerCategory
       );
     }
 
@@ -153,10 +173,86 @@ function budgetNameFor(budgetId: number): string | null {
   return found.name;
 }
 
-function resetFilters() {
-  filterBudgetId.value = FILTER_ALL;
-  filterCategory.value = FILTER_ALL;
-  filterType.value = 'all';
+const filterSections = computed<FilterDropdownSection[]>(() => {
+  const sections: FilterDropdownSection[] = [];
+  const hasCategorySection =
+    availableCategories.value.length > 0 ||
+    hasUncategorized.value ||
+    filterCategories.value.length > 0;
+
+  if (hasCategorySection) {
+    const categoryOptions: FilterDropdownOption[] = availableCategories.value.map((category) => ({
+      value: category,
+      label: category,
+      icon: tripCategoriesStore.categoryMeta(category, 'expense').tabler,
+      iconGroup: 'categories',
+      selected: filterCategories.value.includes(category),
+    }));
+
+    if (hasUncategorized.value || filterCategories.value.includes(FILTER_UNCATEGORIZED)) {
+      categoryOptions.push({
+        value: FILTER_UNCATEGORIZED,
+        label: UNCATEGORIZED_LABEL,
+        icon: ACTION_ICONS.filter,
+        iconGroup: 'actions',
+        selected: filterCategories.value.includes(FILTER_UNCATEGORIZED),
+      });
+    }
+
+    sections.push({
+      key: 'categories',
+      title: 'Kategorien',
+      icon: ACTION_ICONS.filter,
+      mode: 'multi',
+      activeCount: filterCategories.value.length,
+      defaultExpanded: true,
+      options: categoryOptions,
+    });
+  }
+
+  if (store.budgets.length >= 2) {
+    sections.push({
+      key: 'budgets',
+      title: 'Budgets',
+      icon: ACTION_ICONS.cashCoin,
+      mode: 'multi',
+      activeCount: filterBudgetIds.value.length,
+      defaultExpanded: !hasCategorySection,
+      options: store.budgets.map((budgetItem) => ({
+        value: String(budgetItem.id),
+        label: budgetNameFor(budgetItem.id) ?? budgetItem.name,
+        selected: filterBudgetIds.value.includes(String(budgetItem.id)),
+      })),
+    });
+  }
+
+  return sections;
+});
+
+function toggleArrayItem(list: string[], value: string): string[] {
+  const next = [...list];
+  const idx = next.indexOf(value);
+
+  if (idx >= 0) {
+    next.splice(idx, 1);
+  } else {
+    next.push(value);
+  }
+
+  return next;
+}
+
+function onFilterSelect(payload: { sectionKey: string; value: string }) {
+  if (payload.sectionKey === 'categories') {
+    filterCategories.value = toggleArrayItem(filterCategories.value, payload.value);
+  } else if (payload.sectionKey === 'budgets') {
+    filterBudgetIds.value = toggleArrayItem(filterBudgetIds.value, payload.value);
+  }
+}
+
+function resetDropdownFilters() {
+  filterBudgetIds.value = [];
+  filterCategories.value = [];
 }
 </script>
 
@@ -171,42 +267,15 @@ function resetFilters() {
         @update:model-value="filterType = $event as ExpenseTypeFilter"
       />
 
-      <Select
-        v-if="store.budgets.length >= 2"
-        v-model="filterBudgetId"
-        size="sm"
-        aria-label="Nach Budget filtern"
-        class="filter-select"
-      >
-        <option :value="FILTER_ALL">Alle Budgets</option>
-        <option
-          v-for="budgetItem in store.budgets"
-          :key="budgetItem.id"
-          :value="String(budgetItem.id)"
-        >
-          {{ budgetNameFor(budgetItem.id) ?? budgetItem.name }}
-        </option>
-      </Select>
-
-      <Select
-        v-if="availableCategories.length > 0 || hasUncategorized || filterCategory !== FILTER_ALL"
-        v-model="filterCategory"
-        size="sm"
-        aria-label="Nach Kategorie filtern"
-        class="filter-select"
-      >
-        <option :value="FILTER_ALL">Alle Kategorien</option>
-        <option v-for="category in availableCategories" :key="category" :value="category">
-          {{ category }}
-        </option>
-        <option v-if="hasUncategorized" :value="FILTER_UNCATEGORIZED">
-          {{ UNCATEGORIZED_LABEL }}
-        </option>
-      </Select>
-
-      <Button v-if="hasActiveFilter" type="button" variant="ghost" size="xs" @click="resetFilters">
-        Zurücksetzen
-      </Button>
+      <FilterDropdownMenu
+        v-if="filterSections.length > 0"
+        :sections="filterSections"
+        :active-count="dropdownActiveCount"
+        label="Buchungen filtern"
+        reset-label="Filter zurücksetzen"
+        @select="onFilterSelect"
+        @reset="resetDropdownFilters"
+      />
     </div>
 
     <TransitionGroup tag="ul" name="list" class="list">
@@ -291,13 +360,6 @@ function resetFilters() {
 
 .type-filter-toggle {
   max-width: 100%;
-}
-
-.filter-select {
-  width: auto;
-  min-width: 120px;
-  max-width: 100%;
-  flex: 0 1 auto;
 }
 
 .list {
