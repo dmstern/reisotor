@@ -55,6 +55,7 @@ const totalIncomes = computed(() =>
       <BudgetMeter
         label="Budget"
         :icon="ACTION_ICONS.moneybag"
+        icon-group="actions"
         :spent="budgetStore.totalSpent"
         :target="budgetStore.grandTotal"
         :prominent="true"

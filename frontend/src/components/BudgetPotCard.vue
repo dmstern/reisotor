@@ -124,6 +124,7 @@ function categoryIcon(row: CategoryBreakdownRow) {
         <BudgetMeter
           label="Gesamt"
           :icon="ACTION_ICONS.moneybag"
+          icon-group="actions"
           :spent="summary.netSpent"
           :target="summary.target"
           :prominent="true"
