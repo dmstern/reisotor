@@ -1,5 +1,5 @@
 import { db } from './db/index.js';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 
 export interface AdminSettingsDto {
   registration: {
