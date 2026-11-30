@@ -690,6 +690,14 @@ describe('trips routes', () => {
         payload: { spots_status_filter: ['unknown'] },
       });
       expect(invalidFilterPut.statusCode).toBe(400);
+
+      const oversizedCategoryPut = await app.inject({
+        method: 'PUT',
+        url: `/api/trips/${tripId}/preferences`,
+        headers: { cookie },
+        payload: { spots_category_filter: ['x'.repeat(101)] },
+      });
+      expect(oversizedCategoryPut.statusCode).toBe(400);
     });
   });
 });

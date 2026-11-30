@@ -79,6 +79,26 @@ const isListExpanded = computed(() => props.layout === 'list' && props.expanded)
 
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
 const hasSpotCost = computed(() => props.spot.amount != null && props.spot.amount > 0);
+const hasSpotDistance = computed(
+  () => !isAccommodation.value && Boolean(props.accommodationDistance)
+);
+const spotDistanceTooltip = computed(() => {
+  const distance = props.accommodationDistance;
+
+  if (!distance) {
+    return undefined;
+  }
+
+  const formattedDistance = formatSpotDistance(distance.distanceMeters, distance.isFallback);
+
+  if (distance.durationSeconds != null) {
+    const minutes = Math.max(1, Math.round(distance.durationSeconds / 60));
+    const modeLabel = distance.profile === 'foot-walking' ? 'dem Fußweg' : 'dem Auto';
+    return `Entfernung zu ${distance.accommodationTitle}: ${formattedDistance} (ca. ${formatTravelDuration(minutes)} mit ${modeLabel})`;
+  }
+
+  return `Entfernung zu ${distance.accommodationTitle}: ${formattedDistance}`;
+});
 const spotCostTooltip = computed(() => {
   if (!hasSpotCost.value) {
     return undefined;
@@ -359,7 +379,10 @@ onBeforeUnmount(() => {
           />
         </div>
 
-        <div v-if="hasSpotCost || likeCount > 0 || comments.length > 0" class="spot-list-meta">
+        <div
+          v-if="hasSpotCost || hasSpotDistance || likeCount > 0 || comments.length > 0"
+          class="spot-list-meta"
+        >
           <Badge
             v-if="hasSpotCost"
             variant="default"
@@ -374,6 +397,41 @@ onBeforeUnmount(() => {
               aria-hidden="true"
             />
             <span class="spot-cost-text">{{ formatEuroAmount(spot.amount!) }}</span>
+          </Badge>
+
+          <Badge
+            v-if="hasSpotDistance && accommodationDistance"
+            variant="default"
+            size="sm"
+            class="spot-distance-badge"
+            :title="spotDistanceTooltip"
+          >
+            <AppIcon :icon="ACTION_ICONS.distance" :size="12" group="actions" />
+            <span class="spot-distance-text">
+              {{
+                formatSpotDistance(
+                  accommodationDistance.distanceMeters,
+                  accommodationDistance.isFallback
+                )
+              }}<template v-if="accommodationDistance.durationSeconds != null">
+                ·
+                <AppIcon
+                  :icon="
+                    travelTypeIconDef(
+                      accommodationDistance.profile === 'foot-walking' ? 'zu Fuß' : 'Auto'
+                    )
+                  "
+                  :size="12"
+                  group="actions"
+                  force-style="icons"
+                />
+                {{
+                  formatTravelDuration(
+                    Math.max(1, Math.round(accommodationDistance.durationSeconds / 60))
+                  )
+                }}</template
+              >
+            </span>
           </Badge>
 
           <SocialRow
@@ -578,15 +636,11 @@ onBeforeUnmount(() => {
             </Badge>
 
             <Badge
-              v-if="!isAccommodation && accommodationDistance && !expanded"
+              v-if="hasSpotDistance && accommodationDistance && !expanded"
               variant="default"
               size="sm"
               class="spot-distance-badge"
-              :title="
-                accommodationDistance.durationSeconds != null
-                  ? `Entfernung zu ${accommodationDistance.accommodationTitle}: ${formatSpotDistance(accommodationDistance.distanceMeters, accommodationDistance.isFallback)} (ca. ${formatTravelDuration(Math.max(1, Math.round(accommodationDistance.durationSeconds / 60)))} mit ${accommodationDistance.profile === 'foot-walking' ? 'dem Fußweg' : 'dem Auto'})`
-                  : `Entfernung zu ${accommodationDistance.accommodationTitle}: ${formatSpotDistance(accommodationDistance.distanceMeters, accommodationDistance.isFallback)}`
-              "
+              :title="spotDistanceTooltip"
             >
               <AppIcon :icon="ACTION_ICONS.distance" :size="12" group="actions" />
               <span class="spot-distance-text">

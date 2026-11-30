@@ -265,6 +265,8 @@ const navSpy = useCategoryNavSpy({
   sheetHeightPx,
   sheetEl,
   tripMapRef,
+  shouldFocusMapOnCategorySelect: () =>
+    groupMode.value === 'category' && spotGroupBy.value === 'category',
 });
 const {
   pageTitleHeight,
