@@ -105,8 +105,9 @@ const addressChunks = computed(() => {
       </DetailRow>
       <DetailRow v-if="spot.address" label="Adresse" icon="location">
         <template v-for="(chunk, idx) in addressChunks" :key="idx">
-          <span class="detail-chunk">{{ chunk }}</span
-          >{{ idx < addressChunks.length - 1 ? ' ' : '' }}
+          <span class="detail-chunk">{{ chunk }}</span>{{
+            idx < addressChunks.length - 1 ? ' ' : ''
+          }}
         </template>
         <CopyButton
           :text="spot.address"
