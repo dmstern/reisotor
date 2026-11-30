@@ -29,37 +29,6 @@ interface CategoryBody {
   is_hidden?: boolean | number;
 }
 
-function mergeOrUpdateBudgetAllocation(
-  budgetId: number,
-  sourceCategory: string,
-  targetCategory: string
-) {
-  const currentAlloc = db
-    .prepare('SELECT * FROM budget_allocations WHERE budget_id = ? AND category = ? COLLATE NOCASE')
-    .get(budgetId, sourceCategory) as { id: number; amount: number } | undefined;
-
-  if (!currentAlloc) {
-    return;
-  }
-
-  const targetAlloc = db
-    .prepare('SELECT * FROM budget_allocations WHERE budget_id = ? AND category = ? COLLATE NOCASE')
-    .get(budgetId, targetCategory) as { id: number; amount: number } | undefined;
-
-  if (targetAlloc) {
-    db.prepare('UPDATE budget_allocations SET amount = amount + ? WHERE id = ?').run(
-      currentAlloc.amount,
-      targetAlloc.id
-    );
-    db.prepare('DELETE FROM budget_allocations WHERE id = ?').run(currentAlloc.id);
-  } else {
-    db.prepare('UPDATE budget_allocations SET category = ? WHERE id = ?').run(
-      targetCategory,
-      currentAlloc.id
-    );
-  }
-}
-
 export function getCategoryUsageCount(tripId: number, type: string, name: string): number {
   const trimmed = name?.trim();
 
@@ -68,23 +37,15 @@ export function getCategoryUsageCount(tripId: number, type: string, name: string
   }
 
   if (type === 'expense') {
-    const expenseCount =
+    return (
       (
         db
           .prepare(
             `SELECT COUNT(*) as cnt FROM budget_items WHERE trip_id = ? AND category = ? COLLATE NOCASE`
           )
           .get(tripId, trimmed) as { cnt: number }
-      )?.cnt ?? 0;
-    const allocCount =
-      (
-        db
-          .prepare(
-            `SELECT COUNT(*) as cnt FROM budget_allocations a JOIN budgets b ON b.id = a.budget_id WHERE b.trip_id = ? AND a.category = ? COLLATE NOCASE`
-          )
-          .get(tripId, trimmed) as { cnt: number }
-      )?.cnt ?? 0;
-    return expenseCount + allocCount;
+      )?.cnt ?? 0
+    );
   }
 
   if (type === 'spot') {
@@ -198,23 +159,6 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
         .all(tripId) as { category: string; cnt: number }[];
 
       for (const row of expenseItemRows) {
-        expenseUsageMap.set(
-          row.category.toLowerCase(),
-          (expenseUsageMap.get(row.category.toLowerCase()) ?? 0) + row.cnt
-        );
-      }
-
-      const allocationRows = db
-        .prepare(
-          `SELECT a.category, COUNT(*) as cnt
-           FROM budget_allocations a
-           JOIN budgets b ON b.id = a.budget_id
-           WHERE b.trip_id = ? AND a.category IS NOT NULL AND TRIM(a.category) != ''
-           GROUP BY a.category`
-        )
-        .all(tripId) as { category: string; cnt: number }[];
-
-      for (const row of allocationRows) {
         expenseUsageMap.set(
           row.category.toLowerCase(),
           (expenseUsageMap.get(row.category.toLowerCase()) ?? 0) + row.cnt
@@ -404,29 +348,12 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
         date: string | null;
       }[];
 
-      const allocations = db
-        .prepare(
-          `SELECT a.id, b.name as title, a.amount
-           FROM budget_allocations a
-           JOIN budgets b ON b.id = a.budget_id
-           WHERE b.trip_id = ? AND a.category = ? COLLATE NOCASE
-           ORDER BY a.id ASC
-           LIMIT 50`
-        )
-        .all(tripId, trimmedName) as { id: number; title: string; amount: number }[];
-
       return {
         items: items.map((i) => ({
           id: `expense-${i.id}`,
           title: i.title,
           amount: i.amount,
           date: i.date,
-        })),
-        allocations: allocations.map((a) => ({
-          id: `alloc-${a.id}`,
-          title: a.title,
-          amount: a.amount,
-          subtitle: 'Budget-Planung',
         })),
       };
     }
@@ -504,14 +431,6 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
           db.prepare(
             'UPDATE budget_items SET category = ? WHERE trip_id = ? AND category = ? COLLATE NOCASE'
           ).run(trimmed, tripId, sourceName);
-
-          const budgets = db.prepare('SELECT id FROM budgets WHERE trip_id = ?').all(tripId) as {
-            id: number;
-          }[];
-
-          for (const b of budgets) {
-            mergeOrUpdateBudgetAllocation(b.id, sourceName, trimmed);
-          }
         } else if (type === 'spot') {
           db.prepare(
             'UPDATE spots SET category = ? WHERE trip_id = ? AND category = ? COLLATE NOCASE'
@@ -599,15 +518,6 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
           db.prepare(
             'UPDATE budget_items SET category = ? WHERE trip_id = ? AND category = ? COLLATE NOCASE'
           ).run(newName, tripId, existing.name);
-
-          // Allokationen in Budgets dieses Urlaubs aktualisieren
-          const budgets = db.prepare('SELECT id FROM budgets WHERE trip_id = ?').all(tripId) as {
-            id: number;
-          }[];
-
-          for (const b of budgets) {
-            mergeOrUpdateBudgetAllocation(b.id, existing.name, newName);
-          }
         } else if (existing.type === 'spot') {
           db.prepare(
             'UPDATE spots SET category = ? WHERE trip_id = ? AND category = ? COLLATE NOCASE'
@@ -662,11 +572,6 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
         db.prepare(
           'UPDATE budget_items SET category = NULL WHERE trip_id = ? AND category = ?'
         ).run(tripId, existing.name);
-
-        db.prepare(
-          `DELETE FROM budget_allocations
-           WHERE category = ? AND budget_id IN (SELECT id FROM budgets WHERE trip_id = ?)`
-        ).run(existing.name, tripId);
       } else if (existing.type === 'spot') {
         db.prepare('UPDATE spots SET category = NULL WHERE trip_id = ? AND category = ?').run(
           tripId,
@@ -722,14 +627,6 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
           db.prepare(
             'UPDATE budget_items SET category = ? WHERE trip_id = ? AND category = ? COLLATE NOCASE'
           ).run(targetName, tripId, existing.name);
-
-          const budgets = db.prepare('SELECT id FROM budgets WHERE trip_id = ?').all(tripId) as {
-            id: number;
-          }[];
-
-          for (const b of budgets) {
-            mergeOrUpdateBudgetAllocation(b.id, existing.name, targetName);
-          }
         } else if (existing.type === 'spot') {
           db.prepare(
             'UPDATE spots SET category = ? WHERE trip_id = ? AND category = ? COLLATE NOCASE'

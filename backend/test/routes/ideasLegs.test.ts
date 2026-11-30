@@ -131,9 +131,9 @@ describe('ideas with intermediate stops and legs (#361)', () => {
     const trainExpense = budgetItems.find((b: { amount: number }) => b.amount === 59.9);
     const flightExpense = budgetItems.find((b: { amount: number }) => b.amount === 150.0);
     expect(trainExpense).toBeDefined();
-    expect(trainExpense.category).toBe('Transport');
+    expect(trainExpense.category).toBe('An- & Abreise');
     expect(flightExpense).toBeDefined();
-    expect(flightExpense.category).toBe('Transport');
+    expect(flightExpense.category).toBe('An- & Abreise');
   });
 
   it('updates legs and cleans up deleted leg budget items', async () => {

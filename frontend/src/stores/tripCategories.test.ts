@@ -34,7 +34,7 @@ describe('useTripCategoriesStore', () => {
         id: 2,
         trip_id: 10,
         type: 'expense',
-        name: 'Flug & Anreise',
+        name: 'An- & Abreise',
         icon: null,
         emoji: null,
         color: null,
@@ -44,7 +44,7 @@ describe('useTripCategoriesStore', () => {
     ];
 
     expect(store.activeExpenseCategories).toContain('Tauchkurs');
-    expect(store.activeExpenseCategories).not.toContain('Flug & Anreise');
+    expect(store.activeExpenseCategories).not.toContain('An- & Abreise');
     expect(store.activeExpenseCategories).toContain('Unterkunft');
   });
 

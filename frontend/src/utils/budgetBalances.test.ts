@@ -7,7 +7,7 @@ const userA: User = { id: 1, username: 'A', avatar: '🧑' };
 const userB: User = { id: 2, username: 'B', avatar: '👩' };
 const userC: User = { id: 3, username: 'C', avatar: '🐈' };
 
-function expense(paidBy: number, amount: number, budgetId: number | null = null): BudgetExpense {
+function expense(paidBy: number, amount: number, budgetId = 1): BudgetExpense {
   return {
     id: Math.random(),
     trip_id: 1,
@@ -42,10 +42,6 @@ function privateBudget(id: number, ownerId: number): Budget {
 }
 
 describe('isSharedExpense', () => {
-  it('treats an expense without budget_id as shared (legacy)', () => {
-    expect(isSharedExpense(expense(userA.id, 10, null), [])).toBe(true);
-  });
-
   it('treats an expense linked to a shared budget (owner_id null) as shared', () => {
     const budgets = [sharedBudget(1)];
     expect(isSharedExpense(expense(userA.id, 10, 1), budgets)).toBe(true);
@@ -129,7 +125,7 @@ describe('computeBalances', () => {
     expect(balances.find((b) => b.user.id === userA.id)!.paid).toBeCloseTo(0);
   });
 
-  it('gives identical results for an expense on a shared budget and a legacy expense without budget_id', () => {
+  it('gives identical results for a shared budget expense with or without explicit budget record', () => {
     const budgets = [sharedBudget(1)];
     const withSharedBudget = computeBalances(
       [userA, userB],
@@ -137,12 +133,12 @@ describe('computeBalances', () => {
       [],
       budgets
     );
-    const legacy = computeBalances([userA, userB], [expense(userA.id, 80, null)], [], []);
+    const fallbackShared = computeBalances([userA, userB], [expense(userA.id, 80, 1)], [], []);
     expect(withSharedBudget.find((b) => b.user.id === userA.id)!.net).toBeCloseTo(
-      legacy.find((b) => b.user.id === userA.id)!.net
+      fallbackShared.find((b) => b.user.id === userA.id)!.net
     );
     expect(withSharedBudget.find((b) => b.user.id === userB.id)!.net).toBeCloseTo(
-      legacy.find((b) => b.user.id === userB.id)!.net
+      fallbackShared.find((b) => b.user.id === userB.id)!.net
     );
   });
 
@@ -181,7 +177,7 @@ describe('computeBalances', () => {
       paid_by_user_id: null,
       date: null,
       note: null,
-      budget_id: null,
+      budget_id: 1,
     };
     const balances = computeBalances([userA, userB], [jointIncome], [], []);
     expect(balances.find((b) => b.user.id === userA.id)!.net).toBeCloseTo(0);
@@ -199,7 +195,7 @@ describe('computeBalances', () => {
       paid_by_user_id: null,
       date: null,
       note: null,
-      budget_id: null,
+      budget_id: 1,
     };
     const balances = computeBalances([userA, userB], [jointExpense], [], []);
     expect(balances.find((b) => b.user.id === userA.id)!.net).toBeCloseTo(0);

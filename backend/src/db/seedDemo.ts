@@ -161,23 +161,9 @@ if (isScreenshotMode) {
   }
 }
 
-// --- Budget: Kategorien-Allokationen des automatisch angelegten "Gemeinsamen Budgets" befüllen ---
+// --- Budget: Zielbetrag des automatisch angelegten "Gemeinsamen Budgets" setzen ---
 const sharedBudgetId = ensureDefaultSharedBudget(tripId);
-const allocations: Record<string, number> = {
-  'Essen & Trinken': 400,
-  Unterkunft: 600,
-  Transport: 350,
-  'Aktivitäten & Spaß': 200,
-  Souvenirs: 80,
-  Sonstiges: 100,
-};
-const updateAllocation = db.prepare(
-  'UPDATE budget_allocations SET amount = ? WHERE budget_id = ? AND category = ?'
-);
-
-for (const [category, amount] of Object.entries(allocations)) {
-  updateAllocation.run(amount, sharedBudgetId, category);
-}
+db.prepare('UPDATE budgets SET target_amount = ? WHERE id = ?').run(1730, sharedBudgetId);
 
 const insertExpense = db.prepare(
   `INSERT INTO budget_items (trip_id, title, category, amount, paid_by_user_id, date, note, budget_id)
@@ -240,7 +226,7 @@ insertExpense.run(
 insertExpense.run(
   tripId,
   'Tickets Torre de Belém',
-  'Aktivitäten & Spaß',
+  'Aktivitäten & Ausflüge',
   12,
   user2.id,
   fmt(addDays(startDate, 2)),
@@ -250,7 +236,7 @@ insertExpense.run(
 insertExpense.run(
   tripId,
   'Azulejo-Kacheln als Souvenir',
-  'Souvenirs',
+  'Shopping & Souvenirs',
   24.9,
   user1.id,
   fmt(addDays(startDate, 3)),
@@ -563,7 +549,7 @@ const insertTravelStation = db.prepare(
 const outboundExpenseId = insertExpense.run(
   tripId,
   'Hinflug nach Lissabon',
-  'Transport',
+  'An- & Abreise',
   189,
   user2.id,
   fmt(startDate),
@@ -593,7 +579,7 @@ insertTravelStation.run(outboundIdeaId, lisbonAirportSpotId, 1);
 const returnExpenseId = insertExpense.run(
   tripId,
   'Rückflug nach Berlin',
-  'Transport',
+  'An- & Abreise',
   189,
   user1.id,
   fmt(endDate),

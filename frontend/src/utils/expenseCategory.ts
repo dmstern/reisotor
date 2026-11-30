@@ -53,6 +53,7 @@ export interface KnownExpenseCategoryDef extends ExpenseCategoryMeta {
   aliases?: string[];
 }
 
+/** Die 8 reduzierten Standard-Ausgabenkategorien (#694). */
 export const KNOWN_EXPENSE_CATEGORIES: KnownExpenseCategoryDef[] = [
   {
     label: 'Unterkunft',
@@ -60,6 +61,54 @@ export const KNOWN_EXPENSE_CATEGORIES: KnownExpenseCategoryDef[] = [
     color: '#1baf7a',
     tabler: { id: 'bed', emoji: '🛏️', outline: IconBed, filled: IconBedFilled },
     aliases: ['hotel', 'hostel', 'ferienwohnung', 'airbnb', 'camping', 'zelt', 'resort', 'pension'],
+  },
+  {
+    label: 'An- & Abreise',
+    icon: '✈️',
+    color: '#0284c7',
+    tabler: {
+      id: 'plane-departure',
+      emoji: '✈️',
+      outline: IconPlaneDeparture,
+      filled: IconPlaneDepartureFilled,
+    },
+    aliases: [
+      'flug & anreise',
+      'flug',
+      'flüge',
+      'flugzeug',
+      'flight',
+      'airport',
+      'flughafen',
+      'airline',
+      'anreise',
+      'abreise',
+    ],
+  },
+  {
+    label: 'Mobilität vor Ort',
+    icon: '🚆',
+    color: '#4a3aa7',
+    tabler: { id: 'train', emoji: '🚆', outline: IconTrain, filled: IconTrainFilled },
+    aliases: [
+      'transport',
+      'zug',
+      'bahn',
+      'bahnhof',
+      'bus',
+      'nahverkehr',
+      'öffis',
+      'öpnv',
+      'metro',
+      'u-bahn',
+      's-bahn',
+      'taxi',
+      'uber',
+      'fähre',
+      'ferry',
+      'boot',
+      'mobilität',
+    ],
   },
   {
     label: 'Essen & Trinken',
@@ -110,50 +159,57 @@ export const KNOWN_EXPENSE_CATEGORIES: KnownExpenseCategoryDef[] = [
     ],
   },
   {
-    label: 'Transport',
-    icon: '🚆',
-    color: '#4a3aa7',
-    tabler: { id: 'train', emoji: '🚆', outline: IconTrain, filled: IconTrainFilled },
+    label: 'Aktivitäten & Ausflüge',
+    icon: '🎉',
+    color: '#0aa3a3',
+    tabler: { id: 'confetti', emoji: '🎉', outline: IconConfetti, filled: IconConfettiFilled },
     aliases: [
-      'zug',
-      'bahn',
-      'bahnhof',
-      'bus',
-      'nahverkehr',
-      'öffis',
-      'öpnv',
-      'metro',
-      'u-bahn',
-      's-bahn',
-      'taxi',
-      'uber',
-      'fähre',
-      'ferry',
-      'boot',
+      'aktivitäten & spaß',
+      'aktivität',
+      'aktivitäten',
+      'ausflugsziel',
+      'spaß',
+      'ausflug',
+      'ausflüge',
+      'tour',
+      'touren',
+      'freizeit',
+      'abenteuer',
     ],
   },
   {
-    label: 'Flug & Anreise',
-    icon: '✈️',
-    color: '#0284c7',
-    tabler: {
-      id: 'plane-departure',
-      emoji: '✈️',
-      outline: IconPlaneDeparture,
-      filled: IconPlaneDepartureFilled,
-    },
+    label: 'Shopping & Souvenirs',
+    icon: '🛍️',
+    color: '#e87ba4',
+    tabler: { id: 'shopping-bag', emoji: '🛍️', outline: IconShoppingBag },
     aliases: [
-      'flug',
-      'flüge',
-      'flugzeug',
-      'flight',
-      'airport',
-      'flughafen',
-      'airline',
-      'anreise',
-      'abreise',
+      'shopping & mode',
+      'shopping',
+      'kleidung',
+      'mode',
+      'schuhe',
+      'boutique',
+      'outlet',
+      'mall',
     ],
   },
+  {
+    label: 'Sonstiges',
+    icon: '📦',
+    color: '#8a8a86',
+    tabler: {
+      id: 'category',
+      emoji: '📦',
+      outline: IconCategory,
+      filled: IconCategoryFilled,
+    },
+    aliases: ['sonstiges', 'other', 'diverses', 'allgemein', 'rest'],
+  },
+];
+
+/** Zusätzliche Icon-/Farb-Zuordnungen für Freitext-Kategorien und Altbegriffe (nur im LOOKUP,
+ *  nicht mehr in den 8 Standard-Vorschlägen). */
+const LEGACY_EXPENSE_CATEGORY_DEFS: KnownExpenseCategoryDef[] = [
   {
     label: 'Mietwagen & Roller',
     icon: '🚗',
@@ -213,24 +269,6 @@ export const KNOWN_EXPENSE_CATEGORIES: KnownExpenseCategoryDef[] = [
     color: '#2563eb',
     tabler: { id: 'parking', emoji: '🅿️', outline: IconParking },
     aliases: ['parken', 'parkplatz', 'parkhaus', 'parkschein', 'parking', 'stellplatz'],
-  },
-  {
-    label: 'Aktivitäten & Spaß',
-    icon: '🎉',
-    color: '#0aa3a3',
-    tabler: { id: 'confetti', emoji: '🎉', outline: IconConfetti, filled: IconConfettiFilled },
-    aliases: [
-      'aktivität',
-      'aktivitäten',
-      'ausflugsziel',
-      'spaß',
-      'ausflug',
-      'ausflüge',
-      'tour',
-      'touren',
-      'freizeit',
-      'abenteuer',
-    ],
   },
   {
     label: 'Kultur & Sehenswürdigkeiten',
@@ -299,13 +337,6 @@ export const KNOWN_EXPENSE_CATEGORIES: KnownExpenseCategoryDef[] = [
     color: '#7a3ea1',
     tabler: { id: 'glass-cocktail', emoji: '🍸', outline: IconGlassCocktail },
     aliases: ['nachtleben', 'clubs', 'club', 'party', 'disco', 'cocktail', 'kneipe', 'pub'],
-  },
-  {
-    label: 'Shopping & Mode',
-    icon: '🛍️',
-    color: '#e87ba4',
-    tabler: { id: 'shopping-bag', emoji: '🛍️', outline: IconShoppingBag },
-    aliases: ['shopping', 'kleidung', 'mode', 'schuhe', 'boutique', 'outlet', 'mall'],
   },
   {
     label: 'Souvenirs',
@@ -417,18 +448,6 @@ export const KNOWN_EXPENSE_CATEGORIES: KnownExpenseCategoryDef[] = [
     tabler: { id: 'wash-machine', emoji: '🧺', outline: IconWashMachine },
     aliases: ['wäsche', 'waschsalon', 'reinigung', 'laundry', 'waschen'],
   },
-  {
-    label: 'Sonstiges',
-    icon: '📦',
-    color: '#8a8a86',
-    tabler: {
-      id: 'category',
-      emoji: '📦',
-      outline: IconCategory,
-      filled: IconCategoryFilled,
-    },
-    aliases: ['sonstiges', 'other', 'diverses', 'allgemein', 'rest'],
-  },
 ];
 
 const OTHER_EXPENSE_META: ExpenseCategoryMeta = {
@@ -443,14 +462,14 @@ const OTHER_EXPENSE_META: ExpenseCategoryMeta = {
   },
 };
 
-/** Vorschläge für Combobox / Budget: alphabetisch sortierte Standardkategorien */
+/** Vorschläge für Combobox / Budget: alphabetisch sortierte 8 Kern-Kategorien */
 export const EXPENSE_CATEGORY_SUGGESTIONS = KNOWN_EXPENSE_CATEGORIES.map(
   (category) => category.label
 ).sort((a, b) => a.localeCompare(b, 'de'));
 
 const LOOKUP = new Map<string, KnownExpenseCategoryDef>();
 
-for (const cat of KNOWN_EXPENSE_CATEGORIES) {
+for (const cat of [...LEGACY_EXPENSE_CATEGORY_DEFS, ...KNOWN_EXPENSE_CATEGORIES]) {
   LOOKUP.set(cat.label.toLowerCase(), cat);
 
   if (cat.aliases) {

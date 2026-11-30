@@ -591,28 +591,17 @@ export interface BudgetExpense {
   paid_by_user_id: number | null;
   date: string | null;
   note: string | null;
-  budget_id: number | null;
+  budget_id: number;
 }
 
-/** Ein Budget ist entweder persönlich (owner_id gesetzt) oder geteilt (owner_id null). Effektives
- *  Ziel: target_amount gewinnt, falls gesetzt (einfacher Modus); sonst die Summe seiner
- *  Kategorie-Allokationen (detaillierter Modus) - siehe utils/budgetTargets.ts. */
+/** Ein Budget ist entweder persönlich (owner_id gesetzt) oder geteilt (owner_id null)
+ *  und trägt optional ein Gesamtziel (target_amount). */
 export interface Budget {
   id: number;
   trip_id: number;
   name: string;
   owner_id: number | null;
   target_amount: number | null;
-}
-
-/** Kategorien-Anteil innerhalb eines Budgets, nur relevant im detaillierten Modus (kein
- *  target_amount gesetzt). Die Summe aller Allocations eines Budgets ergibt dessen
- *  Ziel-Gesamtsumme in diesem Fall; die Summe über alle Budgets ergibt das Gesamtbudget des Urlaubs. */
-export interface BudgetAllocation {
-  id: number;
-  budget_id: number;
-  category: string;
-  amount: number;
 }
 
 export interface BudgetTransfer {

@@ -81,12 +81,15 @@ describe('BudgetTransferModal', () => {
     };
   }
 
-  it('renders "Überweisung eintragen" title', async () => {
+  it('renders "Überweisung eintragen" title and direct expandable note field without CollapsibleFieldset', async () => {
     const { cleanUp } = mountModal({ modelValue: true });
     await nextTick();
 
     const titleEl = document.querySelector('.modal-head h2');
     expect(titleEl?.textContent).toContain('Überweisung eintragen');
+    expect(document.body.textContent).not.toContain('Weitere Angaben');
+    expect(document.body.textContent).toContain('Notiz');
+    expect(document.querySelector('.collapsed-trigger')).not.toBeNull();
     cleanUp();
   });
 

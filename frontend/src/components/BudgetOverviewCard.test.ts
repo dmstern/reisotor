@@ -57,7 +57,7 @@ describe('BudgetOverviewCard', () => {
     };
   }
 
-  it('renders badges with counts and gross sums for shared expenses and incomes', async () => {
+  it('renders badges with counts and gross sums for shared expenses and credits', async () => {
     const store = useBudgetStore();
     store.budgets = [
       { id: 1, trip_id: 1, name: 'Gemeinsames Budget', owner_id: null, target_amount: 500 },
@@ -109,7 +109,7 @@ describe('BudgetOverviewCard', () => {
     expect(expenseBadge.textContent).toContain('100.00');
 
     const incomeBadge = badges[1];
-    expect(incomeBadge.textContent).toContain('1 Einnahme');
+    expect(incomeBadge.textContent).toContain('1 Gutschrift');
     expect(incomeBadge.textContent).toContain('+15.00');
 
     cleanUp();

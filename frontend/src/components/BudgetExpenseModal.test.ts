@@ -4,6 +4,7 @@ import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import BudgetExpenseModal from './BudgetExpenseModal.vue';
 import { useBudgetStore } from '../stores/budget';
+import { useTripStore } from '../stores/trip';
 import type { BudgetExpense } from '../api/types';
 
 vi.mock('../api/client', () => ({
@@ -30,10 +31,15 @@ class MockEventSource {
 describe('BudgetExpenseModal', () => {
   let pinia: ReturnType<typeof createPinia>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal('EventSource', MockEventSource);
+    localStorage.clear();
     pinia = createPinia();
     setActivePinia(pinia);
+    useTripStore().currentTripId = 1;
+    // Initiales Store-load() aus dem immediate Watcher abschließen lassen, bevor Tests Store-Daten setzen
+    useBudgetStore();
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
   afterEach(() => {
@@ -65,12 +71,43 @@ describe('BudgetExpenseModal', () => {
     };
   }
 
-  it('renders "Ausgabe eintragen" title in create mode', async () => {
+  it('renders "Ausgabe eintragen" and hides budget select when only 1 budget exists', async () => {
+    const store = useBudgetStore();
+    store.budgets = [
+      { id: 1, trip_id: 1, name: 'Hauptbudget', owner_id: null, target_amount: 500 },
+    ];
+    const submitSpy = vi
+      .spyOn(store, 'submitExpense')
+      .mockResolvedValue({} as unknown as BudgetExpense);
+
     const { cleanUp } = mountModal({ modelValue: true, expense: null });
     await nextTick();
 
     const titleEl = document.querySelector('.modal-head h2');
     expect(titleEl?.textContent).toContain('Ausgabe eintragen');
+    expect(document.body.textContent).not.toContain('Weitere Angaben');
+    expect(document.querySelectorAll('select').length).toBe(0);
+
+    const titleInput = document.querySelector('input[placeholder*="Titel"]') as HTMLInputElement;
+    titleInput.value = 'Eis';
+    titleInput.dispatchEvent(new Event('input'));
+
+    const amountInput = document.querySelector('input[type="number"]') as HTMLInputElement;
+    amountInput.value = '8.5';
+    amountInput.dispatchEvent(new Event('input'));
+
+    const form = document.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    await nextTick();
+
+    expect(submitSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Eis',
+        amount: 8.5,
+        budget_id: 1,
+      })
+    );
+
     cleanUp();
   });
 
@@ -80,11 +117,11 @@ describe('BudgetExpenseModal', () => {
       trip_id: 1,
       title: 'Konzertkarten',
       amount: 75,
-      category: 'Kultur',
+      category: 'Aktivitäten & Ausflüge',
       paid_by_user_id: 1,
       date: '2026-07-12',
       note: 'Stehplatz',
-      budget_id: null,
+      budget_id: 1,
     };
 
     const { cleanUp } = mountModal({ modelValue: true, expense: mockExpense });
@@ -96,6 +133,9 @@ describe('BudgetExpenseModal', () => {
     const titleInput = document.querySelector('input[placeholder*="Titel"]') as HTMLInputElement;
     expect(titleInput?.value).toBe('Konzertkarten');
 
+    const noteInput = document.querySelector('input[placeholder="Notiz"]') as HTMLInputElement;
+    expect(noteInput?.value).toBe('Stehplatz');
+
     const deleteBtn = document.querySelector('button.btn--danger');
     expect(deleteBtn).not.toBeNull();
     expect(deleteBtn?.textContent).toContain('Löschen');
@@ -105,6 +145,9 @@ describe('BudgetExpenseModal', () => {
 
   it('calls removeExpense and emits deleted when clicking delete button', async () => {
     const store = useBudgetStore();
+    store.budgets = [
+      { id: 1, trip_id: 1, name: 'Hauptbudget', owner_id: null, target_amount: 500 },
+    ];
     const removeSpy = vi.spyOn(store, 'removeExpense').mockResolvedValue(undefined);
     const onDeleted = vi.fn();
 
@@ -113,11 +156,11 @@ describe('BudgetExpenseModal', () => {
       trip_id: 1,
       title: 'Konzertkarten',
       amount: 75,
-      category: 'Kultur',
+      category: 'Aktivitäten & Ausflüge',
       paid_by_user_id: 1,
       date: '2026-07-12',
       note: 'Stehplatz',
-      budget_id: null,
+      budget_id: 1,
     };
 
     const { cleanUp } = mountModal({
@@ -138,24 +181,24 @@ describe('BudgetExpenseModal', () => {
     cleanUp();
   });
 
-  it('renders "Einnahme bearbeiten" and shows positive amount when expense has amount < 0', async () => {
+  it('renders "Gutschrift bearbeiten" and shows positive amount when expense has amount < 0', async () => {
     const mockIncome: BudgetExpense = {
       id: 99,
       trip_id: 1,
-      title: 'Zuschuss Oma',
+      title: 'Kaution zurück',
       amount: -100,
-      category: 'Zuschuss',
+      category: 'Unterkunft',
       paid_by_user_id: 1,
       date: '2026-07-12',
-      note: 'Viel Spaß im Urlaub!',
-      budget_id: null,
+      note: 'Ferienwohnung',
+      budget_id: 1,
     };
 
     const { cleanUp } = mountModal({ modelValue: true, expense: mockIncome });
     await nextTick();
 
     const titleEl = document.querySelector('.modal-head h2');
-    expect(titleEl?.textContent).toContain('Einnahme bearbeiten');
+    expect(titleEl?.textContent).toContain('Gutschrift bearbeiten');
 
     const amountInput = document.querySelector('input[type="number"]') as HTMLInputElement;
     expect(amountInput?.value).toBe('100');
@@ -163,7 +206,7 @@ describe('BudgetExpenseModal', () => {
     cleanUp();
   });
 
-  it('renders "Einnahme eintragen" when initialType is income', async () => {
+  it('renders "Gutschrift eintragen" and "Erstattung / Gutschrift" option when initialType is income', async () => {
     const { cleanUp } = mountModal({
       modelValue: true,
       expense: null,
@@ -172,16 +215,21 @@ describe('BudgetExpenseModal', () => {
     await nextTick();
 
     const titleEl = document.querySelector('.modal-head h2');
-    expect(titleEl?.textContent).toContain('Einnahme eintragen');
+    expect(titleEl?.textContent).toContain('Gutschrift eintragen');
+    expect(document.body.textContent).toContain('Erstattung / Gutschrift');
 
     cleanUp();
   });
 
-  it('allows choosing "Gemeinsam (Reisekasse / Barkasse)" for expenses and submits with paid_by_user_id null', async () => {
+  it('allows choosing "Gemeinsam (Reisekasse / Barkasse)" and auto-assigns single budget_id', async () => {
     const store = useBudgetStore();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     store.users = [
       { id: 1, username: 'Alice', avatar: '👩' },
       { id: 2, username: 'Bob', avatar: '👨' },
+    ];
+    store.budgets = [
+      { id: 3, trip_id: 1, name: 'Gemeinsames Budget', owner_id: null, target_amount: 800 },
     ];
     const submitSpy = vi
       .spyOn(store, 'submitExpense')
@@ -198,9 +246,10 @@ describe('BudgetExpenseModal', () => {
     amountInput.value = '60';
     amountInput.dispatchEvent(new Event('input'));
 
-    const paidBySelect = document.querySelectorAll('select')[0] as HTMLSelectElement;
-    expect(paidBySelect).not.toBeNull();
-    // Prüfen, ob die Option für gemeinsame Reisekasse/Barkasse vorhanden ist
+    // Nur 1 Select ("Bezahlt von"), Budget-Select ist ausgeblendet
+    const selects = document.querySelectorAll('select');
+    expect(selects.length).toBe(1);
+    const paidBySelect = selects[0] as HTMLSelectElement;
     const jointOption = Array.from(paidBySelect.options).find((opt) => opt.value === '');
     expect(jointOption?.text).toContain('Gemeinsam (Reisekasse / Barkasse)');
 
@@ -216,24 +265,28 @@ describe('BudgetExpenseModal', () => {
         title: 'Gruppentickets',
         amount: 60,
         paid_by_user_id: null,
+        budget_id: 3,
       })
     );
 
     cleanUp();
   });
 
-  it('locks paid_by_user_id to owner and disables the select when a private pot is selected', async () => {
+  it('shows required budget selector directly when >= 2 budgets exist, locks paid_by on private pot, and remembers choice', async () => {
     const store = useBudgetStore();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     store.users = [
       { id: 1, username: 'Alice', avatar: '👩' },
       { id: 2, username: 'Bob', avatar: '👨' },
     ];
     store.budgets = [
+      { id: 1, trip_id: 1, name: 'Gemeinsames Budget', owner_id: null, target_amount: 500 },
       { id: 10, trip_id: 1, name: 'Bobs Taschengeld', owner_id: 2, target_amount: 100 },
     ];
     const submitSpy = vi
       .spyOn(store, 'submitExpense')
       .mockResolvedValue({} as unknown as BudgetExpense);
+    const savePreferredSpy = vi.spyOn(store, 'savePreferredBudgetId');
 
     const { cleanUp } = mountModal({ modelValue: true, expense: null });
     await nextTick();
@@ -246,15 +299,18 @@ describe('BudgetExpenseModal', () => {
     amountInput.value = '25';
     amountInput.dispatchEvent(new Event('input'));
 
-    // Details ausklappen und Budget 10 auswählen
-    const budgetSelect = document.querySelectorAll('select')[1] as HTMLSelectElement;
-    expect(budgetSelect).not.toBeNull();
+    // "Bezahlt von"-Select ist index 0, Budget-Select (required) ist index 1
+    const selects = document.querySelectorAll('select');
+    expect(selects.length).toBe(2);
+    const paidBySelect = selects[0] as HTMLSelectElement;
+    const budgetSelect = selects[1] as HTMLSelectElement;
+    expect(budgetSelect.required).toBe(true);
+    expect(budgetSelect.value).toBe('1');
+
     budgetSelect.value = '10';
     budgetSelect.dispatchEvent(new Event('change'));
     await nextTick();
 
-    // Der "Bezahlt von"-Select muss nun auf Bob (User 2) fixiert und disabled sein
-    const paidBySelect = document.querySelectorAll('select')[0] as HTMLSelectElement;
     expect(paidBySelect.disabled).toBe(true);
     expect(paidBySelect.value).toBe('2');
 
@@ -270,6 +326,7 @@ describe('BudgetExpenseModal', () => {
         budget_id: 10,
       })
     );
+    expect(savePreferredSpy).toHaveBeenCalledWith(1, 10);
 
     cleanUp();
   });

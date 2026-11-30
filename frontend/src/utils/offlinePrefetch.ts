@@ -20,7 +20,6 @@ function tripDataPaths(tripId: number): string[] {
     `/shopping?trip_id=${tripId}`,
     `/budget?trip_id=${tripId}`,
     `/budget/budgets?trip_id=${tripId}`,
-    `/budget/allocations?trip_id=${tripId}`,
     `/budget/transfers?trip_id=${tripId}`,
     `/diary?trip_id=${tripId}`,
     `/diary/likes?trip_id=${tripId}`,

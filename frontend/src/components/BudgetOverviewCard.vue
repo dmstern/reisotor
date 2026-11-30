@@ -43,9 +43,9 @@ const totalIncomes = computed(() =>
         <Badge
           v-if="incomeCount > 0"
           variant="success"
-          :title="`Gesamtsumme Einnahmen: ${totalIncomes.toFixed(2)} €`"
+          :title="`Gesamtsumme Gutschriften: ${totalIncomes.toFixed(2)} €`"
         >
-          {{ incomeCount }} {{ incomeCount === 1 ? 'Einnahme' : 'Einnahmen' }} (+{{
+          {{ incomeCount }} {{ incomeCount === 1 ? 'Gutschrift' : 'Gutschriften' }} (+{{
             totalIncomes.toFixed(2)
           }}&nbsp;€)
         </Badge>
@@ -55,6 +55,7 @@ const totalIncomes = computed(() =>
       <BudgetMeter
         label="Budget"
         :icon="ACTION_ICONS.moneybag"
+        icon-group="actions"
         :spent="budgetStore.totalSpent"
         :target="budgetStore.grandTotal"
         :prominent="true"

@@ -271,17 +271,10 @@ export const useTripCategoriesStore = defineStore('tripCategories', () => {
     name: string
   ): Promise<CategoryUsageItem[]> {
     try {
-      const res = await api.get<{
-        items: CategoryUsageItem[];
-        allocations?: CategoryUsageItem[];
-      }>(`/trips/${tripId}/categories/usage-items?type=${type}&name=${encodeURIComponent(name)}`);
-      const list = [...(res.items || [])];
-
-      if (res.allocations?.length) {
-        list.push(...res.allocations);
-      }
-
-      return list;
+      const res = await api.get<{ items: CategoryUsageItem[] }>(
+        `/trips/${tripId}/categories/usage-items?type=${type}&name=${encodeURIComponent(name)}`
+      );
+      return [...(res.items || [])];
     } catch {
       return [];
     }

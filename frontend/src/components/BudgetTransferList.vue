@@ -5,6 +5,7 @@ import EditButton from './EditButton.vue';
 import Badge from './primitives/Badge.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { stripHtml } from '../utils/richText';
 
 defineProps<{ highlightedIds: Set<number> }>();
 const emit = defineEmits<{ (e: 'edit', transfer: BudgetTransfer): void }>();
@@ -26,9 +27,9 @@ const store = useBudgetStore();
           →
           {{ store.userAvatar(t.to_user_id) }} {{ store.userName(t.to_user_id) }}
         </span>
-        <span v-if="t.date || t.note" class="row-meta">
+        <span v-if="t.date || stripHtml(t.note)" class="row-meta">
           <Badge v-if="t.date">{{ t.date }}</Badge>
-          <span v-if="t.note" class="note">{{ t.note }}</span>
+          <span v-if="stripHtml(t.note)" class="note">{{ stripHtml(t.note) }}</span>
         </span>
       </div>
       <strong class="row-amount">{{ t.amount.toFixed(2) }}&nbsp;€</strong>

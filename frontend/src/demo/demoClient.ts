@@ -32,7 +32,6 @@ export function defaultStore(baseDate?: Date): Store {
     '/spots/comments': data.spotComments as unknown as Collection,
     '/budget': data.budgetExpenses as unknown as Collection,
     '/budget/budgets': data.budgets as unknown as Collection,
-    '/budget/allocations': data.budgetAllocations as unknown as Collection,
     '/budget/transfers': data.budgetTransfers as unknown as Collection,
     '/packing': data.packing as unknown as Collection,
     '/shopping': data.shopping as unknown as Collection,
@@ -150,6 +149,9 @@ const DEMO_PASSWORD_RADIX = 36;
 const DEMO_PASSWORD_SLICE = -6;
 const BASE64_NUMERATOR = 3;
 const BASE64_DENOMINATOR = 4;
+
+const DEMO_HTTP_BAD_REQUEST = 400;
+const DEMO_HTTP_CONFLICT = 409;
 
 function delay(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, DEMO_DELAY_MS));
@@ -1147,29 +1149,6 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}): P
     }
   }
 
-  // --- Budget Allocations UPSERT ---
-  if (basePath === '/budget/allocations' && method === 'PUT') {
-    const budgetId = Number(body?.budget_id);
-    const category = String(body?.category ?? '');
-    const amount = Number(body?.amount ?? 0);
-    const existing = store['/budget/allocations']?.find(
-      (a) =>
-        (a as { budget_id: number; category: string }).budget_id === budgetId &&
-        (a as { category: string }).category === category
-    );
-
-    if (existing) {
-      existing.amount = amount;
-      persist();
-      return existing as unknown as T;
-    }
-
-    const created = { id: nextId++, budget_id: budgetId, category, amount };
-    store['/budget/allocations'].push(created);
-    persist();
-    return created as unknown as T;
-  }
-
   const collection = collectionOf(path);
 
   if (!(collection in store)) {
@@ -1222,15 +1201,6 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}): P
         );
         return structuredClone(
           rawList.filter((item) => tripNoteIds.has(item.note_id as number))
-        ) as unknown as T;
-      }
-
-      if (collection === '/budget/allocations') {
-        const tripBudgetIds = new Set(
-          store['/budget/budgets']?.filter((b) => b.trip_id === queryTripId).map((b) => b.id)
-        );
-        return structuredClone(
-          rawList.filter((item) => tripBudgetIds.has(item.budget_id as number))
         ) as unknown as T;
       }
 
@@ -1573,8 +1543,64 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}): P
     return updated as unknown as T;
   }
 
+  function handleDeleteBudget(budgetId: number, requestPath: string) {
+    const targetBudget = store['/budget/budgets'].find(
+      (item) => (item as { id: number }).id === budgetId
+    );
+
+    if (!targetBudget) {
+      return;
+    }
+
+    const tripBudgets = store['/budget/budgets'].filter(
+      (item) =>
+        (item as { trip_id: number }).trip_id === (targetBudget as { trip_id: number }).trip_id
+    );
+
+    if (tripBudgets.length <= 1) {
+      throw Object.assign(new Error('Das letzte gemeinsame Budget kann nicht gelöscht werden'), {
+        status: DEMO_HTTP_BAD_REQUEST,
+      });
+    }
+
+    const searchParams = new URLSearchParams(
+      requestPath.includes('?') ? requestPath.split('?')[1] : ''
+    );
+    const targetBudgetIdRaw = searchParams.get('target_budget_id');
+    const deleteExpenses = searchParams.get('delete_expenses') === 'true';
+
+    if (targetBudgetIdRaw) {
+      const targetId = Number(targetBudgetIdRaw);
+      store['/budget'] = store['/budget'].map((item) =>
+        (item as { budget_id?: number }).budget_id === budgetId
+          ? { ...item, budget_id: targetId }
+          : item
+      );
+      return;
+    }
+
+    const matchingCount = store['/budget'].filter(
+      (item) => (item as { budget_id?: number }).budget_id === budgetId
+    ).length;
+
+    if (!deleteExpenses && matchingCount > 0) {
+      throw Object.assign(new Error('Budget enthält noch Ausgaben'), {
+        status: DEMO_HTTP_CONFLICT,
+        data: { expense_count: matchingCount },
+      });
+    }
+
+    store['/budget'] = store['/budget'].filter(
+      (item) => (item as { budget_id?: number }).budget_id !== budgetId
+    );
+  }
+
   if (method === 'DELETE') {
     const id = idFromPath(path);
+
+    if (collection === '/budget/budgets' && id != null) {
+      handleDeleteBudget(id, path);
+    }
 
     store[collection] = store[collection].filter((item) => (item as { id: number }).id !== id);
 
