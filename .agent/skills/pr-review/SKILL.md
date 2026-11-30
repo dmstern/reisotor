@@ -88,8 +88,30 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
      1. **Anforderung & Scope:** Erfüllt der PR das Issue/Ziel ohne ungewollten Scope-Creep?
      2. **Korrektheit & Edge-Cases:** Logik, Fehlerbehandlung, Race Conditions, Offline-Sync/Optimistic-State, Boundary-Werte.
      3. **Sicherheit & Datenmodell:** Input-Validierung, Auth/`trip_members`-Zugriffsprüfung, XSS/Sanitizing, rein additive DB-Migrationen + Migrationstest (`backend/test/unit/dbMigration.test.ts`).
-     4. **Clean Code & Design-System (`AGENTS.md` / `DESIGN.md`):** SoC/DRY/KISS, `<AppIcon>` statt roher Unicode-Emojis im UI, `--radius-pill`, zentrale SCSS-Breakpoints, keine Magic Numbers, geschweifte Klammern bei `if`/`for`, frühe Returns.
-     5. **Tests, CI & Release-Notes:** Passende Unit-/E2E-Tests vorhanden? `statusCheckRollup` grün? Bei Endnutzer-Änderungen genau 1 valides Fragment in `release-notes/pending/<slug>.md` (keines bei rein internen Änderungen).
+     4. **Clean Code & Architektur (`AGENTS.md`):** SoC/DRY/KISS, keine Magic Numbers, geschweifte Klammern bei `if`/`for`, frühe Returns, keine ungenutzten Props/Dead Code.
+     5. **UI-, Primitives- & Design-System-Gate (`DESIGN.md` / `AGENTS.md`)** _(Pflicht bei jeder Änderung an `frontend/src/**/*.{vue,scss,css}`; sonst `➖`)_ — siehe Detail-Gate im nächsten Abschnitt.
+     6. **Tests, CI & Release-Notes:** Passende Unit-/E2E-Tests vorhanden (inkl. angepasster E2E-Selektoren bei geänderten Labels/Klassen)? `statusCheckRollup` grün? Bei Endnutzer-Änderungen genau 1 valides Fragment in `release-notes/pending/<slug>.md` (keines bei rein internen Änderungen).
+
+   #### Verbindliches UI-, Primitives- & Design-System-Gate (bei Frontend-UI-Diffs)
+
+   Detail-Perfektion und visuelle Konsistenz sind ein Kernprinzip des Projekts. Verstöße gegen diese Punkte sind **keine bloßen Nits (`💡`)**, sondern mindestens **🟡 Polish** (bei kaputtem Layout, Overflow, Verdeckung oder Dark-Mode-Bruch **🔴 Blocker**) und lösen zwingend `🛠️ review:needs-polish` aus (oder werden vom Reviewer direkt behoben & verifiziert):
+
+   - **Stufe A — Statisches Diff-Gate (immer bei UI-Änderungen, ~0 Extra-Tokens):**
+     1. **Primitives statt Eigenbau:** Keine rohen `<button>`, `<input>`, `<select>`, `<textarea>` oder selbst gebauten Badges, Cards, Dropdowns, Toggles, Modals, Divider oder Empty-States in Fachkomponenten, wenn ein Primitive unter `frontend/src/components/primitives/` (z. B. `Button`, `IconButton`, `Badge`, `Card`, `Input`, `Select`, `PickerMenu`, `Accordion`, `ToggleSwitch`, `EmptyState`, `DetailRow`, `Divider`), `FormField.vue` oder `frontend/src/styles/_controls.scss` existiert.
+     2. **Zentrale Variante statt lokalem Fachkomponenten-Styling:** Lokale CSS-Overrides (`:deep(...)`, `!important`), kopierte Style-Blöcke zwischen Views oder eine abweichende Button-/Badge-/Card-Optik in einer Fachkomponente kritisch hinterfragen — gehört das als neue zentrale Variante/Prop ins Primitive statt in die View?
+     3. **Tokens, Abstände & visuelle Harmonie (`DESIGN.md`):** Nur `--space-*`, `--color-*` (Dark-Mode-fähig, keine harten Hex-Werte), `--shadow-sm`/`--shadow-md` und `--radius-pill` (nie `border-radius: 50%` für Pillen/Kreise); keine freien Pixel-Abstände; harmonische Höhen/Baselines in Flex-Zeilen (z. B. gemeinsames `FormField.vue`-Muster statt gestreckter Geschwisterfelder).
+     4. **Icons streng nach Regel:** UI-Icons immer über `<AppIcon :icon="..." />` (`utils/actionIcons.ts`, `utils/formFieldIcons.ts`, `utils/sectionIcons.ts`) mit `group="actions"` bzw. `group="navigation"` — keine rohen Unicode-Emojis. `group="categories"` / `stores/iconStyle.ts` **ausschließlich** für echte Kategorie- oder Rollenwerte (z. B. Spot-Kategorien, Tour-Typen), niemals für UI-Steuerungen, Tabs oder Filter-Header (einzige weitere Ausnahme: `user.avatar`).
+     5. **Layout, Enge-Resilienz & Desktop+Mobile:** Zentrale SCSS-Mixins (`src/styles/_breakpoints.scss`) / `BREAKPOINTS` statt freier Breakpoints; `@container app-main` statt `@media` für Inhalts-Komponenten (Drawer-Effekt); `min-width: 0` + Overflow-/Ellipsis-Schutz in Flex-Zeilen; keine kollidierenden `position: absolute`-Elemente in derselben Ecke; `<Teleport to="body">` für Popovers/Dropdowns in Scroll-/Modal-Containern; variable Header-/Footer-Offsets statt harter Pixelwerte; Touch-Targets (`>= 44px`), kein Hover-only-Zugang, Desktop-Gegenwert für mobile Vollbreiten-Elemente (`flex-basis: 100%`).
+     6. **Nachbarschafts- & Muster-Konsistenz:** Bei neuen oder umgebauten Toolbars, Filter-Leisten, Listen-Zeilen, Karten-Headern oder Modals gezielt 1–2 bestehende Referenz-Komponenten desselben Musters gegenprüfen (Abstände, Icon+Label-Schema, Button-Reihenfolge, Typografie).
+   - **Stufe B — Selektives Layout-Audit (nur bei echten Layout-, Grid-/Flex-, Drawer-, Modal- oder Responsive-Umbauten):**
+     - Reine Diff-Reviews erkennen Überlappungen, Abschneiden und Horizontal-Overflow nicht zuverlässig. Führe bei relevanten Layout-Änderungen gezielt für die betroffene Route (Routen-Mapping siehe `docs/UI_AUDIT_GUIDE.md`) das kompakte maschinelle Audit aus:
+
+       ```bash
+       AUDIT_ROUTE=<route> npm --prefix e2e run test:audit -- --reporter=line
+       ```
+
+     - **Token-Schutz (strikt):** Nur bei echten Layout-Änderungen ausführen (bei reinen Copy-, Text-, Logik-, Backend- oder isolierten Token-Fixes überspringen); **niemals** `AUDIT_SCREENSHOTS=true` ohne expliziten Nutzerwunsch und **niemals** Bilder per `read_file` öffnen.
+     - Bei größeren visuellen Umbauten, bei denen rein ästhetische Harmonie/Proportionen geprüft werden müssen, zusätzlich im Review-Kommentar unter _Manueller Test-Check_ konkrete Blickpunkte benennen (z. B. Light/Dark Mode, `320px` Mobile vs. Desktop mit geöffneter Kalenderschublade, Alignment zu Nachbarelementen).
 
 3. **Review-Ergebnis & Ziel-Labels bestimmen:**
    - **Blocker oder Nachbesserungen (`🔴` / `🟡`):** `--review needs-polish --ready false` (falls ein manueller UI-Test ohnehin nötig ist, kann `--manual-test needed` bereits gesetzt oder beibehalten werden).
@@ -111,13 +133,14 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
 
    ### Checkliste
 
-   | Bereich                   |    Status    | Kurznotiz |
-   | :------------------------ | :----------: | :-------- |
-   | Anforderung & Scope       | ✅ / ⚠️ / ❌ | ...       |
-   | Korrektheit & Edge-Cases  | ✅ / ⚠️ / ❌ | ...       |
-   | Sicherheit & Datenmodell  | ✅ / ➖ / ❌ | ...       |
-   | Clean Code & UI-Standards | ✅ / ⚠️ / ❌ | ...       |
-   | Tests, CI & Release-Notes | ✅ / ⚠️ / ❌ | ...       |
+   | Bereich                        |      Status       | Kurznotiz |
+   | :----------------------------- | :---------------: | :-------- |
+   | Anforderung & Scope            |   ✅ / ⚠️ / ❌    | ...       |
+   | Korrektheit & Edge-Cases       |   ✅ / ⚠️ / ❌    | ...       |
+   | Sicherheit & Datenmodell       |   ✅ / ➖ / ❌    | ...       |
+   | Clean Code & Architektur       |   ✅ / ⚠️ / ❌    | ...       |
+   | UI, Primitives & Design-System | ✅ / ⚠️ / ❌ / ➖ | ...       |
+   | Tests, CI & Release-Notes      |   ✅ / ⚠️ / ❌    | ...       |
 
    ### Befunde
 
@@ -129,7 +152,7 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
    ### Manueller Test-Check _(nur bei `🧪️ review:needs-manual-test`)_
 
    - [ ] <Konkreter Prüfschritt 1 im Browser / Flow>
-   - [ ] <Konkreter Prüfschritt 2 (z. B. Mobile & Desktop Viewport)>
+   - [ ] <Konkreter visueller/Layout-Check (z. B. Light/Dark Mode, `320px` Mobile vs. Desktop mit geöffneter Kalenderschublade, Alignment/Abstände zu Nachbarelementen)>
 
    ---
 
