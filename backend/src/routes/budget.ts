@@ -3,6 +3,7 @@ import { db, purgeAttachmentsForEntities } from '../db/index.js';
 import { isTripMember, requireTripMember } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { ensureTripCategory } from './tripCategories.js';
+import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 
 interface ExpenseBody {
   trip_id: number;
@@ -614,13 +615,14 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'Von/An müssen Mitglieder dieses Urlaubs sein' });
     }
 
+    const sanitizedNote = note ? sanitizeHtml(note) : null;
     const result = insertTransferStmt.run(
       trip_id,
       from_user_id,
       to_user_id,
       amount,
       date ?? null,
-      note ?? null
+      sanitizedNote
     );
     recordActivity(
       trip_id,
@@ -664,12 +666,13 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error: 'Von/An müssen Mitglieder dieses Urlaubs sein' });
       }
 
+      const sanitizedNote = note ? sanitizeHtml(note) : null;
       const result = updateTransferStmt.run(
         from_user_id,
         to_user_id,
         amount,
         date ?? null,
-        note ?? null,
+        sanitizedNote,
         req.params.id
       );
 
