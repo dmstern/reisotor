@@ -47,6 +47,17 @@ describe('Dashboard Weather Components', () => {
       expect(html).toContain('past');
     });
 
+    it('renders today class and aria-current="date" when isToday is true', async () => {
+      const html = await renderWeatherComponent(DashboardWeatherDayItem, {
+        day: sampleDay,
+        dateLabel: 'So., 5. Juli',
+        isToday: true,
+      });
+      expect(html).toContain('weather-day');
+      expect(html).toContain('today');
+      expect(html).toContain('aria-current="date"');
+    });
+
     it('renders alert badge when alert is present', async () => {
       const html = await renderWeatherComponent(DashboardWeatherDayItem, {
         day: sampleDay,

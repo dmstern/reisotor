@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createApp, h, nextTick } from 'vue';
+import { createApp, h, nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import HorizontalScroller from './HorizontalScroller.vue';
 
@@ -34,15 +34,17 @@ describe('HorizontalScroller', () => {
   ) {
     const container = document.createElement('div');
     document.body.appendChild(container);
+    const scrollerRef = ref<InstanceType<typeof HorizontalScroller> | null>(null);
 
     const app = createApp({
-      render: () => h(HorizontalScroller, props, { default: slotContent }),
+      render: () => h(HorizontalScroller, { ...props, ref: scrollerRef }, { default: slotContent }),
     });
     app.use(pinia);
     app.mount(container);
 
     return {
       container,
+      scrollerRef,
       cleanUp: () => {
         app.unmount();
         container.remove();
@@ -155,5 +157,119 @@ describe('HorizontalScroller', () => {
     });
 
     cleanUp();
+  });
+
+  it('scrolls an out-of-view element smoothly into view with left context via scrollToElement', async () => {
+    const { container, scrollerRef, cleanUp } = mountScroller();
+    await nextTick();
+
+    const viewport = container.querySelector<HTMLElement>('.horizontal-scroller-viewport');
+    const items = container.querySelectorAll<HTMLElement>('.item');
+    const target = items[1] ?? null;
+    expect(viewport).not.toBeNull();
+    expect(target).not.toBeNull();
+
+    const scrollToMock = vi.fn();
+    Object.defineProperty(viewport, 'scrollLeft', { configurable: true, writable: true, value: 0 });
+    Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 240 });
+    Object.defineProperty(viewport, 'scrollWidth', { configurable: true, value: 600 });
+    Object.defineProperty(viewport, 'scrollTo', { configurable: true, value: scrollToMock });
+    vi.spyOn(viewport!, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 240,
+      top: 0,
+      bottom: 100,
+      width: 240,
+      height: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(target!, 'getBoundingClientRect').mockReturnValue({
+      left: 300,
+      right: 372,
+      top: 0,
+      bottom: 100,
+      width: 72,
+      height: 100,
+      x: 300,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    scrollerRef.value?.scrollToElement(target);
+
+    expect(scrollToMock).toHaveBeenCalledWith({
+      left: 212,
+      behavior: 'smooth',
+    });
+
+    cleanUp();
+  });
+
+  it('sets scrollLeft directly and updates scroll arrows when prefers-reduced-motion is enabled', async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const { container, scrollerRef, cleanUp } = mountScroller();
+      await nextTick();
+
+      const viewport = container.querySelector<HTMLElement>('.horizontal-scroller-viewport');
+      const target = container.querySelectorAll<HTMLElement>('.item')[1] ?? null;
+      const scrollToMock = vi.fn();
+
+      Object.defineProperty(viewport, 'scrollLeft', {
+        configurable: true,
+        writable: true,
+        value: 0,
+      });
+      Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 240 });
+      Object.defineProperty(viewport, 'scrollWidth', { configurable: true, value: 600 });
+      Object.defineProperty(viewport, 'scrollTo', { configurable: true, value: scrollToMock });
+      vi.spyOn(viewport!, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        right: 240,
+        top: 0,
+        bottom: 100,
+        width: 240,
+        height: 100,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      vi.spyOn(target!, 'getBoundingClientRect').mockReturnValue({
+        left: 300,
+        right: 372,
+        top: 0,
+        bottom: 100,
+        width: 72,
+        height: 100,
+        x: 300,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      scrollerRef.value?.scrollToElement(target);
+      await nextTick();
+
+      expect(scrollToMock).not.toHaveBeenCalled();
+      expect(viewport?.scrollLeft).toBe(212);
+      expect(scrollerRef.value?.canScrollLeft).toBe(true);
+      expect(scrollerRef.value?.canScrollRight).toBe(true);
+
+      cleanUp();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

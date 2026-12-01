@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref, watch, type Ref } from 'vue';
 import type { Trip } from '../../api/types';
+import type { DailyWeather } from '../../utils/weather';
 import { useTripStore } from '../../stores/trip';
 import { useHomeCurrencyStore } from '../../stores/homeCurrency';
 import { useUiSettingsStore } from '../../stores/uiSettings';
@@ -78,6 +79,53 @@ const todayStr = () => {
   const day = String(now.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
+
+type ScrollerInstance = InstanceType<typeof HorizontalScroller>;
+const vacationScrollerRef = ref<ScrollerInstance | null>(null);
+const homeScrollerRef = ref<ScrollerInstance | null>(null);
+
+function setupTodayAutoScroll(
+  scrollerRef: Ref<ScrollerInstance | null>,
+  daysRef: Ref<DailyWeather[]>
+) {
+  let lastScrolledKey = '';
+
+  watch(
+    [daysRef, scrollerRef],
+    ([days, scroller]) => {
+      if (!scroller?.viewportEl || !days.length) {
+        lastScrolledKey = '';
+        return;
+      }
+
+      const today = todayStr();
+
+      if (!days.some((day) => day.date === today)) {
+        lastScrolledKey = '';
+        return;
+      }
+
+      const scrollKey = `${props.trip.id}:${today}:${days[0]?.date ?? ''}:${days.length}`;
+
+      if (scrollKey === lastScrolledKey) {
+        return;
+      }
+
+      const todayEl = scroller.viewportEl.querySelector<HTMLElement>('.weather-day.today');
+
+      if (!todayEl) {
+        return;
+      }
+
+      scroller.scrollToElement(todayEl);
+      lastScrolledKey = scrollKey;
+    },
+    { flush: 'post', immediate: true }
+  );
+}
+
+setupTodayAutoScroll(vacationScrollerRef, vacationForecastDays);
+setupTodayAutoScroll(homeScrollerRef, homeForecastDays);
 
 onMounted(() => {
   loadWeather();
@@ -172,6 +220,7 @@ onMounted(() => {
       </p>
       <HorizontalScroller
         v-else
+        ref="vacationScrollerRef"
         class="weather-days"
         prev-label="Urlaubswetter nach links scrollen"
         next-label="Urlaubswetter nach rechts scrollen"
@@ -186,6 +235,7 @@ onMounted(() => {
             :day="day"
             :date-label="formatWeekdayDate(day.date)"
             :is-past="day.date < todayStr()"
+            :is-today="day.date === todayStr()"
             :alert="getDayAlert(day)"
             @click="openWeatherDayDialog(day)"
           />
@@ -229,6 +279,7 @@ onMounted(() => {
         </p>
         <HorizontalScroller
           v-else
+          ref="homeScrollerRef"
           class="weather-days"
           prev-label="Wetter zuhause nach links scrollen"
           next-label="Wetter zuhause nach rechts scrollen"
@@ -242,6 +293,7 @@ onMounted(() => {
             <DashboardWeatherDayItem
               :day="day"
               :date-label="formatWeekdayDate(day.date)"
+              :is-today="day.date === todayStr()"
               :alert="getDayAlert(day)"
               @click="
                 openWeatherDayDialog(day, {
