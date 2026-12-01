@@ -760,8 +760,10 @@ const DIALOGS: DialogSpec[] = [
       await card.waitFor({ state: 'visible', timeout: 15000 });
       await card.scrollIntoViewIfNeeded();
       await card.click();
-      const btn = card
-        .locator('.spot-edit-btn, .edit-btn, button[aria-label*="bearbeiten"]')
+      const btn = page
+        .locator(
+          '.spot-detail-view .spot-edit-btn, .spot-detail-view button[aria-label*="bearbeiten"]'
+        )
         .first();
       await btn.waitFor({ state: 'visible', timeout: 5000 });
       await btn.click();

@@ -38,8 +38,10 @@ test.describe('Unterkunft-Spot: Aktionen, die für eine Unterkunft keinen Sinn e
 
     const spotCard = page.locator('.spot-card', { hasText: title }).first();
     await spotCard.click();
-    const actions = spotCard.locator('.card-actions');
-    await expect(actions).not.toContainText('Einplanen');
-    await expect(actions).not.toContainText('Besucht');
+    const detail = page.locator('.spot-detail-view');
+    await expect(detail).toBeVisible();
+    await expect(detail.locator('.done-toggle')).toHaveCount(0);
+    await expect(detail).not.toContainText('Einplanen');
+    await expect(detail).not.toContainText('Besucht');
   });
 });

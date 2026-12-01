@@ -154,6 +154,28 @@ describe('Router Deeplinks & Navigation Guards', () => {
     await router.push({ name: 'excursions', params: { tripId: '42', excursionId: '' } });
     expect(router.currentRoute.value.path).toBe('/trip/42/excursions');
     expect(router.currentRoute.value.params.excursionId).toBeFalsy();
+
+    await router.push('/trip/42/spots/9');
+    expect(router.currentRoute.value.name).toBe('spot-detail');
+    expect(router.currentRoute.value.params.tripId).toBe('42');
+    expect(router.currentRoute.value.params.spotId).toBe('9');
+
+    await router.push('/spots/11');
+    expect(router.currentRoute.value.name).toBe('spot-detail');
+    expect(router.currentRoute.value.path).toBe('/trip/42/spots/11');
+    expect(router.currentRoute.value.params.spotId).toBe('11');
+
+    await router.push('/trip/42/excursions/7/spots/9');
+    expect(router.currentRoute.value.name).toBe('excursion-spot-detail');
+    expect(router.currentRoute.value.params.tripId).toBe('42');
+    expect(router.currentRoute.value.params.excursionId).toBe('7');
+    expect(router.currentRoute.value.params.spotId).toBe('9');
+
+    await router.push('/excursions/7/spots/15');
+    expect(router.currentRoute.value.name).toBe('excursion-spot-detail');
+    expect(router.currentRoute.value.path).toBe('/trip/42/excursions/7/spots/15');
+    expect(router.currentRoute.value.params.excursionId).toBe('7');
+    expect(router.currentRoute.value.params.spotId).toBe('15');
   });
 
   it('leitet zu /trips um, wenn Trip-ID nicht existiert', async () => {

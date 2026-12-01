@@ -128,6 +128,19 @@ const router = createRouter({
       path: '/trip/:tripId/excursions/:excursionId(\\d+)?',
       name: 'excursions',
       component: () => import('../views/ExcursionsView.vue'),
+      meta: { isMapView: true },
+    },
+    {
+      path: '/trip/:tripId/excursions/:excursionId(\\d+)/spots/:spotId(\\d+)',
+      name: 'excursion-spot-detail',
+      component: () => import('../views/ExcursionsView.vue'),
+      meta: { isMapView: true },
+    },
+    {
+      path: '/trip/:tripId/spots/:spotId(\\d+)',
+      name: 'spot-detail',
+      component: () => import('../views/ExcursionsView.vue'),
+      meta: { isMapView: true },
     },
     {
       path: '/trip/:tripId/spots',
@@ -188,6 +201,19 @@ const router = createRouter({
       path: '/excursions/:excursionId(\\d+)?',
       name: 'legacy-excursions',
       component: () => import('../views/ExcursionsView.vue'),
+      meta: { isMapView: true },
+    },
+    {
+      path: '/excursions/:excursionId(\\d+)/spots/:spotId(\\d+)',
+      name: 'legacy-excursion-spot-detail',
+      component: () => import('../views/ExcursionsView.vue'),
+      meta: { isMapView: true },
+    },
+    {
+      path: '/spots/:spotId(\\d+)',
+      name: 'legacy-spot-detail',
+      component: () => import('../views/ExcursionsView.vue'),
+      meta: { isMapView: true },
     },
     { path: '/spots', redirect: '/excursions?group=spots' },
     {
