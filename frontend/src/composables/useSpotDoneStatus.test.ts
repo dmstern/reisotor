@@ -5,9 +5,10 @@ import { ref } from 'vue';
 import { useSpotDoneStatus } from './useSpotDoneStatus';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
+import { useScheduleStore } from '../stores/schedule';
 import { useTripStore } from '../stores/trip';
 import { useDrawersStore } from '../stores/drawers';
-import type { Excursion, Spot } from '../api/types';
+import type { Excursion, ScheduleItem, Spot } from '../api/types';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -394,6 +395,90 @@ describe('useSpotDoneStatus', () => {
 
     // Togglen der Tour
     await toggleScheduledItemDone(scheduledItemsForSpot.value[1]);
+    expect(excSetDoneSpy).toHaveBeenCalledWith(201, true);
+  });
+
+  it('erfasst manuell verknüpfte Kalender-Termine (scheduleStore.items) und toggelt sie über scheduleStore.setDone', async () => {
+    const scheduleStore = useScheduleStore();
+    const setScheduleDoneSpy = vi.spyOn(scheduleStore, 'setDone').mockResolvedValue({ done: true });
+
+    scheduleStore.items = [
+      {
+        id: 301,
+        trip_id: 10,
+        date: '2026-09-05',
+        end_date: null,
+        time: null,
+        end_time: null,
+        title: 'Abendessen am Hafen',
+        note: null,
+        location: null,
+        maps_link: null,
+        lat: null,
+        lng: null,
+        category: 'other',
+        spot_id: 1,
+        idea_id: null,
+        done: 0,
+      } as ScheduleItem,
+    ];
+
+    const spot = ref(createMockSpot({ id: 1, done: 0, dates: [] }));
+    const scheduledDate = ref<string | null>('2026-09-05');
+
+    const {
+      scheduledItemsForSpot,
+      totalItemsCount,
+      doneItemsCount,
+      isSpotDone,
+      toggleScheduledItemDone,
+    } = useSpotDoneStatus({ spot, scheduledDate });
+
+    expect(totalItemsCount.value).toBe(1);
+    expect(scheduledItemsForSpot.value[0].type).toBe('schedule');
+    expect(doneItemsCount.value).toBe(0);
+    expect(isSpotDone.value).toBe(false);
+
+    await toggleScheduledItemDone(scheduledItemsForSpot.value[0]);
+    expect(setScheduleDoneSpy).toHaveBeenCalledWith(301, true);
+
+    scheduleStore.items = [{ ...scheduleStore.items[0], done: 1 }];
+    expect(doneItemsCount.value).toBe(1);
+    expect(isSpotDone.value).toBe(true);
+  });
+
+  it('überschreibt bei gemischtem Spot (spot.dates + Tour) spot.done nicht beim Abhaken der Tour', async () => {
+    const spotsStore = useSpotsStore();
+    const excursionsStore = useExcursionsStore();
+    const spotSetDoneSpy = vi.spyOn(spotsStore, 'setDone').mockResolvedValue();
+    const excSetDoneSpy = vi.spyOn(excursionsStore, 'setDone').mockResolvedValue(undefined);
+
+    excursionsStore.excursions = [
+      createMockExcursion({
+        id: 201,
+        title: 'Stadtrundgang',
+        date: '2026-11-08',
+        spot_ids: [1],
+        done: 0,
+      }),
+    ];
+
+    const spot = ref(
+      createMockSpot({
+        id: 1,
+        done: 1,
+        dates: [{ id: 101, trip_id: 10, spot_id: 1, date: '2026-10-27', done: 1, created_at: '' }],
+      })
+    );
+    const scheduledDate = ref<string | null>('2026-10-27');
+
+    const { scheduledItemsForSpot, toggleScheduledItemDone } = useSpotDoneStatus({
+      spot,
+      scheduledDate,
+    });
+
+    await toggleScheduledItemDone(scheduledItemsForSpot.value[1]);
+    expect(spotSetDoneSpy).not.toHaveBeenCalled();
     expect(excSetDoneSpy).toHaveBeenCalledWith(201, true);
   });
 });
