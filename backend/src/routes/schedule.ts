@@ -3,6 +3,7 @@ import { db } from '../db/index.js';
 import { requireTripMember } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
+import { resolveLatLng } from '../utils/mapsLink.js';
 
 interface ScheduleBody {
   trip_id: number;
@@ -14,8 +15,8 @@ interface ScheduleBody {
   note?: string;
   location?: string;
   maps_link?: string;
-  lat?: number;
-  lng?: number;
+  lat?: number | null;
+  lng?: number | null;
   spot_id?: number | null;
   idea_id?: number | null;
   auto_created?: number | boolean | null;
@@ -107,6 +108,15 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const spot = locationFromSpot(spot_id);
+    let resolvedLat = lat ?? null;
+    let resolvedLng = lng ?? null;
+
+    if (!spot && (resolvedLat == null || resolvedLng == null) && maps_link) {
+      const resolved = await resolveLatLng(maps_link);
+      resolvedLat = resolved?.lat ?? null;
+      resolvedLng = resolved?.lng ?? null;
+    }
+
     const result = insertScheduleStmt.run(
       trip_id,
       date,
@@ -117,8 +127,8 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
       sanitizeScheduleNote(note),
       location ?? null,
       spot?.maps_link ?? maps_link ?? null,
-      spot?.lat ?? lat ?? null,
-      spot?.lng ?? lng ?? null,
+      spot?.lat ?? resolvedLat,
+      spot?.lng ?? resolvedLng,
       spot_id ?? null,
       idea_id ?? null,
       auto_created ? 1 : 0,
@@ -139,7 +149,16 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
 
   app.put<{ Params: { id: string }; Body: ScheduleBody }>('/schedule/:id', async (req, reply) => {
     const existingItem = selectScheduleItemByIdStmt.get(req.params.id) as
-      { trip_id: number; auto_created?: number; user_modified?: number; done?: number } | undefined;
+      | {
+          trip_id: number;
+          auto_created?: number;
+          user_modified?: number;
+          done?: number;
+          maps_link?: string | null;
+          lat?: number | null;
+          lng?: number | null;
+        }
+      | undefined;
 
     if (!existingItem) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -167,6 +186,21 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
       done,
     } = req.body;
     const spot = locationFromSpot(spot_id);
+    let resolvedLat = lat ?? null;
+    let resolvedLng = lng ?? null;
+
+    if (!spot && (resolvedLat == null || resolvedLng == null) && maps_link) {
+      const resolved = await resolveLatLng(maps_link);
+      resolvedLat = resolved?.lat ?? null;
+      resolvedLng = resolved?.lng ?? null;
+
+      // Schlägt die Auflösung bei unverändertem Maps-Link transient fehl, bestehende Koordinaten behalten:
+      if ((resolvedLat == null || resolvedLng == null) && maps_link === existingItem.maps_link) {
+        resolvedLat = resolvedLat ?? existingItem.lat ?? null;
+        resolvedLng = resolvedLng ?? existingItem.lng ?? null;
+      }
+    }
+
     let resolvedUserModified = existingItem.user_modified ?? 1;
 
     if (user_modified !== undefined) {
@@ -194,8 +228,8 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
       sanitizeScheduleNote(note),
       location ?? null,
       spot?.maps_link ?? maps_link ?? null,
-      spot?.lat ?? lat ?? null,
-      spot?.lng ?? lng ?? null,
+      spot?.lat ?? resolvedLat,
+      spot?.lng ?? resolvedLng,
       spot_id ?? null,
       idea_id ?? null,
       resolvedAutoCreated,

@@ -25,11 +25,12 @@ const {
   editForm,
   showEditTitleError,
   editTitleTouched,
-  showEditLocationSection,
   isItemUploadingAttachments,
   editDraft,
   canSaveEditScheduleItem,
   editScheduleItemTooltip,
+  handleEditPlaceSelected,
+  handleEditPlaceMeta,
   submitEdit,
   closeEditForm,
   discardEditDraft,
@@ -48,15 +49,20 @@ const isEndDateModified = computed(
 const isEndTimeModified = computed(
   () => props.item !== null && editForm.value.endTime !== (props.item.end_time ?? '')
 );
-const isLinkKeyModified = computed(
-  () => props.item !== null && editForm.value.linkKey !== linkKeyFor(props.item)
-);
-const isLocationModified = computed(
-  () => props.item !== null && editForm.value.location !== (props.item.location ?? '')
-);
-const isMapsLinkModified = computed(
-  () => props.item !== null && editForm.value.mapsLink !== (props.item.maps_link ?? '')
-);
+const isLocationModified = computed(() => {
+  if (!props.item) {
+    return false;
+  }
+
+  return (
+    editForm.value.linkKey !== linkKeyFor(props.item) ||
+    editForm.value.location !== (props.item.location ?? '') ||
+    editForm.value.mapsLink !== (props.item.maps_link ?? '') ||
+    editForm.value.lat !== (props.item.lat ?? null) ||
+    editForm.value.lng !== (props.item.lng ?? null) ||
+    editForm.value.saveAsSpot
+  );
+});
 const isNoteModified = computed(
   () => props.item !== null && editForm.value.note !== (props.item.note ?? '')
 );
@@ -136,12 +142,12 @@ const isNoteModified = computed(
         v-model:link-key="editForm.linkKey"
         v-model:location="editForm.location"
         v-model:maps-link="editForm.mapsLink"
-        v-model:expanded="showEditLocationSection"
-        :modified-fields="{
-          linkKey: isLinkKeyModified,
-          location: isLocationModified,
-          mapsLink: isMapsLinkModified,
-        }"
+        v-model:lat="editForm.lat"
+        v-model:lng="editForm.lng"
+        v-model:save-as-spot="editForm.saveAsSpot"
+        :modified="isLocationModified"
+        @place-selected="handleEditPlaceSelected"
+        @place-meta="handleEditPlaceMeta"
       />
 
       <FormField icon="note" label="Notiz" :modified="isNoteModified" v-slot="{ modified }">

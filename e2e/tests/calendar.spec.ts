@@ -109,16 +109,9 @@ test('MapsAppPicker dropdown is not clipped by the modal', async ({ page }) => {
   await page.getByRole('button', { name: 'Neu', exact: true }).click();
   await page.getByPlaceholder('Titel').fill('MapsAppPicker Regressionstest');
 
-  const locationToggle = page.locator('.collapsible-toggle', { hasText: 'Ortsangaben' });
-
-  if (await locationToggle.isVisible()) {
-    await locationToggle.click();
-  }
-
-  await page.getByPlaceholder('Ort').fill('Torre de Belém');
-
-  const mapsInput = page.getByPlaceholder('Maps-Link (Google/Apple)');
-  await mapsInput.fill('https://www.google.com/maps/@38.6916,-9.2159,17z');
+  const locationInput = page.getByRole('combobox', { name: 'Ort' });
+  await locationInput.fill('https://www.google.com/maps/@38.6916,-9.2159,17z');
+  await expect(page.getByText('Pin gesetzt')).toBeVisible();
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
 
   await page.locator('.item', { hasText: 'MapsAppPicker Regressionstest' }).click();

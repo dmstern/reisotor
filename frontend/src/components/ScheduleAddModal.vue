@@ -26,8 +26,10 @@ const {
   newLinkKey,
   newLocation,
   newMapsLink,
+  newLat,
+  newLng,
+  newSaveAsSpot,
   newNote,
-  showAddLocationSection,
   showNewTitleError,
   showNewStartDateError,
   canAddScheduleItem,
@@ -35,6 +37,8 @@ const {
   newTitleTouched,
   newStartDateTouched,
   newDraft,
+  handleAddPlaceSelected,
+  handleAddPlaceMeta,
   addItem,
   closeAddForm,
   discardNewDraft,
@@ -107,7 +111,11 @@ const {
         v-model:link-key="newLinkKey"
         v-model:location="newLocation"
         v-model:maps-link="newMapsLink"
-        v-model:expanded="showAddLocationSection"
+        v-model:lat="newLat"
+        v-model:lng="newLng"
+        v-model:save-as-spot="newSaveAsSpot"
+        @place-selected="handleAddPlaceSelected"
+        @place-meta="handleAddPlaceMeta"
       />
 
       <FormField icon="note" label="Notiz">

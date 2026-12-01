@@ -22,7 +22,7 @@ export function calendarEventFromEntry(entry: CalendarEntry): CalendarEventInput
   return {
     title: entry.title,
     description: entry.note,
-    location: entry.location,
+    location: entry.exportLocation ?? entry.location,
     date: entry.date,
     endDate: entry.endDate,
     time: entry.time,
