@@ -122,13 +122,25 @@ function jumpAriaLabelFor(item: ScheduledSpotItem): string {
   return `${formatDateShared(item.date)} im Kalender öffnen`;
 }
 
+function checklistItemTitle(item: ScheduledSpotItem): string | undefined {
+  if (item.type === 'tour') {
+    return item.title;
+  }
+
+  if (item.type === 'schedule' && item.title && item.title !== props.spot.title) {
+    return item.title;
+  }
+
+  return undefined;
+}
+
 const spotDateItems = computed<DoneDateChecklistItem[]>(() =>
   scheduledItemsForSpot.value.map((item) => ({
     id: item.id,
     date: item.date,
     done: !!item.done,
     sourceClass: dateSourceClass(item),
-    title: item.type === 'tour' ? item.title : undefined,
+    title: checklistItemTitle(item),
     statusLabel: item.done ? 'Besucht' : 'Geplant',
     jumpTitle: jumpTitleFor(item),
     jumpAriaLabel: jumpAriaLabelFor(item),

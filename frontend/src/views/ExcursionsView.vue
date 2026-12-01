@@ -12,6 +12,7 @@ import type {
 } from '../api/types';
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 import { spotCategoryMeta } from '../utils/spotCategory';
+import { buildSpotScheduledDatesMap } from '../utils/spotStatus';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useSpotsStore } from '../stores/spots';
@@ -113,30 +114,10 @@ const {
 } = layout;
 
 // 2. Filtering, Searching, Sorting & Grouping
-// spotScheduledDates vorab aus Spot-Besuchstagen & Touren ableiten für useAccommodationDistances
-const spotScheduledDatesPreview = computed(() => {
-  const map = new Map<number, string>();
-
-  for (const spot of spotsStore.spots) {
-    for (const entry of spot.dates ?? []) {
-      if (entry.date && (!map.has(spot.id) || entry.date < map.get(spot.id)!)) {
-        map.set(spot.id, entry.date);
-      }
-    }
-  }
-
-  for (const excursion of excursionsStore.excursions) {
-    if (excursion.date) {
-      for (const id of excursion.spot_ids) {
-        if (!map.has(id) || excursion.date < map.get(id)!) {
-          map.set(id, excursion.date);
-        }
-      }
-    }
-  }
-
-  return map;
-});
+// spotScheduledDates vorab aus Spot-Besuchstagen, Kalender-Terminen & Touren ableiten für useAccommodationDistances
+const spotScheduledDatesPreview = computed(() =>
+  buildSpotScheduledDatesMap(spotsStore.spots, excursionsStore.excursions, scheduleStore.items)
+);
 
 const { spotAccommodationDistances } = useAccommodationDistances({
   spotScheduledDates: spotScheduledDatesPreview,

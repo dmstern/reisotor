@@ -34,11 +34,18 @@ import type { IconDef } from '../utils/icon';
 import { usePersistedRef } from './usePersistedRef';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
+import { useScheduleStore } from '../stores/schedule';
 import { useIconStyleStore, type IconGroup } from '../stores/iconStyle';
 import { useLiveSyncStore } from '../stores/liveSync';
 import { useTripStore } from '../stores/trip';
 import { useAuthStore } from '../stores/auth';
 import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
+import {
+  buildSpotStatusMap,
+  extractSpotScheduledDates,
+  resolveSpotStatus,
+  type SpotStatusSummary,
+} from '../utils/spotStatus';
 
 export type SpotsGroupItem = { kind: 'spot'; spot: Spot };
 
@@ -109,6 +116,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
 
   const spotsStore = useSpotsStore();
   const excursionsStore = useExcursionsStore();
+  const scheduleStore = useScheduleStore();
   const iconStyle = useIconStyleStore();
   const liveSync = useLiveSyncStore();
   const tripStore = useTripStore();
@@ -215,42 +223,24 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     markSeenForGroupMode(mode);
   });
 
-  const spotScheduledDates = computed(() => {
-    const map = new Map<number, string>();
+  const spotStatusMap = computed(() =>
+    buildSpotStatusMap(spotsStore.spots, excursionsStore.excursions, scheduleStore.items)
+  );
 
-    for (const spot of spotsStore.spots) {
-      for (const entry of spot.dates ?? []) {
-        if (!entry.date) {
-          continue;
-        }
+  const spotScheduledDates = computed(() => extractSpotScheduledDates(spotStatusMap.value));
 
-        const existing = map.get(spot.id);
-
-        if (!existing || entry.date < existing) {
-          map.set(spot.id, entry.date);
-        }
-      }
-    }
-
-    for (const excursion of excursionsStore.excursions) {
-      if (!excursion.date) {
-        continue;
-      }
-
-      for (const spotId of excursion.spot_ids) {
-        const existing = map.get(spotId);
-
-        if (!existing || excursion.date < existing) {
-          map.set(spotId, excursion.date);
-        }
-      }
-    }
-
-    return map;
-  });
+  function resolveItemStatusSummary(item: SpotsGroupItem): SpotStatusSummary {
+    return (
+      spotStatusMap.value.get(item.spot.id) ??
+      resolveSpotStatus(item.spot, {
+        excursions: excursionsStore.excursions,
+        scheduleItems: scheduleStore.items,
+      })
+    );
+  }
 
   function itemStatus(item: SpotsGroupItem): 'planned' | 'unplanned' {
-    return spotScheduledDates.value.has(item.spot.id) ? 'planned' : 'unplanned';
+    return resolveItemStatusSummary(item).isPlanned ? 'planned' : 'unplanned';
   }
 
   function itemCategory(item: SpotsGroupItem): string {
@@ -266,11 +256,11 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   }
 
   function itemDone(item: SpotsGroupItem): boolean {
-    return !!item.spot.done;
+    return resolveItemStatusSummary(item).isDone;
   }
 
   function itemPrimaryStatus(item: SpotsGroupItem): SpotStatusFilter {
-    return itemDone(item) ? 'done' : itemStatus(item);
+    return resolveItemStatusSummary(item).primaryStatus;
   }
 
   function groupIconDef(category: string): IconDef {
@@ -596,15 +586,8 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
         return false;
       }
 
-      const status = itemStatus(item);
-
-      if (statusFilter.value.length) {
-        const matchesStatus = statusFilter.value.includes(status);
-        const matchesDone = statusFilter.value.includes('done') && itemDone(item);
-
-        if (!matchesStatus && !matchesDone) {
-          return false;
-        }
+      if (statusFilter.value.length && !statusFilter.value.includes(itemPrimaryStatus(item))) {
+        return false;
       }
 
       if (tourRoleFilter.value.length) {

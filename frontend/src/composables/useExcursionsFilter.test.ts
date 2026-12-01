@@ -5,9 +5,10 @@ import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 import { useExcursionsFilter } from './useExcursionsFilter';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
+import { useScheduleStore } from '../stores/schedule';
 import { useLiveSyncStore } from '../stores/liveSync';
 import { api } from '../api/client';
-import type { Excursion, Spot } from '../api/types';
+import type { Excursion, ScheduleItem, Spot } from '../api/types';
 
 function createMockSpot(partial: Partial<Spot>): Spot {
   return partial as unknown as Spot;
@@ -15,6 +16,10 @@ function createMockSpot(partial: Partial<Spot>): Spot {
 
 function createMockExcursion(partial: Partial<Excursion>): Excursion {
   return partial as unknown as Excursion;
+}
+
+function createMockScheduleItem(partial: Partial<ScheduleItem>): ScheduleItem {
+  return partial as unknown as ScheduleItem;
 }
 
 function createMemoryStorage() {
@@ -498,5 +503,159 @@ describe('useExcursionsFilter', () => {
     vi.useRealTimers();
     getSpy.mockRestore();
     putSpy.mockRestore();
+  });
+
+  it('trennt gemachte Spots sauber von Geplant/Ungeplant und erkennt Tour-, Kalender- und Teil-Status konsistent (#934)', () => {
+    const spotsStore = useSpotsStore();
+    const excursionsStore = useExcursionsStore();
+    const scheduleStore = useScheduleStore();
+
+    spotsStore.spots = [
+      // 1) Gemacht über spot.dates
+      createMockSpot({
+        id: 1,
+        trip_id: 1,
+        title: 'Besuchter Strand',
+        category: 'Strand',
+        done: 1,
+        dates: [{ id: 10, trip_id: 1, spot_id: 1, date: '2026-06-10', done: 1, created_at: '' }],
+      }),
+      // 2) Gemacht über abgeschlossene Tour (spot.done = 0, aber excursion.done = 1)
+      createMockSpot({
+        id: 2,
+        trip_id: 1,
+        title: 'Tour-Station erledigt',
+        category: 'Kultur',
+        done: 0,
+        dates: [],
+      }),
+      // 3) Gemacht ohne Datum (spot.done = 1, ungeplant)
+      createMockSpot({
+        id: 3,
+        trip_id: 1,
+        title: 'Spontan besucht',
+        category: 'Essen',
+        done: 1,
+        dates: [],
+      }),
+      // 4) Teilweise erledigter Multi-Datum-Spot (Backend setzt spot.done = 1, aber 1 Termin offen) -> Geplant
+      createMockSpot({
+        id: 4,
+        trip_id: 1,
+        title: 'Mehrfach-Spot teilweise besucht',
+        category: 'Kultur',
+        done: 1,
+        dates: [
+          { id: 11, trip_id: 1, spot_id: 4, date: '2026-06-11', done: 1, created_at: '' },
+          { id: 12, trip_id: 1, spot_id: 4, date: '2026-06-15', done: 0, created_at: '' },
+        ],
+      }),
+      // 5) Geplant über manuell verknüpften Kalender-Termin (offen)
+      createMockSpot({
+        id: 5,
+        trip_id: 1,
+        title: 'Kalender-Spot offen',
+        category: 'Natur',
+        done: 0,
+        dates: [],
+      }),
+      // 6) Gemacht über abgehakten Kalender-Termin
+      createMockSpot({
+        id: 6,
+        trip_id: 1,
+        title: 'Kalender-Spot erledigt',
+        category: 'Natur',
+        done: 0,
+        dates: [],
+      }),
+      // 7) Unterkunft mit Zeitraum in erledigter Tour -> bleibt geplant (nicht done)
+      createMockSpot({
+        id: 7,
+        trip_id: 1,
+        title: 'Hotel Altstadt',
+        category: 'Unterkunft',
+        start_date: '2026-06-09',
+        end_date: '2026-06-16',
+        done: 0,
+        dates: [],
+      }),
+      // 8) Unterkunft ohne Zeitraum -> ungeplant
+      createMockSpot({
+        id: 8,
+        trip_id: 1,
+        title: 'Unterkunft ohne Datum',
+        category: 'Unterkunft',
+        done: 0,
+        dates: [],
+      }),
+    ];
+
+    excursionsStore.excursions = [
+      createMockExcursion({
+        id: 100,
+        trip_id: 1,
+        title: 'Abgeschlossene Stadttour',
+        date: '2026-06-12',
+        done: 1,
+        spot_ids: [2, 7],
+      }),
+    ];
+
+    scheduleStore.items = [
+      createMockScheduleItem({
+        id: 201,
+        trip_id: 1,
+        date: '2026-06-13',
+        title: 'Wanderung',
+        spot_id: 5,
+        done: 0,
+      }),
+      createMockScheduleItem({
+        id: 202,
+        trip_id: 1,
+        date: '2026-06-14',
+        title: 'Botanischer Garten',
+        spot_id: 6,
+        done: 1,
+      }),
+    ];
+
+    const filter = useExcursionsFilter({
+      route: mockRoute,
+      router: mockRouter,
+      tripId: 1,
+      userId: 1,
+    });
+
+    // Geplante Daten aus allen Quellen vorhanden
+    expect(filter.spotScheduledDates.value.get(5)).toBe('2026-06-13');
+    expect(filter.spotScheduledDates.value.get(7)).toBe('2026-06-09');
+    expect(filter.spotScheduledDates.value.has(8)).toBe(false);
+
+    // Status-Gruppierung liefert alle drei Gruppen (ExcursionCategoryNav sichtbar)
+    filter.spotGroupBy.value = 'status';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual([
+      'Geplant',
+      'Ungeplant',
+      'Gemacht',
+    ]);
+    expect(filter.spotGroups.value[0].items.map((item) => item.spot.id)).toEqual([7, 4, 5]);
+    expect(filter.spotGroups.value[1].items.map((item) => item.spot.id)).toEqual([8]);
+    expect(filter.spotGroups.value[2].items.map((item) => item.spot.id)).toEqual([1, 2, 6, 3]);
+
+    // Filterung entspricht exakt der Gruppierung
+    filter.statusFilter.value = ['planned'];
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([4, 5, 7]);
+
+    filter.statusFilter.value = ['unplanned'];
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([8]);
+
+    filter.statusFilter.value = ['done'];
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1, 2, 3, 6]);
+
+    filter.statusFilter.value = ['planned', 'done'];
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([
+      1, 2, 3, 4, 5, 6, 7,
+    ]);
   });
 });
