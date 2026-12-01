@@ -9,10 +9,8 @@ import { buildTestApp } from '../helpers/buildTestApp.js';
 // selbst statt für einen HTTP-Aufruf innerhalb der zu testenden Funktion.
 const sendNotification = vi.fn().mockResolvedValue(undefined);
 vi.mock('web-push', () => ({
-  default: {
-    setVapidDetails: vi.fn(),
-    sendNotification: (...args: unknown[]) => sendNotification(...args),
-  },
+  setVapidDetails: vi.fn(),
+  sendNotification: (...args: unknown[]) => sendNotification(...args),
 }));
 
 describe('Push-Präferenzen filtern den Versand pro Domäne', () => {

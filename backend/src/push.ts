@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { db } from './db/index.js';
 import { getEffectiveSetting, getInstanceSetting, setInstanceSetting } from './instanceSettings.js';
 import { readBuildInfo } from './routes/buildInfo.js';
