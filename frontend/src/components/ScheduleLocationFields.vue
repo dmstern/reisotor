@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { Spot } from '../api/types';
 import type { SchedulePlaceMeta } from '../composables/useScheduleItemForm';
 import { useSpotsStore } from '../stores/spots';
@@ -18,7 +18,8 @@ import Checkbox from './primitives/Checkbox.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import CategoryChip from './CategoryChip.vue';
 import AppIcon from './AppIcon.vue';
-import ScheduleLocationMiniMap from './ScheduleLocationMiniMap.vue';
+
+const ScheduleLocationMiniMap = defineAsyncComponent(() => import('./ScheduleLocationMiniMap.vue'));
 
 const MIN_PLACE_QUERY_LENGTH = 2;
 const DEFAULT_MAX_DROPDOWN_HEIGHT = 280;
