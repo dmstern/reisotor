@@ -171,6 +171,7 @@ async function quickAddToGroup(group: Group, label: string) {
 
     <ShoppingEditModal
       :item="editingItem"
+      :users="users"
       :known-shops="knownShops"
       @close="editingItem = null"
       @submit="updateItem"
