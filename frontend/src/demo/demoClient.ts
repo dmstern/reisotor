@@ -1393,6 +1393,12 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}): P
   }
 
   if (method === 'PUT') {
+    if (/^\/trips\/\d+\/budget-mode$/.test(path)) {
+      return {
+        budget_mode: body?.budget_mode === 'separate' ? 'separate' : 'shared',
+      } as unknown as T;
+    }
+
     const id = idFromPath(path);
 
     if (collection === '/spots' && id != null) {

@@ -1,12 +1,13 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import type { Budget, BudgetExpense, BudgetTransfer, User } from '../api/types';
 import {
   computeBalances,
   computeSettlementSuggestions,
   isSharedExpense,
 } from '../utils/budgetBalances';
+import type { BudgetQuickstartPreset } from '../utils/budgetQuickstart';
 import { useTripStore } from './trip';
 import { useLiveSyncStore } from './liveSync';
 import { useTripCategoriesStore } from './tripCategories';
@@ -41,6 +42,16 @@ export interface RemoveBudgetOptions {
   targetBudgetId?: number;
   deleteExpenses?: boolean;
 }
+
+export interface QuickstartPresetOptions {
+  tripId: number;
+  preset: BudgetQuickstartPreset;
+  currentUserId?: number | null;
+  targetAmount?: number | null;
+}
+
+const HTTP_BAD_REQUEST = 400;
+const HTTP_CONFLICT = 409;
 
 function lastBudgetStorageKey(tripId: number): string {
   return `reisotor:lastBudget:${tripId}`;
@@ -348,6 +359,132 @@ export const useBudgetStore = defineStore('budget', () => {
     transfers.value = transfers.value.filter((transfer) => transfer.id !== id);
   }
 
+  async function ensureSharedBudgetWithTarget(tripId: number, targetAmount: number | null) {
+    const existingShared = sharedBudgets.value[0];
+
+    if (existingShared) {
+      if (targetAmount != null) {
+        await updateBudget(existingShared.id, {
+          name: existingShared.name,
+          owner_id: null,
+          target_amount: targetAmount,
+        });
+      }
+
+      return;
+    }
+
+    await addBudget(tripId, {
+      name: 'Gemeinsames Budget',
+      owner_id: null,
+      target_amount: targetAmount,
+    });
+  }
+
+  async function applySoloQuickstartTarget(tripId: number, targetAmount: number) {
+    const primaryBudget = budgets.value[0];
+
+    if (primaryBudget) {
+      await updateBudget(primaryBudget.id, {
+        name: primaryBudget.name,
+        owner_id: primaryBudget.owner_id,
+        target_amount: targetAmount,
+      });
+      return;
+    }
+
+    await addBudget(tripId, {
+      name: 'Gemeinsames Budget',
+      owner_id: null,
+      target_amount: targetAmount,
+    });
+  }
+
+  async function applyEachOwnPreset(
+    tripId: number,
+    currentUserId: number | null | undefined,
+    targetAmount: number | null
+  ) {
+    const fallbackMembers = currentUserId != null ? [{ id: currentUserId }] : [];
+    const members = users.value.length > 0 ? users.value : fallbackMembers;
+
+    for (const member of members) {
+      const existingPrivate = budgets.value.find((budgetItem) => budgetItem.owner_id === member.id);
+
+      if (member.id === currentUserId) {
+        if (!existingPrivate) {
+          await addBudget(tripId, {
+            name: 'Mein Budget',
+            owner_id: member.id,
+            target_amount: targetAmount,
+          });
+        } else if (targetAmount != null) {
+          await updateBudget(existingPrivate.id, {
+            name: existingPrivate.name,
+            owner_id: existingPrivate.owner_id,
+            target_amount: targetAmount,
+          });
+        }
+      } else if (!existingPrivate) {
+        // Fremde private Budgets werden nicht in den lokalen Store geschoben, damit sie in der UI unsichtbar bleiben.
+        await api.post<Budget>('/budget/budgets', {
+          trip_id: tripId,
+          name: 'Mein Budget',
+          owner_id: member.id,
+          target_amount: null,
+        });
+      }
+    }
+
+    const emptySharedBudgets = budgets.value.filter(
+      (budgetItem) =>
+        budgetItem.owner_id == null &&
+        !expenses.value.some((expense) => expense.budget_id === budgetItem.id)
+    );
+
+    for (const sharedBudget of emptySharedBudgets) {
+      try {
+        await removeBudget(sharedBudget.id);
+      } catch (err: unknown) {
+        const status = err instanceof ApiError ? err.status : undefined;
+
+        if (status !== HTTP_BAD_REQUEST && status !== HTTP_CONFLICT) {
+          throw err;
+        }
+      }
+    }
+
+    await api.put(`/trips/${tripId}/budget-mode`, { budget_mode: 'separate' });
+  }
+
+  async function applyQuickstartPreset(options: QuickstartPresetOptions) {
+    const targetAmount = options.targetAmount ?? null;
+
+    if (options.preset === 'all_shared') {
+      await ensureSharedBudgetWithTarget(options.tripId, targetAmount);
+      return;
+    }
+
+    if (options.preset === 'shared_and_private') {
+      await ensureSharedBudgetWithTarget(options.tripId, targetAmount);
+
+      if (
+        options.currentUserId != null &&
+        !budgets.value.some((budgetItem) => budgetItem.owner_id === options.currentUserId)
+      ) {
+        await addBudget(options.tripId, {
+          name: 'Mein Taschengeld',
+          owner_id: options.currentUserId,
+          target_amount: null,
+        });
+      }
+
+      return;
+    }
+
+    await applyEachOwnPreset(options.tripId, options.currentUserId, targetAmount);
+  }
+
   return {
     users,
     expenses,
@@ -381,5 +518,7 @@ export const useBudgetStore = defineStore('budget', () => {
     submitTransfer,
     updateTransfer,
     removeTransfer,
+    applySoloQuickstartTarget,
+    applyQuickstartPreset,
   };
 });

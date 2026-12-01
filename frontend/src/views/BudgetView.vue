@@ -6,7 +6,9 @@ import type { SettlementSuggestion } from '../utils/budgetBalances';
 import { useSpotsStore } from '../stores/spots';
 import { useBudgetStore } from '../stores/budget';
 import { useLiveSyncStore } from '../stores/liveSync';
+import { useTripStore } from '../stores/trip';
 import BudgetOverviewCard from '../components/BudgetOverviewCard.vue';
+import BudgetQuickstartCard from '../components/BudgetQuickstartCard.vue';
 import BudgetPotCard from '../components/BudgetPotCard.vue';
 import BudgetSettlementCard from '../components/BudgetSettlementCard.vue';
 import BudgetExpenseList from '../components/BudgetExpenseList.vue';
@@ -21,13 +23,37 @@ import Card from '../components/primitives/Card.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { useBudgetSources } from '../composables/useBudgetSources';
+import { isBudgetQuickstartDismissed, shouldShowBudgetQuickstart } from '../utils/budgetQuickstart';
 
 const route = useRoute();
 const spotsStore = useSpotsStore();
 const budgetStore = useBudgetStore();
 const liveSync = useLiveSyncStore();
+const tripStore = useTripStore();
 const loading = ref(true);
 const highlightedIds = ref<Set<number>>(new Set());
+const quickstartDismissed = ref(isBudgetQuickstartDismissed(tripStore.currentTripId));
+
+watch(
+  () => tripStore.currentTripId,
+  (tripId) => {
+    quickstartDismissed.value = isBudgetQuickstartDismissed(tripId);
+  }
+);
+
+const showQuickstart = computed(() =>
+  shouldShowBudgetQuickstart({
+    tripId: tripStore.currentTripId,
+    loaded: budgetStore.loaded,
+    expenses: budgetStore.expenses,
+    budgets: budgetStore.budgets,
+    dismissed: quickstartDismissed.value,
+  })
+);
+
+function handleQuickstartDone() {
+  quickstartDismissed.value = true;
+}
 
 const categoryFilterFromQuery = computed(() =>
   typeof route.query.category === 'string' && route.query.category.trim()
@@ -138,6 +164,14 @@ function openTransferWithSuggestion(suggestion: SettlementSuggestion) {
         </span>
       </div>
     </div>
+
+    <!-- Schnellstart-Karte für noch leere Urlaube (0 Ausgaben, kein Zielbetrag) -->
+    <BudgetQuickstartCard
+      v-if="showQuickstart"
+      @dismiss="handleQuickstartDone"
+      @applied="handleQuickstartDone"
+      @create-expense="openCreateExpense('expense')"
+    />
 
     <!-- Main Content Grid: Linke Spalte Budgets/Töpfe & Übersicht, Rechte Spalte Bezahlungen, Überweisungen & Abrechnung -->
     <div class="budget-main-grid">

@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBudgetStore } from './budget';
 import { useTripCategoriesStore } from './tripCategories';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import type { Budget, BudgetExpense } from '../api/types';
 
 vi.mock('../composables/useToast', () => ({
@@ -128,5 +128,155 @@ describe('useBudgetStore', () => {
     await store.removeBudget(3, { deleteExpenses: true });
     expect(deleteSpy).toHaveBeenCalledWith('/budget/budgets/3?delete_expenses=true');
     expect(store.expenses).toHaveLength(1);
+  });
+
+  it('applySoloQuickstartTarget updates primary budget target_amount', async () => {
+    const store = useBudgetStore();
+    store.budgets = [budget(1, null, null)];
+
+    const putSpy = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ id: 1, trip_id: 1, name: 'Topf 1', owner_id: null, target_amount: 950 });
+
+    await store.applySoloQuickstartTarget(1, 950);
+
+    expect(putSpy).toHaveBeenCalledWith('/budget/budgets/1', {
+      name: 'Topf 1',
+      owner_id: null,
+      target_amount: 950,
+    });
+    expect(store.budgets[0].target_amount).toBe(950);
+  });
+
+  it('applyQuickstartPreset handles all_shared and shared_and_private presets cleanly', async () => {
+    const store = useBudgetStore();
+    store.budgets = [budget(1, null, null)];
+
+    const putSpy = vi.spyOn(api, 'put').mockResolvedValue({
+      id: 1,
+      trip_id: 1,
+      name: 'Topf 1',
+      owner_id: null,
+      target_amount: 1200,
+    });
+    const postSpy = vi.spyOn(api, 'post').mockResolvedValue({
+      id: 2,
+      trip_id: 1,
+      name: 'Mein Taschengeld',
+      owner_id: 7,
+      target_amount: null,
+    });
+
+    await store.applyQuickstartPreset({
+      tripId: 1,
+      preset: 'all_shared',
+      currentUserId: 7,
+      targetAmount: 1200,
+    });
+
+    expect(putSpy).toHaveBeenCalledWith('/budget/budgets/1', {
+      name: 'Topf 1',
+      owner_id: null,
+      target_amount: 1200,
+    });
+    expect(postSpy).not.toHaveBeenCalled();
+
+    await store.applyQuickstartPreset({
+      tripId: 1,
+      preset: 'shared_and_private',
+      currentUserId: 7,
+      targetAmount: null,
+    });
+
+    expect(postSpy).toHaveBeenCalledWith('/budget/budgets', {
+      trip_id: 1,
+      name: 'Mein Taschengeld',
+      owner_id: 7,
+      target_amount: null,
+    });
+    expect(store.budgets).toHaveLength(2);
+  });
+
+  it('applyQuickstartPreset each_own creates private budgets per member, deletes empty shared budget, and sets budget_mode separate', async () => {
+    const store = useBudgetStore();
+    store.users = [
+      { id: 7, username: 'alice', avatar: '🧑' },
+      { id: 8, username: 'bob', avatar: '👨' },
+    ];
+    store.budgets = [budget(1, null, null)];
+
+    const postSpy = vi
+      .spyOn(api, 'post')
+      .mockResolvedValueOnce({
+        id: 10,
+        trip_id: 1,
+        name: 'Mein Budget',
+        owner_id: 7,
+        target_amount: 600,
+      })
+      .mockResolvedValueOnce({
+        id: 11,
+        trip_id: 1,
+        name: 'Mein Budget',
+        owner_id: 8,
+        target_amount: null,
+      });
+    const deleteSpy = vi.spyOn(api, 'delete').mockResolvedValue(undefined as never);
+    const putSpy = vi.spyOn(api, 'put').mockResolvedValue({ budget_mode: 'separate' });
+
+    await store.applyQuickstartPreset({
+      tripId: 1,
+      preset: 'each_own',
+      currentUserId: 7,
+      targetAmount: 600,
+    });
+
+    expect(postSpy).toHaveBeenCalledTimes(2);
+    expect(postSpy).toHaveBeenNthCalledWith(1, '/budget/budgets', {
+      trip_id: 1,
+      name: 'Mein Budget',
+      owner_id: 7,
+      target_amount: 600,
+    });
+    expect(postSpy).toHaveBeenNthCalledWith(2, '/budget/budgets', {
+      trip_id: 1,
+      name: 'Mein Budget',
+      owner_id: 8,
+      target_amount: null,
+    });
+    expect(deleteSpy).toHaveBeenCalledWith('/budget/budgets/1');
+    expect(putSpy).toHaveBeenCalledWith('/trips/1/budget-mode', { budget_mode: 'separate' });
+    // Fremdes privates Budget (id 11) darf lokal nicht sichtbar sein
+    expect(store.budgets.map((budgetItem) => budgetItem.id)).toEqual([10]);
+  });
+
+  it('applyQuickstartPreset each_own keeps shared budget if server reports 409 conflict', async () => {
+    const store = useBudgetStore();
+    store.users = [
+      { id: 7, username: 'alice', avatar: '🧑' },
+      { id: 8, username: 'bob', avatar: '👨' },
+    ];
+    store.budgets = [budget(1, null, null)];
+
+    vi.spyOn(api, 'post').mockImplementation((_path, body) =>
+      Promise.resolve({
+        id: (body as { owner_id: number }).owner_id === 7 ? 10 : 11,
+        trip_id: 1,
+        name: 'Mein Budget',
+        owner_id: (body as { owner_id: number }).owner_id,
+        target_amount: null,
+      })
+    );
+    vi.spyOn(api, 'delete').mockRejectedValue(new ApiError(409, 'Budget enthält noch Ausgaben'));
+    vi.spyOn(api, 'put').mockResolvedValue({ budget_mode: 'separate' });
+
+    await store.applyQuickstartPreset({
+      tripId: 1,
+      preset: 'each_own',
+      currentUserId: 7,
+      targetAmount: null,
+    });
+
+    expect(store.budgets.map((budgetItem) => budgetItem.id)).toEqual([1, 10]);
   });
 });

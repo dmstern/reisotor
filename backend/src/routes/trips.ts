@@ -509,6 +509,25 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
     return enrichTrip(updatedTrip, req.session.userId);
   });
 
+  app.put<{ Params: { id: string }; Body: { budget_mode?: string } }>(
+    '/trips/:id/budget-mode',
+    async (req, reply) => {
+      if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+        return;
+      }
+
+      const mode = req.body?.budget_mode;
+
+      if (mode !== 'shared' && mode !== 'separate') {
+        return reply.code(400).send({ error: 'Ungültiger Budget-Modus' });
+      }
+
+      const numericTripId = Number(req.params.id);
+      db.prepare('UPDATE trips SET budget_mode = ? WHERE id = ?').run(mode, numericTripId);
+      return { budget_mode: mode };
+    }
+  );
+
   app.delete<{ Params: { id: string } }>('/trips/:id', async (req, reply) => {
     if (!requireTripMember(reply, req.params.id, req.session.userId)) {
       return;
@@ -753,7 +772,17 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
           .get(numericTripId, user_id);
 
         if (!hasAccessibleBudget) {
-          ensureDefaultSharedBudget(numericTripId);
+          const tripRow = db
+            .prepare('SELECT budget_mode FROM trips WHERE id = ?')
+            .get(numericTripId) as { budget_mode?: string } | undefined;
+
+          if (tripRow?.budget_mode === 'separate') {
+            db.prepare(
+              'INSERT INTO budgets (trip_id, name, owner_id, target_amount) VALUES (?, ?, ?, NULL)'
+            ).run(numericTripId, 'Mein Budget', user_id);
+          } else {
+            ensureDefaultSharedBudget(numericTripId);
+          }
         }
       })();
       recordActivity(numericTripId, 'members', user_id, 'member_added', req.session.userId!);

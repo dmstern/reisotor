@@ -772,4 +772,87 @@ describe('budget routes', () => {
       ).toBe(true);
     });
   });
+
+  describe('trip budget_mode for quickstart separate preset (#931)', () => {
+    it('assigns a personal budget to later-invited members when budget_mode is separate and resets to shared when a shared budget is added', async () => {
+      const { owner, member, tripId, defaultBudgetId } = await setupTripWithTwoMembers('sepmode');
+
+      const invalidMode = await app.inject({
+        method: 'PUT',
+        url: `/api/trips/${tripId}/budget-mode`,
+        headers: { cookie: owner.cookie },
+        payload: { budget_mode: 'invalid' },
+      });
+      expect(invalidMode.statusCode).toBe(400);
+
+      const outsider = await register('sepmode_outsider', 'sepmode_outsider@example.com');
+      const forbiddenMode = await app.inject({
+        method: 'PUT',
+        url: `/api/trips/${tripId}/budget-mode`,
+        headers: { cookie: outsider.cookie },
+        payload: { budget_mode: 'separate' },
+      });
+      expect(forbiddenMode.statusCode).toBe(403);
+
+      // Private Budgets für beide bestehenden Mitglieder anlegen und leeres Default-Budget entfernen
+      await app.inject({
+        method: 'POST',
+        url: '/api/budget/budgets',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, name: 'Mein Budget', owner_id: owner.userId },
+      });
+      await app.inject({
+        method: 'POST',
+        url: '/api/budget/budgets',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, name: 'Mein Budget', owner_id: member.userId },
+      });
+
+      const delDefault = await app.inject({
+        method: 'DELETE',
+        url: `/api/budget/budgets/${defaultBudgetId}`,
+        headers: { cookie: owner.cookie },
+      });
+      expect(delDefault.statusCode).toBe(204);
+
+      const setSeparate = await app.inject({
+        method: 'PUT',
+        url: `/api/trips/${tripId}/budget-mode`,
+        headers: { cookie: owner.cookie },
+        payload: { budget_mode: 'separate' },
+      });
+      expect(setSeparate.statusCode).toBe(200);
+      expect(setSeparate.json()).toEqual({ budget_mode: 'separate' });
+
+      // Später eingeladenes Mitglied erhält automatisch ein privates Budget statt Gemeinsames Budget
+      const lateMember = await register('sepmode_late', 'sepmode_late@example.com');
+      await invite(owner.cookie, tripId, lateMember.userId);
+
+      const lateBudgets = await app.inject({
+        method: 'GET',
+        url: `/api/budget/budgets?trip_id=${tripId}`,
+        headers: { cookie: lateMember.cookie },
+      });
+      expect(lateBudgets.statusCode).toBe(200);
+      expect(lateBudgets.json()).toHaveLength(1);
+      expect(lateBudgets.json()[0]).toMatchObject({
+        name: 'Mein Budget',
+        owner_id: lateMember.userId,
+      });
+
+      // Wird später doch ein geteiltes Budget angelegt, springt budget_mode zurück auf shared
+      const newShared = await app.inject({
+        method: 'POST',
+        url: '/api/budget/budgets',
+        headers: { cookie: owner.cookie },
+        payload: { trip_id: tripId, name: 'Gemeinsame Kasse' },
+      });
+      expect(newShared.statusCode).toBe(201);
+
+      const tripRow = db.prepare('SELECT budget_mode FROM trips WHERE id = ?').get(tripId) as {
+        budget_mode: string;
+      };
+      expect(tripRow.budget_mode).toBe('shared');
+    });
+  });
 });

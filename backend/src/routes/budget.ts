@@ -415,6 +415,11 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       owner_id ?? null,
       target_amount ?? null
     );
+
+    if (owner_id == null) {
+      db.prepare("UPDATE trips SET budget_mode = 'shared' WHERE id = ?").run(trip_id);
+    }
+
     recordActivity(
       trip_id,
       'budget',
