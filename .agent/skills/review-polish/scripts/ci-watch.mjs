@@ -50,7 +50,7 @@ const E2E_SHARD_NAME_REGEX = /^E2E Tests \(Shard /i;
 const E2E_AGGREGATOR_NAME = 'E2E Required';
 
 const SUCCEEDED_CONCLUSIONS = new Set(['SUCCESS']);
-const SKIPPED_CONCLUSIONS = new Set(['SKIPPED', 'NEUTRAL']);
+const SKIPPED_CONCLUSIONS = new Set(['SKIPPED', 'NEUTRAL', 'STALE']);
 const FAILED_CONCLUSIONS = new Set([
   'FAILURE',
   'TIMED_OUT',
@@ -58,14 +58,9 @@ const FAILED_CONCLUSIONS = new Set([
   'ACTION_REQUIRED',
   'ERROR',
 ]);
-const PENDING_STATUSES = new Set([
-  'QUEUED',
-  'IN_PROGRESS',
-  'WAITING',
-  'PENDING',
-  'REQUESTED',
-  'EXPECTED',
-]);
+
+const STEP_START_PATTERN = /^##\[command\]/;
+const TRAILING_CONTEXT_LINES = 40;
 
 const POST_CLEANUP_PATTERNS = [
   /^Post job cleanup\./,
@@ -85,13 +80,7 @@ const TOOL_FAILURE_ANCHOR_PATTERNS = [
   /^\s*Error:\s+/,
 ];
 
-const BLOCK_START_PATTERNS = [
-  /^\s*1\)\s+\[/,
-  /⎯+\s*Failed Tests/,
-  /^\s*FAIL\s+/,
-  /^##\[command\]/,
-  /^\s*×\s+/,
-];
+const BLOCK_START_PATTERNS = [/^\s*1\)\s+\[/, /⎯+\s*Failed Tests/, /^\s*FAIL\s+/, /^\s*×\s+/];
 
 const LOW_SIGNAL_PATTERNS = [
   /^##\[group\]/,
@@ -187,7 +176,13 @@ function normalizePrNumber(rawPr) {
     throw new Error('Missing PR number.');
   }
 
-  return rawPr.replace(/^#/, '');
+  const cleaned = rawPr.replace(/^#/, '');
+
+  if (!/^\d+$/.test(cleaned)) {
+    throw new Error(`Invalid PR number "${rawPr}".`);
+  }
+
+  return cleaned;
 }
 
 /**
@@ -253,10 +248,6 @@ function classifyCheckEntry(entry) {
     return 'pending';
   }
 
-  if (PENDING_STATUSES.has(status) && !conclusion) {
-    return 'pending';
-  }
-
   if (SUCCEEDED_CONCLUSIONS.has(conclusion)) {
     return 'succeeded';
   }
@@ -287,24 +278,49 @@ function getCheckEntryName(entry) {
  * Return timestamp for sorting duplicate check entries (latest wins).
  */
 function getCheckSortTime(entry) {
-  const raw = entry.completedAt || entry.startedAt || '';
+  const raw = entry.completedAt || entry.startedAt || entry.createdAt || '';
   const parsed = Date.parse(raw);
 
-  return Number.isNaN(parsed) ? 0 : parsed;
+  return Number.isNaN(parsed) || parsed <= 0 ? 0 : parsed;
 }
 
 /**
- * Deduplicate check-runs by name, keeping the latest entry per check name.
+ * Determine whether `candidate` is a newer run than `existing` for the same check.
+ */
+function isNewerCheckEntry(candidate, existing) {
+  const candidateUrl = parseCheckRunUrl(candidate.detailsUrl || candidate.targetUrl);
+  const existingUrl = parseCheckRunUrl(existing.detailsUrl || existing.targetUrl);
+
+  if (candidateUrl?.jobId && existingUrl?.jobId) {
+    return BigInt(candidateUrl.jobId) >= BigInt(existingUrl.jobId);
+  }
+
+  const candidateTime = getCheckSortTime(candidate);
+
+  if (
+    classifyCheckEntry(candidate) === 'pending' &&
+    classifyCheckEntry(existing) !== 'pending' &&
+    candidateTime === 0
+  ) {
+    return true;
+  }
+
+  return candidateTime >= getCheckSortTime(existing);
+}
+
+/**
+ * Deduplicate check-runs by workflow + name, keeping the latest entry per check.
  */
 function deduplicateChecks(statusCheckRollup) {
   const byName = new Map();
 
   for (const entry of statusCheckRollup) {
     const name = getCheckEntryName(entry);
-    const existing = byName.get(name);
+    const key = `${entry.workflowName || ''}::${name}`;
+    const existing = byName.get(key);
 
-    if (!existing || getCheckSortTime(entry) >= getCheckSortTime(existing)) {
-      byName.set(name, entry);
+    if (!existing || isNewerCheckEntry(entry, existing)) {
+      byName.set(key, entry);
     }
   }
 
@@ -340,6 +356,7 @@ function tallyChecks(dedupedChecks) {
     cancelled: 0,
     pending: 0,
     failedChecks: [],
+    cancelledNames: [],
     pendingNames: [],
   };
 
@@ -360,6 +377,7 @@ function tallyChecks(dedupedChecks) {
       });
     } else if (outcome === 'cancelled') {
       tally.cancelled++;
+      tally.cancelledNames.push(name);
     } else {
       tally.pending++;
       tally.pendingNames.push(name);
@@ -372,9 +390,16 @@ function tallyChecks(dedupedChecks) {
 /**
  * Derive overall CI state from check tally and workflow run states.
  */
-function determineCiState({ tally, activeWorkflowRuns, failedWorkflowRuns, failFast }) {
+function determineCiState({
+  tally,
+  activeWorkflowRuns,
+  failedWorkflowRuns,
+  cancelledWorkflowRuns,
+  failFast,
+}) {
   const hasActiveWork = tally.pending > 0 || activeWorkflowRuns.length > 0;
   const hasAnyFailure = tally.failed > 0 || failedWorkflowRuns.length > 0;
+  const hasAnyCancellation = tally.cancelled > 0 || cancelledWorkflowRuns.length > 0;
 
   if (failFast && hasAnyFailure) {
     return 'FAILED';
@@ -384,7 +409,7 @@ function determineCiState({ tally, activeWorkflowRuns, failedWorkflowRuns, failF
     return 'PENDING';
   }
 
-  if (hasAnyFailure || (tally.cancelled > 0 && tally.succeeded === 0)) {
+  if (hasAnyFailure || hasAnyCancellation) {
     return 'FAILED';
   }
 
@@ -410,12 +435,15 @@ export function evaluateCiSnapshot({
       succeeded: 0,
       skipped: 0,
       failed: 0,
+      cancelled: 0,
       pending: 0,
       total: 0,
       failedChecks: [],
+      cancelledNames: [],
       pendingNames: [],
       activeWorkflowRuns: [],
       failedWorkflowRuns: [],
+      cancelledWorkflowRuns: [],
     };
   }
 
@@ -429,11 +457,18 @@ export function evaluateCiSnapshot({
 
     return status === 'completed' && FAILED_CONCLUSIONS.has(conclusion);
   });
+  const cancelledWorkflowRuns = dedupedRuns.filter((run) => {
+    const status = String(run.status || '').toLowerCase();
+    const conclusion = String(run.conclusion || '').toUpperCase();
+
+    return status === 'completed' && conclusion === 'CANCELLED';
+  });
 
   const state = determineCiState({
     tally,
     activeWorkflowRuns,
     failedWorkflowRuns,
+    cancelledWorkflowRuns,
     failFast,
   });
 
@@ -442,12 +477,15 @@ export function evaluateCiSnapshot({
     succeeded: tally.succeeded,
     skipped: tally.skipped,
     failed: tally.failed,
+    cancelled: tally.cancelled,
     pending: tally.pending,
     total: dedupedChecks.length,
     failedChecks: tally.failedChecks,
+    cancelledNames: tally.cancelledNames,
     pendingNames: tally.pendingNames,
     activeWorkflowRuns,
     failedWorkflowRuns,
+    cancelledWorkflowRuns,
   };
 }
 
@@ -523,37 +561,45 @@ function trimPostJobCleanup(lines) {
 }
 
 /**
- * Find the index of the primary failure anchor line.
+ * Find the index of the primary failure anchor line and whether it is a process-exit anchor.
  */
 function findFailureAnchorIndex(lines) {
   const errorAnchor = findLastMatchingIndex(lines, ERROR_ANCHOR_PATTERNS);
 
   if (errorAnchor >= 0) {
-    return errorAnchor;
+    return { index: errorAnchor, isExitAnchor: true };
   }
 
   const toolAnchor = findLastMatchingIndex(lines, TOOL_FAILURE_ANCHOR_PATTERNS);
 
   if (toolAnchor >= 0) {
-    return toolAnchor;
+    return { index: toolAnchor, isExitAnchor: false };
   }
 
-  return Math.max(0, lines.length - 1);
+  return { index: Math.max(0, lines.length - 1), isExitAnchor: false };
 }
 
 /**
- * Scan backwards from the failure anchor to find the start of the failing block.
+ * Scan backwards to the failing step command, then forward to the first failure block start.
  */
 function findSliceStartIndex(lines, anchorIndex) {
   const windowStart = Math.max(0, anchorIndex - SEARCH_BACK_WINDOW);
+  let stepStart = windowStart;
 
   for (let i = anchorIndex; i >= windowStart; i--) {
+    if (STEP_START_PATTERN.test(lines[i])) {
+      stepStart = i;
+      break;
+    }
+  }
+
+  for (let i = stepStart; i <= anchorIndex; i++) {
     if (matchesAny(lines[i], BLOCK_START_PATTERNS)) {
       return i;
     }
   }
 
-  return windowStart;
+  return stepStart;
 }
 
 /**
@@ -603,9 +649,12 @@ export function distillJobLog(rawLog, maxLines = DEFAULT_MAX_LOG_LINES) {
 
   const normalized = rawLog.split('\n').map(normalizeLogLine);
   const withoutCleanup = trimPostJobCleanup(normalized);
-  const anchorIndex = findFailureAnchorIndex(withoutCleanup);
+  const { index: anchorIndex, isExitAnchor } = findFailureAnchorIndex(withoutCleanup);
   const sliceStart = findSliceStartIndex(withoutCleanup, anchorIndex);
-  const focusedSlice = filterNoiseLines(withoutCleanup.slice(sliceStart, anchorIndex + 1));
+  const sliceEnd = isExitAnchor
+    ? anchorIndex + 1
+    : Math.min(withoutCleanup.length, anchorIndex + 1 + TRAILING_CONTEXT_LINES);
+  const focusedSlice = filterNoiseLines(withoutCleanup.slice(sliceStart, sliceEnd));
 
   if (focusedSlice.length <= maxLines) {
     return {
@@ -615,11 +664,22 @@ export function distillJobLog(rawLog, maxLines = DEFAULT_MAX_LOG_LINES) {
     };
   }
 
+  if (maxLines === 1) {
+    const lastLine = focusedSlice[focusedSlice.length - 1];
+
+    return {
+      lines: [lastLine],
+      text: lastLine,
+      truncatedCount: focusedSlice.length - 1,
+    };
+  }
+
   let selectedLines;
-  const omittedCount = focusedSlice.length - maxLines;
+  const keptRealLines = maxLines - 1;
+  const omittedCount = focusedSlice.length - keptRealLines;
 
   if (maxLines > MIN_HEADER_LINES_FOR_TAIL) {
-    const tailCount = maxLines - HEADER_PRESERVE_LINES - 1;
+    const tailCount = keptRealLines - HEADER_PRESERVE_LINES;
     const head = focusedSlice.slice(0, HEADER_PRESERVE_LINES);
     const tail = focusedSlice.slice(focusedSlice.length - tailCount);
 
@@ -627,7 +687,7 @@ export function distillJobLog(rawLog, maxLines = DEFAULT_MAX_LOG_LINES) {
   } else {
     selectedLines = [
       `... (+${omittedCount} Zeilen gekürzt)`,
-      ...focusedSlice.slice(focusedSlice.length - (maxLines - 1)),
+      ...focusedSlice.slice(focusedSlice.length - keptRealLines),
     ];
   }
 
@@ -801,10 +861,18 @@ function formatCompactSummary(snapshot, elapsedMs = null) {
     failedNames.length > MAX_PREVIEW_JOB_NAMES
       ? `, +${failedNames.length - MAX_PREVIEW_JOB_NAMES} weitere`
       : '';
+  const cancelledNames = snapshot.cancelledNames ?? [];
+  const cancelledPreview = cancelledNames.slice(0, MAX_PREVIEW_JOB_NAMES).join(', ');
+  const moreCancelled =
+    cancelledNames.length > MAX_PREVIEW_JOB_NAMES
+      ? `, +${cancelledNames.length - MAX_PREVIEW_JOB_NAMES} weitere`
+      : '';
+  const cancelledSuffix = snapshot.cancelled > 0 ? `, ${snapshot.cancelled} cancelled` : '';
 
   return [
-    `CI_FAILED | PR #${snapshot.prNumber} (${snapshot.shortSha}) | ${snapshot.failed} failed, ${snapshot.succeeded} passed${durationSuffix}`,
+    `CI_FAILED | PR #${snapshot.prNumber} (${snapshot.shortSha}) | ${snapshot.failed} failed${cancelledSuffix}, ${snapshot.succeeded} passed${durationSuffix}`,
     failedPreview ? `Fehlgeschlagen: ${failedPreview}${moreFailed}` : null,
+    cancelledPreview ? `Abgebrochen: ${cancelledPreview}${moreCancelled}` : null,
   ]
     .filter(Boolean)
     .join('\n');
@@ -878,6 +946,15 @@ function parseCliArgs(args) {
     jobId: null,
   };
 
+  const VALUE_OPTIONS = new Set([
+    '--sha',
+    '--timeout',
+    '--appear-timeout',
+    '--max-lines',
+    '--run',
+    '--job',
+  ]);
+
   for (let i = 2; i < args.length; i++) {
     const token = args[i];
 
@@ -889,6 +966,10 @@ function parseCliArgs(args) {
     if (token === '--json') {
       options.json = true;
       continue;
+    }
+
+    if (!VALUE_OPTIONS.has(token)) {
+      throw new Error(`Unknown option "${token}".`);
     }
 
     const nextValue = args[i + 1];
@@ -932,8 +1013,6 @@ function parseCliArgs(args) {
       i++;
       continue;
     }
-
-    throw new Error(`Unknown option "${token}".`);
   }
 
   return options;
@@ -968,12 +1047,42 @@ function handleStatus(options) {
  * Handle `logs` subcommand.
  */
 async function handleLogs(options) {
+  if (options.jobId && !options.runId) {
+    throw new Error('--job requires --run.');
+  }
+
   if (options.runId && options.jobId) {
     const rawLog = await fetchJobFailedLog(options.runId, options.jobId);
     const distilled = distillJobLog(rawLog, options.maxLines);
 
     console.log(`=== Job (run=${options.runId}, job=${options.jobId}) ===`);
     console.log(distilled.text);
+    return EXIT_PASSED;
+  }
+
+  if (options.runId) {
+    const failedJobs = resolveFailedJobsFromRun(options.runId);
+
+    if (failedJobs.length === 0) {
+      console.log(`Keine fehlgeschlagenen Jobs in Run ${options.runId}.`);
+      return EXIT_PASSED;
+    }
+
+    const report = await collectFailureDigests({
+      prNumber: options.prNumber,
+      snapshot: {
+        failedChecks: failedJobs,
+        failedWorkflowRuns: [],
+      },
+      maxLines: options.maxLines,
+    });
+
+    printDigests({
+      prNumber: options.prNumber,
+      digests: report.digests,
+      omittedJobs: report.omittedJobs,
+      maxLines: options.maxLines,
+    });
     return EXIT_PASSED;
   }
 
@@ -1010,6 +1119,45 @@ async function handleLogs(options) {
 }
 
 /**
+ * Report a terminal CI snapshot (`PASSED` or `FAILED`) and return its exit code, or `null` if still pending.
+ */
+async function reportWaitCompletion(snapshot, options, elapsedMs) {
+  if (snapshot.state === 'PASSED') {
+    if (options.json) {
+      console.log(JSON.stringify({ ...snapshot, elapsedMs }, null, 2));
+    } else {
+      console.log(formatCompactSummary(snapshot, elapsedMs));
+    }
+
+    return EXIT_PASSED;
+  }
+
+  if (snapshot.state === 'FAILED') {
+    const report = await collectFailureDigests({
+      prNumber: snapshot.prNumber,
+      snapshot,
+      maxLines: options.maxLines,
+    });
+
+    if (options.json) {
+      console.log(JSON.stringify({ ...snapshot, elapsedMs, digests: report.digests }, null, 2));
+    } else {
+      console.log(formatCompactSummary(snapshot, elapsedMs));
+      printDigests({
+        prNumber: snapshot.prNumber,
+        digests: report.digests,
+        omittedJobs: report.omittedJobs,
+        maxLines: options.maxLines,
+      });
+    }
+
+    return EXIT_FAILED;
+  }
+
+  return null;
+}
+
+/**
  * Handle `wait` subcommand with adaptive polling and zero LLM overhead.
  */
 async function handleWait(options) {
@@ -1017,6 +1165,7 @@ async function handleWait(options) {
   const timeoutMs = options.timeoutSeconds * 1000;
   const appearTimeoutMs = options.appearTimeoutSeconds * 1000;
   let seenExpectedSha = !options.sha;
+  let shaSeenAtMs = options.sha ? null : startMs;
   let consecutiveErrors = 0;
 
   while (true) {
@@ -1064,8 +1213,12 @@ async function handleWait(options) {
 
     seenExpectedSha = true;
 
+    if (shaSeenAtMs === null) {
+      shaSeenAtMs = Date.now();
+    }
+
     if (snapshot.state === 'NO_RUNS') {
-      if (elapsedMs >= appearTimeoutMs) {
+      if (Date.now() - shaSeenAtMs >= appearTimeoutMs) {
         console.error(formatCompactSummary(snapshot, elapsedMs));
         return EXIT_ERROR;
       }
@@ -1074,36 +1227,10 @@ async function handleWait(options) {
       continue;
     }
 
-    if (snapshot.state === 'PASSED') {
-      if (options.json) {
-        console.log(JSON.stringify({ ...snapshot, elapsedMs }, null, 2));
-      } else {
-        console.log(formatCompactSummary(snapshot, elapsedMs));
-      }
+    const terminalCode = await reportWaitCompletion(snapshot, options, elapsedMs);
 
-      return EXIT_PASSED;
-    }
-
-    if (snapshot.state === 'FAILED') {
-      const report = await collectFailureDigests({
-        prNumber: snapshot.prNumber,
-        snapshot,
-        maxLines: options.maxLines,
-      });
-
-      if (options.json) {
-        console.log(JSON.stringify({ ...snapshot, elapsedMs, digests: report.digests }, null, 2));
-      } else {
-        console.log(formatCompactSummary(snapshot, elapsedMs));
-        printDigests({
-          prNumber: snapshot.prNumber,
-          digests: report.digests,
-          omittedJobs: report.omittedJobs,
-          maxLines: options.maxLines,
-        });
-      }
-
-      return EXIT_FAILED;
+    if (terminalCode !== null) {
+      return terminalCode;
     }
 
     if (elapsedMs >= timeoutMs) {
