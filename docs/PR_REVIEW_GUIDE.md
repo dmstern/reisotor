@@ -82,7 +82,7 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set 901 --review reviewed --m
 
 ### Automatisches Review + Fix + CI-Green (`review-polish`)
 
-Sollen gefundene Schwachstellen direkt im selben Durchlauf token-schonend behoben und bis zu grüner CI verifiziert werden, übernimmt das der Skill [`.agent/skills/review-polish/SKILL.md`](../.agent/skills/review-polish/SKILL.md) (beinhaltet alle `pr-review`-Funktionen plus `code-fixer`-Subagent/`flash`-Split und das 0-Token-CI-Skript [`.agent/skills/review-polish/scripts/ci-watch.mjs`](../.agent/skills/review-polish/scripts/ci-watch.mjs)):
+Sollen offene PR-Kommentare, Feedback aus manuellem Testen und gefundene Code-Review-Schwachstellen direkt im selben Durchlauf token-schonend behoben und bis zu grüner CI verifiziert werden, übernimmt das der Skill [`.agent/skills/review-polish/SKILL.md`](../.agent/skills/review-polish/SKILL.md) (prüft zuerst PR-Kommentare & Test-Feedback, beinhaltet alle `pr-review`-Funktionen plus `code-fixer`-Subagent/`flash`-Split und das 0-Token-CI-Skript [`.agent/skills/review-polish/scripts/ci-watch.mjs`](../.agent/skills/review-polish/scripts/ci-watch.mjs)):
 
 ```bash
 # Kompakter CI-Status (2–3 Zeilen statt vollem statusCheckRollup)
