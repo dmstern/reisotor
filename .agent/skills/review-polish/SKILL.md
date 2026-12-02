@@ -1,0 +1,184 @@
+---
+name: review-polish
+description: >-
+  Full-cycle PR review, token-efficient automated fixing, zero-token CI polling,
+  and review:* label management. Includes all pr-review capabilities (PR board,
+  review:* label updates, 6-point checklist + 2-stage UI/Primitives/Design-System
+  gate, structured PR comments) and fixes discovered blockers/polish issues via
+  a cheaper model (flash subagent or orchestrator plan-execute split) until CI
+  passes. Use when the user asks for "review-polish", "review-fix", or to review
+  a PR, fix findings directly, and ensure CI is green.
+---
+
+# Review-Polish & CI-Green Workflow
+
+Kombiniert das systematische Code-Review aus `pr-review` mit **token-schonender direkter Behebung** (`code-fixer` auf `flash` bzw. Orchestrator-Split), **0-Token-CI-Warten** und abschließender `review:*`-Label-Pflege.
+
+## Helfer-Skripte
+
+- **Label- & PR-Board-CLI** (wiederverwendet aus `pr-review`): [pr-labels.mjs](../../pr-review/scripts/pr-labels.mjs)
+  - `node .agent/skills/pr-review/scripts/pr-labels.mjs sync|board|set ...`
+- **CI-Wächter & Log-Destillierer**: [ci-watch.mjs](./scripts/ci-watch.mjs)
+  - `node .agent/skills/review-polish/scripts/ci-watch.mjs status <pr> [--sha <sha>]`
+  - `node .agent/skills/review-polish/scripts/ci-watch.mjs wait <pr> [--sha <sha>] [--timeout 1200] [--max-lines 120]`
+  - `node .agent/skills/review-polish/scripts/ci-watch.mjs logs <pr> [--run <runId> --job <jobId>] [--max-lines 120]`
+
+## Das `review:*`-Label-System (Superset von `pr-review`)
+
+| Dimension               | Labels                                                                 | Regeln & Übergänge                                                                                                                               |
+| :---------------------- | :--------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Code-Review**      | `👀️ review:needed` \| `🛠️ review:needs-polish` \| `👍️ review:reviewed` | Exklusiv (max. 1). **Quota-Regel:** Behebt & verifiziert der Reviewer seine Befunde direkt selbst und CI ist grün → direkt `👍️ review:reviewed`. |
+| **2. Manueller Test**   | `🧪️ review:needs-manual-test` \| `✅️ review:manually-tested`           | Exklusiv (entfällt bei reiner Doku/CI/Tests-only). Bei sichtbarer UI-/UX-/API-Änderung ohne `✅️` → `--manual-test needed`.                       |
+| **3. Merge & Gespräch** | `💬️ review:discussed` \| `🚀️ review:ready-to-merge`                    | `--ready true` nur bei `👍️ review:reviewed` + kein Polish offen + (`✅️ review:manually-tested` oder Test n/a).                                   |
+
+Falls Labels in einem Fork fehlen: `node .agent/skills/pr-review/scripts/pr-labels.mjs sync`.
+
+## Modi
+
+### Modus 1: PR-Board (`board`)
+
+```bash
+node .agent/skills/pr-review/scripts/pr-labels.mjs board
+```
+
+Tabelle direkt im Chat ausgeben und kurz zusammenfassen, welche PRs auf Review, Gespräch, manuellen Test oder Merge warten.
+
+### Modus 2: Schnelles Label-Update (`set`)
+
+```bash
+node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
+  [--review needed|needs-polish|reviewed] \
+  [--manual-test needed|done|none] \
+  [--discussed true|false] \
+  [--ready true|false]
+```
+
+**Übergangs-Regel:** Meldet der Nutzer _„manuell getestet, passt“_ auf einem PR mit `👍️ review:reviewed` + `🧪️ review:needs-manual-test`, setze `--manual-test done --ready true`.
+
+### Modus 3: Review-Only (explizit ohne Fixes)
+
+Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt, führe Phase 1 durch und setze je nach Befund `--review needs-polish` oder `--review reviewed` (+ PR-Kommentar) ohne Phase 2–4.
+
+### Modus 4 (Default): Review → Token-schonender Fix → 0-Token CI-Green → Abnahme
+
+## Token- & Modell-Architektur (Strikt einhalten!)
+
+1. **Rollen-Split:**
+   - **Haupt-Agent (Reviewer, starkes Modell):** Diff-Analyse, Risikobewertung, präzises Fix-Briefing, kurze End-Abnahme (`git diff <old>..<new>`), Labels & **genau 1** konsolidierter PR-Kommentar.
+   - **Strikte Verbote im Haupt-Agenten:** Keine Routine-Edits oder Format-Runden direkt im teuren Review-Kontext; **niemals** `gh run view --log` / `--log-failed` roh aufrufen (immer `ci-watch.mjs`); **niemals** `gh pr checks` oder `schedule` in einer Polling-Schleife nutzen; **niemals** Screenshots/Bilder per `read_file` öffnen.
+2. **Fix-Ausführung auf günstigerem Modell (2 Pfade):**
+   - **Pfad A — Dedizierter `code-fixer`-Subagent (`Model: "flash"`, Standard im Einzel-Modell-Chat):**
+     - Einmalig definieren über `define_subagent`:
+       - `Name`: `"code-fixer"`
+       - `EnableWriteTools`: `true`, `EnableSubagentTools`: `false`, `EnableMCPTools`: `false`
+       - `SystemPrompt`: Kompakte Reisotor-Umsetzungsregeln (`AGENTS.md`: ESLint `curly: all`, keine Magic Numbers, frühe Returns, `npx -y prettier --write <dateien>`, `npx -y eslint <dateien>`, `npm run typecheck`, nur gezielte Einzel-Tests mit `--bail 1` statt Voll-Suiten, kein Scope-Creep, niemals auf `main` pushen; Rückgabe als kurzes JSON/Markdown mit Commit-SHA, geänderten Dateien, verifizierten Befehlen und offenen Risiken).
+     - Aufruf: `invoke_subagent(TypeName: "code-fixer", Model: "flash", Workspace: "inherit", Role: "PR Polish Fixer", Prompt: <Fix-Briefing>)`.
+     - Bei CI-Nachbesserungen **denselben** Subagenten via `send_message` wiederverwenden (behält Kontext seiner Änderungen).
+   - **Pfad B — Orchestrator Plan-Execute-Split:**
+     - Läuft der Chat bereits im Plan-Execute-Orchestrator, schließt das Planungsmodell Phase 1 read-only ab und übergibt Fix-Briefing + CI-Watch-Loop via `exit_plan_mode` ans günstigere Execution-Modell.
+3. **0-Token CI-Polling:**
+   - Starte `node .agent/skills/review-polish/scripts/ci-watch.mjs wait <pr> --sha <sha>` als **einzelnen** Hintergrund-`run_command` (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 1200`, `IsDaemon: false`) und **beende den Turn** (keine weiteren Tool-Calls). Das Node-Skript pollt adaptiv im Hintergrund (0 LLM-Tokens!) und weckt dich reaktiv beim Ergebnis.
+
+## Ablauf Modus 4 (Phasen 0–5)
+
+### Phase 0: Pre-Flight & Worktree-Sicherheit
+
+1. `git status --porcelain` prüfen. Bei uncommitteten Fremdänderungen **sofort stoppen**, Dateien nennen und Nutzer fragen.
+2. `git branch --show-current` prüfen: Stimmt der Branch mit `headRefName` des PRs überein? Falls nicht: zuerst `git worktree list` prüfen (ob ein anderer Worktree den Branch bereits ausgecheckt hat), sonst auf sauberem Worktree `gh pr checkout <nr>`. **Niemals auf `main` committen**, **niemals PRs automatisch mergen**.
+
+### Phase 1: PR-Kontext, CI-Kurzcheck & Systematisches Review
+
+1. PR-Daten kompakt **ohne** `statusCheckRollup` laden:
+   ```bash
+   gh pr view <nr> --json number,title,body,state,isDraft,baseRefName,headRefName,headRefOid,labels,files,additions,deletions
+   ```
+   Bei `Fixes #...` / `Closes #...` im Body kurz `gh issue view <issue-nr> --json number,title,body,labels` lesen.
+2. Kompakten CI-Status abrufen:
+   ```bash
+   node .agent/skills/review-polish/scripts/ci-watch.mjs status <nr>
+   ```
+   Ist CI bereits rot (`Exit 1`), sofort destillierten Digest holen und ins Fix-Briefing aufnehmen (behebt Review-Befunde + CI-Fehler in einem Push):
+   ```bash
+   node .agent/skills/review-polish/scripts/ci-watch.mjs logs <nr> --max-lines 120
+   ```
+3. Diff (`gh pr diff <nr>` bzw. gezielt `gh pr diff <nr> -- <pfad>`) gegen alle 6 Prüfkriterien aus `pr-review` prüfen:
+   1. **Anforderung & Scope:** Erfüllt der PR das Ziel ohne ungewollten Scope-Creep?
+   2. **Korrektheit & Edge-Cases:** Logik, Fehlerbehandlung, Race Conditions, Optimistic-UI-/Offline-Sync-Concurrency, Boundary-Werte.
+   3. **Sicherheit & Datenmodell:** Validierung, Auth/`trip_members`-Zugriffsprüfung, XSS/Sanitizing, rein additive DB-Migrationen + Migrationstest (`backend/test/unit/dbMigration.test.ts`).
+   4. **Clean Code & Architektur (`AGENTS.md`):** SoC/DRY/KISS, benannte `const` statt Magic Numbers, `curly: all`, frühe Returns, kein Dead Code.
+   5. **Verbindliches 2-stufiges UI-, Primitives- & Design-System-Gate** _(Pflicht bei `frontend/src/**/*.{vue,scss,css}`; sonst `➖`)_:
+      - **Stufe A (Statisches Diff-Gate):** Bestehende Primitives (`frontend/src/components/primitives/`, `FormField.vue`, `_controls.scss`) statt roher Controls/Eigenbau; keine lokalen `:deep(...)`/`!important`-Overrides oder CSS-Kopien; Tokens (`--space-*`, `--color-*`, `--radius-pill` statt `border-radius: 50%`); `<AppIcon>` (`group="actions"`/`"navigation"`, `group="categories"` nur für echte Kategorien/Rollen); `_breakpoints.scss` + `@container app-main` + `min-width: 0` + `<Teleport to="body">` + Touch-Targets (`>= 44px`); Abgleich mit 1–2 Referenz-Komponenten. Verstöße sind mindestens **🟡 Polish** (Layout-/Dark-Mode-Bruch **🔴 Blocker**).
+      - **Stufe B (Selektives Layout-Audit, nur bei echten Layout-/Grid-/Flex-/Drawer-/Modal-/Responsive-Umbauten):** `AUDIT_ROUTE=<route> npm --prefix e2e run test:audit -- --reporter=line` (ohne `AUDIT_SCREENSHOTS=true`!).
+   6. **Tests, CI & Release-Notes:** Unit-/E2E-Tests & geänderte E2E-Selektoren aktuell? Lockfile-Sync (`package-lock.json`)? Bei Endnutzer-Änderungen genau 1 valides Fragment in `release-notes/pending/<slug>.md` (keines bei Internas; prüfen mit `npm run check:release-notes`).
+4. **Autonomie-Check (Direkt fixen vs. Stopp & Fragen):**
+   - **Direkt beheben:** Bugs, Edge-Cases, Validierung, ESLint/Prettier/TS, fehlende/defekte Unit-/E2E-Tests & Selektoren, UI-Gate-Verstöße, Release-Notes-Fragment, Lockfile-Sync, CI-Fehler.
+   - **Harter Stopp (`🛠️ review:needs-polish` + Rückfrage):** Unklare Produkt-/UX-Entscheidung, großer Architektur-Umbau, riskante DB-Migration mit Datenverlust-Risiko, oder Scope-Explosion (`> 8` neue Dateien außerhalb des PR-Scopes).
+5. **Kurzschluss bei sauberem PR:**
+   - 0 Befunde und CI bereits `CI_PASSED` (`Exit 0`) → direkt zu Phase 5.
+   - 0 Befunde und CI noch `CI_PENDING` (`Exit 4`) → direkt zu Phase 3 (`ci-watch.mjs wait`).
+
+### Phase 2: Fix-Briefing & Umsetzung auf günstigem Modell
+
+Übergib dem `code-fixer` (`Model: "flash"`) bzw. Execution-Modell ein kompaktes, konkretes Briefing:
+
+- Branch & aktueller Commit-SHA,
+- nummerierte `🔴 Blocker` und `🟡 Polish` (mit `Datei:Zeile`, Ursache und exakter Lösung; triviale `💡 Nits` in derselben Datei optional mitnehmen),
+- ggf. destillierter CI-Fehler-Digest aus Phase 1,
+- Pflicht-Checks vor Push: `npx -y prettier --write <dateien>`, `npx -y eslint <dateien>`, `npm run typecheck`, gezielte Einzel-Tests (`--bail 1`), ggf. `npm run check:release-notes`, semantischer Commit (`fix:`/`polish:`) & `git push`.
+
+### Phase 3: 0-Token CI-Watch-Loop & CI-Fixes (max. 2 Runden)
+
+1. Starte `node .agent/skills/review-polish/scripts/ci-watch.mjs wait <pr> --sha <new-sha>` als Hintergrund-`run_command` (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 1200`) und beende den Turn.
+2. Reaktion auf das Ergebnis:
+   - **`Exit 0` (`CI_PASSED`):** Weiter zu Phase 4.
+   - **`Exit 1` (`CI_FAILED`):** Sende den gedruckten destillierten Fehler-Digest (max. ~120 Zeilen) per `send_message` an `code-fixer` (`flash`). Braucht der Fixer für einen Job mehr Kontext, nutzt er gezielt `node .agent/skills/review-polish/scripts/ci-watch.mjs logs <pr> --run <runId> --job <jobId> --max-lines 250`. Fixer reproduziert nur den betroffenen Einzeltest lokal (`--bail 1`), fixt, prüft, committet & pusht → danach erneuter 0-Token `ci-watch.mjs wait`.
+   - **Flake-Ausnahme:** Scheitert ein einzelner E2E-Shard offensichtlich flaky (Timeout ohne Bezug zum PR-Diff) und läuft lokal 2× grün → max. 1× `gh run rerun <runId> --failed` + erneut `ci-watch.mjs wait`.
+   - **Harte Obergrenze:** Maximal **2 automatische CI-Fix-Runden**. Bleibt CI danach rot (oder bei `Exit 3` Timeout / `Exit 2` SHA-Drift) → sofort stoppen, `🛠️ review:needs-polish` setzen, Befund & verbleibenden CI-Fehler im PR kommentieren und Nutzer informieren.
+   - **Eskalation:** Scheitert `code-fixer` 2× am selben technischen Problem, übernimmt der Haupt-Agent kurz die Root-Cause-Korrektur oder stoppt sauber mit Rückfrage.
+
+### Phase 4: Kurze Abnahme durch den Reviewer
+
+Nach `CI_PASSED` prüft der Haupt-Agent kurz `git diff <review-start-sha>..<final-sha> --stat` und den kompakten Fix-Diff auf Korrektheit und Seiteneffekte (kein zweites Voll-Review des gesamten PRs!).
+
+### Phase 5: `review:*`-Labels & 1 konsolidierter PR-Kommentar
+
+1. Labels über `node .agent/skills/pr-review/scripts/pr-labels.mjs set <nr> ...` aktualisieren:
+   - Nach erfolgreichem Review + Fix + `CI_PASSED`: `--review reviewed` und je nach Änderung `--manual-test needed --ready false` (sichtbare UI-/UX-/API-Änderung ohne `✅️ review:manually-tested`) oder `--ready true` (bereits `✅️` oder Test n/a).
+2. Genau **1** konsolidierten Kommentar via `gh pr comment <nr> --body-file - <<'EOF'` posten:
+
+   ```markdown
+   ## 🔍 Code Review & Polish — <Status-Urteil, z. B. "Review & Fixes erfolgt · CI grün · manueller Test offen" / "Ready to Merge">
+
+   **Geprüfter Stand:** `<final-short-sha>` · **CI-Status:** ✅ Grün · **Gesetzte Labels:** `<aktuelle review-labels>`
+
+   <2–3 Sätze Kurzfazit zu Qualität, vorgenommenen Fixes und Gesamteindruck.>
+
+   ### Checkliste
+
+   | Bereich                        |      Status       | Kurznotiz |
+   | :----------------------------- | :---------------: | :-------- |
+   | Anforderung & Scope            |   ✅ / ⚠️ / ❌    | ...       |
+   | Korrektheit & Edge-Cases       |   ✅ / ⚠️ / ❌    | ...       |
+   | Sicherheit & Datenmodell       |   ✅ / ➖ / ❌    | ...       |
+   | Clean Code & Architektur       |   ✅ / ⚠️ / ❌    | ...       |
+   | UI, Primitives & Design-System | ✅ / ⚠️ / ❌ / ➖ | ...       |
+   | Tests, CI & Release-Notes      |   ✅ / ⚠️ / ❌    | ...       |
+
+   ### Direkt behobene Befunde _(falls Fixes vorgenommen wurden)_
+
+   - ✅ **Behoben (`<fix-short-sha>`):** `pfad/zur/datei.ts:42` — Kurzbeschreibung von Problem & Fix.
+
+   ### Offene Punkte _(nur falls Abbruch/Rückfrage nötig war)_
+
+   - 🔴/🟡 `pfad/zur/datei.ts:88` — Konkreter offener Punkt.
+
+   ### Manueller Test-Check _(nur bei `🧪️ review:needs-manual-test`)_
+
+   - [ ] <Konkreter Prüfschritt im Browser / Flow>
+
+   ---
+
+   👉 **Nächster Schritt:** <z. B. „Manuell testen und mit `✅️ review:manually-tested` + `🚀️ review:ready-to-merge` freigeben.“ oder „Bereit zum Merge.“>
+   ```
+
+3. Kurze Abschlussmeldung im Chat: Urteil, Fix-Commit-SHAs, CI-Status, gesetzte Labels und Link zum PR-Kommentar.

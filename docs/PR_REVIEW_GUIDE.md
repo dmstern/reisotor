@@ -79,3 +79,18 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs board
 # Labels sauber aktualisieren (tauscht exklusive Gruppen automatisch)
 node .agent/skills/pr-review/scripts/pr-labels.mjs set 901 --review reviewed --manual-test done --discussed true --ready true
 ```
+
+### Automatisches Review + Fix + CI-Green (`review-polish`)
+
+Sollen gefundene Schwachstellen direkt im selben Durchlauf token-schonend behoben und bis zu grüner CI verifiziert werden, übernimmt das der Skill [`.agent/skills/review-polish/SKILL.md`](../.agent/skills/review-polish/SKILL.md) (beinhaltet alle `pr-review`-Funktionen plus `code-fixer`-Subagent/`flash`-Split und das 0-Token-CI-Skript [`.agent/skills/review-polish/scripts/ci-watch.mjs`](../.agent/skills/review-polish/scripts/ci-watch.mjs)):
+
+```bash
+# Kompakter CI-Status (2–3 Zeilen statt vollem statusCheckRollup)
+node .agent/skills/review-polish/scripts/ci-watch.mjs status 901
+
+# Im Hintergrund auf grüne CI warten (0 LLM-Tokens während CI läuft)
+node .agent/skills/review-polish/scripts/ci-watch.mjs wait 901
+
+# Destillierte Fehler-Logs eines fehlgeschlagenen PR-Runs abrufen
+node .agent/skills/review-polish/scripts/ci-watch.mjs logs 901 --max-lines 120
+```

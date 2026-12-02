@@ -12,6 +12,8 @@ description: >-
 
 Führt strukturierte Code-Reviews für Pull Requests durch, hält den Status über das `review:*`-Labelsystem konsistent und hinterlässt ein übersichtliches Review-Ergebnis als PR-Kommentar.
 
+> **Hinweis:** Sollen gefundene Blocker/Polish-Punkte direkt token-schonend behoben und bis zum grünen CI-Lauf verifiziert werden, stattdessen den Skill [review-polish](../review-polish/SKILL.md) verwenden.
+
 Helper-Skript für alle Label-Operationen und das PR-Board: [pr-labels.mjs](./scripts/pr-labels.mjs)
 
 ## Das Label-System (`review:*`)
