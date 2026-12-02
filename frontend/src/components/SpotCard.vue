@@ -152,6 +152,7 @@ function onCardKeydown(event: KeyboardEvent) {
   <Card
     :variant="isListRow ? undefined : 'polaroid'"
     interactive
+    :button-role="false"
     class="spot-card"
     :class="{
       'new-highlight': highlighted,
@@ -184,7 +185,9 @@ function onCardKeydown(event: KeyboardEvent) {
         <div class="spot-list-top">
           <div class="spot-list-title-wrap">
             <component :is="headingTag" class="card-title" :title="spot.title">
-              {{ spot.title }}
+              <button type="button" class="spot-card-title-btn" @click.stop="emit('open', spot)">
+                {{ spot.title }}
+              </button>
             </component>
             <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
             <SpotLocationBadge
@@ -288,7 +291,9 @@ function onCardKeydown(event: KeyboardEvent) {
         <div class="card-header-row">
           <div class="card-title-block">
             <component :is="headingTag" class="card-title" :title="spot.title">
-              {{ spot.title }}
+              <button type="button" class="spot-card-title-btn" @click.stop="emit('open', spot)">
+                {{ spot.title }}
+              </button>
             </component>
             <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
             <SpotLocationBadge
@@ -484,6 +489,23 @@ function onCardKeydown(event: KeyboardEvent) {
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: color 0.2s ease;
+}
+
+.spot-card-title-btn {
+  all: unset;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  text-align: left;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
+  }
 }
 
 .spot-detail-chevron {

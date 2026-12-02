@@ -28,6 +28,8 @@ const props = withDefaults(
     expandable?: boolean;
     /** Ob die Karte generell interaktiv/anklickbar ist (Hover-Lift & Pointer). */
     interactive?: boolean;
+    /** Steuert, ob bei `interactive` automatisch `role="button"` und `tabindex="0"` am Card-Root gesetzt werden (auf `false` setzen, wenn die Karte verschachtelte interaktive Controls enthält, um WCAG/axe `nested-interactive`-Verstöße zu vermeiden). */
+    buttonRole?: boolean;
     /** Optionale URL für ein Bild-Banner der Karte. */
     bannerUrl?: string;
     /** Alt-Text für das Bild-Banner. */
@@ -55,6 +57,7 @@ const props = withDefaults(
     expanded: undefined,
     expandable: false,
     interactive: false,
+    buttonRole: true,
     bannerAlt: '',
     bannerPosition: 'auto',
     highlight: false,
@@ -215,8 +218,8 @@ const isNewHighlight = computed(() => {
           }
         : undefined
     "
-    :role="expandable || interactive ? 'button' : undefined"
-    :tabindex="expandable || interactive ? 0 : undefined"
+    :role="expandable || (interactive && buttonRole) ? 'button' : undefined"
+    :tabindex="expandable || (interactive && buttonRole) ? 0 : undefined"
     :aria-expanded="expandable ? isExpanded : undefined"
     @click="handleCardClick"
     @keydown="handleCardKeydown"

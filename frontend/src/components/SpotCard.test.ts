@@ -206,10 +206,13 @@ describe('SpotCard', () => {
 
     try {
       const cardEl = container.querySelector('.spot-card') as HTMLElement;
+      const titleBtn = container.querySelector('.spot-card-title-btn') as HTMLButtonElement;
       const locationBadge = container.querySelector('.spot-location-badge') as HTMLElement;
       const pendingBadge = container.querySelector('.pending-sync-badge') as HTMLElement;
       const categoryChip = container.querySelector('.category-chip') as HTMLElement;
 
+      expect(cardEl.getAttribute('role')).toBeNull();
+      expect(titleBtn).not.toBeNull();
       expect(locationBadge).not.toBeNull();
       expect(pendingBadge).not.toBeNull();
       expect(categoryChip).not.toBeNull();
@@ -219,13 +222,17 @@ describe('SpotCard', () => {
       await nextTick();
       expect(onOpen).not.toHaveBeenCalled();
 
-      categoryChip.click();
+      titleBtn.click();
       await nextTick();
       expect(onOpen).toHaveBeenCalledTimes(1);
 
-      cardEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      categoryChip.click();
       await nextTick();
       expect(onOpen).toHaveBeenCalledTimes(2);
+
+      cardEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await nextTick();
+      expect(onOpen).toHaveBeenCalledTimes(3);
     } finally {
       cleanup();
     }
