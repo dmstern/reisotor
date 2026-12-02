@@ -85,7 +85,7 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
    Falls im Body `Fixes #...` / `Closes #...` steht, auch das zugehörige Issue kurz via `gh issue view <issue-nr> --json number,title,body,labels` lesen.
 
 2. **Diff & betroffene Dateien prüfen:**
-   - Diff laden (`gh pr diff <nr>`). Bei großen PRs zuerst `files` sichten und gezielt relevante Dateien im lokalen Repo oder per `gh pr diff <nr> -- <pfad>` lesen.
+   - Diff laden (`gh pr diff <nr>`). Bei großen PRs zuerst `files` sichten und gezielt relevante Dateien im lokalen Repo oder per `git diff origin/<baseRefName>...HEAD -- <pfad>` lesen.
    - Prüfkriterien durchgehen:
      1. **Anforderung & Scope:** Erfüllt der PR das Issue/Ziel ohne ungewollten Scope-Creep?
      2. **Korrektheit & Edge-Cases:** Logik, Fehlerbehandlung, Race Conditions, Offline-Sync/Optimistic-State, Boundary-Werte.
