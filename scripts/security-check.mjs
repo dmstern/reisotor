@@ -282,10 +282,12 @@ export function runNpmAudit(dir) {
 }
 
 /**
- * Führt `npm audit fix --legacy-peer-deps [--before=<iso>]` in einem Verzeichnis aus.
+ * Führt `npm audit fix --legacy-peer-deps --min-release-age=0 [--before=<iso>]` in einem Verzeichnis aus.
+ * `--min-release-age=0` stellt sicher, dass `--before` die einzige Cooldown-Quelle ist (Stufe 1)
+ * bzw. Stufe 2 tatsächlich ohne `.npmrc`-Cooldown-Blockade läuft.
  */
 export function runNpmAuditFix(dir, cooldownIso = null) {
-  const args = ['audit', 'fix', '--legacy-peer-deps'];
+  const args = ['audit', 'fix', '--legacy-peer-deps', '--min-release-age=0'];
 
   if (cooldownIso) {
     args.push(`--before=${cooldownIso}`);
@@ -300,13 +302,13 @@ export function runNpmAuditFix(dir, cooldownIso = null) {
 }
 
 /**
- * Führt `npm update --legacy-peer-deps [--before=<iso>]` in einem Verzeichnis aus.
+ * Führt `npm update --legacy-peer-deps [--min-release-age=0 --before=<iso>]` in einem Verzeichnis aus.
  */
 export function runNpmUpdate(dir, cooldownIso = null) {
   const args = ['update', '--legacy-peer-deps'];
 
   if (cooldownIso) {
-    args.push(`--before=${cooldownIso}`);
+    args.push('--min-release-age=0', `--before=${cooldownIso}`);
   }
 
   const cmd = `npm ${args.join(' ')}`;
