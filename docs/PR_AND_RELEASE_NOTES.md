@@ -5,17 +5,9 @@ Dieses Dokument enthält die ausführlichen Details zu Screenshots und Release-N
 ## 1. Screenshots & visuelle Verifikation im PR
 
 - **Keine automatischen Screenshots im Standard-Workflow (Token-Schutz):**
-  - Screenshots (weder Baseline-Updates noch Scratch-Screenshots) dürfen **niemals automatisch oder unaufgefordert** angefertigt werden, sondern ausschließlich auf explizite Aufforderung der Nutzerin / des Nutzers (z. B. _„Erstelle bitte Vorher-/Nachher-Screenshots“_ oder _„Aktualisiere die Screenshots“_).
-  - **Kein Selbst-Inspizieren per `view_file`:** Wenn der Nutzer Screenshots anfordert, erzeugt der Agent diese, legt sie ab und verlinkt sie per Markdown (`![Label](URL)`) im Chat oder Walkthrough zur Ansicht. Der Agent ruft **niemals `view_file` auf Bilddateien auf**, da jedes Bild ~4.000 multimodale Tokens in den permanenten Kontext spült. Die visuelle Prüfung erfolgt rein durch das menschliche Auge.
-- **Baseline-Images (`docs/screenshots/`):**
-  - Bilden den aktuellen Stand aller relevanten Ansichten der gesamten App im Git-Repo ab (`<view>-desktop-light.png` etc.). Werden nur bei expliziter Aufforderung aktualisiert (per `npm run generate:screenshots`, wird nicht automatisch in der CI erzwungen). **Niemals willkürliche neue Dateinamen erfinden oder blind dort ablegen.** Im PR per Markdown verlinken (`![Label](URL)` ohne Backticks um die URL).
-  - **Interaktiver HTML-Diff-Report (`e2e/.tmp/screenshot-diffs/index.html`):** Nach jedem Lauf von `npm run generate:screenshots` wird automatisch ein lokaler visueller Diff-Report generiert (3-Spalten-Gegenüberstellung: Vorher | Diff mit roten Pixelmatch-Markierungen | Nachher inkl. Pixelanzahl und Prozentabweichung).
-  - **Differenzierte Schwellwerte:** UI-Seiten nutzen feine Schwellen (~0.6 % Desktop, ~0.3 % Mobile für Text/Layout), während Leaflet-Kartenflächen dynamisch erkannt werden und mit 2.0 % Toleranz vor OSM-Kachel- und Canvas-Anti-Aliasing-Rauschen geschützt sind.
-  - **Git-HEAD-Fallback:** Wurden Screenshots auf der Festplatte vorab gelöscht, holt der Generator das Referenzbild automatisch per `git show HEAD:<pfad>` aus der Git-Datenbank.
-  - **Diff erzwingen:** Mit `FORCE_SCREENSHOTS=1 npm run generate:screenshots` werden alle Abweichungen (> 0 px) bedingungslos als neue Baseline gespeichert.
-- **Scratch-Screenshots für Detail-/Sonderfälle (nur bei expliziter Aufforderung):**
-  - Ist eine sichtbare UI-Änderung nicht durch die regulären Baseline-Images abgedeckt (z. B. einzelner Dialog, Teilkomponente, Hover-/Fehlerzustand) und der Nutzer wünscht explizit Screenshots: Vorher- und Nachher-Screenshot anfertigen und direkt im Chat/Walkthrough verlinken (ohne `view_file` auf die Bilder).
-  - Diese temporären Scratch-Screenshots gehören _nicht_ in `docs/screenshots/`, sondern können per GitHub-CLI (`gh`) als Attachment an den PR angehängt werden.
+  - Screenshots (weder Baseline-Updates in `docs/screenshots/` noch temporäre Scratch-Screenshots) dürfen **niemals automatisch oder unaufgefordert** angefertigt werden, sondern ausschließlich auf explizite Aufforderung der Nutzerin / des Nutzers (z. B. _„Erstelle bitte Vorher-/Nachher-Screenshots“_ oder _„Aktualisiere die Screenshots“_).
+  - **Kein Selbst-Inspizieren per `view_file` / `read_file`:** Erzeugte Bilder werden per Markdown (`![Label](URL)` ohne Backticks um die URL) verlinkt und **niemals** vom Agenten selbst eingelesen (~4.000 Tokens/Bild). Die visuelle Prüfung erfolgt rein durch das menschliche Auge.
+- **Ablauf & Befehle:** Die vollständigen Workflows für Baseline-Screenshots (`npm run generate:screenshots`, HTML-Diff-Report unter `e2e/.tmp/screenshot-diffs/index.html`, Schwellwerte, Git-HEAD-Fallback) und temporäre Scratch-Screenshots liegen im Skill [`.agent/skills/pr-screenshots/SKILL.md`](../.agent/skills/pr-screenshots/SKILL.md).
 
 ## 2. Release-Notes (Detail-Leitfaden & Entscheidungskriterien)
 
