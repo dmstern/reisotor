@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createApp, h, nextTick } from 'vue';
+import { createApp, h, nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import WeatherDayDetailDialog from './WeatherDayDetailDialog.vue';
 import type { DailyWeather } from '../utils/weather';
@@ -960,5 +960,104 @@ describe('WeatherDayDetailDialog', () => {
     expect(document.querySelector('.hourly-item.loaded-item')?.textContent).toContain('14°');
 
     cleanUp();
+  });
+
+  it('preserves manually selected station when navigating to another day with reactive date prop', async () => {
+    const { fetchHourlyForecast } = await import('../utils/weather');
+    vi.mocked(fetchHourlyForecast).mockResolvedValue([]);
+
+    const locations = [
+      {
+        key: 'spot-1',
+        label: 'Station Eins',
+        lat: 47.0,
+        lng: 11.0,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 0,
+            tempMax: 24,
+            tempMin: 14,
+            precipitationProbability: 10,
+          },
+          {
+            date: '2026-08-07',
+            weatherCode: 2,
+            tempMax: 21,
+            tempMin: 12,
+            precipitationProbability: 20,
+          },
+        ],
+      },
+      {
+        key: 'spot-2',
+        label: 'Station Zwei',
+        lat: 47.2,
+        lng: 11.2,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 3,
+            tempMax: 18,
+            tempMin: 9,
+            precipitationProbability: 40,
+          },
+          {
+            date: '2026-08-07',
+            weatherCode: 1,
+            tempMax: 20,
+            tempMin: 10,
+            precipitationProbability: 15,
+          },
+        ],
+      },
+    ];
+
+    const selectedDate = ref('2026-08-06');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(WeatherDayDetailDialog, {
+          modelValue: true,
+          date: selectedDate.value,
+          locations,
+          initialLocationKey: 'spot-2',
+          onNavigateDay: (d: DailyWeather) => {
+            selectedDate.value = d.date;
+          },
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+    await flushAsync();
+
+    const chips = document.querySelectorAll<HTMLButtonElement>('.station-chip');
+    expect(chips[1].getAttribute('aria-selected')).toBe('true');
+
+    // Manuell auf Station 1 wechseln
+    chips[0].click();
+    await flushAsync();
+    expect(chips[0].getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('.location-step-badge')?.textContent?.trim()).toBe('1/2');
+
+    // Per Tages-Pager zum nächsten Tag navigieren (aktualisiert reactive date prop)
+    const nextBtn = document.querySelector<HTMLButtonElement>(
+      '.weather-pager button[aria-label^="Nächster Tag"]'
+    );
+    expect(nextBtn).not.toBeNull();
+    nextBtn!.click();
+    await flushAsync();
+
+    expect(selectedDate.value).toBe('2026-08-07');
+    expect(chips[0].getAttribute('aria-selected')).toBe('true');
+    expect(chips[1].getAttribute('aria-selected')).toBe('false');
+    expect(document.querySelector('.location-step-badge')?.textContent?.trim()).toBe('1/2');
+    expect(document.querySelector('.location-badge-text')?.textContent?.trim()).toBe(
+      'Station Eins'
+    );
+
+    app.unmount();
+    container.remove();
   });
 });

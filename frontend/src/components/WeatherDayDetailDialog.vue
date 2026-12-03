@@ -220,6 +220,29 @@ const sortedNavigationDays = computed(() => {
 });
 
 watch(
+  () => [props.modelValue, props.initialLocation, props.initialLocationKey] as const,
+  ([open, initial, initialKey], oldVal) => {
+    if (!open) {
+      return;
+    }
+
+    const wasOpen = oldVal?.[0] ?? false;
+
+    if (!wasOpen || initial !== oldVal?.[1]) {
+      activeLocation.value = initial || 'vacation';
+    }
+
+    if (!wasOpen || initialKey !== oldVal?.[2]) {
+      activeLocationKey.value = resolveInitialLocationKey();
+      nextTick(() => {
+        scrollActiveChipIntoView();
+      });
+    }
+  },
+  { immediate: true }
+);
+
+watch(
   () =>
     [
       props.modelValue,
@@ -227,21 +250,14 @@ watch(
       props.day?.date,
       props.vacationDay?.date,
       props.homeDay?.date,
-      props.initialLocation,
-      props.initialLocationKey,
     ] as const,
-  ([open, propDate, dayDate, vacDate, homeDate, initial]) => {
+  ([open, propDate, dayDate, vacDate, homeDate]) => {
     if (!open) {
       return;
     }
 
-    activeLocation.value = initial || 'vacation';
-    activeLocationKey.value = resolveInitialLocationKey();
     selectedDate.value =
       propDate || dayDate || vacDate || homeDate || sortedNavigationDays.value[0]?.date || '';
-    nextTick(() => {
-      scrollActiveChipIntoView();
-    });
   },
   { immediate: true }
 );
@@ -846,12 +862,14 @@ function formatDate(dateStr: string) {
         >
           <div v-if="currentLocationLabel" class="location-badge">
             <AppIcon :icon="currentLocationIcon" :size="14" :group="currentLocationIconGroup" />
-            <span
+            <Badge
               v-if="hasMultipleLocations && activeStationIndex >= 0"
+              size="sm"
+              translucent
               class="location-step-badge"
             >
               {{ activeStationIndex + 1 }}/{{ locations!.length }}
-            </span>
+            </Badge>
             <span class="location-badge-text">{{ currentLocationLabel }}</span>
           </div>
 
@@ -1040,12 +1058,6 @@ function formatDate(dateStr: string) {
 }
 
 .location-step-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px var(--space-1-5);
-  border-radius: var(--radius-pill);
-  background: var(--color-hover);
-  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }

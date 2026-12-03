@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import AppIcon from '../AppIcon.vue';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     variant?:
       | 'default'
@@ -46,6 +47,10 @@ withDefaults(
 const emit = defineEmits<{
   (e: 'close', event: MouseEvent): void;
 }>();
+
+const hasCount = computed(
+  () => props.count !== undefined && props.count !== null && props.count !== ''
+);
 </script>
 
 <template>
@@ -58,16 +63,13 @@ const emit = defineEmits<{
       {
         'badge--interactive': interactive || as === 'button',
         'badge--closable': closable,
+        'badge--has-count': hasCount,
         'badge--translucent': translucent,
       },
     ]"
     :type="as === 'button' ? 'button' : undefined"
   >
-    <span
-      v-if="count !== undefined && count !== null && count !== ''"
-      class="badge__count"
-      aria-hidden="true"
-    >
+    <span v-if="hasCount" class="badge__count" aria-hidden="true">
       {{ count }}
     </span>
     <slot />
@@ -113,8 +115,16 @@ const emit = defineEmits<{
   font-size: var(--font-size-sm);
 }
 
+.badge--has-count.badge--size-sm {
+  padding-left: var(--space-2xs);
+}
+
+.badge--has-count.badge--size-md {
+  padding-left: var(--space-xs);
+}
+
 .badge--closable.badge--size-sm {
-  padding-right: 3px;
+  padding-right: var(--space-2xs);
 }
 
 .badge--closable.badge--size-md {
@@ -204,7 +214,10 @@ const emit = defineEmits<{
   user-select: none;
   transition:
     transform var(--transition-fast),
-    box-shadow var(--transition-fast);
+    box-shadow var(--transition-fast),
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .badge--interactive:hover {
@@ -290,6 +303,9 @@ const emit = defineEmits<{
   font-variant-numeric: tabular-nums;
   line-height: 1;
   flex-shrink: 0;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .badge--primary .badge__count {
@@ -299,7 +315,8 @@ const emit = defineEmits<{
 
 @media (prefers-reduced-motion: reduce) {
   .badge--interactive,
-  .badge__close-btn {
+  .badge__close-btn,
+  .badge__count {
     transition: none;
     transform: none;
   }
