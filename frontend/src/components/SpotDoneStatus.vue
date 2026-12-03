@@ -5,14 +5,12 @@ import type { Spot } from '../api/types';
 import { useSpotWeather } from '../composables/useSpotWeather';
 import { useSpotDoneStatus, type ScheduledSpotItem } from '../composables/useSpotDoneStatus';
 import { useDrawersStore } from '../stores/drawers';
-import { useTripStore } from '../stores/trip';
 import DoneToggle from './primitives/DoneToggle.vue';
 import DoneUnplannedPopover from './DoneUnplannedPopover.vue';
 import DoneDatesPopover, { type DoneDateChecklistItem } from './DoneDatesPopover.vue';
 import WeatherIcon from './WeatherIcon.vue';
 import AppIcon from './AppIcon.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
-import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { getTourRoleIconDef } from '../utils/travelRole';
 import { formatDate as formatDateShared } from '../utils/dateFormat';
 
@@ -27,7 +25,6 @@ const emit = defineEmits<{
 }>();
 
 const drawers = useDrawersStore();
-const tripStore = useTripStore();
 const router = useRouter();
 
 const {
