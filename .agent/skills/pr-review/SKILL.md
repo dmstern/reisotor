@@ -106,7 +106,7 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
      5. **Layout, Enge-Resilienz & Desktop+Mobile:** Zentrale SCSS-Mixins (`src/styles/_breakpoints.scss`) / `BREAKPOINTS` statt freier Breakpoints; `@container app-main` statt `@media` für Inhalts-Komponenten (Drawer-Effekt); `min-width: 0` + Overflow-/Ellipsis-Schutz in Flex-Zeilen; keine kollidierenden `position: absolute`-Elemente in derselben Ecke; `<Teleport to="body">` für Popovers/Dropdowns in Scroll-/Modal-Containern; variable Header-/Footer-Offsets statt harter Pixelwerte; Touch-Targets (`>= 44px`), kein Hover-only-Zugang, Desktop-Gegenwert für mobile Vollbreiten-Elemente (`flex-basis: 100%`).
      6. **Nachbarschafts- & Muster-Konsistenz:** Bei neuen oder umgebauten Toolbars, Filter-Leisten, Listen-Zeilen, Karten-Headern oder Modals gezielt 1–2 bestehende Referenz-Komponenten desselben Musters gegenprüfen (Abstände, Icon+Label-Schema, Button-Reihenfolge, Typografie).
    - **Stufe B — Selektives Layout-Audit (nur bei echten Layout-, Grid-/Flex-, Drawer-, Modal- oder Responsive-Umbauten):**
-     - Reine Diff-Reviews erkennen Überlappungen, Abschneiden und Horizontal-Overflow nicht zuverlässig. Führe bei relevanten Layout-Änderungen gezielt für die betroffene Route (Routen-Mapping siehe `docs/UI_AUDIT_GUIDE.md`) das kompakte maschinelle Audit aus:
+     - Reine Diff-Reviews erkennen Überlappungen, Abschneiden und Horizontal-Overflow nicht zuverlässig. Führe bei relevanten Layout-Änderungen gezielt für die betroffene Route (Routen-Mapping siehe `.agent/skills/ui-audit/SKILL.md`) das kompakte maschinelle Audit aus:
 
        ```bash
        AUDIT_ROUTE=<route> npm --prefix e2e run test:audit -- --reporter=line
