@@ -2,13 +2,14 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api/client';
-import type { Excursion, ScheduleItem, User } from '../api/types';
+import type { Excursion, User } from '../api/types';
 import AttachmentPreviewModal, { type AttachmentPreviewItem } from './AttachmentPreviewModal.vue';
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 import { useTripStore } from '../stores/trip';
 import { useDrawersStore } from '../stores/drawers';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
+import { useScheduleStore } from '../stores/schedule';
 import { useTracksStore } from '../stores/tracks';
 import { useAuthStore } from '../stores/auth';
 import { useLiveSyncStore } from '../stores/liveSync';
@@ -47,6 +48,7 @@ const drawers = useDrawersStore();
 const tripStore = useTripStore();
 const excursionsStore = useExcursionsStore();
 const spotsStore = useSpotsStore();
+const scheduleStore = useScheduleStore();
 const tracksStore = useTracksStore();
 const auth = useAuthStore();
 const liveSync = useLiveSyncStore();
@@ -73,7 +75,7 @@ function updateTeleportReady() {
 const canTeleportToDock = computed(() => isNarrowLayout.value && teleportReady.value);
 
 const travelItems = computed(() => deriveTravelItems(excursionsStore.excursions, spotsStore.spots));
-const scheduleItems = ref<ScheduleItem[]>([]);
+const scheduleItems = computed(() => scheduleStore.items);
 const users = ref<User[]>([]);
 
 const mapEl = ref<HTMLDivElement | null>(null);
@@ -341,11 +343,7 @@ async function loadAll() {
     return;
   }
 
-  const [items] = await Promise.all([
-    api.get<ScheduleItem[]>(`/schedule?trip_id=${tripId}`),
-    loadAllTripPhotos(),
-  ]);
-  scheduleItems.value = items;
+  await Promise.all([scheduleStore.load(), loadAllTripPhotos()]);
 }
 
 onMounted(async () => {
@@ -480,6 +478,7 @@ watch(
 watch(
   () => excursionsStore.excursions,
   () => {
+    leafletTripMap.renderMarkers();
     leafletTripMap.renderRoutes();
 
     if (drawers.mapFocusExcursionId != null) {
@@ -487,6 +486,14 @@ watch(
     }
   },
   { deep: true }
+);
+
+watch(
+  () => scheduleStore.items,
+  () => {
+    leafletTripMap.renderMarkers();
+    leafletTripMap.renderRoutes();
+  }
 );
 
 watch(

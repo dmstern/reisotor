@@ -42,61 +42,63 @@ const emit = defineEmits<{
 
 <template>
   <div v-if="spotGroups.length > 1" class="category-nav-sentinel" :ref="setSentinelRef"></div>
-  <div v-if="spotGroups.length > 1" class="category-nav-wrap" :class="{ 'is-stuck': isStuck }">
-    <nav
-      class="category-nav"
-      :class="{ 'fade-left': canScrollLeft, 'fade-right': canScrollRight }"
-      :aria-label="ariaLabel"
-      :ref="setNavRef"
-      @scroll="emit('updateNavArrows')"
-    >
-      <div class="category-nav-track">
-        <button
-          v-for="grp in spotGroups"
-          :key="grp.category"
-          type="button"
-          class="category-nav-item"
-          :class="{ active: activeCategory === grp.category }"
-          :aria-current="activeCategory === grp.category ? 'true' : undefined"
-          :ref="(el) => setNavItemRef?.(grp.category, el)"
-          @click="emit('selectCategory', grp.category)"
-        >
-          <AppIcon
-            class="category-nav-icon"
-            :icon="grp.iconDef"
-            :group="grp.iconGroup ?? 'categories'"
-            :active="activeCategory === grp.category"
-            :color="groupIconColor ? groupIconColor(grp) : undefined"
-          />
-          <span class="category-nav-label">{{ grp.category }}</span>
-        </button>
-        <span
-          class="category-nav-underline"
-          :style="{
-            transform: `translateX(${underlineLeft}px)`,
-            width: `${underlineWidth}px`,
-          }"
-          aria-hidden="true"
-        ></span>
-      </div>
-    </nav>
-    <span v-if="canScrollLeft" class="category-nav-fade left" aria-hidden="true"></span>
-    <PagerButton
-      v-if="canScrollLeft"
-      direction="prev"
-      class="category-nav-arrow left"
-      aria-label="Kategorien nach links scrollen"
-      @click="emit('scrollNav', -1)"
-    />
-    <span v-if="canScrollRight" class="category-nav-fade right" aria-hidden="true"></span>
-    <PagerButton
-      v-if="canScrollRight"
-      direction="next"
-      class="category-nav-arrow right"
-      aria-label="Kategorien nach rechts scrollen"
-      @click="emit('scrollNav', 1)"
-    />
-  </div>
+  <Transition name="fade">
+    <div v-if="spotGroups.length > 1" class="category-nav-wrap" :class="{ 'is-stuck': isStuck }">
+      <nav
+        class="category-nav"
+        :class="{ 'fade-left': canScrollLeft, 'fade-right': canScrollRight }"
+        :aria-label="ariaLabel"
+        :ref="setNavRef"
+        @scroll="emit('updateNavArrows')"
+      >
+        <div class="category-nav-track">
+          <button
+            v-for="grp in spotGroups"
+            :key="grp.category"
+            type="button"
+            class="category-nav-item"
+            :class="{ active: activeCategory === grp.category }"
+            :aria-current="activeCategory === grp.category ? 'true' : undefined"
+            :ref="(el) => setNavItemRef?.(grp.category, el)"
+            @click="emit('selectCategory', grp.category)"
+          >
+            <AppIcon
+              class="category-nav-icon"
+              :icon="grp.iconDef"
+              :group="grp.iconGroup ?? 'categories'"
+              :active="activeCategory === grp.category"
+              :color="groupIconColor ? groupIconColor(grp) : undefined"
+            />
+            <span class="category-nav-label">{{ grp.category }}</span>
+          </button>
+          <span
+            class="category-nav-underline"
+            :style="{
+              transform: `translateX(${underlineLeft}px)`,
+              width: `${underlineWidth}px`,
+            }"
+            aria-hidden="true"
+          ></span>
+        </div>
+      </nav>
+      <span v-if="canScrollLeft" class="category-nav-fade left" aria-hidden="true"></span>
+      <PagerButton
+        v-if="canScrollLeft"
+        direction="prev"
+        class="category-nav-arrow left"
+        aria-label="Kategorien nach links scrollen"
+        @click="emit('scrollNav', -1)"
+      />
+      <span v-if="canScrollRight" class="category-nav-fade right" aria-hidden="true"></span>
+      <PagerButton
+        v-if="canScrollRight"
+        direction="next"
+        class="category-nav-arrow right"
+        aria-label="Kategorien nach rechts scrollen"
+        @click="emit('scrollNav', 1)"
+      />
+    </div>
+  </Transition>
 </template>
 
 <style scoped lang="scss">
@@ -122,6 +124,11 @@ const emit = defineEmits<{
     box-shadow 0.2s ease,
     background-color 0.2s ease,
     border-color 0.2s ease;
+}
+
+.category-nav-wrap.fade-enter-active,
+.category-nav-wrap.fade-leave-active {
+  transition: var(--transition-fade);
 }
 
 .category-nav-wrap.is-stuck {

@@ -329,6 +329,12 @@ const isNewHighlight = computed(() => {
     transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.card.list-move,
+.card.list-enter-active,
+.card.list-leave-active {
+  transition: var(--transition-list);
+}
+
 .card:focus-within {
   z-index: var(--z-card-elevated, 5);
 }
@@ -412,6 +418,12 @@ const isNewHighlight = computed(() => {
     background-color 0.2s ease,
     --surface-grad-top 0.2s ease,
     --surface-grad-bottom 0.2s ease;
+}
+
+.card--polaroid.list-move,
+.card--polaroid.list-enter-active,
+.card--polaroid.list-leave-active {
+  transition: var(--transition-list);
 }
 
 @media (hover: hover) {

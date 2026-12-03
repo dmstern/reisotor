@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import type { ExcursionLeg, Spot } from '../api/types';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { pinLeavingElementRect, type LeavingElementRect } from '../utils/listTransition';
 import type { IconDef } from '../utils/icon';
 import AppIcon from './AppIcon.vue';
 import IconButton from './primitives/IconButton.vue';
@@ -79,7 +80,7 @@ let activeLeavingCount = 0;
 let pointerSession: PointerSession | null = null;
 let flashTimer: ReturnType<typeof setTimeout> | null = null;
 let leaveCollapseTimer: ReturnType<typeof setTimeout> | null = null;
-const pendingLeaveRects = new WeakMap<Element, { top: number; left: number; width: number }>();
+const pendingLeaveRects = new WeakMap<Element, LeavingElementRect>();
 
 function syncRowKeys(ids: number[]) {
   if (
@@ -201,6 +202,7 @@ function removeSpotAt(stationIndex: number) {
       top: rowEl.offsetTop,
       left: rowEl.offsetLeft,
       width: rowEl.offsetWidth,
+      height: rowEl.offsetHeight,
     });
   }
 
@@ -628,13 +630,9 @@ function onBeforeLeave(el: Element) {
     wrapEl.classList.add('is-leaving-list');
   }
 
-  const htmlEl = el as HTMLElement;
   const captured = pendingLeaveRects.get(el);
   pendingLeaveRects.delete(el);
-
-  htmlEl.style.top = `${captured ? captured.top : htmlEl.offsetTop}px`;
-  htmlEl.style.left = `${captured ? captured.left : htmlEl.offsetLeft}px`;
-  htmlEl.style.width = `${captured ? captured.width : htmlEl.offsetWidth}px`;
+  pinLeavingElementRect(el, captured);
 
   void nextTick(() => {
     const currentWrap = listWrapRef.value;

@@ -12,6 +12,8 @@ import type {
 } from '../api/types';
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 import { spotCategoryMeta } from '../utils/spotCategory';
+import { buildSpotScheduledDatesMap } from '../utils/spotStatus';
+import { clearLeavingElementRect, pinLeavingElementRect } from '../utils/listTransition';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useSpotsStore } from '../stores/spots';
@@ -44,6 +46,7 @@ import IconButton from '../components/primitives/IconButton.vue';
 import InfoPopover from '../components/primitives/InfoPopover.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import Badge from '../components/primitives/Badge.vue';
+import Accordion from '../components/primitives/Accordion.vue';
 
 // Subkomponenten (Phase 2: UI-Dekomposition & Deduplizierung, #446)
 import ExcursionCategoryNav from '../components/ExcursionCategoryNav.vue';
@@ -113,30 +116,10 @@ const {
 } = layout;
 
 // 2. Filtering, Searching, Sorting & Grouping
-// spotScheduledDates vorab aus Spot-Besuchstagen & Touren ableiten für useAccommodationDistances
-const spotScheduledDatesPreview = computed(() => {
-  const map = new Map<number, string>();
-
-  for (const spot of spotsStore.spots) {
-    for (const entry of spot.dates ?? []) {
-      if (entry.date && (!map.has(spot.id) || entry.date < map.get(spot.id)!)) {
-        map.set(spot.id, entry.date);
-      }
-    }
-  }
-
-  for (const excursion of excursionsStore.excursions) {
-    if (excursion.date) {
-      for (const id of excursion.spot_ids) {
-        if (!map.has(id) || excursion.date < map.get(id)!) {
-          map.set(id, excursion.date);
-        }
-      }
-    }
-  }
-
-  return map;
-});
+// spotScheduledDates vorab aus Spot-Besuchstagen, Kalender-Terminen & Touren ableiten für useAccommodationDistances
+const spotScheduledDatesPreview = computed(() =>
+  buildSpotScheduledDatesMap(spotsStore.spots, excursionsStore.excursions, scheduleStore.items)
+);
 
 const { spotAccommodationDistances } = useAccommodationDistances({
   spotScheduledDates: spotScheduledDatesPreview,
@@ -175,6 +158,13 @@ const {
   filterCategoryOptions,
   excursionForGroupTitle,
 } = filter;
+
+const hasActiveFilterChips = computed(
+  () =>
+    categoryFilter.value.length > 0 ||
+    statusFilter.value.length > 0 ||
+    tourRoleFilter.value.length > 0
+);
 
 const SEARCH_PLACEHOLDER_BY_MODE = {
   category: 'Spots suchen...',
@@ -2053,52 +2043,58 @@ onUnmounted(() => {
                   :search-placeholder="searchPlaceholder"
                 />
 
-                <div
-                  class="filter-chips"
-                  v-if="categoryFilter.length || statusFilter.length || tourRoleFilter.length"
-                >
-                  <Badge
-                    v-for="cat in categoryFilter"
-                    :key="cat"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-aria-label="Filter entfernen"
-                    close-title="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeCategoryFilter(cat)"
+                <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
+                  <TransitionGroup
+                    tag="div"
+                    name="list"
+                    class="filter-chips"
+                    @before-leave="pinLeavingElementRect"
+                    @after-leave="clearLeavingElementRect"
+                    @leave-cancelled="clearLeavingElementRect"
                   >
-                    <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
-                  </Badge>
-                  <Badge
-                    v-for="status in statusFilter"
-                    :key="status"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-aria-label="Filter entfernen"
-                    close-title="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeStatusFilter(status)"
-                  >
-                    <AppIcon :icon="STATUS_FILTER_ICON[status]" :size="13" group="actions" />
-                    {{ STATUS_FILTER_LABEL[status] }}
-                  </Badge>
-                  <Badge
-                    v-for="role in tourRoleFilter"
-                    :key="role"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-title="Filter entfernen"
-                    close-aria-label="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeTourRoleFilter(role)"
-                  >
-                    <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
-                    {{ tourRoleLabel(role) }}
-                  </Badge>
-                </div>
+                    <Badge
+                      v-for="cat in categoryFilter"
+                      :key="`cat-${cat}`"
+                      variant="primary"
+                      size="sm"
+                      closable
+                      close-aria-label="Filter entfernen"
+                      close-title="Filter entfernen"
+                      class="filter-chip"
+                      @close="removeCategoryFilter(cat)"
+                    >
+                      <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
+                    </Badge>
+                    <Badge
+                      v-for="status in statusFilter"
+                      :key="`status-${status}`"
+                      variant="primary"
+                      size="sm"
+                      closable
+                      close-aria-label="Filter entfernen"
+                      close-title="Filter entfernen"
+                      class="filter-chip"
+                      @close="removeStatusFilter(status)"
+                    >
+                      <AppIcon :icon="STATUS_FILTER_ICON[status]" :size="13" group="actions" />
+                      {{ STATUS_FILTER_LABEL[status] }}
+                    </Badge>
+                    <Badge
+                      v-for="role in tourRoleFilter"
+                      :key="`role-${role}`"
+                      variant="primary"
+                      size="sm"
+                      closable
+                      close-title="Filter entfernen"
+                      close-aria-label="Filter entfernen"
+                      class="filter-chip"
+                      @close="removeTourRoleFilter(role)"
+                    >
+                      <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
+                      {{ tourRoleLabel(role) }}
+                    </Badge>
+                  </TransitionGroup>
+                </Accordion>
               </div>
             </div>
           </div>
@@ -2282,137 +2278,157 @@ onUnmounted(() => {
                   @scroll-nav="scrollNavBy"
                   @update-nav-arrows="updateNavArrows"
                 />
-                <section
-                  class="group category-group"
-                  :class="{
-                    'is-tour-group': !!grp.excursion,
-                  }"
-                  v-for="grp in spotGroups"
-                  :key="grp.category || 'ungrouped'"
+                <TransitionGroup
+                  tag="div"
+                  name="list"
+                  class="tour-groups-list"
+                  @before-leave="pinLeavingElementRect"
+                  @after-leave="clearLeavingElementRect"
+                  @leave-cancelled="clearLeavingElementRect"
                 >
-                  <ExcursionCard
-                    v-if="grp.excursion"
-                    :ref="(el) => setTourCardRef(grp.category, grp.excursion!.id, el)"
-                    class="tour-group-card"
-                    :excursion="grp.excursion"
-                    :highlighted="highlightedExcursionIds.has(grp.excursion.id)"
-                    :focused="dayFocusExcursionIds.has(grp.excursion.id)"
-                    :like-count="excursionLikesFor(grp.excursion.id).length"
-                    :liked="excursionLikedByMe(grp.excursion.id)"
-                    :comments="excursionCommentItemsFor(grp.excursion.id)"
-                    :stations="spotsStore.spots"
-                    :travel-items="travelItems"
-                    @open="onExcursionCardOpen(grp.excursion)"
-                  />
-                  <template v-else>
-                    <h3
-                      v-if="groupMode !== 'category' || spotGroupBy !== 'none'"
-                      class="category-heading"
-                      :ref="(el) => setCategoryRef(grp.category, el)"
+                  <section
+                    class="group category-group"
+                    :class="{
+                      'is-tour-group': !!grp.excursion,
+                    }"
+                    v-for="grp in spotGroups"
+                    :key="grp.category || 'ungrouped'"
+                  >
+                    <ExcursionCard
+                      v-if="grp.excursion"
+                      :ref="(el) => setTourCardRef(grp.category, grp.excursion!.id, el)"
+                      class="tour-group-card"
+                      :excursion="grp.excursion"
+                      :highlighted="highlightedExcursionIds.has(grp.excursion.id)"
+                      :focused="dayFocusExcursionIds.has(grp.excursion.id)"
+                      :like-count="excursionLikesFor(grp.excursion.id).length"
+                      :liked="excursionLikedByMe(grp.excursion.id)"
+                      :comments="excursionCommentItemsFor(grp.excursion.id)"
+                      :stations="spotsStore.spots"
+                      :travel-items="travelItems"
+                      @open="onExcursionCardOpen(grp.excursion)"
+                    />
+                    <template v-else>
+                      <h3
+                        v-if="groupMode !== 'category' || spotGroupBy !== 'none'"
+                        class="category-heading"
+                        :ref="(el) => setCategoryRef(grp.category, el)"
+                      >
+                        <AppIcon
+                          :icon="grp.iconDef"
+                          :group="grp.iconGroup ?? 'categories'"
+                          :color="groupIconColor(grp)"
+                        />
+                        {{ grp.category }}
+                      </h3>
+                      <!-- Nicht-Touren (Kategorie-Modus): Standard-Grid oder kompakte Liste (#928) -->
+                      <TransitionGroup
+                        tag="div"
+                        name="list"
+                        class="grid cards"
+                        :class="{ 'is-list-mode': spotViewMode === 'list' }"
+                        @before-leave="pinLeavingElementRect"
+                        @after-leave="clearLeavingElementRect"
+                        @leave-cancelled="clearLeavingElementRect"
+                      >
+                        <template v-for="(item, index) in grp.items" :key="`spot-${item.spot.id}`">
+                          <SpotCard
+                            :ref="(el) => setSpotRef(item.spot.id, el, null)"
+                            class="staggered-spot"
+                            :style="[
+                              { '--stagger-idx': index, '--stagger-total': grp.items.length },
+                            ]"
+                            :spot="item.spot"
+                            :layout="spotViewMode"
+                            :highlighted="highlightedSpotIds.has(item.spot.id)"
+                            :focused="dayFocusSpotIds.has(item.spot.id)"
+                            :payer-label="creatorLabel(item.spot.paid_by_user_id)"
+                            :like-count="spotsStore.likeCountFor(item.spot.id)"
+                            :liked="spotsStore.likedByMe(item.spot.id, auth.user?.id)"
+                            :comments="spotCommentItemsFor(item.spot.id)"
+                            :has-multiple-members="users.length > 1"
+                            :accommodation-distance="
+                              spotAccommodationDistances.get(item.spot.id) ?? null
+                            "
+                            @edit="startEditSpot"
+                            @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
+                          />
+                        </template>
+                      </TransitionGroup>
+                    </template>
+                  </section>
+                </TransitionGroup>
+                <Transition name="fade">
+                  <div v-if="!spotGroups.length" class="empty-state-wrap">
+                    <EmptyState
+                      v-if="
+                        isAccommodationFilterActive && !searchQuery.trim() && !statusFilter.length
+                      "
+                    >
+                      Noch keine Unterkunft eingetragen. Trage hier dein Hotel, deine Ferienwohnung
+                      oder deinen Campingplatz ein.
+                    </EmptyState>
+                    <EmptyState
+                      v-else-if="
+                        isTravelFilterActive && !searchQuery.trim() && !statusFilter.length
+                      "
+                    >
+                      Noch keine Reise eingetragen. Hinterlege deine Anreise, Flüge oder
+                      Zugverbindungen.
+                    </EmptyState>
+                    <EmptyState v-else>
+                      <template v-if="hasActiveFilters">
+                        Keine {{ groupMode === 'tours' ? 'Touren' : 'Spots' }} für die aktuellen
+                        Filter oder Suchbegriffe gefunden.
+                      </template>
+                      <template v-else-if="groupMode === 'tours'">
+                        Noch keine Touren angelegt.
+                      </template>
+                      <template v-else> Noch keine Spots angelegt. </template>
+                    </EmptyState>
+
+                    <Button
+                      v-if="
+                        isAccommodationFilterActive && !searchQuery.trim() && !statusFilter.length
+                      "
+                      variant="primary"
+                      size="sm"
+                      class="empty-cta-btn"
+                      @click="openSpotForm('Unterkunft')"
                     >
                       <AppIcon
-                        :icon="grp.iconDef"
-                        :group="grp.iconGroup ?? 'categories'"
-                        :color="groupIconColor(grp)"
+                        :icon="spotCategoryMeta('Unterkunft').tabler"
+                        :size="15"
+                        group="categories"
                       />
-                      {{ grp.category }}
-                    </h3>
-                    <!-- Nicht-Touren (Kategorie-Modus): Standard-Grid oder kompakte Liste (#928) -->
-                    <TransitionGroup
-                      tag="div"
-                      name="list"
-                      class="grid cards"
-                      :class="{ 'is-list-mode': spotViewMode === 'list' }"
+                      <span>Unterkunft eintragen</span>
+                    </Button>
+
+                    <Button
+                      v-else-if="
+                        isTravelFilterActive && !searchQuery.trim() && !statusFilter.length
+                      "
+                      variant="primary"
+                      size="sm"
+                      class="empty-cta-btn"
+                      @click="openExcursionForm(defaultTravelRole, defaultTravelTitle)"
                     >
-                      <template v-for="(item, index) in grp.items" :key="`spot-${item.spot.id}`">
-                        <SpotCard
-                          :ref="(el) => setSpotRef(item.spot.id, el, null)"
-                          class="staggered-spot"
-                          :style="[{ '--stagger-idx': index, '--stagger-total': grp.items.length }]"
-                          :spot="item.spot"
-                          :layout="spotViewMode"
-                          :highlighted="highlightedSpotIds.has(item.spot.id)"
-                          :focused="dayFocusSpotIds.has(item.spot.id)"
-                          :payer-label="creatorLabel(item.spot.paid_by_user_id)"
-                          :like-count="spotsStore.likeCountFor(item.spot.id)"
-                          :liked="spotsStore.likedByMe(item.spot.id, auth.user?.id)"
-                          :comments="spotCommentItemsFor(item.spot.id)"
-                          :has-multiple-members="users.length > 1"
-                          :accommodation-distance="
-                            spotAccommodationDistances.get(item.spot.id) ?? null
-                          "
-                          @edit="startEditSpot"
-                          @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
-                        />
-                      </template>
-                    </TransitionGroup>
-                  </template>
-                </section>
-                <div v-if="!spotGroups.length" class="empty-state-wrap">
-                  <EmptyState
-                    v-if="
-                      isAccommodationFilterActive && !searchQuery.trim() && !statusFilter.length
-                    "
-                  >
-                    Noch keine Unterkunft eingetragen. Trage hier dein Hotel, deine Ferienwohnung
-                    oder deinen Campingplatz ein.
-                  </EmptyState>
-                  <EmptyState
-                    v-else-if="isTravelFilterActive && !searchQuery.trim() && !statusFilter.length"
-                  >
-                    Noch keine Reise eingetragen. Hinterlege deine Anreise, Flüge oder
-                    Zugverbindungen.
-                  </EmptyState>
-                  <EmptyState v-else>
-                    <template v-if="hasActiveFilters">
-                      Keine {{ groupMode === 'tours' ? 'Touren' : 'Spots' }} für die aktuellen
-                      Filter oder Suchbegriffe gefunden.
-                    </template>
-                    <template v-else-if="groupMode === 'tours'">
-                      Noch keine Touren angelegt.
-                    </template>
-                    <template v-else> Noch keine Spots angelegt. </template>
-                  </EmptyState>
+                      <AppIcon :icon="SECTION_ICON_DEFS.travel" :size="15" group="actions" />
+                      <span>{{ emptyTravelCtaLabel }}</span>
+                    </Button>
 
-                  <Button
-                    v-if="
-                      isAccommodationFilterActive && !searchQuery.trim() && !statusFilter.length
-                    "
-                    variant="primary"
-                    size="sm"
-                    class="empty-cta-btn"
-                    @click="openSpotForm('Unterkunft')"
-                  >
-                    <AppIcon
-                      :icon="spotCategoryMeta('Unterkunft').tabler"
-                      :size="15"
-                      group="categories"
-                    />
-                    <span>Unterkunft eintragen</span>
-                  </Button>
-
-                  <Button
-                    v-else-if="isTravelFilterActive && !searchQuery.trim() && !statusFilter.length"
-                    variant="primary"
-                    size="sm"
-                    class="empty-cta-btn"
-                    @click="openExcursionForm(defaultTravelRole, defaultTravelTitle)"
-                  >
-                    <AppIcon :icon="SECTION_ICON_DEFS.travel" :size="15" group="actions" />
-                    <span>{{ emptyTravelCtaLabel }}</span>
-                  </Button>
-
-                  <Button
-                    v-if="hasActiveFilters"
-                    variant="secondary"
-                    size="sm"
-                    class="clear-filters-btn"
-                    @click="clearAllFilters"
-                  >
-                    <AppIcon :icon="ACTION_ICONS.close" :size="13" group="actions" />
-                    <span>Filter zurücksetzen</span>
-                  </Button>
-                </div>
+                    <Button
+                      v-if="hasActiveFilters"
+                      variant="secondary"
+                      size="sm"
+                      class="clear-filters-btn"
+                      @click="clearAllFilters"
+                    >
+                      <AppIcon :icon="ACTION_ICONS.close" :size="13" group="actions" />
+                      <span>Filter zurücksetzen</span>
+                    </Button>
+                  </div>
+                </Transition>
               </div>
             </Transition>
           </template>
@@ -3304,6 +3320,12 @@ onUnmounted(() => {
     border-color 0.25s ease;
 }
 
+.category-group.is-tour-group.list-move,
+.category-group.is-tour-group.list-enter-active,
+.category-group.is-tour-group.list-leave-active {
+  transition: var(--transition-list);
+}
+
 .category-group.is-tour-group:first-of-type {
   @include divider-engraved('both');
 }
@@ -3359,8 +3381,14 @@ onUnmounted(() => {
 }
 
 .tour-detail-screen,
-.tour-list-screen {
+.tour-list-screen,
+.tour-groups-list {
   min-width: 0;
+}
+
+.tour-list-screen,
+.tour-groups-list {
+  position: relative;
 }
 
 .tour-detail-back-bar {
@@ -3438,6 +3466,9 @@ onUnmounted(() => {
   .tour-drill-back-leave-to {
     transform: none !important;
   }
+  .empty-state-wrap.fade-enter-active {
+    transition-delay: 0s;
+  }
 }
 
 .empty-state-wrap {
@@ -3446,6 +3477,17 @@ onUnmounted(() => {
   align-items: center;
   gap: var(--space-md);
   padding: var(--space-xl);
+}
+
+.empty-state-wrap.fade-enter-active {
+  transition-delay: 120ms;
+}
+
+.empty-state-wrap.fade-leave-active {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  pointer-events: none;
 }
 
 .empty-state-wrap .empty {
@@ -3514,16 +3556,18 @@ onUnmounted(() => {
 .filter-bar {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: 0;
   margin: 0 0 var(--space-lg);
   border-radius: var(--radius-md-squircle);
   corner-shape: squircle;
 }
 
 .filter-chips {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  padding-top: var(--space-sm);
   flex: 1;
 }
 
