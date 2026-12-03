@@ -758,14 +758,15 @@ const DIALOGS: DialogSpec[] = [
     open: async (page) => {
       const card = page.locator('.spot-card').first();
       await card.waitFor({ state: 'visible', timeout: 15000 });
-      await card.scrollIntoViewIfNeeded();
-      await card.click();
+      const titleBtn = card.locator('.spot-card-title-btn').first();
+      await titleBtn.scrollIntoViewIfNeeded();
+      await titleBtn.click();
       const btn = page
         .locator(
           '.spot-detail-view .spot-edit-btn, .spot-detail-view button[aria-label*="bearbeiten"]'
         )
         .first();
-      await btn.waitFor({ state: 'visible', timeout: 5000 });
+      await btn.waitFor({ state: 'visible', timeout: 10000 });
       await btn.click();
     },
     waitSelector: '.modal:has-text("Spot bearbeiten")',
