@@ -62,13 +62,16 @@ for (const [viewportName, viewport] of Object.entries({
       const sheet = page.locator('.spots-col');
       await expect(sheet).toBeVisible();
 
-      // Titel statt der ganzen Karte anklicken - ein Klick auf die Karten-Mitte kann auf einem der
-      // @click.stop-Anfasser (Einplanen/Auf Tour ziehen) weiter unten landen, ohne den Fokus/die
-      // Zentrierung überhaupt auszulösen.
-      await page.locator('.spot-card').first().locator('.card-title').click();
+      // Titel anklicken öffnet die Spot-Detailansicht, dort "Auf Karte anzeigen" klicken
+      const firstCard = page.locator('.spot-card').first();
+      const spotTitle = (await firstCard.locator('.card-title').innerText()).trim();
+      await firstCard.locator('.card-title').click();
+      const detail = page.locator('.spot-detail-view');
+      await expect(detail).toBeVisible();
+      await detail.getByRole('button', { name: 'Auf Karte anzeigen' }).click();
       await page.waitForTimeout(400);
 
-      const marker = page.locator('.leaflet-marker-icon').first();
+      const marker = page.locator(`.leaflet-marker-icon[title="${spotTitle}"]`).first();
       await expect(marker).toBeVisible();
       await expectNotCoveredBy(page, marker, sheet);
     });
@@ -243,24 +246,25 @@ for (const [viewportName, viewport] of Object.entries({
       const targetCard = cards.nth(Math.min(3, count - 1));
       await targetCard.scrollIntoViewIfNeeded();
       await targetCard.locator('.card-title').click();
-      await expect(targetCard).toHaveClass(/expanded/);
+      const detail = page.locator('.spot-detail-view');
+      await expect(detail).toBeVisible();
 
-      const showBtn = targetCard.getByRole('button', { name: 'Auf Karte anzeigen' });
+      const showBtn = detail.getByRole('button', { name: 'Auf Karte anzeigen' });
       await expect(showBtn).toBeVisible();
 
       // "Auf Karte anzeigen" anklicken
       await showBtn.click();
 
-      // Schublade schrumpft auf "partial" und Kachel wird sichtbar ans obere Ende gescrollt
+      // Schublade schrumpft auf "partial" und die Detailansicht wird oben im Drawer sichtbar
       await expect(sheet).toHaveClass(/partial/);
       await page.waitForTimeout(600);
 
       const sheetBox = await sheet.boundingBox();
-      const cardBox = await targetCard.boundingBox();
+      const detailBox = await detail.boundingBox();
       expect(sheetBox).not.toBeNull();
-      expect(cardBox).not.toBeNull();
-      expect(cardBox!.y).toBeGreaterThanOrEqual(sheetBox!.y);
-      expect(cardBox!.y).toBeLessThan(sheetBox!.y + sheetBox!.height);
+      expect(detailBox).not.toBeNull();
+      expect(detailBox!.y).toBeGreaterThanOrEqual(sheetBox!.y);
+      expect(detailBox!.y).toBeLessThan(sheetBox!.y + sheetBox!.height);
     });
 
     test('erneuter Klick auf "Auf Karte anzeigen" zentriert Tour nach Kartenbewegung erneut und Umschalten auf andere Tour funktioniert direkt', async ({

@@ -42,11 +42,13 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     // .spots-col, z. B. bei geöffneter Kalender-Schublade auf Desktop) zufällig genau auf einem der
     // SocialRow-Buttons (🤍/💬) liegen, die selbst @click.stop setzen und das Aufklappen verhindern.
     await spotCard.locator('.card-title').click();
+    const spotDetail = page.locator('.spot-detail-view');
+    await expect(spotDetail).toBeVisible();
 
     // aria-label statt sichtbarem Text: der Toggle (group="actions") zeigt seit #168 immer ein
     // SVG-Icon statt eines Emoji-Zeichens (siehe stores/iconStyle.ts), aria-label/title bleiben die
     // stabile, stilunabhängige Quelle für den Zustand.
-    const toggle = spotCard.locator('.done-toggle');
+    const toggle = spotDetail.locator('.done-toggle');
     await expect(toggle).toHaveAttribute('aria-label', 'Als gemacht markieren');
     await toggle.click();
 
@@ -62,16 +64,16 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     await page.locator(`.day[data-date="${today}"]`).click();
     await expect(banner).toBeHidden();
 
-    // #147: der Status-Button ist im aufgeklappten Zustand ein Dropdown-Trigger (aria-haspopup="menu")
+    // #147: der Status-Button ist in der Detailansicht ein Dropdown-Trigger (aria-haspopup="menu")
     // und trägt im "gemacht"-Zustand die Klasse .status-done.
     await expect(toggle).toHaveAttribute('aria-label', 'Nicht mehr als gemacht markiert');
     await expect(toggle).toHaveAttribute('aria-haspopup', 'menu');
-    await expect(spotCard.locator('.status.status-done')).toContainText('Besucht am');
+    await expect(spotDetail.locator('.status.status-done')).toContainText('Besucht am');
 
     await page.reload();
-    const spotCardAfterReload = page.locator('.spot-card', { hasText: spotTitle });
-    await spotCardAfterReload.locator('.card-title').click();
-    await expect(spotCardAfterReload.locator('.done-toggle')).toHaveAttribute(
+    const spotDetailAfterReload = page.locator('.spot-detail-view');
+    await expect(spotDetailAfterReload).toBeVisible();
+    await expect(spotDetailAfterReload.locator('.done-toggle')).toHaveAttribute(
       'aria-label',
       'Nicht mehr als gemacht markiert'
     );
@@ -98,11 +100,13 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     await page.locator('.segmented-option', { hasText: 'Spots' }).click();
     const spotCard = page.locator('.spot-card', { hasText: spotTitle });
     await spotCard.locator('.card-title').click();
-    await expect(spotCard.locator('.status.planned')).toContainText('Geplant für');
+    const spotDetail = page.locator('.spot-detail-view');
+    await expect(spotDetail).toBeVisible();
+    await expect(spotDetail.locator('.status.planned')).toContainText('Geplant für');
 
     // Klick auf den einheitlichen Status-Dropdown-Button öffnet das Termine-Popover, über das
     // der Termin ohne Kalender-Bestätigungs-Flow abgehakt werden kann.
-    await spotCard.locator('.done-toggle').click();
+    await spotDetail.locator('.done-toggle').click();
     const popover = page.locator('.spot-dates-popover');
     await expect(popover).toBeVisible();
     await popover.locator('.date-check-item').first().click();
@@ -111,11 +115,11 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     // Kein Kalender-Bestätigungs-Flow - das bereits vorhandene geplante Datum wird direkt als
     // Gemacht-/Besucht-Datum übernommen.
     await expect(page.locator('.pending-schedule-banner')).toBeHidden();
-    await expect(spotCard.locator('.done-toggle')).toHaveAttribute(
+    await expect(spotDetail.locator('.done-toggle')).toHaveAttribute(
       'aria-label',
       'Nicht mehr als gemacht markiert'
     );
-    await expect(spotCard.locator('.status.status-done')).toContainText('Besucht am 15.03');
+    await expect(spotDetail.locator('.status.status-done')).toContainText('Besucht am 15.03');
   });
 
   test('Abbrechen im Kalender-Bestätigungs-Flow lässt den Status unverändert', async ({ page }) => {
@@ -131,7 +135,9 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     await page.locator('.segmented-option', { hasText: 'Spots' }).click();
     const spotCard = page.locator('.spot-card', { hasText: spotTitle });
     await spotCard.locator('.card-title').click();
-    await spotCard.locator('.done-toggle').click();
+    const spotDetail = page.locator('.spot-detail-view');
+    await expect(spotDetail).toBeVisible();
+    await spotDetail.locator('.done-toggle').click();
     await page.locator('.spot-unplanned-popover .calendar-alt-link').click();
 
     const banner = page.locator('.pending-schedule-banner');
@@ -139,11 +145,11 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     await banner.getByRole('button', { name: 'Abbrechen' }).click();
     await expect(banner).toBeHidden();
 
-    await expect(spotCard.locator('.done-toggle')).toHaveAttribute(
+    await expect(spotDetail.locator('.done-toggle')).toHaveAttribute(
       'aria-label',
       'Als gemacht markieren'
     );
-    await expect(spotCard.locator('.status')).toHaveCount(0);
+    await expect(spotDetail.locator('.status')).toHaveCount(0);
   });
 
   test('Markieren als "gemacht" über direktes Datumsfeld im Popover bei ungeplantem Spot', async ({
@@ -162,8 +168,10 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     await page.locator('.segmented-option', { hasText: 'Spots' }).click();
     const spotCard = page.locator('.spot-card', { hasText: spotTitle });
     await spotCard.locator('.card-title').click();
+    const spotDetail = page.locator('.spot-detail-view');
+    await expect(spotDetail).toBeVisible();
 
-    const toggle = spotCard.locator('.done-toggle');
+    const toggle = spotDetail.locator('.done-toggle');
     await expect(toggle).toHaveAttribute('aria-label', 'Als gemacht markieren');
     await toggle.click();
 
@@ -176,12 +184,12 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
 
     await expect(popover).toBeHidden();
     await expect(toggle).toHaveAttribute('aria-label', 'Nicht mehr als gemacht markiert');
-    await expect(spotCard.locator('.status.status-done')).toContainText('Besucht am 12.06');
+    await expect(spotDetail.locator('.status.status-done')).toContainText('Besucht am 12.06');
 
     await page.reload();
-    const spotCardAfterReload = page.locator('.spot-card', { hasText: spotTitle });
-    await spotCardAfterReload.locator('.card-title').click();
-    await expect(spotCardAfterReload.locator('.done-toggle')).toHaveAttribute(
+    const spotDetailAfterReload = page.locator('.spot-detail-view');
+    await expect(spotDetailAfterReload).toBeVisible();
+    await expect(spotDetailAfterReload.locator('.done-toggle')).toHaveAttribute(
       'aria-label',
       'Nicht mehr als gemacht markiert'
     );
@@ -214,9 +222,11 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     await page.locator('.segmented-option', { hasText: 'Spots' }).click();
     const spotCard = page.locator('.spot-card', { hasText: spotTitle });
     await spotCard.locator('.card-title').click();
+    const spotDetail = page.locator('.spot-detail-view');
+    await expect(spotDetail).toBeVisible();
 
     // Toggle-Button zeigt initial "Geplant an 2 Tagen"
-    const toggle = spotCard.locator('.done-toggle');
+    const toggle = spotDetail.locator('.done-toggle');
     await expect(toggle).toContainText('Geplant an 2 Tagen');
 
     // Klick auf den Toggle öffnet das Termine-Popover
@@ -247,13 +257,13 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
 
     // Nun sind alle 2 Tage besucht
     await expect(toggle).toContainText('Besucht an 2 Tagen');
-    await expect(spotCard.locator('.status.status-done')).toContainText('Besucht an 2 Tagen');
+    await expect(spotDetail.locator('.status.status-done')).toContainText('Besucht an 2 Tagen');
 
     // Nach Reload verifizieren
     await page.reload();
-    const spotCardReloaded = page.locator('.spot-card', { hasText: spotTitle });
-    await spotCardReloaded.locator('.card-title').click();
-    await expect(spotCardReloaded.locator('.done-toggle')).toContainText('Besucht an 2 Tagen');
+    const spotDetailReloaded = page.locator('.spot-detail-view');
+    await expect(spotDetailReloaded).toBeVisible();
+    await expect(spotDetailReloaded.locator('.done-toggle')).toContainText('Besucht an 2 Tagen');
   });
 
   test('Tagebuch: für heute geplante Vorschläge sind als "Empfohlen" markiert, Anhaken setzt automatisch gemacht=true', async ({
@@ -347,7 +357,7 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     const spotCard = page.locator('.spot-card', { hasText: spotTitle });
     // Titel statt ganzer Karte anklicken - siehe Kommentar im ersten Test dieser Datei.
     await spotCard.locator('.card-title').click();
-    await expect(spotCard.locator('.done-toggle')).toHaveAttribute(
+    await expect(page.locator('.spot-detail-view .done-toggle')).toHaveAttribute(
       'aria-label',
       'Nicht mehr als gemacht markiert'
     );
@@ -382,13 +392,14 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
       await expect(spotCard).toBeVisible();
       const image = spotCard.locator('.image');
       await expect(image.locator('.status')).toHaveCount(0);
-      // Aufklappen: Aktionen wie der Status-Button sind erst nach dem Aufklappen der Karte sichtbar
+      // Detailansicht öffnen: Aktionen wie der Status-Button sind in der SpotDetailView sichtbar
       await spotCard.locator('.card-title').click();
-      await expect(spotCard).toHaveClass(/expanded/);
-      const statusBtn = spotCard.locator('.done-toggle.status-done');
+      const spotDetail = page.locator('.spot-detail-view');
+      await expect(spotDetail).toBeVisible();
+      const statusBtn = spotDetail.locator('.done-toggle.status-done');
       await expect(statusBtn).toBeVisible();
       await expect(statusBtn).toContainText('Besucht am');
-      await expectWithinBox(statusBtn, spotCard);
+      await expectWithinBox(statusBtn, spotDetail);
     });
   });
 });

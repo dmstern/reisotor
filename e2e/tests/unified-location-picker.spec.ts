@@ -635,7 +635,11 @@ test.describe('Unified Location Picker E2E Test Suite', () => {
         const spotCard = page.locator('.spot-card', { hasText: spotTitle });
         await expect(spotCard).toBeVisible();
         await spotCard.locator('.card-title').click();
-        await spotCard.locator('.edit-btn, button[aria-label*="bearbeiten"]').click();
+        await page
+          .locator(
+            '.spot-detail-view .spot-edit-btn, .spot-detail-view button[aria-label*="bearbeiten"]'
+          )
+          .click();
 
         const editModal = page.locator('.modal');
         const locationBtn = editModal.getByRole('button', { name: 'Standort', exact: true });
@@ -1188,7 +1192,11 @@ test.describe('Unified Location Picker E2E Test Suite', () => {
       const spotCard = page.locator('.spot-card', { hasText: spotTitle });
       await expect(spotCard).toBeVisible();
       await spotCard.locator('.card-title').click();
-      await spotCard.locator('.edit-btn, button[aria-label*="bearbeiten"]').click();
+      await page
+        .locator(
+          '.spot-detail-view .spot-edit-btn, .spot-detail-view button[aria-label*="bearbeiten"]'
+        )
+        .click();
 
       const editModal = page.locator('.modal');
       const locationBtn = editModal.getByRole('button', { name: 'Standort', exact: true });

@@ -68,8 +68,15 @@ const highlightLeft = ref(0);
 const highlightWidth = ref(0);
 const highlightVisible = ref(false);
 
+const isMapViewRoute = computed(
+  () =>
+    Boolean(route.meta?.isMapView) ||
+    route.path.includes('/excursions') ||
+    route.path.includes('/spots')
+);
+
 const isTravelActive = computed(() => {
-  if (!route.path.includes('/excursions')) {
+  if (!isMapViewRoute.value) {
     return false;
   }
 
@@ -84,7 +91,7 @@ const isTravelActive = computed(() => {
 });
 
 const isAccommodationActive = computed(() => {
-  if (!route.path.includes('/excursions')) {
+  if (!isMapViewRoute.value) {
     return false;
   }
 
@@ -129,7 +136,7 @@ function isLinkActive(link: NavLinkDef): boolean {
       return false;
     }
 
-    return route.path.includes('/excursions');
+    return isMapViewRoute.value;
   }
 
   const targetPath = tripStore.currentTripId

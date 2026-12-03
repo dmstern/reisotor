@@ -168,5 +168,30 @@ describe('drawers store', () => {
       expect(store.mapFocusKey).toBeNull();
       expect(pushSpy).toHaveBeenCalledWith('/excursions');
     });
+
+    it('does not redirect to /excursions when already on spot-detail or excursion-spot-detail', async () => {
+      const { useAuthStore } = await import('./auth');
+      const { useTripStore } = await import('./trip');
+      const auth = useAuthStore();
+      auth.user = { id: 1, username: 'test', avatar: '🦊' };
+      auth.checked = true;
+      const tripStore = useTripStore();
+      tripStore.trips = [{ id: 1, name: 'Test' } as any];
+      tripStore.loaded = true;
+
+      await router.replace({ name: 'spot-detail', params: { tripId: '1', spotId: '42' } });
+      const pushSpy = vi.spyOn(router, 'push').mockResolvedValue(undefined as never);
+      const store = useDrawersStore();
+
+      store.openMapAt('spot-42');
+      expect(pushSpy).not.toHaveBeenCalled();
+
+      await router.replace({
+        name: 'excursion-spot-detail',
+        params: { tripId: '1', excursionId: '7', spotId: '42' },
+      });
+      store.openMapAt('spot-42');
+      expect(pushSpy).not.toHaveBeenCalled();
+    });
   });
 });

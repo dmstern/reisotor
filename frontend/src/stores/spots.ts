@@ -47,6 +47,8 @@ export const useSpotsStore = defineStore('spots', () => {
   const spotLikes = shallowRef<SpotLike[]>([]);
   const spotComments = shallowRef<SpotComment[]>([]);
   const loaded = ref(false);
+  const lastViewedSpotId = ref<number | null>(null);
+  let loadedTripId: number | null = null;
 
   const spotCategories = computed(() => {
     const hidden = tripCategoriesStore.hiddenNamesByType.get('spot') ?? new Set();
@@ -68,6 +70,11 @@ export const useSpotsStore = defineStore('spots', () => {
 
   async function load() {
     const tripId = tripStore.currentTripId;
+
+    if (tripId !== loadedTripId) {
+      lastViewedSpotId.value = null;
+      loadedTripId = tripId;
+    }
 
     if (tripId == null) {
       spots.value = [];
@@ -134,6 +141,11 @@ export const useSpotsStore = defineStore('spots', () => {
     const { showToast } = useToast();
     await api.delete(`/spots/${id}`);
     spots.value = spots.value.filter((spot) => spot.id !== id);
+
+    if (lastViewedSpotId.value === id) {
+      lastViewedSpotId.value = null;
+    }
+
     showToast({
       message: 'Ort gelöscht. Er befindet sich nun im Papierkorb.',
       type: 'info',
@@ -363,6 +375,7 @@ export const useSpotsStore = defineStore('spots', () => {
     spotLikes,
     spotComments,
     loaded,
+    lastViewedSpotId,
     load,
     likesFor,
     likeCountFor,

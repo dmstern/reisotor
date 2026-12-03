@@ -160,7 +160,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
 
   const spotViewMode = usePersistedRef<SpotViewMode>(
     () => scopedPrefKey('reisotor-excursions-view-mode'),
-    'cards'
+    'list'
   );
 
   const spotGroupBy = usePersistedRef<SpotGroupBy>(

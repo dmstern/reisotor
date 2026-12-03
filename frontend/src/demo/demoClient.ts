@@ -375,7 +375,7 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}): P
           spots_tour_role_filter: [...existing.spots_tour_role_filter],
         }
       : {
-          spots_view_mode: 'cards',
+          spots_view_mode: 'list',
           spots_group_by: 'category',
           spots_sort_mode: 'date',
           spots_category_filter: [],

@@ -54,7 +54,7 @@ const props = withDefaults(
     searchQuery: '',
     searchPlaceholder: 'Spots oder Touren suchen...',
     sortMode: 'date',
-    spotViewMode: 'cards',
+    spotViewMode: 'list',
     spotGroupBy: 'category',
     showSpotDisplayOptions: false,
     categoryFilter: () => [],

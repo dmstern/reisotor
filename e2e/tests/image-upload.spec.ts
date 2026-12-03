@@ -53,6 +53,6 @@ test('Spot-Formular: Bild lässt sich direkt hochladen statt nur per URL zu verl
 
   const spotCard = page.locator('.spot-card', { hasText: spotTitle });
   await expect(spotCard).toBeVisible();
-  await expect(spotCard.locator('.image')).toHaveCSS('background-image', /api\/uploads/);
-  await expect(spotCard.locator('.image .placeholder')).toHaveCount(0);
+  await expect(spotCard.locator('.spot-list-thumb')).toHaveCSS('background-image', /api\/uploads/);
+  await expect(spotCard.locator('.spot-list-thumb-icon')).toHaveCount(0);
 });

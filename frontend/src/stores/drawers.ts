@@ -191,8 +191,15 @@ export const useDrawersStore = defineStore('drawers', () => {
   // Springt zur Karte-Hauptsicht, falls man gerade woanders ist (z. B. "Auf Karte anzeigen" aus
   // TravelSection.vue/ExcursionsView.vue) – ein Push auf die bereits aktive Route würde
   // vue-router sonst unnötig (harmlos, aber unsauber) erneut auflösen lassen.
+  const MAP_ROUTE_NAMES = new Set(['excursions', 'spot-detail', 'excursion-spot-detail']);
+
   function ensureMapRoute() {
-    if (router.currentRoute.value.name !== 'excursions') {
+    const current = router.currentRoute.value;
+    const isMapRoute =
+      Boolean(current.meta?.isMapView) ||
+      (typeof current.name === 'string' && MAP_ROUTE_NAMES.has(current.name));
+
+    if (!isMapRoute) {
       router.push('/excursions');
     }
   }

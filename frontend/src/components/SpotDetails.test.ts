@@ -24,7 +24,6 @@ describe('SpotDetails', () => {
 
   function mountComponent(props: {
     spot: Spot;
-    expanded: boolean;
     isAccommodation: boolean;
     payerLabel?: string | null;
     hasMultipleMembers?: boolean;
@@ -40,7 +39,6 @@ describe('SpotDetails', () => {
   it('renders nothing when spot is not accommodation and has no address', async () => {
     const html = await mountComponent({
       spot: { ...baseSpot, category: 'Aktivität', address: null },
-      expanded: false,
       isAccommodation: false,
     });
     expect(html).toBe('<!--v-if-->');
@@ -53,11 +51,9 @@ describe('SpotDetails', () => {
         category: 'Aktivität',
         address: 'Av. 24 de Julho 49, 1200-479 Lisboa',
       },
-      expanded: true,
       isAccommodation: false,
     });
-    expect(html).toContain('spot-accordion');
-    expect(html).toContain('is-expanded');
+    expect(html).toContain('spot-details-list');
     expect(html).toContain('Adresse');
     expect(html).toContain('detail-chunk');
     expect(html).toContain('>Av. 24 de Julho 49,</span>');
@@ -79,7 +75,6 @@ describe('SpotDetails', () => {
 
     const html = await mountComponent({
       spot: accommodationSpot,
-      expanded: true,
       isAccommodation: true,
       payerLabel: 'Sarah',
       hasMultipleMembers: true,
@@ -108,7 +103,6 @@ describe('SpotDetails', () => {
         category: 'Unterkunft',
         link: 'https://www.booking.com/hotel/de/ferienpark.html?checkin=2026-12-11',
       },
-      expanded: true,
       isAccommodation: true,
     });
     expect(html).toContain('Buchung');
@@ -125,7 +119,6 @@ describe('SpotDetails', () => {
         address: null,
         link: 'https://www.louvre.fr/tickets',
       },
-      expanded: true,
       isAccommodation: false,
     });
     expect(html).toContain('Website');
@@ -137,7 +130,6 @@ describe('SpotDetails', () => {
   it('renders accommodation distance row with duration and accommodation title', async () => {
     const html = await mountComponent({
       spot: { ...baseSpot, category: 'Aussicht', address: null },
-      expanded: true,
       isAccommodation: false,
       accommodationDistance: {
         accommodationId: 10,
@@ -164,7 +156,6 @@ describe('SpotDetails', () => {
         amount: 18,
         paid_by_user_id: 2,
       },
-      expanded: true,
       isAccommodation: false,
       payerLabel: 'Sarah',
       hasMultipleMembers: true,
@@ -181,7 +172,6 @@ describe('SpotDetails', () => {
         amount: 18,
         paid_by_user_id: 1,
       },
-      expanded: true,
       isAccommodation: false,
       hasMultipleMembers: false,
     });

@@ -16,10 +16,8 @@ const props = defineProps<{
   tourLine?: TourLineData;
   cols: number;
   rows: TourSerpentineRow[];
-  expandedSpotId: number | null;
   highlightedIds: Set<number>;
   dayFocusHighlightedIds: Set<number>;
-  spotScheduledDates: Map<number, string>;
   users: User[];
   spotCommentItemsFor: (spotId: number) => CommentItem[];
   getTourLayover: (
@@ -38,17 +36,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'openLegModal', fromSpot: Spot, toSpot: Spot): void;
   (e: 'editSpot', spot: Spot): void;
-  (e: 'toggleSpotLike', spotId: number): void;
-  (e: 'submitSpotComment', payload: { spotId: number; content: string }): void;
-  (e: 'removeSpotComment', commentId: number): void;
-  (e: 'updateSpotComment', payload: { commentId: number; content: string }): void;
-  (e: 'toggleSpotCommentLike', commentId: number): void;
-  (e: 'openSpot', spot: Spot, el?: HTMLElement | null): void;
-  (e: 'closeSpot'): void;
-  (e: 'showSpotOnMap', spot: Spot): void;
+  (e: 'openSpot', spot: Spot): void;
   (e: 'addSpotToTour', spotId: number): void;
   (e: 'createSpotForTour'): void;
-  (e: 'updateSpotNote', payload: { spotId: number; note: string }): void;
 }>();
 
 const auth = useAuthStore();
@@ -180,9 +170,6 @@ function creatorLabel(userId: number | null | undefined): string | null {
                 :spot="cell.spot"
                 :highlighted="highlightedIds.has(cell.spot.id)"
                 :focused="dayFocusHighlightedIds.has(cell.spot.id)"
-                :expanded="expandedSpotId === cell.spot.id"
-                :scheduled-date="spotScheduledDates.get(cell.spot.id) ?? null"
-                :creator-label="creatorLabel(cell.spot.created_by)"
                 :payer-label="creatorLabel(cell.spot.paid_by_user_id)"
                 :like-count="spotsStore.likeCountFor(cell.spot.id)"
                 :liked="spotsStore.likedByMe(cell.spot.id, auth.user?.id)"
@@ -194,21 +181,7 @@ function creatorLabel(userId: number | null | undefined): string | null {
                     : null
                 "
                 @edit="emit('editSpot', cell.spot)"
-                @toggle-like="emit('toggleSpotLike', cell.spot.id)"
-                @submit-comment="
-                  (content) => emit('submitSpotComment', { spotId: cell.spot.id, content })
-                "
-                @remove-comment="(commentId) => emit('removeSpotComment', commentId)"
-                @update-comment="
-                  (commentId, content) => emit('updateSpotComment', { commentId, content })
-                "
-                @toggle-comment-like="(commentId) => emit('toggleSpotCommentLike', commentId)"
-                @open="(spot, el) => emit('openSpot', spot, el)"
-                @close="emit('closeSpot')"
-                @show-on-map="emit('showSpotOnMap', cell.spot)"
-                @update-note="
-                  (html) => emit('updateSpotNote', { spotId: cell.spot.id, note: html })
-                "
+                @open="(spot) => emit('openSpot', spot)"
               />
             </div>
 
