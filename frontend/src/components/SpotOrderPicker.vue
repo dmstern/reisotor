@@ -3,7 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import type { ExcursionLeg, Spot } from '../api/types';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import { pinLeavingElementRect } from '../utils/listTransition';
+import { pinLeavingElementRect, type LeavingElementRect } from '../utils/listTransition';
 import type { IconDef } from '../utils/icon';
 import AppIcon from './AppIcon.vue';
 import IconButton from './primitives/IconButton.vue';
@@ -80,7 +80,7 @@ let activeLeavingCount = 0;
 let pointerSession: PointerSession | null = null;
 let flashTimer: ReturnType<typeof setTimeout> | null = null;
 let leaveCollapseTimer: ReturnType<typeof setTimeout> | null = null;
-const pendingLeaveRects = new WeakMap<Element, { top: number; left: number; width: number }>();
+const pendingLeaveRects = new WeakMap<Element, LeavingElementRect>();
 
 function syncRowKeys(ids: number[]) {
   if (
@@ -202,6 +202,7 @@ function removeSpotAt(stationIndex: number) {
       top: rowEl.offsetTop,
       left: rowEl.offsetLeft,
       width: rowEl.offsetWidth,
+      height: rowEl.offsetHeight,
     });
   }
 

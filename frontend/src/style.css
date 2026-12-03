@@ -364,6 +364,8 @@
 
   /* Standard-Transition für Mikro-Interaktionen (0.15s ease, siehe DESIGN.md) */
   --transition-fast: 0.15s ease;
+  --transition-list: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fade: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Zentrale Tokens für Auf-/Zuklapp-Animationen (Accordion.vue, CollapsibleFieldset.vue, Popover-Sektionen) */
   --duration-accordion-open: 0.35s;
@@ -1447,16 +1449,16 @@ button {
 .cards,
 .items,
 .result-list,
-.trash-list {
+.trash-list,
+.tour-groups-list,
+.filter-chips {
   position: relative;
 }
 
 .list-move,
 .list-enter-active,
 .list-leave-active {
-  transition:
-    opacity 0.25s ease-in-out,
-    transform 0.25s ease-in-out;
+  transition: var(--transition-list);
 }
 
 .list-enter-from,
@@ -1473,6 +1475,8 @@ button {
   position: absolute;
   width: 100%;
   box-sizing: border-box;
+  pointer-events: none;
+  z-index: 0;
 }
 
 /* In Multi-Column-Layouts (.masonry) erzeugt position: absolute einen Containing Block über alle
@@ -1490,9 +1494,7 @@ button {
 
 .fade-enter-active,
 .fade-leave-active {
-  transition:
-    opacity 0.25s ease-in-out,
-    transform 0.25s ease-in-out;
+  transition: var(--transition-fade);
 }
 
 .fade-enter-from,
@@ -1502,6 +1504,11 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-list: none;
+    --transition-fade: none;
+  }
+
   .list-move,
   .list-enter-active,
   .list-leave-active,

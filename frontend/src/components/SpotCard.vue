@@ -705,6 +705,20 @@ function onCardKeydown(event: KeyboardEvent) {
     box-shadow 0.2s ease;
 }
 
+.spot-card.list-move,
+.spot-card.list-enter-active,
+.spot-card.list-leave-active,
+.spot-card.is-list-item.list-move,
+.spot-card.is-list-item.list-enter-active,
+.spot-card.is-list-item.list-leave-active {
+  transition: var(--transition-list);
+}
+
+.spot-card.list-leave-active,
+.spot-card.is-list-item.list-leave-active {
+  z-index: 0;
+}
+
 .spot-card.is-list-item:not(.is-map-focused):not(:focus) {
   border-radius: 0 !important;
   corner-shape: auto !important;

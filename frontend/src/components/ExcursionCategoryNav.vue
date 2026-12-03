@@ -126,6 +126,11 @@ const emit = defineEmits<{
     border-color 0.2s ease;
 }
 
+.category-nav-wrap.fade-enter-active,
+.category-nav-wrap.fade-leave-active {
+  transition: var(--transition-fade);
+}
+
 .category-nav-wrap.is-stuck {
   box-shadow:
     0 calc(var(--spots-col-pad, var(--space-lg)) * -1) 0 0 var(--category-nav-bg),

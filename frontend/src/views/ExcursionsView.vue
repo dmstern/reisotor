@@ -46,6 +46,7 @@ import IconButton from '../components/primitives/IconButton.vue';
 import InfoPopover from '../components/primitives/InfoPopover.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import Badge from '../components/primitives/Badge.vue';
+import Accordion from '../components/primitives/Accordion.vue';
 
 // Subkomponenten (Phase 2: UI-Dekomposition & Deduplizierung, #446)
 import ExcursionCategoryNav from '../components/ExcursionCategoryNav.vue';
@@ -157,6 +158,13 @@ const {
   filterCategoryOptions,
   excursionForGroupTitle,
 } = filter;
+
+const hasActiveFilterChips = computed(
+  () =>
+    categoryFilter.value.length > 0 ||
+    statusFilter.value.length > 0 ||
+    tourRoleFilter.value.length > 0
+);
 
 const SEARCH_PLACEHOLDER_BY_MODE = {
   category: 'Spots suchen...',
@@ -2035,52 +2043,58 @@ onUnmounted(() => {
                   :search-placeholder="searchPlaceholder"
                 />
 
-                <div
-                  class="filter-chips"
-                  v-if="categoryFilter.length || statusFilter.length || tourRoleFilter.length"
-                >
-                  <Badge
-                    v-for="cat in categoryFilter"
-                    :key="cat"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-aria-label="Filter entfernen"
-                    close-title="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeCategoryFilter(cat)"
+                <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
+                  <TransitionGroup
+                    tag="div"
+                    name="list"
+                    class="filter-chips"
+                    @before-leave="pinLeavingElementRect"
+                    @after-leave="clearLeavingElementRect"
+                    @leave-cancelled="clearLeavingElementRect"
                   >
-                    <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
-                  </Badge>
-                  <Badge
-                    v-for="status in statusFilter"
-                    :key="status"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-aria-label="Filter entfernen"
-                    close-title="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeStatusFilter(status)"
-                  >
-                    <AppIcon :icon="STATUS_FILTER_ICON[status]" :size="13" group="actions" />
-                    {{ STATUS_FILTER_LABEL[status] }}
-                  </Badge>
-                  <Badge
-                    v-for="role in tourRoleFilter"
-                    :key="role"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-title="Filter entfernen"
-                    close-aria-label="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeTourRoleFilter(role)"
-                  >
-                    <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
-                    {{ tourRoleLabel(role) }}
-                  </Badge>
-                </div>
+                    <Badge
+                      v-for="cat in categoryFilter"
+                      :key="`cat-${cat}`"
+                      variant="primary"
+                      size="sm"
+                      closable
+                      close-aria-label="Filter entfernen"
+                      close-title="Filter entfernen"
+                      class="filter-chip"
+                      @close="removeCategoryFilter(cat)"
+                    >
+                      <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
+                    </Badge>
+                    <Badge
+                      v-for="status in statusFilter"
+                      :key="`status-${status}`"
+                      variant="primary"
+                      size="sm"
+                      closable
+                      close-aria-label="Filter entfernen"
+                      close-title="Filter entfernen"
+                      class="filter-chip"
+                      @close="removeStatusFilter(status)"
+                    >
+                      <AppIcon :icon="STATUS_FILTER_ICON[status]" :size="13" group="actions" />
+                      {{ STATUS_FILTER_LABEL[status] }}
+                    </Badge>
+                    <Badge
+                      v-for="role in tourRoleFilter"
+                      :key="`role-${role}`"
+                      variant="primary"
+                      size="sm"
+                      closable
+                      close-title="Filter entfernen"
+                      close-aria-label="Filter entfernen"
+                      class="filter-chip"
+                      @close="removeTourRoleFilter(role)"
+                    >
+                      <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
+                      {{ tourRoleLabel(role) }}
+                    </Badge>
+                  </TransitionGroup>
+                </Accordion>
               </div>
             </div>
           </div>
@@ -3306,6 +3320,12 @@ onUnmounted(() => {
     border-color 0.25s ease;
 }
 
+.category-group.is-tour-group.list-move,
+.category-group.is-tour-group.list-enter-active,
+.category-group.is-tour-group.list-leave-active {
+  transition: var(--transition-list);
+}
+
 .category-group.is-tour-group:first-of-type {
   @include divider-engraved('both');
 }
@@ -3364,6 +3384,11 @@ onUnmounted(() => {
 .tour-list-screen,
 .tour-groups-list {
   min-width: 0;
+}
+
+.tour-list-screen,
+.tour-groups-list {
+  position: relative;
 }
 
 .tour-detail-back-bar {
@@ -3441,6 +3466,9 @@ onUnmounted(() => {
   .tour-drill-back-leave-to {
     transform: none !important;
   }
+  .empty-state-wrap.fade-enter-active {
+    transition-delay: 0s;
+  }
 }
 
 .empty-state-wrap {
@@ -3449,6 +3477,17 @@ onUnmounted(() => {
   align-items: center;
   gap: var(--space-md);
   padding: var(--space-xl);
+}
+
+.empty-state-wrap.fade-enter-active {
+  transition-delay: 120ms;
+}
+
+.empty-state-wrap.fade-leave-active {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  pointer-events: none;
 }
 
 .empty-state-wrap .empty {
@@ -3517,16 +3556,18 @@ onUnmounted(() => {
 .filter-bar {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: 0;
   margin: 0 0 var(--space-lg);
   border-radius: var(--radius-md-squircle);
   corner-shape: squircle;
 }
 
 .filter-chips {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  padding-top: var(--space-sm);
   flex: 1;
 }
 
