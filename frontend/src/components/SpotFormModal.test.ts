@@ -352,6 +352,9 @@ describe('SpotFormModal', () => {
     // Accommodation specific fields such as Check-in-Datum should be visible
     expect(document.body.textContent).toContain('Check-in-Datum');
     expect(document.body.textContent).toContain('Check-out-Datum');
+    expect(document.body.textContent).toContain('Check-in-Zeit');
+    expect(document.body.textContent).toContain('Check-out-Zeit');
+    expect(document.querySelectorAll('input[type="time"]').length).toBe(2);
 
     // Title placeholder should adapt to accommodation
     const titleInput = document.querySelector(
