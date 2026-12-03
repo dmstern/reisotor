@@ -5,14 +5,12 @@ import type { Spot } from '../api/types';
 import { useSpotWeather } from '../composables/useSpotWeather';
 import { useSpotDoneStatus, type ScheduledSpotItem } from '../composables/useSpotDoneStatus';
 import { useDrawersStore } from '../stores/drawers';
-import { useTripStore } from '../stores/trip';
 import DoneToggle from './primitives/DoneToggle.vue';
 import DoneUnplannedPopover from './DoneUnplannedPopover.vue';
 import DoneDatesPopover, { type DoneDateChecklistItem } from './DoneDatesPopover.vue';
 import WeatherIcon from './WeatherIcon.vue';
 import AppIcon from './AppIcon.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
-import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { getTourRoleIconDef } from '../utils/travelRole';
 import { formatDate as formatDateShared } from '../utils/dateFormat';
 
@@ -27,7 +25,6 @@ const emit = defineEmits<{
 }>();
 
 const drawers = useDrawersStore();
-const tripStore = useTripStore();
 const router = useRouter();
 
 const {
@@ -122,13 +119,25 @@ function jumpAriaLabelFor(item: ScheduledSpotItem): string {
   return `${formatDateShared(item.date)} im Kalender öffnen`;
 }
 
+function checklistItemTitle(item: ScheduledSpotItem): string | undefined {
+  if (item.type === 'tour') {
+    return item.title;
+  }
+
+  if (item.type === 'schedule' && item.title && item.title !== props.spot.title) {
+    return item.title;
+  }
+
+  return undefined;
+}
+
 const spotDateItems = computed<DoneDateChecklistItem[]>(() =>
   scheduledItemsForSpot.value.map((item) => ({
     id: item.id,
     date: item.date,
     done: !!item.done,
     sourceClass: dateSourceClass(item),
-    title: item.type === 'tour' ? item.title : undefined,
+    title: checklistItemTitle(item),
     statusLabel: item.done ? 'Besucht' : 'Geplant',
     jumpTitle: jumpTitleFor(item),
     jumpAriaLabel: jumpAriaLabelFor(item),

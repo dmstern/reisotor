@@ -4,10 +4,11 @@ import { setActivePinia, createPinia } from 'pinia';
 import { computed, ref } from 'vue';
 import { useMapPoints } from './useMapPoints';
 import { useSpotsStore } from '../stores/spots';
+import { useExcursionsStore } from '../stores/excursions';
 import { useTripStore } from '../stores/trip';
 import { useDrawersStore } from '../stores/drawers';
 import { api } from '../api/client';
-import type { ScheduleItem, Spot, TravelItem, Trip } from '../api/types';
+import type { Excursion, ScheduleItem, Spot, TravelItem, Trip } from '../api/types';
 
 class MockEventSource {
   addEventListener = vi.fn();
@@ -296,5 +297,85 @@ describe('useMapPoints', () => {
     expect(filteredPoints.value.map((point) => point.title)).toEqual(['Geplanter Spot']);
     expect(dayHasContent('2026-06-02')).toBe(true);
     expect(dayHasContent('2026-06-03')).toBe(false);
+  });
+
+  it('filtert Karten-Marker konsistent nach primaryStatus inkl. Tour- und Kalender-Status (#934)', () => {
+    const spotsStore = useSpotsStore();
+    const excursionsStore = useExcursionsStore();
+
+    spotsStore.spots = [
+      {
+        id: 1,
+        trip_id: 1,
+        title: 'Geplant über Datum',
+        category: 'Aktivität',
+        lat: 38.7,
+        lng: -9.1,
+        done: 0,
+        is_home: 0,
+        dates: [{ id: 10, trip_id: 1, spot_id: 1, date: '2026-06-02', done: 0 }],
+      },
+      {
+        id: 2,
+        trip_id: 1,
+        title: 'Gemacht über Tour',
+        category: 'Aktivität',
+        lat: 38.71,
+        lng: -9.11,
+        done: 0,
+        is_home: 0,
+        dates: [],
+      },
+      {
+        id: 3,
+        trip_id: 1,
+        title: 'Geplant über Kalender',
+        category: 'Aktivität',
+        lat: 38.72,
+        lng: -9.12,
+        done: 0,
+        is_home: 0,
+        dates: [],
+      },
+    ] as unknown as Spot[];
+
+    excursionsStore.excursions = [
+      {
+        id: 50,
+        trip_id: 1,
+        title: 'Abgeschlossene Tour',
+        date: '2026-06-03',
+        done: 1,
+        spot_ids: [2],
+      } as unknown as Excursion,
+    ];
+
+    const scheduleItems = ref<ScheduleItem[]>([
+      {
+        id: 70,
+        trip_id: 1,
+        date: '2026-06-04',
+        title: 'Kalendertermin',
+        spot_id: 3,
+        done: 0,
+      } as unknown as ScheduleItem,
+    ]);
+
+    const statusFilter = ref<('planned' | 'unplanned' | 'done')[]>(['planned']);
+    const { filteredPoints } = useMapPoints({
+      travelItems: computed<TravelItem[]>(() => []),
+      scheduleItems,
+      excursionPhotoPoints: ref([]),
+      allTripPhotoPoints: ref([]),
+      statusFilter,
+    });
+
+    expect(filteredPoints.value.map((point) => point.title)).toEqual([
+      'Geplant über Datum',
+      'Geplant über Kalender',
+    ]);
+
+    statusFilter.value = ['done'];
+    expect(filteredPoints.value.map((point) => point.title)).toEqual(['Gemacht über Tour']);
   });
 });

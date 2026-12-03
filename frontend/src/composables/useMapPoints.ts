@@ -21,6 +21,7 @@ import { spotCategoryMeta } from '../utils/spotCategory';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { excursionStationKeys, type ExcursionStation } from '../utils/excursionStations';
 import { toLocalDateString } from '../utils/dateFormat';
+import { buildSpotStatusMap, extractSpotScheduledDates } from '../utils/spotStatus';
 
 export type MapOrigin = 'travel' | 'spot' | 'location';
 
@@ -49,7 +50,7 @@ export interface ExcursionTrackWithPoints {
 
 export interface UseMapPointsOptions {
   travelItems: ComputedRef<TravelItem[]>;
-  scheduleItems: Ref<ScheduleItem[]>;
+  scheduleItems: Ref<ScheduleItem[]> | ComputedRef<ScheduleItem[]>;
   excursionPhotoPoints: Ref<MapPoint[]>;
   allTripPhotoPoints: Ref<MapPoint[]>;
   categoryFilter?: Ref<string[] | undefined>;
@@ -149,6 +150,12 @@ export function useMapPoints(options: UseMapPointsOptions) {
     );
   });
 
+  const spotStatusMap = computed(() =>
+    buildSpotStatusMap(spotsStore.spots, excursionsStore.excursions, options.scheduleItems.value)
+  );
+
+  const spotScheduledDates = computed(() => extractSpotScheduledDates(spotStatusMap.value));
+
   const points = computed<MapPoint[]>(() => {
     const result: MapPoint[] = [];
 
@@ -179,7 +186,7 @@ export function useMapPoints(options: UseMapPointsOptions) {
           color: meta.color,
           category: spot.category ?? 'Sonstiges',
           homeSide: !!spot.is_home,
-          done: !!spot.done,
+          done: spotStatusMap.value.get(spot.id)?.isDone ?? Boolean(spot.done),
         });
       }
     }
@@ -214,40 +221,6 @@ export function useMapPoints(options: UseMapPointsOptions) {
     return result;
   });
 
-  const spotScheduledDates = computed(() => {
-    const map = new Map<number, string>();
-
-    for (const spot of spotsStore.spots) {
-      for (const entry of spot.dates ?? []) {
-        if (!entry.date) {
-          continue;
-        }
-
-        const existing = map.get(spot.id);
-
-        if (!existing || entry.date < existing) {
-          map.set(spot.id, entry.date);
-        }
-      }
-    }
-
-    for (const excursion of excursionsStore.excursions) {
-      if (!excursion.date) {
-        continue;
-      }
-
-      for (const spotId of excursion.spot_ids) {
-        const existing = map.get(spotId);
-
-        if (!existing || excursion.date < existing) {
-          map.set(spotId, excursion.date);
-        }
-      }
-    }
-
-    return map;
-  });
-
   const filteredPoints = computed(() => {
     const categoryFilterActive =
       options.categoryFilter?.value && options.categoryFilter.value.length > 0;
@@ -270,11 +243,9 @@ export function useMapPoints(options: UseMapPointsOptions) {
 
       if (statusFilterActive && point.origin === 'spot') {
         const spotId = Number(point.key.slice('spot-'.length));
-        const status = spotScheduledDates.value.has(spotId) ? 'planned' : 'unplanned';
-        const matchesStatus = options.statusFilter!.value!.includes(status);
-        const matchesDone = options.statusFilter!.value!.includes('done') && !!point.done;
+        const primaryStatus = spotStatusMap.value.get(spotId)?.primaryStatus ?? 'unplanned';
 
-        if (!matchesStatus && !matchesDone) {
+        if (!options.statusFilter!.value!.includes(primaryStatus)) {
           return false;
         }
       }

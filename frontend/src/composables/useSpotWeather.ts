@@ -9,9 +9,11 @@ import {
 } from 'vue';
 import type { Spot } from '../api/types';
 import { useExcursionsStore } from '../stores/excursions';
+import { useScheduleStore } from '../stores/schedule';
 import { useWeatherProviderStore } from '../stores/weatherProvider';
 import { fetchMergedWeather, type DailyWeather } from '../utils/weather';
 import { formatDate as formatDateShared, toLocalDateString } from '../utils/dateFormat';
+import { collectScheduledItemsForSpot } from '../utils/spotStatus';
 
 export interface UseSpotWeatherOptions {
   spot: MaybeRefOrGetter<Spot>;
@@ -29,25 +31,16 @@ export interface UseSpotWeatherReturn {
 
 export function useSpotWeather(options: UseSpotWeatherOptions): UseSpotWeatherReturn {
   const excursionsStore = useExcursionsStore();
+  const scheduleStore = useScheduleStore();
   const weatherProvider = useWeatherProviderStore();
 
   const scheduledDatesForSpot = computed(() => {
     const spot = toValue(options.spot);
-    const dates = new Set<string>();
-
-    for (const entry of spot.dates ?? []) {
-      if (entry.date) {
-        dates.add(entry.date);
-      }
-    }
-
-    for (const excursion of excursionsStore.excursions) {
-      if (excursion.date && excursion.spot_ids.includes(spot.id)) {
-        dates.add(excursion.date);
-      }
-    }
-
-    return dates;
+    const items = collectScheduledItemsForSpot(spot, {
+      excursions: excursionsStore.excursions,
+      scheduleItems: scheduleStore.items,
+    });
+    return new Set(items.map((item) => item.date));
   });
 
   const scheduledDaysCount = computed(() => scheduledDatesForSpot.value.size);

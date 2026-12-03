@@ -1501,6 +1501,16 @@ button {
   transform: scale(0.98);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .list-move,
+  .list-enter-active,
+  .list-leave-active,
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: none;
+  }
+}
+
 /* Globale Transition für Dropdown- und Popover-Menüs (organisches Auffalten per scaleY) */
 @keyframes dropdown-unfold {
   0% {

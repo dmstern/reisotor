@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import type { ExcursionLeg, Spot } from '../api/types';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { pinLeavingElementRect } from '../utils/listTransition';
 import type { IconDef } from '../utils/icon';
 import AppIcon from './AppIcon.vue';
 import IconButton from './primitives/IconButton.vue';
@@ -628,13 +629,9 @@ function onBeforeLeave(el: Element) {
     wrapEl.classList.add('is-leaving-list');
   }
 
-  const htmlEl = el as HTMLElement;
   const captured = pendingLeaveRects.get(el);
   pendingLeaveRects.delete(el);
-
-  htmlEl.style.top = `${captured ? captured.top : htmlEl.offsetTop}px`;
-  htmlEl.style.left = `${captured ? captured.left : htmlEl.offsetLeft}px`;
-  htmlEl.style.width = `${captured ? captured.width : htmlEl.offsetWidth}px`;
+  pinLeavingElementRect(el, captured);
 
   void nextTick(() => {
     const currentWrap = listWrapRef.value;
