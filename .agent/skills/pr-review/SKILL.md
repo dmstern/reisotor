@@ -30,10 +30,10 @@ Das System bildet die vier Fragen bei parallelen PRs orthogonal ab:
 
 ### 2. Manueller Test (exklusiv untereinander, entfällt wenn Test n/a)
 
-| Label                         | Bedeutung            | Wann setzen?                                                                                 |
-| :---------------------------- | :------------------- | :------------------------------------------------------------------------------------------- |
-| `🧪️ review:needs-manual-test` | Manueller Test offen | Bei sichtbaren UI-/UX-/API-/Verhaltensänderungen, solange noch nicht manuell getestet wurde. |
-| `✅️ review:manually-tested`   | Manuell getestet     | Sobald ein manueller/visueller Test erfolgreich bestätigt wurde.                             |
+| Label                         | Bedeutung            | Wann setzen?                                                                                                                                                                                        |
+| :---------------------------- | :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `🧪️ review:needs-manual-test` | Manueller Test offen | Pflicht direkt bei PR-Erstellung für UI-Änderungen (`frontend/src/**/*.{vue,scss,css}`) sowie im Review für sichtbare UI-/UX-/API-/Verhaltensänderungen, solange noch nicht manuell getestet wurde. |
+| `✅️ review:manually-tested`   | Manuell getestet     | Sobald ein manueller/visueller Test erfolgreich bestätigt wurde.                                                                                                                                    |
 
 ### 3. Abstimmung & Merge-Freigabe (Merk-Flags)
 
@@ -72,7 +72,7 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
   [--ready true|false]
 ```
 
-**Übergangs-Regel:** Meldet der Nutzer _„manuell getestet, passt“_ auf einem PR mit `👍️ review:reviewed` + `🧪️ review:needs-manual-test`, setze `--manual-test done --ready true` (entfernt `needs-manual-test` automatisch und behält `👍️ review:reviewed`).
+**Übergangs-Regel:** Meldet der Nutzer _„manuell getestet, passt“_, setze auf einem noch nicht reviewten PR (`👀️ review:needed`) nur `--manual-test done` (behält `👀️ review:needed` für das anschließende Review); liegt bereits `👍️ review:reviewed` vor, setze `--manual-test done --ready true` (entfernt `needs-manual-test` automatisch und behält `👍️ review:reviewed`).
 
 ### Modus 3: Systematisches Code Review (Vollablauf)
 

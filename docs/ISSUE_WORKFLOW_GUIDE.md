@@ -39,7 +39,7 @@ flowchart TD
     Route -->|"🟡 T3 · mid"| M3["Orchestrator (4 Neon Medium) → Plan & Umsetzung"]
     Route -->|"🔴 T4 · high"| M4["Plan: 4 Carbon → Freigabe → Code: 4 Neon / 4 Hydrogen"]
 
-    M1 --> PR["PR erstellen mit 👀️ review:needed → weiter im PR-Review-Workflow"]
+    M1 --> PR["PR erstellen mit 👀️ review:needed (+ 🧪️ review:needs-manual-test bei UI-Änderungen) → weiter im PR-Review-Workflow"]
     M2 --> PR
     M3 --> PR
     M4 --> PR
@@ -49,4 +49,4 @@ flowchart TD
 
 - **`⚠️ needs-refinement` vs. `🚦️ complexity:*`:** `needs-refinement` beantwortet _„Wissen wir schon genau, WAS gebaut werden soll?“_, während `🚦️ complexity:*` beantwortet _„Wie komplex wird die Umsetzung und welches Modell braucht der Agent?“_. Ein unlares Issue kann bereits grob eingeschätzt sein (`T4` solange vage) oder erhält sein `🚦️ complexity:*`-Label spätestens beim Wechsel auf `✅️ dev-ready` bzw. im `/triage`-Gate.
 - **Zero-Code-Triage-Gate vor dem Start:** Sobald ein Agent auf ein Issue angesetzt wird (mit oder ohne `✅️ dev-ready`), liest er **vorab keinen Code** (`.agent/skills/triage/SKILL.md`), prüft nur `gh issue view`, ergänzt ein fehlendes `🚦️ complexity:*`-Label und stoppt mit dem Triage-Kompass, falls ein Modellwechsel nötig ist.
-- **Übergang zum PR:** Nach erfolgreicher Umsetzung legt der Agent automatisch einen Nicht-Draft-PR mit `👀️ review:needed` an; ab dort greift der Lebenszyklus aus [`PR_REVIEW_GUIDE.md`](./PR_REVIEW_GUIDE.md).
+- **Übergang zum PR:** Nach erfolgreicher Umsetzung legt der Agent automatisch einen Nicht-Draft-PR mit `👀️ review:needed` an — bei sichtbaren UI-/Frontend-Änderungen (`frontend/src/**/*.{vue,scss,css}`) verpflichtend zusätzlich mit `🧪️ review:needs-manual-test`; ab dort greift der Lebenszyklus aus [`PR_REVIEW_GUIDE.md`](./PR_REVIEW_GUIDE.md).

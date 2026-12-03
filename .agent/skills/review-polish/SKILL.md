@@ -27,11 +27,11 @@ Kombiniert das systematische Code-Review aus `pr-review` mit **token-schonender 
 
 ## Das `review:*`-Label-System (Superset von `pr-review`)
 
-| Dimension               | Labels                                                                 | Regeln & Übergänge                                                                                                                               |
-| :---------------------- | :--------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Code-Review**      | `👀️ review:needed` \| `🛠️ review:needs-polish` \| `👍️ review:reviewed` | Exklusiv (max. 1). **Quota-Regel:** Behebt & verifiziert der Reviewer seine Befunde direkt selbst und CI ist grün → direkt `👍️ review:reviewed`. |
-| **2. Manueller Test**   | `🧪️ review:needs-manual-test` \| `✅️ review:manually-tested`           | Exklusiv (entfällt bei reiner Doku/CI/Tests-only). Bei sichtbarer UI-/UX-/API-Änderung ohne `✅️` → `--manual-test needed`.                       |
-| **3. Merge & Gespräch** | `💬️ review:discussed` \| `🚀️ review:ready-to-merge`                    | `--ready true` nur bei `👍️ review:reviewed` + kein Polish offen + (`✅️ review:manually-tested` oder Test n/a).                                   |
+| Dimension               | Labels                                                                 | Regeln & Übergänge                                                                                                                                                                                 |
+| :---------------------- | :--------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Code-Review**      | `👀️ review:needed` \| `🛠️ review:needs-polish` \| `👍️ review:reviewed` | Exklusiv (max. 1). **Quota-Regel:** Behebt & verifiziert der Reviewer seine Befunde direkt selbst und CI ist grün → direkt `👍️ review:reviewed`.                                                   |
+| **2. Manueller Test**   | `🧪️ review:needs-manual-test` \| `✅️ review:manually-tested`           | Exklusiv (entfällt bei reiner Doku/CI/Tests-only). UI-PRs erhalten `🧪️` bereits bei PR-Erstellung; im Review bei sichtbarer UI-/UX-/API-Änderung ohne `✅️` → `--manual-test needed` sicherstellen. |
+| **3. Merge & Gespräch** | `💬️ review:discussed` \| `🚀️ review:ready-to-merge`                    | `--ready true` nur bei `👍️ review:reviewed` + kein Polish offen + (`✅️ review:manually-tested` oder Test n/a).                                                                                     |
 
 Falls Labels in einem Fork fehlen: `node .agent/skills/pr-review/scripts/pr-labels.mjs sync`.
 
@@ -55,7 +55,7 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
   [--ready true|false]
 ```
 
-**Übergangs-Regel:** Meldet der Nutzer _„manuell getestet, passt“_ auf einem PR mit `👍️ review:reviewed` + `🧪️ review:needs-manual-test`, setze `--manual-test done --ready true`.
+**Übergangs-Regel:** Meldet der Nutzer _„manuell getestet, passt“_, setze auf einem noch nicht reviewten PR (`👀️ review:needed`) nur `--manual-test done` (damit danach einmalig `review-polish` läuft); liegt bereits `👍️ review:reviewed` vor, setze `--manual-test done --ready true`.
 
 ### Modus 3: Review-Only (explizit ohne Fixes)
 
