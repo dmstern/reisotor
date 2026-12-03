@@ -26,6 +26,8 @@ withDefaults(
     closeButtonClass?: string;
     /** Transluzenter Hintergrund (mischt gegen transparent statt --color-surface), passend für farbige/glasige Flächen */
     translucent?: boolean;
+    /** Optionaler führender Zähler / Positions-Indikator (z. B. Stationsnummer) */
+    count?: number | string;
   }>(),
   {
     variant: 'default',
@@ -37,6 +39,7 @@ withDefaults(
     closeTitle: 'Entfernen',
     closeButtonClass: '',
     translucent: false,
+    count: undefined,
   }
 );
 
@@ -60,6 +63,13 @@ const emit = defineEmits<{
     ]"
     :type="as === 'button' ? 'button' : undefined"
   >
+    <span
+      v-if="count !== undefined && count !== null && count !== ''"
+      class="badge__count"
+      aria-hidden="true"
+    >
+      {{ count }}
+    </span>
     <slot />
     <button
       v-if="closable"
@@ -265,9 +275,33 @@ const emit = defineEmits<{
   min-height: 22px;
 }
 
+.badge__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
+  font-size: 0.75em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.badge--primary .badge__count {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast, white);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .badge--interactive,
   .badge__close-btn {
     transition: none;
+    transform: none;
   }
 }
 </style>

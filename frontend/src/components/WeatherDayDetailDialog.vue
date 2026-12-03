@@ -770,12 +770,15 @@ function formatDate(dateStr: string) {
           role="tablist"
           aria-label="Tour-Station für Wetterdetails wählen"
         >
-          <button
+          <Badge
             v-for="(loc, idx) in locations"
             :id="stationTabId(loc.key)"
             :key="loc.key"
-            type="button"
+            as="button"
             role="tab"
+            size="md"
+            :variant="loc.key === activeStationLocation?.key ? 'primary' : 'default'"
+            :count="idx + 1"
             class="station-chip"
             :data-location-key="loc.key"
             :aria-selected="loc.key === activeStationLocation?.key"
@@ -784,7 +787,6 @@ function formatDate(dateStr: string) {
             @click="selectLocation(loc.key)"
             @keydown="onStationTabKeydown($event, idx)"
           >
-            <span class="station-chip-index" aria-hidden="true">{{ idx + 1 }}</span>
             <span class="station-chip-label">{{ loc.label }}</span>
             <span
               v-if="
@@ -803,7 +805,7 @@ function formatDate(dateStr: string) {
                 {{ stationChipTemp(loc) }}
               </span>
             </span>
-          </button>
+          </Badge>
         </HorizontalScroller>
       </div>
 
@@ -1015,64 +1017,6 @@ function formatDate(dateStr: string) {
 
 .station-chip {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-1-5) var(--space-2-5);
-  border-radius: var(--radius-pill);
-  border: 1.5px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font-family: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  line-height: var(--line-height-snug);
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-@include can-hover {
-  .station-chip:not([aria-selected='true']):hover {
-    color: var(--color-text);
-    background: var(--color-hover);
-    border-color: var(--color-border-strong, var(--color-border));
-  }
-}
-
-.station-chip[aria-selected='true'] {
-  border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
-  color: var(--color-primary-dark);
-}
-
-.station-chip:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: var(--focus-ring-offset, 2px);
-}
-
-.station-chip-index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.15rem;
-  height: 1.15rem;
-  padding: 0 var(--space-2xs);
-  border-radius: var(--radius-pill);
-  background: var(--color-hover);
-  color: var(--color-text-muted);
-  font-size: 0.7rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.station-chip[aria-selected='true'] .station-chip-index {
-  background: var(--color-primary);
-  color: var(--color-on-primary, #fff);
 }
 
 .station-chip-label {
