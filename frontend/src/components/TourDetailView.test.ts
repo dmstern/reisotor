@@ -9,7 +9,7 @@ import { useDrawersStore } from '../stores/drawers';
 import type { Excursion, Spot, TravelItem } from '../api/types';
 import type { CommentItem } from './Comments.vue';
 
-const { mockWeatherSummary } = vi.hoisted(() => ({
+const { mockWeatherSummary, mockStationWeathers, mockPrimaryStationKey } = vi.hoisted(() => ({
   mockWeatherSummary: {
     value: {
       weatherCode: 1,
@@ -23,6 +23,33 @@ const { mockWeatherSummary } = vi.hoisted(() => ({
       tempMax: number;
     } | null,
   },
+  mockStationWeathers: {
+    value: [] as Array<{
+      key: string;
+      label: string;
+      lat: number;
+      lng: number;
+      category: string;
+      isHome: boolean;
+      day: {
+        date: string;
+        weatherCode: number | null;
+        tempMax: number | null;
+        tempMin: number | null;
+        precipitationProbability: number | null;
+      } | null;
+      days: Array<{
+        date: string;
+        weatherCode: number | null;
+        tempMax: number | null;
+        tempMin: number | null;
+        precipitationProbability: number | null;
+      }>;
+    }>,
+  },
+  mockPrimaryStationKey: {
+    value: null as string | null,
+  },
 }));
 
 vi.mock('../composables/useExcursionWeather', async () => {
@@ -30,6 +57,8 @@ vi.mock('../composables/useExcursionWeather', async () => {
   return {
     useExcursionWeather: () => ({
       mappedStations: ref([]),
+      stationWeathers: ref(mockStationWeathers.value),
+      primaryStationKey: ref(mockPrimaryStationKey.value),
       weatherSummary: ref(mockWeatherSummary.value),
       statusDateLabel: ref('15.07.'),
       primaryWeatherDay: ref(null),
@@ -42,6 +71,8 @@ vi.mock('../composables/useExcursionWeather', async () => {
 describe('TourDetailView', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    mockStationWeathers.value = [];
+    mockPrimaryStationKey.value = null;
     mockWeatherSummary.value = {
       weatherCode: 1,
       tempLabel: '22 °C',
@@ -380,6 +411,93 @@ describe('TourDetailView', () => {
 
     dateBtn?.click();
     expect(openCalendarSpy).toHaveBeenCalledWith('2026-07-15');
+
+    app.unmount();
+    container.remove();
+  });
+
+  it('übergibt stationWeathers und primaryStationKey an den Wetter-Detaildialog', async () => {
+    mockStationWeathers.value = [
+      {
+        key: 'spot-10',
+        label: 'Parkplatz',
+        lat: 47.1,
+        lng: 11.2,
+        category: 'Parkplatz',
+        isHome: false,
+        day: {
+          date: '2026-07-15',
+          weatherCode: 0,
+          tempMax: 24,
+          tempMin: 14,
+          precipitationProbability: 0,
+        },
+        days: [
+          {
+            date: '2026-07-15',
+            weatherCode: 0,
+            tempMax: 24,
+            tempMin: 14,
+            precipitationProbability: 0,
+          },
+        ],
+      },
+      {
+        key: 'spot-11',
+        label: 'Wasserfall',
+        lat: 47.12,
+        lng: 11.25,
+        category: 'Natur',
+        isHome: false,
+        day: {
+          date: '2026-07-15',
+          weatherCode: 2,
+          tempMax: 19,
+          tempMin: 11,
+          precipitationProbability: 20,
+        },
+        days: [
+          {
+            date: '2026-07-15',
+            weatherCode: 2,
+            tempMax: 19,
+            tempMin: 11,
+            precipitationProbability: 20,
+          },
+        ],
+      },
+    ];
+    mockPrimaryStationKey.value = 'spot-11';
+
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(TourDetailView, {
+          excursion: mockExcursion,
+          creatorLabel: 'Daniel',
+          likeCount: 0,
+          liked: false,
+          comments: [],
+          stations: mockStations,
+          travelItems: [],
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+
+    const weatherBtn = container.querySelector<HTMLButtonElement>('.tour-detail-weather-btn');
+    expect(weatherBtn).not.toBeNull();
+    weatherBtn?.click();
+    await nextTick();
+
+    const chips = document.querySelectorAll<HTMLButtonElement>('.station-chip');
+    expect(chips).toHaveLength(2);
+    expect(chips[0].getAttribute('aria-selected')).toBe('false');
+    expect(chips[1].getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('.location-badge-text')?.textContent).toBe('Wasserfall');
 
     app.unmount();
     container.remove();

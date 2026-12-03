@@ -561,4 +561,404 @@ describe('WeatherDayDetailDialog', () => {
 
     cleanUp();
   });
+
+  it('rendert Stations-Chips bei mehreren locations, wählt initialLocationKey vor und blendet SegmentedToggle aus', async () => {
+    const { fetchHourlyForecast } = await import('../utils/weather');
+    vi.mocked(fetchHourlyForecast).mockResolvedValue([]);
+
+    const locations = [
+      {
+        key: 'spot-1',
+        label: 'Hotel Tal',
+        lat: 47.0,
+        lng: 11.0,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 0,
+            tempMax: 27,
+            tempMin: 16,
+            precipitationProbability: 5,
+          },
+        ],
+      },
+      {
+        key: 'spot-2',
+        label: 'Gipfelhaus',
+        lat: 47.2,
+        lng: 11.2,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 3,
+            tempMax: 15,
+            tempMin: 8,
+            precipitationProbability: 40,
+          },
+        ],
+      },
+    ];
+
+    const { cleanUp } = mountComponent({
+      modelValue: true,
+      date: '2026-08-06',
+      locations,
+      initialLocationKey: 'spot-2',
+    });
+    await flushAsync();
+
+    expect(document.querySelector('.location-toggle-wrap')).toBeNull();
+    const chips = document.querySelectorAll<HTMLButtonElement>('.station-chip');
+    expect(chips).toHaveLength(2);
+    expect(chips[0].getAttribute('aria-selected')).toBe('false');
+    expect(chips[1].getAttribute('aria-selected')).toBe('true');
+    expect(chips[0].textContent).toContain('Hotel Tal');
+    expect(chips[0].textContent).toContain('27°');
+    expect(chips[1].textContent).toContain('Gipfelhaus');
+    expect(chips[1].textContent).toContain('15°');
+
+    expect(document.querySelector('.location-step-badge')?.textContent?.trim()).toBe('2/2');
+    expect(document.querySelector('.location-badge-text')?.textContent).toBe('Gipfelhaus');
+    expect(document.querySelector('.temp-max')?.textContent).toBe('15°');
+    expect(fetchHourlyForecast).toHaveBeenCalledWith(47.2, 11.2, '2026-08-06', expect.any(String));
+
+    cleanUp();
+  });
+
+  it('wechselt per Klick auf einen anderen Stations-Chip Ort, Badge und Stundenverlauf', async () => {
+    const { fetchHourlyForecast } = await import('../utils/weather');
+    vi.mocked(fetchHourlyForecast).mockResolvedValue([]);
+
+    const locations = [
+      {
+        key: 'spot-1',
+        label: 'Hotel Tal',
+        lat: 47.0,
+        lng: 11.0,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 0,
+            tempMax: 27,
+            tempMin: 16,
+            precipitationProbability: 5,
+          },
+        ],
+      },
+      {
+        key: 'spot-2',
+        label: 'Gipfelhaus',
+        lat: 47.2,
+        lng: 11.2,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 3,
+            tempMax: 15,
+            tempMin: 8,
+            precipitationProbability: 40,
+          },
+        ],
+      },
+      {
+        key: 'spot-3',
+        label: 'Bergsee',
+        lat: 47.15,
+        lng: 11.15,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 1,
+            tempMax: 21,
+            tempMin: 11,
+            precipitationProbability: 10,
+          },
+        ],
+      },
+    ];
+
+    const { cleanUp } = mountComponent({
+      modelValue: true,
+      date: '2026-08-06',
+      locations,
+      initialLocationKey: 'spot-2',
+    });
+    await flushAsync();
+
+    const chips = document.querySelectorAll<HTMLButtonElement>('.station-chip');
+    chips[2].click();
+    await flushAsync();
+
+    expect(chips[2].getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('.location-step-badge')?.textContent?.trim()).toBe('3/3');
+    expect(document.querySelector('.location-badge-text')?.textContent).toBe('Bergsee');
+    expect(document.querySelector('.temp-max')?.textContent).toBe('21°');
+    expect(fetchHourlyForecast).toHaveBeenLastCalledWith(
+      47.15,
+      11.15,
+      '2026-08-06',
+      expect.any(String)
+    );
+
+    cleanUp();
+  });
+
+  it('behält Tages-Pager aktiv, aktualisiert Chip-Temperaturen und bewahrt Datum beim Stationswechsel', async () => {
+    const { fetchHourlyForecast } = await import('../utils/weather');
+    vi.mocked(fetchHourlyForecast).mockResolvedValue([]);
+
+    const locations = [
+      {
+        key: 'spot-1',
+        label: 'Hotel Tal',
+        lat: 47.0,
+        lng: 11.0,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 0,
+            tempMax: 27,
+            tempMin: 16,
+            precipitationProbability: 5,
+          },
+          {
+            date: '2026-08-07',
+            weatherCode: 1,
+            tempMax: 24,
+            tempMin: 14,
+            precipitationProbability: 15,
+          },
+        ],
+      },
+      {
+        key: 'spot-2',
+        label: 'Gipfelhaus',
+        lat: 47.2,
+        lng: 11.2,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 3,
+            tempMax: 15,
+            tempMin: 8,
+            precipitationProbability: 40,
+          },
+          {
+            date: '2026-08-07',
+            weatherCode: 61,
+            tempMax: 11,
+            tempMin: 5,
+            precipitationProbability: 80,
+          },
+        ],
+      },
+    ];
+
+    const { cleanUp } = mountComponent({
+      modelValue: true,
+      date: '2026-08-06',
+      locations,
+      initialLocationKey: 'spot-2',
+    });
+    await flushAsync();
+
+    const nextDayBtn = document.querySelectorAll<HTMLButtonElement>('.weather-pager button')[1];
+    nextDayBtn.click();
+    await flushAsync();
+
+    expect(document.querySelector('h2')?.textContent).toContain('07.08');
+    expect(document.querySelector('.temp-max')?.textContent).toBe('11°');
+    const chips = document.querySelectorAll<HTMLButtonElement>('.station-chip');
+    expect(chips[0].textContent).toContain('24°');
+    expect(chips[1].textContent).toContain('11°');
+
+    chips[0].click();
+    await flushAsync();
+
+    expect(document.querySelector('h2')?.textContent).toContain('07.08');
+    expect(document.querySelector('.location-badge-text')?.textContent).toBe('Hotel Tal');
+    expect(document.querySelector('.temp-max')?.textContent).toBe('24°');
+
+    cleanUp();
+  });
+
+  it('trennt Pfeiltasten zwischen Stations-Tablist und Tages-Pager sauber', async () => {
+    const { fetchHourlyForecast } = await import('../utils/weather');
+    vi.mocked(fetchHourlyForecast).mockResolvedValue([]);
+
+    const locations = [
+      {
+        key: 'spot-1',
+        label: 'Hotel Tal',
+        lat: 47.0,
+        lng: 11.0,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 0,
+            tempMax: 27,
+            tempMin: 16,
+            precipitationProbability: 5,
+          },
+          {
+            date: '2026-08-07',
+            weatherCode: 1,
+            tempMax: 24,
+            tempMin: 14,
+            precipitationProbability: 15,
+          },
+        ],
+      },
+      {
+        key: 'spot-2',
+        label: 'Gipfelhaus',
+        lat: 47.2,
+        lng: 11.2,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 3,
+            tempMax: 15,
+            tempMin: 8,
+            precipitationProbability: 40,
+          },
+          {
+            date: '2026-08-07',
+            weatherCode: 61,
+            tempMax: 11,
+            tempMin: 5,
+            precipitationProbability: 80,
+          },
+        ],
+      },
+    ];
+
+    const { cleanUp } = mountComponent({
+      modelValue: true,
+      date: '2026-08-06',
+      locations,
+      initialLocationKey: 'spot-1',
+    });
+    await flushAsync();
+
+    const firstChip = document.querySelectorAll<HTMLButtonElement>('.station-chip')[0];
+    firstChip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flushAsync();
+
+    expect(document.querySelector('.location-badge-text')?.textContent).toBe('Gipfelhaus');
+    expect(document.querySelector('h2')?.textContent).toContain('06.08');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flushAsync();
+    expect(document.querySelector('h2')?.textContent).toContain('07.08');
+
+    cleanUp();
+  });
+
+  it('rendert bei nur einer Station in locations keine Chip-Leiste', async () => {
+    const { fetchHourlyForecast } = await import('../utils/weather');
+    vi.mocked(fetchHourlyForecast).mockResolvedValue([]);
+
+    const { cleanUp } = mountComponent({
+      modelValue: true,
+      date: '2026-08-06',
+      locations: [
+        {
+          key: 'spot-1',
+          label: 'Einzelziel',
+          lat: 47.0,
+          lng: 11.0,
+          days: [
+            {
+              date: '2026-08-06',
+              weatherCode: 0,
+              tempMax: 25,
+              tempMin: 15,
+              precipitationProbability: 0,
+            },
+          ],
+        },
+      ],
+      initialLocationKey: 'spot-1',
+    });
+    await flushAsync();
+
+    expect(document.querySelector('.station-chip')).toBeNull();
+    expect(document.querySelector('.location-step-badge')).toBeNull();
+    expect(document.querySelector('.location-badge-text')?.textContent).toBe('Einzelziel');
+
+    cleanUp();
+  });
+
+  it('verhindert Race-Conditions beim schnellen Stationswechsel für den Stundenverlauf', async () => {
+    const { fetchHourlyForecast } = await import('../utils/weather');
+    let resolveFirst!: (
+      val: { time: string; temp: number; weatherCode: number; precipitationProbability: number }[]
+    ) => void;
+    const firstPromise = new Promise<
+      { time: string; temp: number; weatherCode: number; precipitationProbability: number }[]
+    >((resolve) => {
+      resolveFirst = resolve;
+    });
+
+    vi.mocked(fetchHourlyForecast)
+      .mockImplementationOnce(() => firstPromise)
+      .mockResolvedValueOnce([
+        { time: '12:00', temp: 14, weatherCode: 3, precipitationProbability: 30 },
+      ]);
+
+    const locations = [
+      {
+        key: 'spot-1',
+        label: 'Station A',
+        lat: 47.0,
+        lng: 11.0,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 0,
+            tempMax: 27,
+            tempMin: 16,
+            precipitationProbability: 5,
+          },
+        ],
+      },
+      {
+        key: 'spot-2',
+        label: 'Station B',
+        lat: 47.2,
+        lng: 11.2,
+        days: [
+          {
+            date: '2026-08-06',
+            weatherCode: 3,
+            tempMax: 14,
+            tempMin: 8,
+            precipitationProbability: 40,
+          },
+        ],
+      },
+    ];
+
+    const { cleanUp } = mountComponent({
+      modelValue: true,
+      date: '2026-08-06',
+      locations,
+      initialLocationKey: 'spot-1',
+    });
+    await nextTick();
+
+    const chips = document.querySelectorAll<HTMLButtonElement>('.station-chip');
+    chips[1].click();
+    await flushAsync();
+
+    expect(document.querySelector('.hourly-item.loaded-item')?.textContent).toContain('14°');
+
+    resolveFirst([{ time: '12:00', temp: 27, weatherCode: 0, precipitationProbability: 0 }]);
+    await flushAsync();
+
+    expect(document.querySelector('.hourly-item.loaded-item')?.textContent).toContain('14°');
+
+    cleanUp();
+  });
 });

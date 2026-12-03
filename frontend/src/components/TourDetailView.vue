@@ -20,7 +20,7 @@ import ExcursionMapLinks from './ExcursionMapLinks.vue';
 import LinkedDiaryPills from './LinkedDiaryPills.vue';
 import Button from './primitives/Button.vue';
 import WeatherIcon from './WeatherIcon.vue';
-import WeatherDayDetailDialog from './WeatherDayDetailDialog.vue';
+import WeatherDayDetailDialog, { type WeatherLocationOption } from './WeatherDayDetailDialog.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
@@ -108,11 +108,29 @@ const {
   travelItems: () => props.travelItems,
 });
 
-const { weatherSummary, primaryWeatherDay, primaryWeatherDays, primaryWeatherLocation } =
-  useExcursionWeather({
-    excursion: () => props.excursion,
-    resolvedStations: () => resolvedStations.value,
-  });
+const {
+  stationWeathers,
+  primaryStationKey,
+  weatherSummary,
+  primaryWeatherDay,
+  primaryWeatherDays,
+  primaryWeatherLocation,
+} = useExcursionWeather({
+  excursion: () => props.excursion,
+  resolvedStations: () => resolvedStations.value,
+});
+
+const weatherLocations = computed<WeatherLocationOption[]>(() =>
+  stationWeathers.value.map((station) => ({
+    key: station.key,
+    label: station.label,
+    lat: station.lat,
+    lng: station.lng,
+    days: station.days,
+    day: station.day,
+    isHome: station.isHome,
+  }))
+);
 
 const isWeatherDialogOpen = ref(false);
 const selectedWeatherDate = ref('');
@@ -165,6 +183,26 @@ const hasScheduleRow = computed(() =>
 const weatherLabel = computed(() =>
   weatherSummary.value ? weatherCodeMeta(weatherSummary.value.weatherCode).label : ''
 );
+
+const weatherButtonTitle = computed(() => {
+  if (!weatherSummary.value) {
+    return '';
+  }
+
+  return primaryWeatherLocation.value?.label
+    ? `${weatherLabel.value} (${weatherSummary.value.tempLabel}) – ${primaryWeatherLocation.value.label} – Tagesverlauf anzeigen`
+    : `${weatherLabel.value} (${weatherSummary.value.tempLabel}) – Tagesverlauf anzeigen`;
+});
+
+const weatherButtonAriaLabel = computed(() => {
+  if (!weatherSummary.value) {
+    return '';
+  }
+
+  return primaryWeatherLocation.value?.label
+    ? `Wetter für ${primaryWeatherLocation.value.label}: ${weatherLabel.value}, ${weatherSummary.value.tempLabel} – Tagesverlauf anzeigen`
+    : `Wetter: ${weatherLabel.value}, ${weatherSummary.value.tempLabel} – Tagesverlauf anzeigen`;
+});
 
 const transportSummary = computed(() => summarizeTourLegsByTransport(props.excursion.legs));
 const costSummary = computed(() => summarizeTourCosts(props.excursion, props.stations));
@@ -240,8 +278,8 @@ const costToggleAriaLabel = computed(
               variant="ghost"
               size="sm"
               class="tour-detail-weather-btn"
-              :title="`${weatherLabel} (${weatherSummary.tempLabel}) – Tagesverlauf anzeigen`"
-              :aria-label="`Wetter: ${weatherLabel}, ${weatherSummary.tempLabel} – Tagesverlauf anzeigen`"
+              :title="weatherButtonTitle"
+              :aria-label="weatherButtonAriaLabel"
               @click="openWeatherDialog"
             >
               <WeatherIcon :code="weatherSummary.weatherCode" :size="18" aria-hidden="true" />
@@ -516,6 +554,8 @@ const costToggleAriaLabel = computed(
       :lat="primaryWeatherLocation?.lat ?? null"
       :lng="primaryWeatherLocation?.lng ?? null"
       :location-label="primaryWeatherLocation?.label || excursion.title"
+      :locations="weatherLocations"
+      :initial-location-key="primaryStationKey"
       @navigate-day="(d) => (selectedWeatherDate = d.date)"
     />
   </article>

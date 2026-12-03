@@ -75,4 +75,23 @@ describe('Badge primitive', () => {
     app.unmount();
     container.remove();
   });
+
+  it('renders optional count indicator when count prop is provided (including 0)', async () => {
+    const appWithCount = createTestApp(Badge, { as: 'button', variant: 'primary', count: 2 });
+    const htmlWithCount = await renderToString(appWithCount);
+    expect(htmlWithCount).toContain('<button');
+    expect(htmlWithCount).toContain('type="button"');
+    expect(htmlWithCount).toContain('badge--interactive');
+    expect(htmlWithCount).toContain('badge__count');
+    expect(htmlWithCount).toContain('2');
+
+    const appWithZero = createTestApp(Badge, { count: 0 });
+    const htmlWithZero = await renderToString(appWithZero);
+    expect(htmlWithZero).toContain('badge__count');
+    expect(htmlWithZero).toContain('0');
+
+    const appWithoutCount = createTestApp(Badge, {});
+    const htmlWithoutCount = await renderToString(appWithoutCount);
+    expect(htmlWithoutCount).not.toContain('badge__count');
+  });
 });

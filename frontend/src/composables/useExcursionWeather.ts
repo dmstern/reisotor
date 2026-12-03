@@ -1,15 +1,14 @@
-import {
-  computed,
-  ref,
-  watch,
-  toValue,
-  type ComputedRef,
-  type MaybeRefOrGetter,
-  type Ref,
-} from 'vue';
+import { computed, ref, watch, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import type { Excursion } from '../api/types';
-import type { ExcursionStation } from '../utils/excursionStations';
+import { useExcursionsStore } from '../stores/excursions';
 import { useWeatherProviderStore } from '../stores/weatherProvider';
+import type { ExcursionStation } from '../utils/excursionStations';
+import {
+  deduplicateRouteStations,
+  isWeatherHomeStation,
+  rankPrimaryWeatherStations,
+  selectSummaryWeatherEntries,
+} from '../utils/excursionWeatherTarget';
 import {
   fetchMergedWeather,
   summarizeWeatherRange,
@@ -21,6 +20,7 @@ import { formatDate as formatDateShared } from '../utils/dateFormat';
 export interface UseExcursionWeatherOptions {
   excursion: MaybeRefOrGetter<Excursion>;
   resolvedStations: MaybeRefOrGetter<ExcursionStation[]>;
+  spotTourFrequency?: MaybeRefOrGetter<ReadonlyMap<number, number> | undefined>;
 }
 
 export interface ExcursionWeatherLocation {
@@ -29,121 +29,218 @@ export interface ExcursionWeatherLocation {
   label: string;
 }
 
+export interface ExcursionWeatherStation {
+  key: string;
+  label: string;
+  lat: number;
+  lng: number;
+  category: string;
+  isHome: boolean;
+  day: DailyWeather | null;
+  days: DailyWeather[];
+  station: ExcursionStation;
+}
+
 export interface UseExcursionWeatherReturn {
   mappedStations: ComputedRef<ExcursionStation[]>;
-  weatherSummary: Ref<WeatherRangeSummary | null>;
+  stationWeathers: ComputedRef<ExcursionWeatherStation[]>;
+  primaryStationKey: ComputedRef<string | null>;
+  weatherSummary: ComputedRef<WeatherRangeSummary | null>;
   statusDateLabel: ComputedRef<string>;
-  primaryWeatherDay: Ref<DailyWeather | null>;
-  primaryWeatherDays: Ref<DailyWeather[]>;
-  primaryWeatherLocation: Ref<ExcursionWeatherLocation | null>;
+  primaryWeatherDay: ComputedRef<DailyWeather | null>;
+  primaryWeatherDays: ComputedRef<DailyWeather[]>;
+  primaryWeatherLocation: ComputedRef<ExcursionWeatherLocation | null>;
+}
+
+const COORD_KEY_PRECISION = 3;
+
+function coordKeyFor(lat: number, lng: number): string {
+  return `${lat.toFixed(COORD_KEY_PRECISION)},${lng.toFixed(COORD_KEY_PRECISION)}`;
 }
 
 export function useExcursionWeather(
   options: UseExcursionWeatherOptions
 ): UseExcursionWeatherReturn {
   const weatherProvider = useWeatherProviderStore();
-  const COORD_KEY_PRECISION = 3;
+  const excursionsStore = useExcursionsStore();
 
   const mappedStations = computed(() => {
     const stations = toValue(options.resolvedStations);
     return stations.filter((station) => station.lat != null && station.lng != null);
   });
 
-  // Primitiver Koordinaten-/Titel-Schlüssel verhindert unnötige Wetter-Reloads (und UI-Flackern),
-  // wenn sich nur die Array-Referenz durch z. B. done/note-Updates am Excursion-Objekt ändert.
-  const mappedStationsKey = computed(() =>
-    mappedStations.value
-      .map(
-        (station) =>
-          `${station.lat!.toFixed(COORD_KEY_PRECISION)},${station.lng!.toFixed(COORD_KEY_PRECISION)}:${station.title || ''}`
-      )
-      .join('|')
+  const effectiveSpotTourFrequency = computed(
+    () => toValue(options.spotTourFrequency) ?? excursionsStore.spotTourFrequency
   );
 
-  const weatherSummary = ref<WeatherRangeSummary | null>(null);
-  const primaryWeatherDay = ref<DailyWeather | null>(null);
-  const primaryWeatherDays = ref<DailyWeather[]>([]);
-  const primaryWeatherLocation = ref<ExcursionWeatherLocation | null>(null);
+  // Deduplizierte Koordinaten für den Fetch: verhindert unnötige Reloads bei Änderungen an
+  // Titel, Kategorie oder done-Status und lädt jede eindeutige Koordinate genau einmal.
+  const uniqueCoords = computed(() => {
+    const seen = new Set<string>();
+    const coords: Array<{ key: string; lat: number; lng: number }> = [];
+
+    for (const station of mappedStations.value) {
+      if (station.lat == null || station.lng == null) {
+        continue;
+      }
+
+      const key = coordKeyFor(station.lat, station.lng);
+
+      if (seen.has(key)) {
+        continue;
+      }
+
+      seen.add(key);
+      coords.push({ key, lat: station.lat, lng: station.lng });
+    }
+
+    return coords;
+  });
+
+  const uniqueCoordsKey = computed(() => uniqueCoords.value.map((coord) => coord.key).join('|'));
+
+  const fetchedByCoord = ref<Map<string, DailyWeather[]>>(new Map());
   let activeRequestSeq = 0;
 
   watch(
     [
       () => toValue(options.excursion).date,
       () => toValue(options.excursion).trip_id,
-      () => toValue(options.excursion).title,
-      mappedStationsKey,
+      uniqueCoordsKey,
       () => weatherProvider.model,
     ],
-    async ([date, tripId, tourTitle, _stationsKey, model]) => {
+    async ([date, tripId, _coordsKey, model]) => {
       const requestSeq = ++activeRequestSeq;
-      const stations = mappedStations.value;
+      const coords = uniqueCoords.value;
 
-      weatherSummary.value = null;
-      primaryWeatherDay.value = null;
-      primaryWeatherDays.value = [];
-      primaryWeatherLocation.value = null;
+      fetchedByCoord.value = new Map();
 
-      if (!date || !stations.length) {
+      if (!date || !coords.length) {
         return;
       }
 
-      try {
-        const stationWeathers: DailyWeather[] = [];
-        const fetchedKeys = new Set<string>();
-        let nextPrimaryDay: DailyWeather | null = null;
-        let nextPrimaryDays: DailyWeather[] = [];
-        let nextPrimaryLocation: ExcursionWeatherLocation | null = null;
+      const results = await Promise.allSettled(
+        coords.map(async (coord) => {
+          const days = await fetchMergedWeather(tripId, coord.lat, coord.lng, model);
+          return { key: coord.key, days };
+        })
+      );
 
-        for (const st of stations) {
-          if (st.lat == null || st.lng == null) {
-            continue;
-          }
-
-          const locKey = `${st.lat.toFixed(COORD_KEY_PRECISION)},${st.lng.toFixed(COORD_KEY_PRECISION)}`;
-
-          if (fetchedKeys.has(locKey)) {
-            continue;
-          }
-
-          fetchedKeys.add(locKey);
-
-          const days = await fetchMergedWeather(tripId, st.lat, st.lng, model);
-
-          if (requestSeq !== activeRequestSeq) {
-            return;
-          }
-
-          const match = days.find((day) => day.date === date);
-
-          if (match) {
-            stationWeathers.push(match);
-
-            if (!nextPrimaryDay) {
-              nextPrimaryDay = match;
-              nextPrimaryDays = days;
-              nextPrimaryLocation = {
-                lat: st.lat,
-                lng: st.lng,
-                label: st.title || tourTitle || 'Reiseziel',
-              };
-            }
-          }
-        }
-
-        if (requestSeq !== activeRequestSeq) {
-          return;
-        }
-
-        primaryWeatherDay.value = nextPrimaryDay;
-        primaryWeatherDays.value = nextPrimaryDays;
-        primaryWeatherLocation.value = nextPrimaryLocation;
-        weatherSummary.value = summarizeWeatherRange(stationWeathers);
-      } catch {
-        // best effort wie überall bei Wetter
+      if (requestSeq !== activeRequestSeq) {
+        return;
       }
+
+      const nextMap = new Map<string, DailyWeather[]>();
+
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          nextMap.set(result.value.key, result.value.days);
+        }
+      }
+
+      fetchedByCoord.value = nextMap;
     },
     { immediate: true }
   );
+
+  const uniqueMappedStations = computed(() => deduplicateRouteStations(mappedStations.value));
+
+  const stationWeathers = computed<ExcursionWeatherStation[]>(() => {
+    const excursion = toValue(options.excursion);
+    const date = excursion.date;
+    const entries: ExcursionWeatherStation[] = [];
+
+    for (const station of uniqueMappedStations.value) {
+      if (station.lat == null || station.lng == null) {
+        continue;
+      }
+
+      const days = fetchedByCoord.value.get(coordKeyFor(station.lat, station.lng)) ?? [];
+      const day = date ? (days.find((item) => item.date === date) ?? null) : null;
+
+      entries.push({
+        key: station.key,
+        label: station.title || excursion.title || 'Reiseziel',
+        lat: station.lat,
+        lng: station.lng,
+        category: station.category,
+        isHome: isWeatherHomeStation(station),
+        day,
+        days,
+        station,
+      });
+    }
+
+    return entries;
+  });
+
+  const rankedPrimaryStations = computed(() =>
+    rankPrimaryWeatherStations({
+      excursion: toValue(options.excursion),
+      mappedStations: mappedStations.value,
+      spotTourFrequency: effectiveSpotTourFrequency.value,
+    })
+  );
+
+  const primaryStation = computed<ExcursionWeatherStation | null>(() => {
+    const entriesByKey = new Map(stationWeathers.value.map((entry) => [entry.key, entry]));
+
+    for (const ranked of rankedPrimaryStations.value) {
+      const candidate = entriesByKey.get(ranked.key);
+
+      if (candidate?.day != null) {
+        return candidate;
+      }
+    }
+
+    for (const ranked of rankedPrimaryStations.value) {
+      const candidate = entriesByKey.get(ranked.key);
+
+      if (candidate && candidate.days.length > 0) {
+        return candidate;
+      }
+    }
+
+    return (
+      stationWeathers.value.find((entry) => entry.day != null || entry.days.length > 0) ?? null
+    );
+  });
+
+  const primaryStationKey = computed(() => primaryStation.value?.key ?? null);
+  const primaryWeatherDay = computed(() => primaryStation.value?.day ?? null);
+  const primaryWeatherDays = computed(() => primaryStation.value?.days ?? []);
+
+  const primaryWeatherLocation = computed<ExcursionWeatherLocation | null>(() => {
+    const primary = primaryStation.value;
+
+    if (!primary) {
+      return null;
+    }
+
+    return {
+      lat: primary.lat,
+      lng: primary.lng,
+      label: primary.label,
+    };
+  });
+
+  const weatherSummary = computed<WeatherRangeSummary | null>(() => {
+    const excursion = toValue(options.excursion);
+    const loadedEntries = stationWeathers.value.filter(
+      (entry): entry is ExcursionWeatherStation & { day: DailyWeather } => entry.day != null
+    );
+
+    if (!loadedEntries.length) {
+      return null;
+    }
+
+    const summaryEntries = selectSummaryWeatherEntries(loadedEntries, {
+      role: excursion.role ?? null,
+      primaryStationKey: primaryStationKey.value,
+    });
+
+    return summarizeWeatherRange(summaryEntries.map((entry) => entry.day));
+  });
 
   const statusDateLabel = computed(() => {
     const excursion = toValue(options.excursion);
@@ -152,6 +249,8 @@ export function useExcursionWeather(
 
   return {
     mappedStations,
+    stationWeathers,
+    primaryStationKey,
     weatherSummary,
     statusDateLabel,
     primaryWeatherDay,

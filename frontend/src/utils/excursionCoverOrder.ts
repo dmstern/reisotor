@@ -301,13 +301,9 @@ function computeGeometryBonus(
   return Math.round(centrality * GEOMETRY_MAX_BONUS);
 }
 
-/**
- * Sortiert die Stationen einer Tour für den Polaroid-Vorschau-Stapel so, dass das
- * wahrscheinlichste Ausflugsziel ganz oben liegt (Index 0) und wiederkehrende Start-/Logistik-Spots
- * nach hinten rücken. Doppelte Stationen (z. B. Start = Ende bei Rundtouren) werden dedupliziert.
- */
-export function orderExcursionCoverStations(
-  options: OrderExcursionCoverStationsOptions
+function scoreAndOrderExcursionStations(
+  options: OrderExcursionCoverStationsOptions,
+  includePhotoBonus: boolean
 ): ExcursionStation[] {
   const { excursion, stations, spotTourFrequency } = options;
 
@@ -369,7 +365,7 @@ export function orderExcursionCoverStations(
 
     score += computeGeometryBonus(candidate, stations, isRoundtrip, maxDistanceMeters);
 
-    if (station.imageUrl) {
+    if (includePhotoBonus && station.imageUrl) {
       score += PHOTO_BONUS;
     }
 
@@ -389,4 +385,25 @@ export function orderExcursionCoverStations(
   });
 
   return scored.map((entry) => entry.station);
+}
+
+/**
+ * Sortiert die Stationen einer Tour für den Polaroid-Vorschau-Stapel so, dass das
+ * wahrscheinlichste Ausflugsziel ganz oben liegt (Index 0) und wiederkehrende Start-/Logistik-Spots
+ * nach hinten rücken. Doppelte Stationen (z. B. Start = Ende bei Rundtouren) werden dedupliziert.
+ */
+export function orderExcursionCoverStations(
+  options: OrderExcursionCoverStationsOptions
+): ExcursionStation[] {
+  return scoreAndOrderExcursionStations(options, true);
+}
+
+/**
+ * Sortiert die Stationen einer Tour nach dem wahrscheinlichsten Hauptziel für Wetterdaten
+ * (identische Heuristik wie `orderExcursionCoverStations`, jedoch ohne Foto-Bonus).
+ */
+export function orderExcursionDestinationStations(
+  options: OrderExcursionCoverStationsOptions
+): ExcursionStation[] {
+  return scoreAndOrderExcursionStations(options, false);
 }
