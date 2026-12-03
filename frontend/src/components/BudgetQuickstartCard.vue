@@ -447,9 +447,13 @@ async function handleSelectPreset(preset: BudgetQuickstartPreset) {
 @media (prefers-reduced-motion: reduce) {
   .quickstart-card,
   .preset-card {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+
+  .preset-card:hover:not(:disabled) {
+    transform: none;
   }
 }
 </style>
