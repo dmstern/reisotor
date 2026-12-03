@@ -24,6 +24,11 @@ class MockEventSource {
 }
 
 describe('ScheduleLocationFields', () => {
+  async function flushPanelTransition() {
+    await vi.advanceTimersByTimeAsync(200);
+    await nextTick();
+  }
+
   beforeEach(() => {
     vi.stubGlobal('EventSource', MockEventSource);
     vi.useFakeTimers();
@@ -151,7 +156,10 @@ describe('ScheduleLocationFields', () => {
 
     expect(container.querySelector('.collapsible-toggle')).toBeNull();
     expect(container.textContent).toContain('Ort');
-    expect(container.querySelector('input[type="search"]')).not.toBeNull();
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+    expect(input?.type).toBe('text');
+    expect(input?.getAttribute('inputmode')).toBe('search');
 
     cleanUp();
   });
@@ -160,7 +168,7 @@ describe('ScheduleLocationFields', () => {
     const { container, cleanUp } = await mountFields();
     await nextTick();
 
-    const input = container.querySelector('input[type="search"]') as HTMLInputElement;
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement;
     input.dispatchEvent(new FocusEvent('focus'));
     await nextTick();
 
@@ -195,7 +203,7 @@ describe('ScheduleLocationFields', () => {
     });
     await nextTick();
 
-    const input = container.querySelector('input[type="search"]') as HTMLInputElement;
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement;
     input.dispatchEvent(new FocusEvent('focus'));
     input.value = 'Time Out';
     input.dispatchEvent(new Event('input'));
@@ -214,7 +222,7 @@ describe('ScheduleLocationFields', () => {
     );
     expect(placeOption).toBeDefined();
     placeOption?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    await nextTick();
+    await flushPanelTransition();
 
     expect(onPlaceSelected).toHaveBeenCalledWith({
       name: 'Time Out Market',
@@ -243,7 +251,7 @@ describe('ScheduleLocationFields', () => {
     const { container, location, lat, lng, cleanUp } = await mountFields();
     await nextTick();
 
-    const input = container.querySelector('input[type="search"]') as HTMLInputElement;
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement;
     input.dispatchEvent(new FocusEvent('focus'));
     input.value = 'Hotel-Lobby';
     input.dispatchEvent(new Event('input'));
@@ -252,7 +260,7 @@ describe('ScheduleLocationFields', () => {
     const freeTextOpt = container.querySelector('.schedule-dropdown-option--freetext');
     expect(freeTextOpt?.textContent).toContain('„Hotel-Lobby“ als freien Ort übernehmen');
     freeTextOpt?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    await nextTick();
+    await flushPanelTransition();
 
     expect(location.value).toBe('Hotel-Lobby');
     expect(lat.value).toBeNull();
@@ -276,12 +284,12 @@ describe('ScheduleLocationFields', () => {
     const { container, location, lat, lng, mapsLink, cleanUp } = await mountFields();
     await nextTick();
 
-    const input = container.querySelector('input[type="search"]') as HTMLInputElement;
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement;
     input.value = 'https://www.google.com/maps/@38.6916,-9.2159,17z';
     input.dispatchEvent(new Event('input'));
     await nextTick();
     await Promise.resolve();
-    await nextTick();
+    await flushPanelTransition();
 
     expect(lat.value).toBe(38.6916);
     expect(lng.value).toBe(-9.2159);
@@ -301,10 +309,10 @@ describe('ScheduleLocationFields', () => {
     const { container, mapsLink, lat, lng, cleanUp } = await mountFields();
     await nextTick();
 
-    const input = container.querySelector('input[type="search"]') as HTMLInputElement;
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement;
     input.value = 'https://maps.app.goo.gl/abc123';
     input.dispatchEvent(new Event('input'));
-    await nextTick();
+    await flushPanelTransition();
 
     expect(mapsLink.value).toBe('https://maps.app.goo.gl/abc123');
     expect(lat.value).toBeNull();
@@ -322,30 +330,60 @@ describe('ScheduleLocationFields', () => {
     expect(container.textContent).toContain('Brandenburger Tor');
     expect(container.textContent).toContain('Pariser Platz, Berlin');
     expect(container.textContent).toContain('Spot');
-    expect(container.querySelector('input[type="search"]')).toBeNull();
+    expect(container.querySelector('input[role="combobox"]')).toBeNull();
 
     const editBtn = container.querySelector('button[aria-label="Ort ändern"]') as HTMLButtonElement;
     editBtn.click();
-    await nextTick();
+    await flushPanelTransition();
 
-    const input = container.querySelector('input[type="search"]') as HTMLInputElement;
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement;
     expect(input).not.toBeNull();
 
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
+    await flushPanelTransition();
 
     expect(linkKey.value).toBe('spot:1');
-    expect(container.querySelector('input[type="search"]')).toBeNull();
+    expect(container.querySelector('input[role="combobox"]')).toBeNull();
     expect(container.textContent).toContain('Brandenburger Tor');
 
     const removeBtn = container.querySelector(
       'button[aria-label="Ort entfernen"]'
     ) as HTMLButtonElement;
     removeBtn.click();
-    await nextTick();
+    await flushPanelTransition();
 
     expect(linkKey.value).toBe('');
-    expect(container.querySelector('input[type="search"]')).not.toBeNull();
+    expect(container.querySelector('input[role="combobox"]')).not.toBeNull();
+
+    cleanUp();
+  });
+
+  it('verhindert doppelten Modified-Rahmen am inneren Input und schaltet Mini-Map-Accordion um', async () => {
+    const { container, cleanUp } = await mountFields({
+      location: 'Torre de Belém',
+      lat: 38.6916,
+      lng: -9.2159,
+      modified: true,
+    });
+    await nextTick();
+
+    const card = container.querySelector('.schedule-location-card');
+    expect(card?.classList.contains('is-modified')).toBe(true);
+    const innerInput = container.querySelector('.location-card-input') as HTMLInputElement | null;
+    expect(innerInput?.hasAttribute('data-skip-modified-outline')).toBe(true);
+
+    const mapToggleBtn = container.querySelector(
+      'button[aria-label="Auf Karte anpassen"]'
+    ) as HTMLButtonElement | null;
+    const accordion = container.querySelector('.mini-map-accordion');
+    expect(mapToggleBtn?.getAttribute('aria-expanded')).toBe('false');
+    expect(accordion?.classList.contains('is-expanded')).toBe(false);
+
+    mapToggleBtn?.click();
+    await nextTick();
+
+    expect(mapToggleBtn?.getAttribute('aria-expanded')).toBe('true');
+    expect(accordion?.classList.contains('is-expanded')).toBe(true);
 
     cleanUp();
   });
