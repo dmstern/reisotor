@@ -1,0 +1,388 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import type { Spot } from '../api/types';
+import { useDiaryStore } from '../stores/diary';
+import { imageDisplayUrl } from '../utils/imageDisplayUrl';
+import { formatTravelDuration } from '../utils/travelDuration';
+import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
+import { ACTION_ICONS } from '../utils/actionIcons';
+import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import AppIcon from './AppIcon.vue';
+import CategoryChip from './CategoryChip.vue';
+import EditButton from './EditButton.vue';
+import PendingSyncBadge from './PendingSyncBadge.vue';
+import SpotLocationBadge from './SpotLocationBadge.vue';
+import SpotDoneStatus from './SpotDoneStatus.vue';
+import SocialRow from './SocialRow.vue';
+import Comments, { type CommentItem } from './Comments.vue';
+import MapsAppPicker from './MapsAppPicker.vue';
+import RichTextDisplay from './RichTextDisplay.vue';
+import SpotDetails from './SpotDetails.vue';
+import FileAttachments from './FileAttachments.vue';
+import LinkedDiaryPills from './LinkedDiaryPills.vue';
+import Accordion from './primitives/Accordion.vue';
+import Badge from './primitives/Badge.vue';
+import Button from './primitives/Button.vue';
+
+const props = withDefaults(
+  defineProps<{
+    spot: Spot;
+    creatorLabel: string | null;
+    payerLabel?: string | null;
+    hasMultipleMembers?: boolean;
+    likeCount: number;
+    liked: boolean;
+    comments: CommentItem[];
+    scheduledDate: string | null;
+    accommodationDistance?: SpotAccommodationDistanceInfo | null;
+    layoverMinutes?: number | null;
+    headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+  }>(),
+  {
+    payerLabel: null,
+    hasMultipleMembers: false,
+    accommodationDistance: null,
+    layoverMinutes: null,
+    headingTag: 'h2',
+  }
+);
+
+const emit = defineEmits<{
+  (e: 'edit', spot: Spot): void;
+  (e: 'toggle-like'): void;
+  (e: 'submit-comment', content: string): void;
+  (e: 'remove-comment', id: number): void;
+  (e: 'update-comment', id: number, content: string): void;
+  (e: 'toggle-comment-like', id: number): void;
+  (e: 'show-on-map'): void;
+  (e: 'update-note', note: string): void;
+}>();
+
+const diaryStore = useDiaryStore();
+const showComments = ref(false);
+
+const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
+const hasCoordinates = computed(() => props.spot.lat != null && props.spot.lng != null);
+
+const linkedDiaryEntries = computed(() =>
+  diaryStore.entries.filter(
+    (entry) => !entry.is_draft && (entry.spot_ids ?? []).includes(props.spot.id)
+  )
+);
+</script>
+
+<template>
+  <article class="spot-detail-view">
+    <div v-if="spot.image_url" class="spot-detail-hero">
+      <img :src="imageDisplayUrl(spot.image_url)" :alt="spot.title" class="spot-detail-hero-img" />
+    </div>
+
+    <header class="spot-detail-header">
+      <div class="spot-detail-heading-group">
+        <div class="spot-detail-header-top">
+          <div class="spot-detail-title-group">
+            <component :is="headingTag" class="spot-detail-title" :title="spot.title">
+              {{ spot.title }}
+            </component>
+            <CategoryChip :category="spot.category" :icon-only="false" />
+            <SpotLocationBadge
+              v-if="!hasCoordinates"
+              :spot="spot"
+              :expanded="true"
+              @edit="emit('edit', spot)"
+            />
+            <PendingSyncBadge v-if="spot._pending" />
+          </div>
+
+          <EditButton
+            size="md"
+            shape="squircle"
+            variant="ghost"
+            class="spot-edit-btn"
+            @click="emit('edit', spot)"
+          />
+        </div>
+
+        <div v-if="creatorLabel || layoverMinutes != null" class="spot-detail-meta-row">
+          <span v-if="creatorLabel" class="spot-detail-author">Von {{ creatorLabel }}</span>
+          <Badge
+            v-if="layoverMinutes != null"
+            variant="default"
+            size="sm"
+            class="spot-layover-badge"
+            :title="`Umsteigezeit an dieser Station: ${formatTravelDuration(layoverMinutes)}`"
+          >
+            <AppIcon :icon="ACTION_ICONS.duration" :size="12" group="actions" />
+            <span class="spot-layover-text"
+              >{{ formatTravelDuration(layoverMinutes) }} Umstieg</span
+            >
+          </Badge>
+        </div>
+      </div>
+
+      <div class="spot-detail-header-controls">
+        <div v-if="!isAccommodation" class="spot-detail-status">
+          <SpotDoneStatus :spot="spot" :scheduled-date="scheduledDate" :expanded="true" />
+        </div>
+
+        <SocialRow
+          :readonly="false"
+          :like-count="likeCount"
+          :liked="liked"
+          :comment-count="comments.length"
+          :comments-open="showComments"
+          @toggle-like="emit('toggle-like')"
+          @toggle-comments="showComments = !showComments"
+        />
+      </div>
+    </header>
+
+    <Accordion class="spot-detail-comments-accordion" :expanded="showComments">
+      <Comments
+        :comments="comments"
+        @submit="(content) => emit('submit-comment', content)"
+        @remove="(id) => emit('remove-comment', id)"
+        @update="(id, content) => emit('update-comment', id, content)"
+        @toggle-like="(id) => emit('toggle-comment-like', id)"
+      />
+    </Accordion>
+
+    <div v-if="hasCoordinates" class="map-actions">
+      <Button
+        variant="tonal"
+        size="sm"
+        class="show-on-map-btn"
+        aria-label="Auf Karte anzeigen"
+        title="Auf Karte anzeigen"
+        @click="emit('show-on-map')"
+      >
+        <AppIcon :icon="FORM_FIELD_ICONS.maps" :size="14" group="formFields" />
+        <span class="btn-label">Auf Karte anzeigen</span>
+      </Button>
+      <MapsAppPicker
+        :lat="spot.lat!"
+        :lng="spot.lng!"
+        :title="spot.title"
+        :maps-link="spot.maps_link"
+      />
+    </div>
+    <div v-else class="map-actions map-actions--missing">
+      <Button
+        variant="tonal"
+        size="sm"
+        class="set-location-btn"
+        aria-label="Standort festlegen"
+        title="Standort jetzt im Bearbeiten-Dialog festlegen"
+        @click="emit('edit', spot)"
+      >
+        <AppIcon
+          :icon="ACTION_ICONS.mapPinExclamation"
+          :size="14"
+          group="actions"
+          class="map-action-warning-icon"
+        />
+        <span class="btn-label">Standort festlegen</span>
+      </Button>
+    </div>
+
+    <div v-if="spot.note" class="spot-detail-note-wrap">
+      <RichTextDisplay
+        class="spot-detail-note"
+        :content="spot.note"
+        :format="spot.note_format"
+        interactive
+        @update:content="(html) => emit('update-note', html)"
+      />
+    </div>
+
+    <SpotDetails
+      :spot="spot"
+      :is-accommodation="isAccommodation"
+      :payer-label="payerLabel"
+      :has-multiple-members="hasMultipleMembers"
+      :accommodation-distance="accommodationDistance"
+    />
+
+    <FileAttachments
+      class="spot-detail-attachments"
+      domain="spots"
+      :entity-id="spot.id"
+      :editable="false"
+    />
+
+    <LinkedDiaryPills v-if="linkedDiaryEntries.length" :entries="linkedDiaryEntries" />
+  </article>
+</template>
+
+<style scoped lang="scss">
+.spot-detail-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-lg) 0 0;
+  min-width: 0;
+}
+
+.spot-detail-hero {
+  border-radius: var(--radius-md-squircle);
+  corner-shape: squircle;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-sunken);
+}
+
+.spot-detail-hero-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 220px;
+  object-fit: cover;
+}
+
+.spot-detail-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding-bottom: var(--space-lg);
+  @include divider-engraved('bottom');
+}
+
+.spot-detail-heading-group {
+  --spot-meta-row-height: 1.25rem;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.spot-detail-header-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.spot-detail-title-group {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.spot-detail-title-group :deep(.category-chip) {
+  max-width: 100%;
+}
+
+.spot-detail-title {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  line-height: var(--line-height-snug);
+  color: var(--color-text);
+  overflow-wrap: break-word;
+}
+
+.spot-edit-btn {
+  flex-shrink: 0;
+}
+
+.spot-detail-meta-row {
+  display: flex;
+  align-items: safe center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-md);
+  min-width: 0;
+  min-height: var(--spot-meta-row-height);
+  font-size: var(--font-size-sm);
+  line-height: var(--spot-meta-row-height);
+  color: var(--color-text-muted);
+}
+
+.spot-detail-author {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.spot-layover-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+}
+
+.spot-layover-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spot-detail-header-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.spot-detail-header-controls > :deep(.social-row) {
+  margin-left: auto;
+}
+
+.spot-detail-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.spot-detail-comments-accordion {
+  margin-top: calc(-1 * var(--space-lg));
+}
+
+.spot-detail-comments-accordion.is-expanded {
+  margin-top: 0;
+}
+
+.spot-detail-comments-accordion :deep(.comments) {
+  margin-top: 0;
+  padding-top: 0;
+  padding-bottom: var(--space-lg);
+  border-top: none;
+  box-shadow: none;
+  @include divider-engraved('bottom');
+}
+
+.map-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.map-action-warning-icon {
+  color: var(--color-warning);
+}
+
+.spot-detail-note-wrap {
+  min-width: 0;
+}
+
+.spot-detail-note {
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+  color: var(--color-text);
+}
+</style>

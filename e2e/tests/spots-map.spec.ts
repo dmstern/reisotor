@@ -131,13 +131,14 @@ test.describe('Spots-Karte: Kategorie-Filter wird zuverlässig auf die Marker an
     const card = page.locator('.spot-card', { hasText: `Spot ${marker}` });
     await expect(card).toBeVisible();
 
-    // Aufklappen der Card
+    // Detailansicht öffnen
     await card.click();
-    await expect(card).toHaveClass(/expanded/);
+    const detail = page.locator('.spot-detail-view');
+    await expect(detail).toBeVisible();
 
     // Buttons in .map-actions prüfen: beide müssen einheitlich hoch sein (#audit)
-    const showOnMapBtn = card.getByRole('button', { name: 'Auf Karte anzeigen' });
-    const mapsBtn = card.getByRole('button', { name: 'In Maps-App öffnen' });
+    const showOnMapBtn = detail.getByRole('button', { name: 'Auf Karte anzeigen' });
+    const mapsBtn = detail.getByRole('button', { name: 'In Maps-App öffnen' });
     await expect(showOnMapBtn).toBeVisible();
     await expect(mapsBtn).toBeVisible();
 

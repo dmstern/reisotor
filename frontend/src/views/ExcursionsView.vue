@@ -24,6 +24,7 @@ import { useTracksStore } from '../stores/tracks';
 import { useIsDesktop } from '../composables/useIsDesktop';
 import { hashHighlightId } from '../utils/hashHighlight';
 import SpotCard from '../components/SpotCard.vue';
+import SpotDetailView from '../components/SpotDetailView.vue';
 import ExcursionCard from '../components/ExcursionCard.vue';
 import TourDetailView from '../components/TourDetailView.vue';
 import SegmentedToggle from '../components/SegmentedToggle.vue';
@@ -184,6 +185,8 @@ const searchPlaceholder = computed(() => SEARCH_PLACEHOLDER_BY_MODE[groupMode.va
 
 const selectedExcursionId = ref<number | null>(null);
 const tourDetailScreenEl = ref<HTMLElement | null>(null);
+const selectedSpotId = ref<number | null>(null);
+const spotDetailScreenEl = ref<HTMLElement | null>(null);
 
 const selectedExcursion = computed(() =>
   selectedExcursionId.value != null
@@ -191,14 +194,32 @@ const selectedExcursion = computed(() =>
     : null
 );
 
-const isTourDetailOpen = computed(
-  () => groupMode.value === 'tours' && selectedExcursion.value != null
+const selectedSpot = computed(() =>
+  selectedSpotId.value != null
+    ? (spotsStore.spots.find((spot) => spot.id === selectedSpotId.value) ?? null)
+    : null
 );
+
+const isSpotDetailOpen = computed(() => selectedSpot.value != null);
+
+const isTourDetailOpen = computed(
+  () => !isSpotDetailOpen.value && groupMode.value === 'tours' && selectedExcursion.value != null
+);
+
+const isDetailOpen = computed(() => isSpotDetailOpen.value || isTourDetailOpen.value);
+
+const detailBackLabel = computed(() => {
+  if (isSpotDetailOpen.value) {
+    return selectedExcursion.value != null ? 'Zurück zur Tour' : 'Alle Spots';
+  }
+
+  return 'Alle Touren';
+});
 
 const canShowSearch = computed(
   () =>
     groupMode.value !== 'tracks' &&
-    !isTourDetailOpen.value &&
+    !isDetailOpen.value &&
     (filterCategoryOptions.value.length > 0 || excursionsStore.excursions.length > 0)
 );
 
@@ -684,9 +705,11 @@ function onAddButtonClick() {
   }
 }
 
-// Card Expansion & Map Cross-Focus Orchestration
-const expandedSpotId = ref<number | null>(null);
+// Detail Drill-Down & Map Cross-Focus Orchestration
 let savedTourListScrollTop = 0;
+let savedSpotListScrollTop = 0;
+let savedTourDetailScrollTop = 0;
+let lastTransitionSource: 'list' | 'tour' | 'spot' = 'list';
 
 const selectedExcursionStationItems = computed(() => {
   const excursion = selectedExcursion.value;
@@ -709,7 +732,24 @@ const selectedExcursionStationItems = computed(() => {
   return items;
 });
 
-let spotOpenSequenceToken = 0;
+const selectedSpotLayoverMinutes = computed(() => {
+  const excursion = selectedExcursion.value;
+  const spot = selectedSpot.value;
+
+  if (!excursion || !spot) {
+    return null;
+  }
+
+  const items = selectedExcursionStationItems.value;
+  const idx = items.findIndex((item) => item.spot.id === spot.id);
+
+  if (idx <= 0 || idx >= items.length - 1) {
+    return null;
+  }
+
+  return getTourLayover(excursion, items, idx);
+});
+
 const TOUR_LINE_SETTLE_DELAY_MS = 320;
 const TOUR_LINE_FINAL_DELAY_MS = 420;
 let tourLineTimeouts: ReturnType<typeof setTimeout>[] = [];
@@ -724,6 +764,7 @@ function clearTourLineTimeouts() {
 
 const tourViewTransitionName = ref<'tour-drill-forward' | 'tour-drill-back' | ''>('');
 let pendingDetailFocusExcursionId: number | null = null;
+let pendingDetailFocusSpotId: number | null = null;
 
 watch(selectedExcursionId, (newId, oldId) => {
   clearTourLineTimeouts();
@@ -733,7 +774,12 @@ watch(selectedExcursionId, (newId, oldId) => {
     excursionsStore.lastViewedExcursionId = newId;
   }
 
-  if (newId != null && oldId == null && groupMode.value === 'tours') {
+  if (
+    newId != null &&
+    oldId == null &&
+    selectedSpotId.value == null &&
+    groupMode.value === 'tours'
+  ) {
     tourViewTransitionName.value = 'tour-drill-forward';
   }
 
@@ -748,7 +794,7 @@ watch(selectedExcursionId, (newId, oldId) => {
   );
 });
 
-function parseRouteExcursionId(param: unknown): number | null {
+function parseRouteId(param: unknown): number | null {
   const raw = Array.isArray(param) ? param[0] : param;
 
   if (raw == null || raw === '') {
@@ -759,63 +805,137 @@ function parseRouteExcursionId(param: unknown): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-function syncTourDetailRoute(excursionId: number | null, mode: 'push' | 'replace' = 'push') {
-  const currentRouteId = parseRouteExcursionId(route.params.excursionId);
+function syncDetailRoute(
+  target: { excursionId: number | null; spotId: number | null },
+  mode: 'push' | 'replace' = 'push'
+) {
+  const currentExcursionId = parseRouteId(route.params.excursionId);
+  const currentSpotId = parseRouteId(route.params.spotId);
+  const targetTripId = route.params.tripId ? String(route.params.tripId) : String(tripId);
 
-  if (currentRouteId === excursionId) {
+  if (target.excursionId != null && target.spotId != null) {
+    if (
+      route.name === 'excursion-spot-detail' &&
+      currentExcursionId === target.excursionId &&
+      currentSpotId === target.spotId
+    ) {
+      return;
+    }
+
+    void router[mode]({
+      name: 'excursion-spot-detail',
+      params: {
+        tripId: targetTripId,
+        excursionId: String(target.excursionId),
+        spotId: String(target.spotId),
+      },
+      query: route.query,
+    });
     return;
   }
 
-  const targetTripId = route.params.tripId ? String(route.params.tripId) : String(tripId);
-  const params: Record<string, string> = {
-    tripId: targetTripId,
-    excursionId: excursionId != null ? String(excursionId) : '',
-  };
+  if (target.spotId != null) {
+    if (
+      route.name === 'spot-detail' &&
+      currentExcursionId == null &&
+      currentSpotId === target.spotId
+    ) {
+      return;
+    }
+
+    void router[mode]({
+      name: 'spot-detail',
+      params: {
+        tripId: targetTripId,
+        spotId: String(target.spotId),
+      },
+      query: route.query,
+    });
+    return;
+  }
+
+  if (
+    route.name === 'excursions' &&
+    currentExcursionId === target.excursionId &&
+    currentSpotId == null
+  ) {
+    return;
+  }
 
   void router[mode]({
     name: 'excursions',
-    params,
+    params: {
+      tripId: targetTripId,
+      excursionId: target.excursionId != null ? String(target.excursionId) : '',
+    },
     query: route.query,
   });
 }
 
 watch(
-  () => route.params.excursionId,
-  (newParam, oldParam) => {
-    const routeId = parseRouteExcursionId(newParam);
+  () => [route.params.excursionId, route.params.spotId] as const,
+  ([newExcParam, newSpotParam], oldParams) => {
+    const routeExcursionId = parseRouteId(newExcParam);
+    const routeSpotId = parseRouteId(newSpotParam);
+    const isInitialCall = oldParams === undefined;
 
-    if (routeId != null) {
-      if (groupMode.value !== 'tours') {
-        groupMode.value = 'tours';
-      }
-
-      if (selectedExcursionId.value !== routeId) {
-        if (selectedExcursionId.value == null && spotsColBodyEl.value) {
-          savedTourListScrollTop = spotsColBodyEl.value.scrollTop;
-        }
-
-        if (oldParam !== undefined) {
-          tourViewTransitionName.value = 'tour-drill-forward';
-        }
-
-        selectedExcursionId.value = routeId;
-        expandedSpotId.value = null;
-      }
-
-      return;
+    if (routeExcursionId != null && groupMode.value !== 'tours') {
+      groupMode.value = 'tours';
+    } else if (routeSpotId != null && routeExcursionId == null && groupMode.value !== 'category') {
+      groupMode.value = 'category';
     }
 
-    if (selectedExcursionId.value == null) {
-      return;
+    const prevSpotId = selectedSpotId.value;
+    const prevExcursionId = selectedExcursionId.value;
+
+    if (!isInitialCall) {
+      const prevDepth = (prevExcursionId != null ? 1 : 0) + (prevSpotId != null ? 1 : 0);
+      const nextDepth = (routeExcursionId != null ? 1 : 0) + (routeSpotId != null ? 1 : 0);
+
+      if (prevSpotId != null && routeSpotId != null && prevSpotId !== routeSpotId) {
+        tourViewTransitionName.value = '';
+      } else if (nextDepth > prevDepth) {
+        tourViewTransitionName.value = 'tour-drill-forward';
+      } else if (nextDepth < prevDepth) {
+        tourViewTransitionName.value = 'tour-drill-back';
+      }
     }
 
-    const closingId = selectedExcursionId.value;
-    tourViewTransitionName.value = groupMode.value === 'tours' ? 'tour-drill-back' : '';
-    selectedExcursionId.value = null;
-    expandedSpotId.value = null;
+    if (prevSpotId == null && routeSpotId != null && spotsColBodyEl.value) {
+      if (routeExcursionId != null && prevExcursionId === routeExcursionId) {
+        savedTourDetailScrollTop = spotsColBodyEl.value.scrollTop;
+      } else {
+        savedSpotListScrollTop = spotsColBodyEl.value.scrollTop;
+      }
+    } else if (prevExcursionId == null && routeExcursionId != null && spotsColBodyEl.value) {
+      savedTourListScrollTop = spotsColBodyEl.value.scrollTop;
+    }
 
-    if (drawers.mapFocusExcursionId === closingId) {
-      drawers.mapFocusExcursionId = null;
+    if (prevSpotId != null && routeSpotId == null) {
+      lastTransitionSource = 'spot';
+    } else if (prevExcursionId == null && routeExcursionId != null) {
+      lastTransitionSource = 'list';
+    }
+
+    if (selectedExcursionId.value !== routeExcursionId) {
+      const closingExcId = selectedExcursionId.value;
+      selectedExcursionId.value = routeExcursionId;
+
+      if (closingExcId != null && drawers.mapFocusExcursionId === closingExcId) {
+        drawers.mapFocusExcursionId = null;
+      }
+    }
+
+    if (selectedSpotId.value !== routeSpotId) {
+      const closingSpotId = selectedSpotId.value;
+      selectedSpotId.value = routeSpotId;
+
+      if (routeSpotId != null) {
+        spotsStore.lastViewedSpotId = routeSpotId;
+        pendingDetailFocusSpotId = routeSpotId;
+      } else if (closingSpotId != null && drawers.mapFocusKey === `spot-${closingSpotId}`) {
+        drawers.mapFocusKey = null;
+      }
     }
   },
   { immediate: true }
@@ -835,14 +955,31 @@ watch(
     }
 
     selectedExcursionId.value = null;
-    expandedSpotId.value = null;
     excursionsStore.lastViewedExcursionId = null;
 
     if (drawers.mapFocusExcursionId === id) {
       drawers.mapFocusExcursionId = null;
     }
 
-    syncTourDetailRoute(null, 'replace');
+    syncDetailRoute({ excursionId: null, spotId: selectedSpotId.value }, 'replace');
+  }
+);
+
+watch(
+  () => [selectedSpotId.value, selectedSpot.value, loading.value, spotsStore.loaded] as const,
+  ([id, spot, isLoading, isLoaded]) => {
+    if (id == null || spot != null || isLoading || !isLoaded) {
+      return;
+    }
+
+    selectedSpotId.value = null;
+    spotsStore.lastViewedSpotId = null;
+
+    if (drawers.mapFocusKey === `spot-${id}`) {
+      drawers.mapFocusKey = null;
+    }
+
+    syncDetailRoute({ excursionId: selectedExcursionId.value, spotId: null }, 'replace');
   }
 );
 
@@ -862,18 +999,27 @@ watch(groupMode, (newMode) => {
 
   if (newMode !== 'tours' && selectedExcursionId.value != null) {
     selectedExcursionId.value = null;
-    expandedSpotId.value = null;
   }
 
-  if (newMode !== 'tours' && parseRouteExcursionId(route.params.excursionId) != null) {
-    syncTourDetailRoute(null, 'replace');
+  if (newMode !== 'category' && selectedSpotId.value != null && selectedExcursionId.value == null) {
+    selectedSpotId.value = null;
+    spotsStore.lastViewedSpotId = null;
+  }
+
+  if (
+    (newMode !== 'tours' && parseRouteId(route.params.excursionId) != null) ||
+    (newMode !== 'category' &&
+      parseRouteId(route.params.spotId) != null &&
+      parseRouteId(route.params.excursionId) == null)
+  ) {
+    syncDetailRoute({ excursionId: null, spotId: null }, 'replace');
   }
 });
 
 function focusLastViewedExcursionCard() {
   const excursionId = excursionsStore.lastViewedExcursionId;
 
-  if (excursionId == null || isTourDetailOpen.value || groupMode.value !== 'tours') {
+  if (excursionId == null || isDetailOpen.value || groupMode.value !== 'tours') {
     return;
   }
 
@@ -891,8 +1037,52 @@ function focusLastViewedExcursionCard() {
   }
 }
 
+function focusLastViewedSpotCard() {
+  const spotId = spotsStore.lastViewedSpotId;
+
+  if (spotId == null || isSpotDetailOpen.value) {
+    return;
+  }
+
+  if (!isTourDetailOpen.value && groupMode.value !== 'category') {
+    return;
+  }
+
+  const cardEl = getSpotElement(spotId, selectedExcursionId.value);
+
+  if (!cardEl) {
+    return;
+  }
+
+  spotsStore.lastViewedSpotId = null;
+  cardEl.focus({ preventScroll: true });
+
+  if (!isCardWellVisibleInBody(cardEl)) {
+    void scrollToSpot(cardEl);
+  }
+}
+
 const TOUR_DETAIL_FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+function focusFirstElementInDetail(container: HTMLElement | null) {
+  if (!container) {
+    return false;
+  }
+
+  if (document.activeElement && container.contains(document.activeElement)) {
+    return true;
+  }
+
+  const firstFocusable = container.querySelector<HTMLElement>(TOUR_DETAIL_FOCUSABLE_SELECTOR);
+
+  if (firstFocusable) {
+    firstFocusable.focus({ preventScroll: true });
+    return true;
+  }
+
+  return false;
+}
 
 function focusFirstElementInTourDetail() {
   if (
@@ -903,39 +1093,51 @@ function focusFirstElementInTourDetail() {
     return;
   }
 
-  const container = tourDetailScreenEl.value;
+  if (focusFirstElementInDetail(tourDetailScreenEl.value)) {
+    pendingDetailFocusExcursionId = null;
+  }
+}
 
-  if (!container) {
+function focusFirstElementInSpotDetail() {
+  if (
+    !isSpotDetailOpen.value ||
+    selectedSpotId.value == null ||
+    pendingDetailFocusSpotId !== selectedSpotId.value
+  ) {
     return;
   }
 
-  if (document.activeElement && container.contains(document.activeElement)) {
-    pendingDetailFocusExcursionId = null;
-    return;
-  }
-
-  const firstFocusable = container.querySelector<HTMLElement>(TOUR_DETAIL_FOCUSABLE_SELECTOR);
-
-  if (firstFocusable) {
-    pendingDetailFocusExcursionId = null;
-    firstFocusable.focus({ preventScroll: true });
+  if (focusFirstElementInDetail(spotDetailScreenEl.value)) {
+    pendingDetailFocusSpotId = null;
   }
 }
 
 watch(
-  () => [loading.value, isTourDetailOpen.value, groupMode.value] as const,
-  ([isLoading, detailOpen, mode]) => {
-    if (isLoading || mode !== 'tours') {
+  () => [loading.value, isSpotDetailOpen.value, isTourDetailOpen.value, groupMode.value] as const,
+  ([isLoading, spotOpen, tourOpen, mode]) => {
+    if (isLoading) {
       return;
     }
 
-    if (detailOpen) {
-      focusFirstElementInTourDetail();
+    if (spotOpen) {
+      focusFirstElementInSpotDetail();
       return;
     }
 
-    if (excursionsStore.lastViewedExcursionId != null) {
+    if (tourOpen && mode === 'tours') {
+      if (lastTransitionSource === 'spot') {
+        focusLastViewedSpotCard();
+      } else {
+        focusFirstElementInTourDetail();
+      }
+
+      return;
+    }
+
+    if (mode === 'tours' && excursionsStore.lastViewedExcursionId != null) {
       focusLastViewedExcursionCard();
+    } else if (mode === 'category' && spotsStore.lastViewedSpotId != null) {
+      focusLastViewedSpotCard();
     }
   },
   { flush: 'post' }
@@ -946,27 +1148,60 @@ function onTourViewEnter() {
     return;
   }
 
-  if (isTourDetailOpen.value && selectedExcursionId.value != null) {
+  if (isSpotDetailOpen.value) {
     spotsColBodyEl.value.scrollTop = 0;
-    nextTick(focusFirstElementInTourDetail);
+    nextTick(focusFirstElementInSpotDetail);
     return;
   }
 
-  spotsColBodyEl.value.scrollTop = savedTourListScrollTop;
-  nextTick(focusLastViewedExcursionCard);
+  if (isTourDetailOpen.value && selectedExcursionId.value != null) {
+    if (lastTransitionSource === 'spot') {
+      spotsColBodyEl.value.scrollTop = savedTourDetailScrollTop;
+      nextTick(focusLastViewedSpotCard);
+    } else {
+      spotsColBodyEl.value.scrollTop = 0;
+      nextTick(focusFirstElementInTourDetail);
+    }
+
+    return;
+  }
+
+  spotsColBodyEl.value.scrollTop =
+    groupMode.value === 'tours' ? savedTourListScrollTop : savedSpotListScrollTop;
+  nextTick(() => {
+    if (groupMode.value === 'tours') {
+      focusLastViewedExcursionCard();
+    } else {
+      focusLastViewedSpotCard();
+    }
+  });
 }
 
 function onTourViewAfterEnter() {
-  if (isTourDetailOpen.value && selectedExcursionId.value != null) {
-    recomputeTourLine(selectedExcursionId.value);
-    focusFirstElementInTourDetail();
+  if (isSpotDetailOpen.value) {
+    focusFirstElementInSpotDetail();
     return;
   }
 
-  focusLastViewedExcursionCard();
+  if (isTourDetailOpen.value && selectedExcursionId.value != null) {
+    recomputeTourLine(selectedExcursionId.value);
 
-  if (excursionsStore.lastViewedExcursionId != null) {
+    if (lastTransitionSource === 'spot') {
+      focusLastViewedSpotCard();
+      spotsStore.lastViewedSpotId = null;
+    } else {
+      focusFirstElementInTourDetail();
+    }
+
+    return;
+  }
+
+  if (groupMode.value === 'tours') {
+    focusLastViewedExcursionCard();
     excursionsStore.lastViewedExcursionId = null;
+  } else {
+    focusLastViewedSpotCard();
+    spotsStore.lastViewedSpotId = null;
   }
 }
 
@@ -983,10 +1218,11 @@ async function openTourDetail(excursionId: number) {
     savedTourListScrollTop = spotsColBodyEl.value.scrollTop;
   }
 
+  lastTransitionSource = 'list';
   tourViewTransitionName.value = 'tour-drill-forward';
+  selectedSpotId.value = null;
   selectedExcursionId.value = excursionId;
-  expandedSpotId.value = null;
-  syncTourDetailRoute(excursionId, 'push');
+  syncDetailRoute({ excursionId, spotId: null }, 'push');
 
   await nextTick();
   recomputeTourLine(excursionId);
@@ -994,134 +1230,90 @@ async function openTourDetail(excursionId: number) {
 
 async function closeTourDetail() {
   const closingId = selectedExcursionId.value;
+  lastTransitionSource = 'tour';
   tourViewTransitionName.value = 'tour-drill-back';
+  selectedSpotId.value = null;
   selectedExcursionId.value = null;
-  expandedSpotId.value = null;
 
   if (closingId != null && drawers.mapFocusExcursionId === closingId) {
     drawers.mapFocusExcursionId = null;
   }
 
-  syncTourDetailRoute(null, 'push');
+  syncDetailRoute({ excursionId: null, spotId: null }, 'push');
 
   await nextTick();
 }
 
-let lastActiveSpotEl: HTMLElement | null = null;
+async function openSpotDetail(
+  spotId: number,
+  options?: { excursionId?: number | null; replace?: boolean }
+) {
+  const targetExcursionId = options?.excursionId !== undefined ? options.excursionId : null;
 
-async function openSpotWithScroll(spotId: number, targetEl?: HTMLElement | null) {
-  const token = ++spotOpenSequenceToken;
+  if (selectedSpotId.value === spotId && selectedExcursionId.value === targetExcursionId) {
+    return;
+  }
 
   if (drawers.mapFocusKey && drawers.mapFocusKey !== `spot-${spotId}`) {
     drawers.mapFocusKey = null;
   }
 
-  if (drawers.mapFocusExcursionId != null) {
+  if (
+    drawers.mapFocusExcursionId != null &&
+    (targetExcursionId == null || drawers.mapFocusExcursionId !== targetExcursionId)
+  ) {
     drawers.mapFocusExcursionId = null;
   }
 
-  const previousSpotId = expandedSpotId.value;
-  const resolvedTarget =
-    targetEl && targetEl.isConnected ? targetEl : getSpotElement(spotId, selectedExcursionId.value);
-
-  if (previousSpotId === spotId) {
-    if (resolvedTarget && isCardWellVisibleInBody(resolvedTarget)) {
-      return;
+  if (selectedSpotId.value == null) {
+    if (targetExcursionId != null && selectedExcursionId.value === targetExcursionId) {
+      savedTourDetailScrollTop = spotsColBodyEl.value?.scrollTop ?? 0;
+    } else {
+      savedSpotListScrollTop = spotsColBodyEl.value?.scrollTop ?? 0;
     }
 
-    await scrollToSpot(resolvedTarget ?? spotId);
-    return;
-  }
+    tourViewTransitionName.value = 'tour-drill-forward';
+  } else {
+    tourViewTransitionName.value = '';
 
-  const prefersReduced =
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  let offsetAdjustment = 0;
-
-  if (previousSpotId != null) {
-    const prevEl =
-      lastActiveSpotEl && lastActiveSpotEl.isConnected
-        ? lastActiveSpotEl
-        : getSpotElement(previousSpotId, selectedExcursionId.value);
-    const target = resolvedTarget;
-
-    if (prevEl && target) {
-      const isPrevAbove = Boolean(
-        prevEl.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING
-      );
-
-      if (
-        isPrevAbove &&
-        target.getBoundingClientRect().top > prevEl.getBoundingClientRect().top + 10
-      ) {
-        const accordions = prevEl.querySelectorAll<HTMLElement>(
-          '.spot-accordion.is-expanded, .actions-accordion.is-expanded'
-        );
-        let accHeight = 0;
-        accordions.forEach((a) => {
-          accHeight += a.getBoundingClientRect().height;
-        });
-        const mapActions = prevEl.querySelector<HTMLElement>('.map-actions');
-        const mapActionsHeight = mapActions ? mapActions.getBoundingClientRect().height : 0;
-        const img = prevEl.querySelector<HTMLElement>('.image');
-        const imgDiff = img ? Math.max(0, img.getBoundingClientRect().height - 100) : 0;
-
-        offsetAdjustment = -(accHeight + mapActionsHeight + imgDiff);
-      }
+    if (spotsColBodyEl.value) {
+      spotsColBodyEl.value.scrollTop = 0;
     }
   }
 
-  lastActiveSpotEl = resolvedTarget;
-  expandedSpotId.value = spotId;
+  lastTransitionSource = 'spot';
+  selectedExcursionId.value = targetExcursionId;
+  selectedSpotId.value = spotId;
+  spotsStore.lastViewedSpotId = spotId;
+  pendingDetailFocusSpotId = spotId;
+  syncDetailRoute(
+    { excursionId: targetExcursionId, spotId },
+    options?.replace ? 'replace' : 'push'
+  );
+}
+
+async function closeSpotDetail() {
+  const closingSpotId = selectedSpotId.value;
+  const parentExcursionId = selectedExcursionId.value;
+  lastTransitionSource = 'spot';
+  tourViewTransitionName.value = 'tour-drill-back';
+  selectedSpotId.value = null;
+
+  if (closingSpotId != null && drawers.mapFocusKey === `spot-${closingSpotId}`) {
+    drawers.mapFocusKey = null;
+  }
+
+  syncDetailRoute({ excursionId: parentExcursionId, spotId: null }, 'push');
 
   await nextTick();
-
-  if (token !== spotOpenSequenceToken) {
-    return;
-  }
-
-  const currentTarget =
-    resolvedTarget && resolvedTarget.isConnected
-      ? resolvedTarget
-      : getSpotElement(spotId, selectedExcursionId.value);
-
-  if (currentTarget && isCardWellVisibleInBody(currentTarget, offsetAdjustment)) {
-    return;
-  }
-
-  await scrollToSpot(currentTarget ?? spotId, offsetAdjustment);
-
-  if (token !== spotOpenSequenceToken) {
-    return;
-  }
-
-  if (prefersReduced) {
-    return;
-  }
-
-  const DRAWER_TRANSITION_MS = 260;
-  await new Promise<void>((resolve) => setTimeout(resolve, DRAWER_TRANSITION_MS));
-
-  if (token !== spotOpenSequenceToken) {
-    return;
-  }
-
-  const finalTarget =
-    resolvedTarget && resolvedTarget.isConnected
-      ? resolvedTarget
-      : getSpotElement(spotId, selectedExcursionId.value);
-  await scrollToSpot(finalTarget ?? spotId, 0, 'auto');
 }
 
-function onSpotCardOpen(spot: Spot, targetEl?: HTMLElement | null) {
-  openSpotWithScroll(spot.id, targetEl);
-}
-
-function onSpotCardClose() {
-  spotOpenSequenceToken++;
-  expandedSpotId.value = null;
-  drawers.mapFocusKey = null;
-  lastActiveSpotEl = null;
+function closeActiveDetail() {
+  if (isSpotDetailOpen.value) {
+    void closeSpotDetail();
+  } else {
+    void closeTourDetail();
+  }
 }
 
 function onExcursionCardOpen(excursion: Excursion) {
@@ -1129,7 +1321,6 @@ function onExcursionCardOpen(excursion: Excursion) {
 }
 
 function onCancelProgrammaticScroll() {
-  spotOpenSequenceToken++;
   cancelProgrammaticScroll();
 }
 
@@ -1139,11 +1330,9 @@ function onSpotShowOnMap(spot: Spot) {
 
   if (isSheetOverlayMode.value) {
     nextTick(() => {
-      const el =
-        lastActiveSpotEl && lastActiveSpotEl.isConnected
-          ? lastActiveSpotEl
-          : getSpotElement(spot.id, selectedExcursionId.value);
-      scrollToSpot(el ?? spot.id);
+      if (spotsColBodyEl.value) {
+        spotsColBodyEl.value.scrollTop = 0;
+      }
     });
   }
 }
@@ -1155,20 +1344,12 @@ function onExcursionShowOnMap(excursionId: number) {
 }
 
 async function onFocusSpotFromMap(spotId: number) {
-  groupMode.value = 'category';
+  const stayInCurrentTour =
+    selectedExcursion.value != null && selectedExcursion.value.spot_ids.includes(spotId);
+  const excursionId = stayInCurrentTour ? selectedExcursion.value!.id : null;
 
-  const spot = spotsStore.spots.find((candidate) => candidate.id === spotId);
-
-  if (
-    spot &&
-    categoryFilter.value.length > 0 &&
-    !categoryFilter.value.includes(spot.category ?? 'Sonstiges')
-  ) {
-    categoryFilter.value = [];
-  }
-
-  if (searchQuery.value) {
-    searchQuery.value = '';
+  if (!stayInCurrentTour) {
+    groupMode.value = 'category';
   }
 
   if (sheetState.value === 'collapsed' || sheetState.value === 'full') {
@@ -1176,7 +1357,7 @@ async function onFocusSpotFromMap(spotId: number) {
   }
 
   await nextTick();
-  await openSpotWithScroll(spotId);
+  await openSpotDetail(spotId, { excursionId });
 }
 
 async function onFocusExcursionFromMap(excursionId: number) {
@@ -1378,8 +1559,8 @@ watch(
   }
 );
 
-function onTourDetailKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || event.defaultPrevented || !isTourDetailOpen.value) {
+function onDetailKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.defaultPrevented || !isDetailOpen.value) {
     return;
   }
 
@@ -1394,15 +1575,17 @@ function onTourDetailKeydown(event: KeyboardEvent) {
     return;
   }
 
-  closeTourDetail();
+  closeActiveDetail();
 }
 
 onMounted(async () => {
-  window.addEventListener('keydown', onTourDetailKeydown);
+  window.addEventListener('keydown', onDetailKeydown);
   applyRouteQuery();
 
-  if (parseRouteExcursionId(route.params.excursionId) != null && groupMode.value !== 'tours') {
+  if (parseRouteId(route.params.excursionId) != null && groupMode.value !== 'tours') {
     groupMode.value = 'tours';
+  } else if (parseRouteId(route.params.spotId) != null && groupMode.value !== 'category') {
+    groupMode.value = 'category';
   }
 
   filter.markSeenForGroupMode(groupMode.value);
@@ -1460,7 +1643,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', onTourDetailKeydown);
+  window.removeEventListener('keydown', onDetailKeydown);
   clearExpandSearchTimeout();
   clearTourLineTimeouts();
 
@@ -1531,12 +1714,14 @@ onUnmounted(() => {
                 </Badge>
               </button>
             </template>
-            <template v-else-if="isSheetOverlayMode && isTourDetailOpen">
+            <template v-else-if="isSheetOverlayMode && isDetailOpen">
               <div
                 class="sheet-handle"
                 role="separator"
                 aria-orientation="horizontal"
-                aria-label="Tour-Details ein-/ausklappen"
+                :aria-label="
+                  isSpotDetailOpen ? 'Spot-Details ein-/ausklappen' : 'Tour-Details ein-/ausklappen'
+                "
               >
                 <Button
                   variant="ghost"
@@ -1545,9 +1730,9 @@ onUnmounted(() => {
                   :icon="ACTION_ICONS.arrowLeft"
                   class="tour-detail-back-btn"
                   @pointerdown.stop
-                  @click="closeTourDetail"
+                  @click="closeActiveDetail"
                 >
-                  Alle Touren
+                  {{ detailBackLabel }}
                 </Button>
               </div>
             </template>
@@ -1647,7 +1832,7 @@ onUnmounted(() => {
               @click="expandAndFocusSearch"
             />
             <Button
-              v-if="sheetState !== 'collapsed' && !isTourDetailOpen"
+              v-if="sheetState !== 'collapsed' && !isDetailOpen"
               size="md"
               class="add-button"
               :class="{ recording: groupMode === 'tracks' && hasActiveRecording }"
@@ -1693,7 +1878,9 @@ onUnmounted(() => {
           ref="spotsColBodyEl"
           :style="{
             '--category-nav-clearance':
-              groupMode === 'category' && (!isSheetOverlayMode || sheetState === 'full')
+              groupMode === 'category' &&
+              !isDetailOpen &&
+              (!isSheetOverlayMode || sheetState === 'full')
                 ? `${categoryNavHeight}px`
                 : '0px',
           }"
@@ -1707,7 +1894,7 @@ onUnmounted(() => {
            Kartenausschnitt und teils die Zoom-Steuerung). Auf Desktop bleibt sie unverändert Teil
            der Karte-Spalte (Teleport dort deaktiviert), dieser Anker bleibt also leer. -->
           <div id="map-focus-dock" class="map-focus-dock"></div>
-          <div v-if="!isSheetOverlayMode && !isTourDetailOpen" class="header">
+          <div v-if="!isSheetOverlayMode && !isDetailOpen" class="header">
             <h2>
               <AnimatedText
                 :text="
@@ -1799,7 +1986,7 @@ onUnmounted(() => {
           <!-- #515: Der 3-teilige SegmentedToggle (Spots / Touren / Tracks) bekommt eine eigene Zeile
            in voller Breite, damit die größeren 40px-Buttons auch auf 320px ohne Quetschen sitzen. -->
           <SegmentedToggle
-            v-if="!isTourDetailOpen"
+            v-if="!isDetailOpen"
             v-model="groupMode"
             class="header-mode-toggle"
             :options="[
@@ -1928,26 +2115,6 @@ onUnmounted(() => {
             @created="onSpotCreated"
           />
 
-          <!-- Sticky Category Nav Bar (#144, #446) -->
-          <ExcursionCategoryNav
-            v-if="groupMode === 'category' && spotGroupBy !== 'none'"
-            :spot-groups="spotGroups"
-            :active-category="activeCategory"
-            :is-stuck="isCategoryNavStuck"
-            :underline-left="underlineLeft"
-            :underline-width="underlineWidth"
-            :can-scroll-left="canScrollNavLeft"
-            :can-scroll-right="canScrollNavRight"
-            :aria-label="spotGroupBy === 'status' ? 'Zu Status springen' : 'Zu Kategorie springen'"
-            :group-icon-color="groupIconColor"
-            :set-sentinel-ref="setCategoryNavSentinelRef"
-            :set-nav-ref="setCategoryNavRef"
-            :set-nav-item-ref="setNavItemRef"
-            @select-category="scrollToCategory"
-            @scroll-nav="scrollNavBy"
-            @update-nav-arrows="updateNavArrows"
-          />
-
           <template v-if="groupMode !== 'tracks'">
             <Transition
               :name="tourViewTransitionName || undefined"
@@ -1957,7 +2124,49 @@ onUnmounted(() => {
               @after-enter="onTourViewAfterEnter"
             >
               <div
-                v-if="isTourDetailOpen && selectedExcursion"
+                v-if="isSpotDetailOpen && selectedSpot"
+                key="spot-detail"
+                ref="spotDetailScreenEl"
+                class="tour-detail-screen spot-detail-screen"
+              >
+                <div v-if="!isSheetOverlayMode" class="tour-detail-back-bar">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    shape="squircle"
+                    :icon="ACTION_ICONS.arrowLeft"
+                    class="tour-detail-back-btn"
+                    @click="closeSpotDetail"
+                  >
+                    {{ detailBackLabel }}
+                  </Button>
+                </div>
+
+                <SpotDetailView
+                  :key="selectedSpot.id"
+                  :spot="selectedSpot"
+                  :creator-label="creatorLabel(selectedSpot.created_by)"
+                  :payer-label="creatorLabel(selectedSpot.paid_by_user_id)"
+                  :has-multiple-members="users.length > 1"
+                  :like-count="spotsStore.likeCountFor(selectedSpot.id)"
+                  :liked="spotsStore.likedByMe(selectedSpot.id, auth.user?.id)"
+                  :comments="spotCommentItemsFor(selectedSpot.id)"
+                  :scheduled-date="spotScheduledDates.get(selectedSpot.id) ?? null"
+                  :accommodation-distance="spotAccommodationDistances.get(selectedSpot.id) ?? null"
+                  :layover-minutes="selectedSpotLayoverMinutes"
+                  @edit="startEditSpot"
+                  @toggle-like="toggleSpotLike(selectedSpot.id)"
+                  @submit-comment="(content) => submitSpotComment(selectedSpot!.id, content)"
+                  @remove-comment="removeSpotComment"
+                  @update-comment="updateSpotComment"
+                  @toggle-comment-like="toggleSpotCommentLike"
+                  @show-on-map="onSpotShowOnMap(selectedSpot)"
+                  @update-note="(html) => spotsStore.updateNote(selectedSpot!.id, html)"
+                />
+              </div>
+
+              <div
+                v-else-if="isTourDetailOpen && selectedExcursion"
                 key="tour-detail"
                 ref="tourDetailScreenEl"
                 class="tour-detail-screen"
@@ -2003,10 +2212,8 @@ onUnmounted(() => {
                       :tour-line="tourLines.get(selectedExcursion.id)"
                       :cols="getTourCols(selectedExcursion.id)"
                       :rows="getTourRows(selectedExcursion, selectedExcursionStationItems)"
-                      :expanded-spot-id="expandedSpotId"
                       :highlighted-ids="highlightedSpotIds"
                       :day-focus-highlighted-ids="dayFocusSpotIds"
-                      :spot-scheduled-dates="spotScheduledDates"
                       :users="users"
                       :spot-comment-items-for="spotCommentItemsFor"
                       :get-tour-layover="getTourLayover"
@@ -2016,23 +2223,13 @@ onUnmounted(() => {
                         (fromSpot, toSpot) => openCardLegModal(selectedExcursion!, fromSpot, toSpot)
                       "
                       @edit-spot="(spot) => startEditSpot(spot.id)"
-                      @toggle-spot-like="toggleSpotLike"
-                      @submit-spot-comment="
-                        ({ spotId, content }) => submitSpotComment(spotId, content)
+                      @open-spot="
+                        (spot) => openSpotDetail(spot.id, { excursionId: selectedExcursion!.id })
                       "
-                      @remove-spot-comment="removeSpotComment"
-                      @update-spot-comment="
-                        ({ commentId, content }) => updateSpotComment(commentId, content)
-                      "
-                      @toggle-spot-comment-like="toggleSpotCommentLike"
-                      @open-spot="onSpotCardOpen"
-                      @close-spot="onSpotCardClose"
-                      @show-spot-on-map="onSpotShowOnMap"
                       @add-spot-to-tour="
                         (spotId) => onAddExistingSpotToTour(selectedExcursion!, spotId)
                       "
                       @create-spot-for-tour="onCreateSpotForTourCard(selectedExcursion!)"
-                      @update-spot-note="({ spotId, note }) => spotsStore.updateNote(spotId, note)"
                     />
                     <div v-else class="empty tour-empty-group">
                       <p class="tour-empty-text">
@@ -2064,6 +2261,27 @@ onUnmounted(() => {
               </div>
 
               <div v-else key="list-view" class="tour-list-screen">
+                <!-- Sticky Category Nav Bar (#144, #446) -->
+                <ExcursionCategoryNav
+                  v-if="groupMode === 'category' && spotGroupBy !== 'none'"
+                  :spot-groups="spotGroups"
+                  :active-category="activeCategory"
+                  :is-stuck="isCategoryNavStuck"
+                  :underline-left="underlineLeft"
+                  :underline-width="underlineWidth"
+                  :can-scroll-left="canScrollNavLeft"
+                  :can-scroll-right="canScrollNavRight"
+                  :aria-label="
+                    spotGroupBy === 'status' ? 'Zu Status springen' : 'Zu Kategorie springen'
+                  "
+                  :group-icon-color="groupIconColor"
+                  :set-sentinel-ref="setCategoryNavSentinelRef"
+                  :set-nav-ref="setCategoryNavRef"
+                  :set-nav-item-ref="setNavItemRef"
+                  @select-category="scrollToCategory"
+                  @scroll-nav="scrollNavBy"
+                  @update-nav-arrows="updateNavArrows"
+                />
                 <section
                   class="group category-group"
                   :class="{
@@ -2115,9 +2333,6 @@ onUnmounted(() => {
                           :layout="spotViewMode"
                           :highlighted="highlightedSpotIds.has(item.spot.id)"
                           :focused="dayFocusSpotIds.has(item.spot.id)"
-                          :expanded="expandedSpotId === item.spot.id"
-                          :scheduled-date="spotScheduledDates.get(item.spot.id) ?? null"
-                          :creator-label="creatorLabel(item.spot.created_by)"
                           :payer-label="creatorLabel(item.spot.paid_by_user_id)"
                           :like-count="spotsStore.likeCountFor(item.spot.id)"
                           :liked="spotsStore.likedByMe(item.spot.id, auth.user?.id)"
@@ -2127,15 +2342,7 @@ onUnmounted(() => {
                             spotAccommodationDistances.get(item.spot.id) ?? null
                           "
                           @edit="startEditSpot"
-                          @toggle-like="toggleSpotLike(item.spot.id)"
-                          @submit-comment="(content) => submitSpotComment(item.spot.id, content)"
-                          @remove-comment="removeSpotComment"
-                          @update-comment="updateSpotComment"
-                          @toggle-comment-like="toggleSpotCommentLike"
-                          @open="(spot, el) => onSpotCardOpen(spot, el)"
-                          @close="onSpotCardClose"
-                          @show-on-map="onSpotShowOnMap(item.spot)"
-                          @update-note="(html) => spotsStore.updateNote(item.spot.id, html)"
+                          @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
                         />
                       </template>
                     </TransitionGroup>
@@ -3147,9 +3354,7 @@ onUnmounted(() => {
   @include divider-engraved('bottom');
 }
 
-.cards.is-list-mode > :deep(.spot-card.is-list-item:first-child:not(.is-map-focused):not(:focus)),
-.cards.is-list-mode
-  > :deep(.spot-card.is-list-expanded + .spot-card.is-list-item:not(.is-map-focused):not(:focus)) {
+.cards.is-list-mode > :deep(.spot-card.is-list-item:first-child:not(.is-map-focused):not(:focus)) {
   @include divider-engraved('both');
 }
 
@@ -3171,32 +3376,39 @@ onUnmounted(() => {
 }
 
 .tour-drill-forward-enter-active,
-.tour-drill-forward-leave-active,
-.tour-drill-back-enter-active,
-.tour-drill-back-leave-active {
+.tour-drill-back-enter-active {
+  will-change: transform, opacity;
   transition:
-    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tour-drill-forward-leave-active,
+.tour-drill-back-leave-active {
+  will-change: transform, opacity;
+  transition:
+    opacity 120ms cubic-bezier(0.4, 0, 1, 1),
+    transform 140ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 .tour-drill-forward-enter-from {
   opacity: 0;
-  transform: translateX(16px);
+  transform: translateX(28px);
 }
 
 .tour-drill-forward-leave-to {
   opacity: 0;
-  transform: translateX(-16px);
+  transform: translateX(-28px);
 }
 
 .tour-drill-back-enter-from {
   opacity: 0;
-  transform: translateX(-16px);
+  transform: translateX(-28px);
 }
 
 .tour-drill-back-leave-to {
   opacity: 0;
-  transform: translateX(16px);
+  transform: translateX(28px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3343,28 +3555,5 @@ onUnmounted(() => {
 .tour-group-card {
   scroll-margin-top: calc(var(--space-2) + var(--category-nav-clearance));
   margin-bottom: 0;
-}
-</style>
-
-<style>
-::view-transition-group(root) {
-  animation-duration: 0s;
-}
-
-::view-transition-group(expanding-spot-card) {
-  animation-duration: 0.25s;
-}
-
-::view-transition-old(expanding-spot-card),
-::view-transition-new(expanding-spot-card) {
-  animation-duration: 0.25s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(expanding-spot-card),
-  ::view-transition-old(expanding-spot-card),
-  ::view-transition-new(expanding-spot-card) {
-    animation-duration: 0s;
-  }
 }
 </style>

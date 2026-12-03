@@ -568,7 +568,7 @@ describe('trips routes', () => {
       });
       expect(initialGet.statusCode).toBe(200);
       expect(initialGet.json()).toEqual({
-        spots_view_mode: 'cards',
+        spots_view_mode: 'list',
         spots_group_by: 'category',
         spots_sort_mode: 'date',
         spots_category_filter: [],
@@ -626,7 +626,7 @@ describe('trips routes', () => {
         headers: { cookie },
       });
       expect(otherTripGet.statusCode).toBe(200);
-      expect(otherTripGet.json().spots_view_mode).toBe('cards');
+      expect(otherTripGet.json().spots_view_mode).toBe('list');
       expect(otherTripGet.json().spots_group_by).toBe('category');
 
       // Invite second user and verify user isolation
@@ -666,7 +666,7 @@ describe('trips routes', () => {
       });
       expect(secondUserGet.statusCode).toBe(200);
       expect(secondUserGet.json()).toEqual({
-        spots_view_mode: 'cards',
+        spots_view_mode: 'list',
         spots_group_by: 'category',
         spots_sort_mode: 'date',
         spots_category_filter: [],

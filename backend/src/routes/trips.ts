@@ -85,7 +85,7 @@ const MAX_CATEGORY_FILTER_ENTRIES = 100;
 const MAX_CATEGORY_FILTER_LENGTH = 100;
 
 const DEFAULT_TRIP_USER_PREFERENCES: TripUserPreferences = {
-  spots_view_mode: 'cards',
+  spots_view_mode: 'list',
   spots_group_by: 'category',
   spots_sort_mode: 'date',
   spots_category_filter: [],

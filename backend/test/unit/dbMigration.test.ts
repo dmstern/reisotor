@@ -1121,7 +1121,7 @@ describe('todo_items.period Migration & Persistenz', () => {
       spots_tour_role_filter: string;
     };
 
-    expect(row.spots_view_mode).toBe('cards');
+    expect(row.spots_view_mode).toBe('list');
     expect(row.spots_group_by).toBe('category');
     expect(row.spots_sort_mode).toBe('date');
     expect(row.spots_category_filter).toBe('[]');
