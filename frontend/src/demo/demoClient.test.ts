@@ -511,7 +511,7 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
     }>('/trips/1/preferences');
 
     expect(initial).toEqual({
-      spots_view_mode: 'cards',
+      spots_view_mode: 'list',
       spots_group_by: 'category',
       spots_sort_mode: 'date',
       spots_category_filter: [],
@@ -522,14 +522,14 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
     const updated = await demoRequest<typeof initial>('/trips/1/preferences', {
       method: 'PUT',
       body: JSON.stringify({
-        spots_view_mode: 'list',
+        spots_view_mode: 'cards',
         spots_group_by: 'none',
         spots_status_filter: ['planned'],
       }),
     });
 
     expect(updated).toEqual({
-      spots_view_mode: 'list',
+      spots_view_mode: 'cards',
       spots_group_by: 'none',
       spots_sort_mode: 'date',
       spots_category_filter: [],

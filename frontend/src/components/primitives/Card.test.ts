@@ -42,6 +42,14 @@ describe('Card primitive', () => {
     expect(html).toContain('tabindex="0"');
   });
 
+  it('renders interactive card with buttonRole=false using tabindex=-1 and no role=button', async () => {
+    const html = await renderCard({ interactive: true, buttonRole: false }, 'Nested Interactive');
+
+    expect(html).toContain('card--interactive');
+    expect(html).not.toContain('role="button"');
+    expect(html).toContain('tabindex="-1"');
+  });
+
   it('renders expandable card with card--expandable and aria-expanded', async () => {
     const html = await renderCard({ expandable: true, expanded: true }, 'Expanded Card');
 

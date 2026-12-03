@@ -221,13 +221,7 @@ function onCardKeydown(event: KeyboardEvent) {
           v-if="hasSpotCost || hasSpotDistance || likeCount > 0 || comments.length > 0"
           class="spot-list-meta"
         >
-          <Badge
-            v-if="hasSpotCost"
-            variant="default"
-            size="sm"
-            class="spot-cost-badge"
-            :title="spotCostTooltip"
-          >
+          <span v-if="hasSpotCost" class="spot-list-meta-item" :title="spotCostTooltip">
             <AppIcon
               :icon="FORM_FIELD_ICONS.amount"
               :size="12"
@@ -235,16 +229,22 @@ function onCardKeydown(event: KeyboardEvent) {
               aria-hidden="true"
             />
             <span class="spot-cost-text">{{ formatEuroAmount(spot.amount!) }}</span>
-          </Badge>
+          </span>
 
-          <Badge
+          <span
+            v-if="hasSpotCost && hasSpotDistance && accommodationDistance"
+            class="spot-list-meta-sep"
+            aria-hidden="true"
+          >
+            ·
+          </span>
+
+          <span
             v-if="hasSpotDistance && accommodationDistance"
-            variant="default"
-            size="sm"
-            class="spot-distance-badge"
+            class="spot-list-meta-item"
             :title="spotDistanceTooltip"
           >
-            <AppIcon :icon="ACTION_ICONS.distance" :size="12" group="actions" />
+            <AppIcon :icon="ACTION_ICONS.distance" :size="12" group="actions" aria-hidden="true" />
             <span class="spot-distance-text">
               {{
                 formatSpotDistance(
@@ -270,7 +270,7 @@ function onCardKeydown(event: KeyboardEvent) {
                 }}</template
               >
             </span>
-          </Badge>
+          </span>
 
           <SocialRow
             v-if="likeCount > 0 || comments.length > 0"
@@ -711,6 +711,18 @@ function onCardKeydown(event: KeyboardEvent) {
   box-shadow: none;
 }
 
+.card.spot-card:focus,
+.spot-card:focus {
+  outline: none;
+  @include card-focus-ring;
+}
+
+.spot-card.is-list-item:focus,
+.spot-card.is-list-item.is-map-focused {
+  margin-inline: var(--space-2xs);
+  z-index: var(--z-card-elevated, 5);
+}
+
 .spot-card.is-list-item::before {
   content: '';
   position: absolute;
@@ -812,7 +824,23 @@ function onCardKeydown(event: KeyboardEvent) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+}
+
+.spot-list-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  color: var(--color-text-muted);
+  min-width: 0;
+}
+
+.spot-list-meta-sep {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  opacity: 0.6;
 }
 
 .spot-list-social {

@@ -2115,26 +2115,6 @@ onUnmounted(() => {
             @created="onSpotCreated"
           />
 
-          <!-- Sticky Category Nav Bar (#144, #446) -->
-          <ExcursionCategoryNav
-            v-if="groupMode === 'category' && spotGroupBy !== 'none' && !isDetailOpen"
-            :spot-groups="spotGroups"
-            :active-category="activeCategory"
-            :is-stuck="isCategoryNavStuck"
-            :underline-left="underlineLeft"
-            :underline-width="underlineWidth"
-            :can-scroll-left="canScrollNavLeft"
-            :can-scroll-right="canScrollNavRight"
-            :aria-label="spotGroupBy === 'status' ? 'Zu Status springen' : 'Zu Kategorie springen'"
-            :group-icon-color="groupIconColor"
-            :set-sentinel-ref="setCategoryNavSentinelRef"
-            :set-nav-ref="setCategoryNavRef"
-            :set-nav-item-ref="setNavItemRef"
-            @select-category="scrollToCategory"
-            @scroll-nav="scrollNavBy"
-            @update-nav-arrows="updateNavArrows"
-          />
-
           <template v-if="groupMode !== 'tracks'">
             <Transition
               :name="tourViewTransitionName || undefined"
@@ -2281,6 +2261,27 @@ onUnmounted(() => {
               </div>
 
               <div v-else key="list-view" class="tour-list-screen">
+                <!-- Sticky Category Nav Bar (#144, #446) -->
+                <ExcursionCategoryNav
+                  v-if="groupMode === 'category' && spotGroupBy !== 'none'"
+                  :spot-groups="spotGroups"
+                  :active-category="activeCategory"
+                  :is-stuck="isCategoryNavStuck"
+                  :underline-left="underlineLeft"
+                  :underline-width="underlineWidth"
+                  :can-scroll-left="canScrollNavLeft"
+                  :can-scroll-right="canScrollNavRight"
+                  :aria-label="
+                    spotGroupBy === 'status' ? 'Zu Status springen' : 'Zu Kategorie springen'
+                  "
+                  :group-icon-color="groupIconColor"
+                  :set-sentinel-ref="setCategoryNavSentinelRef"
+                  :set-nav-ref="setCategoryNavRef"
+                  :set-nav-item-ref="setNavItemRef"
+                  @select-category="scrollToCategory"
+                  @scroll-nav="scrollNavBy"
+                  @update-nav-arrows="updateNavArrows"
+                />
                 <section
                   class="group category-group"
                   :class="{
@@ -3375,32 +3376,39 @@ onUnmounted(() => {
 }
 
 .tour-drill-forward-enter-active,
-.tour-drill-forward-leave-active,
-.tour-drill-back-enter-active,
-.tour-drill-back-leave-active {
+.tour-drill-back-enter-active {
+  will-change: transform, opacity;
   transition:
-    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tour-drill-forward-leave-active,
+.tour-drill-back-leave-active {
+  will-change: transform, opacity;
+  transition:
+    opacity 120ms cubic-bezier(0.4, 0, 1, 1),
+    transform 140ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 .tour-drill-forward-enter-from {
   opacity: 0;
-  transform: translateX(16px);
+  transform: translateX(28px);
 }
 
 .tour-drill-forward-leave-to {
   opacity: 0;
-  transform: translateX(-16px);
+  transform: translateX(-28px);
 }
 
 .tour-drill-back-enter-from {
   opacity: 0;
-  transform: translateX(-16px);
+  transform: translateX(-28px);
 }
 
 .tour-drill-back-leave-to {
   opacity: 0;
-  transform: translateX(16px);
+  transform: translateX(28px);
 }
 
 @media (prefers-reduced-motion: reduce) {

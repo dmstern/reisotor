@@ -365,7 +365,7 @@ describe('useExcursionsFilter', () => {
       userId: 1,
     });
 
-    expect(filter.spotViewMode.value).toBe('cards');
+    expect(filter.spotViewMode.value).toBe('list');
     expect(filter.spotGroupBy.value).toBe('category');
 
     filter.spotGroupBy.value = 'status';
@@ -479,11 +479,11 @@ describe('useExcursionsFilter', () => {
     )!;
 
     await filter.loadPreferences();
-    expect(filter.spotViewMode.value).toBe('cards');
+    expect(filter.spotViewMode.value).toBe('list');
     expect(filter.spotGroupBy.value).toBe('category');
     expect(filter.sortMode.value).toBe('date');
 
-    filter.spotViewMode.value = 'list';
+    filter.spotViewMode.value = 'cards';
     await nextTick();
     // Noch innerhalb des 200ms Debounce-Fensters wird der Scope beendet (z. B. Trip-Wechsel)
     scope.stop();
@@ -492,7 +492,7 @@ describe('useExcursionsFilter', () => {
     expect(putSpy).toHaveBeenCalledTimes(1);
     expect(putSpy).toHaveBeenCalledWith(
       '/trips/11/preferences',
-      expect.objectContaining({ spots_view_mode: 'list' })
+      expect.objectContaining({ spots_view_mode: 'cards' })
     );
 
     vi.useRealTimers();

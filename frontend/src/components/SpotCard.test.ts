@@ -144,19 +144,33 @@ describe('SpotCard', () => {
     expect(zeroHtml).not.toContain('spot-cost-badge');
   });
 
-  it('renders compact list row with scrollRight chevron when layout is list', async () => {
+  it('renders compact list row with scrollRight chevron and plain-text metadata when layout is list', async () => {
     const listHtml = await mountComponent({
-      spot: mockSpot,
+      spot: { ...mockSpot, amount: 14.5, paid_by_user_id: 1 },
       likeCount: 3,
       liked: false,
       comments: [],
       layout: 'list',
+      accommodationDistance: {
+        accommodationId: 10,
+        accommodationTitle: 'Hotel Central',
+        distanceMeters: 1200,
+        durationSeconds: 900,
+        profile: 'foot-walking',
+        isFallback: false,
+      },
     });
 
     expect(listHtml).toContain('is-list-item');
+    expect(listHtml).toContain('tabindex="-1"');
     expect(listHtml).toContain('spot-list-row');
     expect(listHtml).toContain('Schloss Sanssouci');
     expect(listHtml).toContain('spot-detail-chevron');
+    expect(listHtml).toContain('spot-list-meta-item');
+    expect(listHtml).toContain('14,50\u00A0€');
+    expect(listHtml).toContain('1,2\u00A0km');
+    expect(listHtml).not.toContain('spot-distance-badge');
+    expect(listHtml).not.toContain('spot-cost-badge');
     expect(listHtml).not.toContain('spot-edit-btn');
     expect(listHtml).not.toContain('show-on-map-btn');
     expect(listHtml).not.toContain('done-toggle');

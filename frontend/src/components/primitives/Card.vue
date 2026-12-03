@@ -219,7 +219,7 @@ const isNewHighlight = computed(() => {
         : undefined
     "
     :role="expandable || (interactive && buttonRole) ? 'button' : undefined"
-    :tabindex="expandable || (interactive && buttonRole) ? 0 : undefined"
+    :tabindex="expandable || (interactive && buttonRole) ? 0 : interactive ? -1 : undefined"
     :aria-expanded="expandable ? isExpanded : undefined"
     @click="handleCardClick"
     @keydown="handleCardKeydown"
