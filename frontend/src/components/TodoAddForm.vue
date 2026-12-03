@@ -248,7 +248,7 @@ function discardDraft() {
   }
 }
 
-@container app-main (max-width: 480px) {
+@include container-app-main-down('mobile') {
   .quick-input-actions {
     width: 100%;
     margin-left: 0;
