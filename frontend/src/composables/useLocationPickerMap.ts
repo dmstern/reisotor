@@ -27,6 +27,7 @@ export interface UseLocationPickerMapOptions {
   referencePoints?: Ref<{ lat: number; lng: number; icon?: IconDef }[] | undefined>;
   isDetailsVisible: Ref<boolean>;
   hasMediaSlot: Ref<boolean>;
+  disableMobileLock?: boolean;
   onManualCoordsSet: (coords: { lat: number; lng: number }) => void;
 }
 
@@ -62,7 +63,7 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
     }
 
     const isMobile = isMobileLayout();
-    const isLockedPreview = isMobile && !isMobileMapExpanded.value;
+    const isLockedPreview = !options.disableMobileLock && isMobile && !isMobileMapExpanded.value;
 
     if (isLockedPreview) {
       map.dragging?.disable?.();
@@ -318,7 +319,8 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
 
       map.on('click', (e: leaflet.LeafletMouseEvent) => {
         const isMobile = isMobileLayout();
-        const isLockedPreview = isMobile && !isMobileMapExpanded.value;
+        const isLockedPreview =
+          !options.disableMobileLock && isMobile && !isMobileMapExpanded.value;
 
         if (isLockedPreview) {
           toggleMobileMapExpanded();
