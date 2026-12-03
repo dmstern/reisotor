@@ -24,18 +24,17 @@ const props = withDefaults(
 
 const viewportEl = ref<HTMLElement | null>(null);
 
-const { canScrollLeft, canScrollRight, updateScrollArrows, scrollBy } = useScrollArrows(
-  viewportEl,
-  {
+const { canScrollLeft, canScrollRight, updateScrollArrows, scrollBy, scrollToElement } =
+  useScrollArrows(viewportEl, {
     scrollRatio: () => props.scrollRatio,
-  }
-);
+  });
 
 defineExpose({
   viewportEl,
   canScrollLeft,
   canScrollRight,
   scrollBy,
+  scrollToElement,
   updateScrollArrows,
 });
 </script>

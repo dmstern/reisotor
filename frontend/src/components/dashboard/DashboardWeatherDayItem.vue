@@ -10,6 +10,7 @@ const props = defineProps<{
   day: DailyWeather;
   dateLabel: string;
   isPast?: boolean;
+  isToday?: boolean;
   alert?: WeatherAlert;
 }>();
 
@@ -29,9 +30,10 @@ const itemTitle = computed(() => {
 <template>
   <div
     class="weather-day clickable"
-    :class="{ past: isPast, unknown: isWeatherUnknown(day) }"
+    :class="{ past: isPast, today: isToday, unknown: isWeatherUnknown(day) }"
     role="button"
     tabindex="0"
+    :aria-current="isToday ? 'date' : undefined"
     :title="itemTitle"
     @click="$emit('click')"
     @keydown.enter.prevent="$emit('click')"
@@ -83,6 +85,24 @@ const itemTitle = computed(() => {
 
 .weather-day.past .weather-temp {
   color: var(--color-text-muted);
+}
+
+/* Heutiger Urlaubstag im Streifen (vergangen | heute | Zukunft) klar hervorheben */
+.weather-day.today {
+  background-color: var(--color-primary-tint);
+  border-color: var(--color-primary);
+}
+
+.weather-day.today .weather-date {
+  color: var(--color-primary-dark);
+  font-weight: 700;
+}
+
+@include can-hover {
+  .weather-day.today:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+    border-color: var(--color-primary);
+  }
 }
 
 .weather-date {
