@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { Period, ShoppingItem } from '../api/types';
+import type { Period, ShoppingItem, User } from '../api/types';
 import type { ShoppingFormInput } from '../composables/useShoppingList';
 import { useDraftAutosave } from '../composables/useDraftAutosave';
 import { useToast } from '../composables/useToast';
@@ -16,6 +16,7 @@ import DraftStatusBar from './DraftStatusBar.vue';
 
 const props = defineProps<{
   item: ShoppingItem | null;
+  users: User[];
   knownShops: string[];
 }>();
 
@@ -27,22 +28,28 @@ const emit = defineEmits<{
 
 const { showToast } = useToast();
 
-const editForm = ref({
+const emptyForm = () => ({
   label: '',
+  assigned_to_user_id: '' as string | number,
   link: '',
   note: '',
   shop: '',
   period: '' as Period | '',
 });
 
-const initialSnapshot = ref<{
-  label: string;
-  link: string;
-  note: string;
-  shop: string;
-  period: Period | '';
-} | null>(null);
+function formValuesFromItem(item: ShoppingItem) {
+  return {
+    label: item.label,
+    assigned_to_user_id: item.assigned_to_user_id != null ? String(item.assigned_to_user_id) : '',
+    link: item.link ?? '',
+    note: item.note ?? '',
+    shop: item.shop ?? '',
+    period: (item.period as Period | '') ?? '',
+  };
+}
 
+const editForm = ref(emptyForm());
+const initialSnapshot = ref<ReturnType<typeof emptyForm> | null>(null);
 const editLabelTouched = ref(false);
 
 watch(
@@ -51,13 +58,7 @@ watch(
     editLabelTouched.value = false;
 
     if (newItem) {
-      const initial = {
-        label: newItem.label,
-        link: newItem.link ?? '',
-        note: newItem.note ?? '',
-        shop: newItem.shop ?? '',
-        period: (newItem.period as Period | '') ?? '',
-      };
+      const initial = formValuesFromItem(newItem);
       editForm.value = { ...initial };
       initialSnapshot.value = initial;
     } else {
@@ -70,6 +71,11 @@ watch(
 const isLabelModified = computed(
   () => initialSnapshot.value !== null && editForm.value.label !== initialSnapshot.value.label
 );
+const isBuyerModified = computed(
+  () =>
+    initialSnapshot.value !== null &&
+    String(editForm.value.assigned_to_user_id) !== String(initialSnapshot.value.assigned_to_user_id)
+);
 const isShopModified = computed(
   () => initialSnapshot.value !== null && editForm.value.shop !== initialSnapshot.value.shop
 );
@@ -81,6 +87,11 @@ const isLinkModified = computed(
 );
 const isNoteModified = computed(
   () => initialSnapshot.value !== null && editForm.value.note !== initialSnapshot.value.note
+);
+const isFormerBuyer = computed(
+  () =>
+    props.item?.assigned_to_user_id != null &&
+    !props.users.some((candidate) => candidate.id === props.item?.assigned_to_user_id)
 );
 
 const editDraft = useDraftAutosave(
@@ -104,7 +115,9 @@ function handleSubmit() {
     props.item.id,
     {
       label: editForm.value.label.trim(),
-      assigned_to_user_id: props.item.assigned_to_user_id,
+      assigned_to_user_id: editForm.value.assigned_to_user_id
+        ? Number(editForm.value.assigned_to_user_id)
+        : null,
       link: editForm.value.link || undefined,
       note: editForm.value.note || undefined,
       shop: editForm.value.shop || undefined,
@@ -127,13 +140,7 @@ function discardDraft() {
     return;
   }
 
-  editForm.value = {
-    label: props.item.label,
-    link: props.item.link ?? '',
-    note: props.item.note ?? '',
-    shop: props.item.shop ?? '',
-    period: (props.item.period as Period | '') ?? '',
-  };
+  editForm.value = formValuesFromItem(props.item);
   editDraft.clear();
   showToast({ message: 'Änderungen verworfen.', type: 'info' });
 }
@@ -192,6 +199,24 @@ function handleDelete() {
           placeholder="Shop/Laden"
           :modified="modified"
         />
+      </FormField>
+
+      <FormField
+        v-if="users.length > 1 || isFormerBuyer"
+        icon="person"
+        label="Einkäufer:in"
+        :modified="isBuyerModified"
+        v-slot="{ id, modified }"
+      >
+        <Select :id="id" v-model="editForm.assigned_to_user_id" :modified="modified">
+          <option value="">Kein:e Einkäufer:in</option>
+          <option v-if="isFormerBuyer" :value="String(item!.assigned_to_user_id)">
+            👤 Ehemaliges Mitglied
+          </option>
+          <option v-for="u in users" :key="u.id" :value="String(u.id)">
+            {{ u.avatar }} {{ u.username }}
+          </option>
+        </Select>
       </FormField>
 
       <FormField
