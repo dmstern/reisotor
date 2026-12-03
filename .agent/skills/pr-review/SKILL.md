@@ -30,10 +30,10 @@ Das System bildet die vier Fragen bei parallelen PRs orthogonal ab:
 
 ### 2. Manueller Test (exklusiv untereinander, entfällt wenn Test n/a)
 
-| Label                         | Bedeutung            | Wann setzen?                                                                                 |
-| :---------------------------- | :------------------- | :------------------------------------------------------------------------------------------- |
-| `🧪️ review:needs-manual-test` | Manueller Test offen | Bei sichtbaren UI-/UX-/API-/Verhaltensänderungen, solange noch nicht manuell getestet wurde. |
-| `✅️ review:manually-tested`   | Manuell getestet     | Sobald ein manueller/visueller Test erfolgreich bestätigt wurde.                             |
+| Label                         | Bedeutung            | Wann setzen?                                                                                                                                                                                        |
+| :---------------------------- | :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `🧪️ review:needs-manual-test` | Manueller Test offen | Pflicht direkt bei PR-Erstellung für UI-Änderungen (`frontend/src/**/*.{vue,scss,css}`) sowie im Review für sichtbare UI-/UX-/API-/Verhaltensänderungen, solange noch nicht manuell getestet wurde. |
+| `✅️ review:manually-tested`   | Manuell getestet     | Sobald ein manueller/visueller Test erfolgreich bestätigt wurde.                                                                                                                                    |
 
 ### 3. Abstimmung & Merge-Freigabe (Merk-Flags)
 

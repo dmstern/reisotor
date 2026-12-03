@@ -19,10 +19,10 @@ Dieses Dokument beschreibt das systematische Code-Review- und Status-System für
 
 ### Manueller Test (exklusiv untereinander; entfällt wenn Test n/a)
 
-| Label                         | Bedeutung            | Wann wird es gesetzt?                                                                 |
-| :---------------------------- | :------------------- | :------------------------------------------------------------------------------------ |
-| `🧪️ review:needs-manual-test` | Manueller Test offen | Bei UI-/UX-/API-/Verhaltensänderungen, solange noch kein manueller Check erfolgt ist. |
-| `✅️ review:manually-tested`   | Manuell getestet     | Sobald ein manueller/visueller Test im Browser erfolgreich durchgeführt wurde.        |
+| Label                         | Bedeutung            | Wann wird es gesetzt?                                                                                                                                                                                                        |
+| :---------------------------- | :------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `🧪️ review:needs-manual-test` | Manueller Test offen | Pflicht direkt bei PR-Erstellung (Nicht-Draft) bei sichtbaren UI-/Frontend-Änderungen (`frontend/src/**/*.{vue,scss,css}`) sowie bei UX-/API-/Verhaltensänderungen im Review, solange noch kein manueller Check erfolgt ist. |
+| `✅️ review:manually-tested`   | Manuell getestet     | Sobald ein manueller/visueller Test im Browser erfolgreich bestätigt wurde.                                                                                                                                                  |
 
 ### Abstimmung & Merge-Freigabe
 
@@ -35,14 +35,14 @@ Dieses Dokument beschreibt das systematische Code-Review- und Status-System für
 
 ```mermaid
 flowchart TD
-    Start["PR erstellt (Nicht-Draft)"] --> Needed["👀️ review:needed"]
+    Start["PR erstellt (Nicht-Draft)"] --> Needed["👀️ review:needed (+ 🧪️ review:needs-manual-test bei UI-Änderungen)"]
     Needed -->|"Befunde / Polish nötig"| Polish["🛠️ review:needs-polish"]
     Polish -->|"Fixes gepusht"| Needed
     Needed -->|"Code-Review sauber"| Reviewed["👍️ review:reviewed"]
-    Reviewed -->|"UI-/App-Änderung"| Manual["🧪️ review:needs-manual-test"]
+    Reviewed -->|"UI-/App-Änderung noch ungetestet"| Manual["🧪️ review:needs-manual-test"]
     Manual -->|"Manuell getestet"| Tested["✅️ review:manually-tested"]
     Tested --> Ready["🚀️ review:ready-to-merge"]
-    Reviewed -->|"Kein manueller Test nötig"| Ready
+    Reviewed -->|"Bereits ✅️ getestet oder Test n/a"| Ready
 ```
 
 - **`👍️ review:reviewed` vs. `🚀️ review:ready-to-merge`:** `👍️ review:reviewed` bedeutet ausdrücklich _„Code-Review sauber erfolgt“_ — nicht automatisch mergefertig, solange z. B. noch `🧪️ review:needs-manual-test` offen ist oder erst noch gesprochen werden soll.
