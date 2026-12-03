@@ -1298,3 +1298,40 @@ describe('Budget-Vereinfachung Migration (#694)', () => {
     expect(catNames).toContain('Shopping & Souvenirs');
   });
 });
+
+describe('Budget-Quickstart budget_mode Migration (#931)', () => {
+  let dbPath: string | undefined;
+
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    delete process.env.DB_PATH;
+
+    if (dbPath) {
+      rmSync(path.dirname(dbPath), { recursive: true, force: true });
+    }
+  });
+
+  it('ergänzt trips.budget_mode additiv mit Default shared für bestehende Urlaube', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'reisotor-migration-test-931-'));
+    dbPath = path.join(dir, 'legacy.sqlite');
+
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE trips (id INTEGER PRIMARY KEY, name TEXT NOT NULL, start_date TEXT, end_date TEXT);
+      INSERT INTO trips (id, name, start_date, end_date) VALUES (1, 'Alturlaub', '2026-07-01', '2026-07-10');
+    `);
+    legacy.close();
+
+    process.env.DB_PATH = dbPath;
+    const { db } = await import('../../src/db/index.js');
+
+    const row = db.prepare('SELECT id, budget_mode FROM trips WHERE id = 1').get() as {
+      id: number;
+      budget_mode: string;
+    };
+    expect(row).toEqual({ id: 1, budget_mode: 'shared' });
+  });
+});

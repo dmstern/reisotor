@@ -1591,6 +1591,12 @@ if (startDateCol && startDateCol.notnull === 1) {
 // Urlauber:innen dieselbe Vorhersage sehen und erlaubt die Wahl regional optimierter Wetterdienste.
 ensureColumn('trips', 'weather_model', "TEXT NOT NULL DEFAULT 'ecmwf_ifs025'");
 
+// Budget-Setup-Modus pro Urlaub ('shared' = Default mit Gemeinschaftsbudget, 'separate' = "Jeder
+// zahlt für sich" aus dem Schnellstart #931). Nur relevant beim Einladen späterer Mitglieder,
+// damit diese im Modus 'separate' direkt ihr eigenes privates Budget bekommen statt eines
+// unerwarteten Gemeinschaftsbudgets. Rein additiv mit Default 'shared', kein Backfill nötig.
+ensureColumn('trips', 'budget_mode', "TEXT NOT NULL DEFAULT 'shared'");
+
 // Format der Freitext-/Notizfelder, die früher als reiner Markdown-ähnlicher Text galten und über
 // utils/richText.ts gerendert wurden - der neue WYSIWYG-Editor (RichTextEditor.vue) schreibt
 // stattdessen sanitiztes HTML. 'legacy' (Default) markiert bereits vorhandene Zeilen: sie werden
