@@ -4,6 +4,7 @@ import type { ExtendedFieldsConfig } from '../utils/legTransportConfig';
 import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
+import RichTextEditor from './RichTextEditor.vue';
 import Select from './primitives/Select.vue';
 
 const checkinInfo = defineModel<string>('checkinInfo', { default: '' });
@@ -145,10 +146,11 @@ const props = defineProps<{
       :modified="props.modifiedFields?.note"
       v-slot="{ modified }"
     >
-      <Input
+      <RichTextEditor
         v-model="note"
-        type="text"
         :placeholder="props.extendedConfig.placeholders.note"
+        compact
+        expandable
         :modified="modified"
       />
     </FormField>
