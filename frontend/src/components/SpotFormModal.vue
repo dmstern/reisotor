@@ -485,12 +485,7 @@ function handleOpenScheduledDate(date: string) {
             :modified="isEditSpotCheckinModified"
             v-slot="{ modified }"
           >
-            <Input
-              v-model="activeSpotForm.checkin"
-              type="text"
-              placeholder="Check-in (z. B. 15:00)"
-              :modified="modified"
-            />
+            <Input v-model="activeSpotForm.checkin" type="time" :modified="modified" />
           </FormField>
           <FormField
             icon="time"
@@ -498,12 +493,7 @@ function handleOpenScheduledDate(date: string) {
             :modified="isEditSpotCheckoutModified"
             v-slot="{ modified }"
           >
-            <Input
-              v-model="activeSpotForm.checkout"
-              type="text"
-              placeholder="Check-out (z. B. 11:00)"
-              :modified="modified"
-            />
+            <Input v-model="activeSpotForm.checkout" type="time" :modified="modified" />
           </FormField>
         </div>
         <FormField
