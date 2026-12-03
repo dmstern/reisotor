@@ -595,6 +595,8 @@ function onDropdownScroll(e: Event) {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  min-height: 44px;
+  box-sizing: border-box;
   padding: var(--space-2) var(--space-md);
   margin-top: var(--space-1);
   border-top: 1px dashed var(--color-surface-glass-border);

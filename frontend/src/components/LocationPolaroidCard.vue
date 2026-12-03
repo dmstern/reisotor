@@ -604,7 +604,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 6px 3px 9px;
+  padding: 3px 3px 3px 9px;
   border-radius: var(--radius-pill);
   background: var(--color-hover);
   border: 1px solid var(--color-border-divider);
