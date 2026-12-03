@@ -55,10 +55,12 @@ const { locatingSelf, locateError, useOwnLocation } = map;
     <div class="schedule-mini-map__canvas-wrap">
       <div ref="mapEl" class="schedule-mini-map__canvas" />
 
-      <div v-if="!modelValue" class="schedule-mini-map__hint">
-        <AppIcon :icon="FORM_FIELD_ICONS.maps" :size="13" group="formFields" />
-        <span>Tippe auf die Karte, um den Pin zu setzen</span>
-      </div>
+      <Transition name="fade">
+        <div v-if="!modelValue" class="schedule-mini-map__hint">
+          <AppIcon :icon="FORM_FIELD_ICONS.maps" :size="13" group="formFields" />
+          <span>Tippe auf die Karte, um den Pin zu setzen</span>
+        </div>
+      </Transition>
 
       <Button
         type="button"
@@ -87,14 +89,16 @@ const { locatingSelf, locateError, useOwnLocation } = map;
       />
     </div>
 
-    <Alert
-      v-if="locateError"
-      variant="danger"
-      size="sm"
-      :icon="ACTION_ICONS.mapPinExclamation"
-      description="Standort konnte nicht ermittelt werden."
-      class="schedule-mini-map__error"
-    />
+    <Transition name="fade">
+      <Alert
+        v-if="locateError"
+        variant="danger"
+        size="sm"
+        :icon="ACTION_ICONS.mapPinExclamation"
+        description="Standort konnte nicht ermittelt werden."
+        class="schedule-mini-map__error"
+      />
+    </Transition>
   </div>
 </template>
 
@@ -121,6 +125,7 @@ const { locatingSelf, locateError, useOwnLocation } = map;
   corner-shape: squircle;
   overflow: hidden;
   border: 1px solid var(--color-border-divider);
+  box-shadow: var(--shadow-sm);
 
   @include media-down('mobile') {
     height: 200px;
@@ -129,16 +134,16 @@ const { locatingSelf, locateError, useOwnLocation } = map;
 
 .schedule-mini-map__hint {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 88px;
+  top: var(--space-sm);
+  left: var(--space-sm);
+  right: calc(var(--space-3xl) + var(--space-xl));
   z-index: var(--z-dropdown, 500);
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-xs);
   width: fit-content;
-  max-width: calc(100% - 98px);
-  padding: 5px 10px;
+  max-width: calc(100% - var(--space-3xl) - var(--space-2xl));
+  padding: var(--space-xs) var(--space-md);
   border-radius: var(--radius-pill);
   background: var(--color-surface-glass);
   backdrop-filter: var(--backdrop-blur-md);
@@ -147,20 +152,21 @@ const { locatingSelf, locateError, useOwnLocation } = map;
   color: var(--color-text);
   font-size: var(--font-size-xs);
   font-weight: 500;
+  line-height: var(--line-height-snug);
   pointer-events: none;
 }
 
 .schedule-mini-map__done-btn {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: var(--space-sm);
+  right: var(--space-sm);
   z-index: var(--z-dropdown, 500);
 }
 
 .schedule-mini-map__locate-btn {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  right: var(--space-sm);
+  bottom: var(--space-sm);
   z-index: var(--z-dropdown, 500);
 }
 

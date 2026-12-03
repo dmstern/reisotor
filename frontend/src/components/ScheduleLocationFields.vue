@@ -11,10 +11,14 @@ import { spotCategoryMeta } from '../utils/spotCategory';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import FormField from './FormField.vue';
-import Input from './primitives/Input.vue';
-import IconButton from './primitives/IconButton.vue';
+import Accordion from './primitives/Accordion.vue';
 import Badge from './primitives/Badge.vue';
-import Checkbox from './primitives/Checkbox.vue';
+import Card from './primitives/Card.vue';
+import CheckboxCard from './primitives/CheckboxCard.vue';
+import Divider from './primitives/Divider.vue';
+import IconButton from './primitives/IconButton.vue';
+import Input from './primitives/Input.vue';
+import Kicker from './primitives/Kicker.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import CategoryChip from './CategoryChip.vue';
 import AppIcon from './AppIcon.vue';
@@ -71,6 +75,7 @@ const isInputFocused = ref(false);
 const isDropdownOpen = ref(false);
 const isEditingSearch = ref(false);
 const isMiniMapOpen = ref(false);
+const hasOpenedMiniMap = ref(false);
 const isReverseGeocoding = ref(false);
 const activeIndex = ref(-1);
 const flipUp = ref(false);
@@ -549,6 +554,37 @@ function selectOption(opt: SelectableOption) {
   }
 }
 
+function moveActiveOption(delta: number, optionsCount: number) {
+  if (optionsCount <= 0) {
+    activeIndex.value = -1;
+    return;
+  }
+
+  if (activeIndex.value < 0) {
+    activeIndex.value = delta > 0 ? 0 : optionsCount - 1;
+  } else {
+    activeIndex.value = (activeIndex.value + delta + optionsCount) % optionsCount;
+  }
+
+  scrollActiveOptionIntoView();
+}
+
+function handleEscapeKey(event: KeyboardEvent) {
+  if (!isDropdownOpen.value && !isEditingSearch.value) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+
+  if (isEditingSearch.value) {
+    cancelEditSearch();
+  } else {
+    closeDropdown();
+  }
+}
+
 function handleSearchKeydown(event: KeyboardEvent) {
   const optionsCount = selectableOptions.value.length;
 
@@ -558,11 +594,11 @@ function handleSearchKeydown(event: KeyboardEvent) {
     if (!isDropdownOpen.value) {
       openDropdownIfContent();
       activeIndex.value = optionsCount > 0 ? 0 : -1;
-    } else if (optionsCount > 0) {
-      activeIndex.value = (activeIndex.value + 1) % optionsCount;
+      scrollActiveOptionIntoView();
+      return;
     }
 
-    scrollActiveOptionIntoView();
+    moveActiveOption(1, optionsCount);
     return;
   }
 
@@ -572,12 +608,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
     }
 
     event.preventDefault();
-
-    if (optionsCount > 0) {
-      activeIndex.value = activeIndex.value <= 0 ? optionsCount - 1 : activeIndex.value - 1;
-    }
-
-    scrollActiveOptionIntoView();
+    moveActiveOption(-1, optionsCount);
     return;
   }
 
@@ -597,17 +628,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
   }
 
   if (event.key === 'Escape') {
-    if (isDropdownOpen.value || isEditingSearch.value) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-
-      if (isEditingSearch.value) {
-        cancelEditSearch();
-      } else {
-        closeDropdown();
-      }
-    }
+    handleEscapeKey(event);
   }
 }
 
@@ -734,6 +755,12 @@ function onWindowEscape(event: KeyboardEvent) {
   }
 }
 
+watch(isMiniMapOpen, (open) => {
+  if (open) {
+    hasOpenedMiniMap.value = true;
+  }
+});
+
 watch(isDropdownOpen, (open) => {
   if (open) {
     updatePlacement();
@@ -781,12 +808,14 @@ onBeforeUnmount(() => {
     clearTimeout(blurTimer);
   }
 
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', updatePlacement);
-    window.removeEventListener('scroll', updatePlacement, { capture: true });
-    window.removeEventListener('keydown', onWindowEscape, true);
-    document.removeEventListener('mousedown', onDocumentMousedown, true);
+  if (typeof window === 'undefined') {
+    return;
   }
+
+  window.removeEventListener('resize', updatePlacement);
+  window.removeEventListener('scroll', updatePlacement, { capture: true });
+  window.removeEventListener('keydown', onWindowEscape, true);
+  document.removeEventListener('mousedown', onDocumentMousedown, true);
 });
 </script>
 
@@ -803,7 +832,10 @@ onBeforeUnmount(() => {
         <div
           ref="searchWrapRef"
           class="schedule-location-input-wrap"
-          :class="{ 'is-focused': isInputFocused }"
+          :class="{
+            'is-focused': isInputFocused,
+            'has-both-trailing': search.isSearching.value && isEditingSearch,
+          }"
         >
           <AppIcon
             :icon="ACTION_ICONS.search"
@@ -817,7 +849,6 @@ onBeforeUnmount(() => {
             ref="searchInputRef"
             :model-value="search.inputText.value"
             type="search"
-            shape="pill"
             placeholder="Spot wählen, Ort suchen oder Maps-Link einfügen…"
             aria-label="Ort"
             role="combobox"
@@ -863,139 +894,165 @@ onBeforeUnmount(() => {
         />
 
         <Teleport to="body" :disabled="!teleport">
-          <ul
-            v-if="isDropdownOpen && hasDropdownContent"
-            :id="listboxId"
-            ref="dropdownRef"
-            role="listbox"
-            aria-label="Ortsvorschläge"
-            class="schedule-location-dropdown"
-            :class="{ 'is-flipped': flipUp }"
-            :style="dropdownStyle"
-            @scroll="onDropdownScroll"
-          >
-            <!-- Gruppe 1: Deine Spots -->
-            <template v-if="filteredSpots.length > 0">
-              <li class="schedule-dropdown-group-label" role="presentation">Deine Spots</li>
-              <li
-                v-for="spot in filteredSpots"
-                :id="`${listboxId}-spot-${spot.id}`"
-                :key="`spot-${spot.id}`"
-                role="option"
-                tabindex="-1"
-                class="schedule-dropdown-option"
-                :class="{ 'is-active': optionIndexForSpot(spot.id) === activeIndex }"
-                :aria-selected="optionIndexForSpot(spot.id) === activeIndex"
-                @mousedown.prevent="selectSpot(spot)"
-                @click="selectSpot(spot)"
-              >
-                <AppIcon
-                  :icon="spotCategoryMeta(spot.category).tabler"
-                  :size="16"
-                  group="categories"
-                  class="option-icon"
-                  :style="{ color: spotCategoryMeta(spot.category).color }"
-                />
-                <div class="option-content">
-                  <div class="option-title-row">
-                    <span class="option-title">{{ spot.title }}</span>
-                    <CategoryChip v-if="spot.category" :category="spot.category" type="spot" />
-                  </div>
-                  <span v-if="spot.address" class="option-subtitle">{{ spot.address }}</span>
-                </div>
-              </li>
-            </template>
-
-            <!-- Gruppe 2: Online-Orte suchen -->
-            <template v-if="showPlacesGroup">
-              <li class="schedule-dropdown-group-label" role="presentation">Orte suchen</li>
-              <li
-                v-if="search.isSearching.value && search.results.value.length === 0"
-                class="schedule-dropdown-status"
-                role="status"
-              >
-                <LoadingSpinner size="sm" decorative />
-                <span>Orte werden gesucht…</span>
-              </li>
-              <li
-                v-else-if="!search.isSearching.value && search.results.value.length === 0"
-                class="schedule-dropdown-status"
-                role="status"
-              >
-                <span>Keine Online-Treffer gefunden</span>
-              </li>
-              <li
-                v-for="(place, idx) in search.results.value"
-                :id="`${listboxId}-place-${place.id ?? idx}`"
-                :key="place.id || `${place.lat}-${place.lng}-${idx}`"
-                role="option"
-                tabindex="-1"
-                class="schedule-dropdown-option"
-                :class="{ 'is-active': optionIndexForPlace(idx) === activeIndex }"
-                :aria-selected="optionIndexForPlace(idx) === activeIndex"
-                @mousedown.prevent="selectOnlinePlace(place)"
-                @click="selectOnlinePlace(place)"
-              >
-                <AppIcon
-                  :icon="FORM_FIELD_ICONS.location"
-                  :size="16"
-                  group="formFields"
-                  class="option-icon"
-                />
-                <div class="option-content">
-                  <div class="option-title-row">
-                    <span class="option-title">{{ place.name }}</span>
-                    <CategoryChip v-if="place.category" :category="place.category" type="spot" />
-                  </div>
-                  <span class="option-subtitle">{{
-                    place.formatted_address || place.address
-                  }}</span>
-                </div>
-              </li>
-              <li
-                v-if="
-                  search.results.value.length > 0 &&
-                  (search.hasMore.value || search.isLoadingMore.value)
-                "
-                role="button"
-                tabindex="0"
-                class="schedule-dropdown-load-more"
-                @mousedown.prevent="search.loadMore()"
-                @click="search.loadMore()"
-              >
-                <LoadingSpinner v-if="search.isLoadingMore.value" size="sm" decorative />
-                <AppIcon v-else :icon="ACTION_ICONS.search" :size="14" group="actions" />
-                <span>{{
-                  search.isLoadingMore.value
-                    ? 'Weitere Orte werden geladen…'
-                    : 'Weitere Orte suchen…'
-                }}</span>
-              </li>
-            </template>
-
-            <!-- Gruppe 3: Freitext-Fallback -->
-            <li
-              v-if="showFreeTextOption"
-              :id="`${listboxId}-freetext`"
-              role="option"
-              tabindex="-1"
-              class="schedule-dropdown-option schedule-dropdown-option--freetext"
-              :class="{ 'is-active': freeTextOptionIndex === activeIndex }"
-              :aria-selected="freeTextOptionIndex === activeIndex"
-              @mousedown.prevent="acceptFreeText(trimmedQuery)"
-              @click="acceptFreeText(trimmedQuery)"
+          <Transition name="dropdown-unfold">
+            <ul
+              v-if="isDropdownOpen && hasDropdownContent"
+              :id="listboxId"
+              ref="dropdownRef"
+              role="listbox"
+              aria-label="Ortsvorschläge"
+              class="schedule-location-dropdown"
+              :class="{ 'is-flipped': flipUp }"
+              :style="dropdownStyle"
+              @scroll="onDropdownScroll"
             >
-              <AppIcon :icon="ACTION_ICONS.write" :size="16" group="actions" class="option-icon" />
-              <span class="option-freetext-label"
-                >„{{ trimmedQuery }}“ als freien Ort übernehmen</span
+              <!-- Gruppe 1: Deine Spots -->
+              <template v-if="filteredSpots.length > 0">
+                <li class="schedule-dropdown-group-item" role="presentation">
+                  <Kicker class="schedule-dropdown-group-label">Deine Spots</Kicker>
+                </li>
+                <li
+                  v-for="spot in filteredSpots"
+                  :id="`${listboxId}-spot-${spot.id}`"
+                  :key="`spot-${spot.id}`"
+                  role="option"
+                  tabindex="-1"
+                  class="schedule-dropdown-option"
+                  :class="{ 'is-active': optionIndexForSpot(spot.id) === activeIndex }"
+                  :aria-selected="optionIndexForSpot(spot.id) === activeIndex"
+                  @mousedown.prevent="selectSpot(spot)"
+                  @click="selectSpot(spot)"
+                  @keydown.enter.prevent="selectSpot(spot)"
+                >
+                  <AppIcon
+                    :icon="spotCategoryMeta(spot.category).tabler"
+                    :size="16"
+                    group="categories"
+                    class="option-icon"
+                    :style="{ color: spotCategoryMeta(spot.category).color }"
+                  />
+                  <div class="option-content">
+                    <div class="option-title-row">
+                      <span class="option-title">{{ spot.title }}</span>
+                      <CategoryChip v-if="spot.category" :category="spot.category" type="spot" />
+                    </div>
+                    <span v-if="spot.address" class="option-subtitle">{{ spot.address }}</span>
+                  </div>
+                </li>
+              </template>
+
+              <!-- Gruppe 2: Online-Orte suchen -->
+              <template v-if="showPlacesGroup">
+                <li
+                  class="schedule-dropdown-group-item"
+                  :class="{ 'has-divider': filteredSpots.length > 0 }"
+                  role="presentation"
+                >
+                  <Kicker class="schedule-dropdown-group-label">Orte suchen</Kicker>
+                </li>
+                <li
+                  v-if="search.isSearching.value && search.results.value.length === 0"
+                  class="schedule-dropdown-status"
+                  role="status"
+                >
+                  <LoadingSpinner size="sm" decorative />
+                  <span>Orte werden gesucht…</span>
+                </li>
+                <li
+                  v-else-if="!search.isSearching.value && search.results.value.length === 0"
+                  class="schedule-dropdown-status"
+                  role="status"
+                >
+                  <span>Keine Online-Treffer gefunden</span>
+                </li>
+                <li
+                  v-for="(place, idx) in search.results.value"
+                  :id="`${listboxId}-place-${place.id ?? idx}`"
+                  :key="place.id || `${place.lat}-${place.lng}-${idx}`"
+                  role="option"
+                  tabindex="-1"
+                  class="schedule-dropdown-option"
+                  :class="{ 'is-active': optionIndexForPlace(idx) === activeIndex }"
+                  :aria-selected="optionIndexForPlace(idx) === activeIndex"
+                  @mousedown.prevent="selectOnlinePlace(place)"
+                  @click="selectOnlinePlace(place)"
+                  @keydown.enter.prevent="selectOnlinePlace(place)"
+                >
+                  <AppIcon
+                    :icon="FORM_FIELD_ICONS.location"
+                    :size="16"
+                    group="formFields"
+                    class="option-icon"
+                  />
+                  <div class="option-content">
+                    <div class="option-title-row">
+                      <span class="option-title">{{ place.name }}</span>
+                      <CategoryChip v-if="place.category" :category="place.category" type="spot" />
+                    </div>
+                    <span class="option-subtitle">{{
+                      place.formatted_address || place.address
+                    }}</span>
+                  </div>
+                </li>
+                <li
+                  v-if="
+                    search.results.value.length > 0 &&
+                    (search.hasMore.value || search.isLoadingMore.value)
+                  "
+                  role="button"
+                  tabindex="0"
+                  class="schedule-dropdown-load-more"
+                  @mousedown.prevent="search.loadMore()"
+                  @click="search.loadMore()"
+                  @keydown.enter.prevent="search.loadMore()"
+                  @keydown.space.prevent="search.loadMore()"
+                >
+                  <LoadingSpinner v-if="search.isLoadingMore.value" size="sm" decorative />
+                  <AppIcon v-else :icon="ACTION_ICONS.search" :size="14" group="actions" />
+                  <span>{{
+                    search.isLoadingMore.value
+                      ? 'Weitere Orte werden geladen…'
+                      : 'Weitere Orte suchen…'
+                  }}</span>
+                </li>
+              </template>
+
+              <!-- Gruppe 3: Freitext-Fallback -->
+              <li
+                v-if="showFreeTextOption"
+                :id="`${listboxId}-freetext`"
+                role="option"
+                tabindex="-1"
+                class="schedule-dropdown-option schedule-dropdown-option--freetext"
+                :class="{ 'is-active': freeTextOptionIndex === activeIndex }"
+                :aria-selected="freeTextOptionIndex === activeIndex"
+                @mousedown.prevent="acceptFreeText(trimmedQuery)"
+                @click="acceptFreeText(trimmedQuery)"
+                @keydown.enter.prevent="acceptFreeText(trimmedQuery)"
               >
-            </li>
-          </ul>
+                <AppIcon
+                  :icon="ACTION_ICONS.write"
+                  :size="16"
+                  group="actions"
+                  class="option-icon"
+                />
+                <span class="option-freetext-label"
+                  >„{{ trimmedQuery }}“ als freien Ort übernehmen</span
+                >
+              </li>
+            </ul>
+          </Transition>
         </Teleport>
       </div>
 
       <!-- 2. Kompakte Orts-Karte nach Auswahl -->
-      <div v-else class="schedule-location-card" :class="{ 'is-modified': fieldModified }">
+      <Card
+        v-else
+        variant="muted"
+        condensed
+        class="schedule-location-card"
+        :class="{ 'is-modified': fieldModified }"
+      >
         <!-- 2a. Verknüpfter Spot -->
         <template v-if="linkKey">
           <div class="location-card-main">
@@ -1057,7 +1114,10 @@ onBeforeUnmount(() => {
         <!-- 2b. Eigener Termin-Ort (Suche / Maps-Link / Pin / Freitext) -->
         <template v-else>
           <div class="location-card-main">
-            <div class="location-card-icon-box location-card-icon-box--pin">
+            <div
+              class="location-card-icon-box"
+              :class="{ 'location-card-icon-box--pin': hasCoords }"
+            >
               <AppIcon
                 :icon="hasCoords ? FORM_FIELD_ICONS.pinSet : FORM_FIELD_ICONS.location"
                 :size="18"
@@ -1074,9 +1134,15 @@ onBeforeUnmount(() => {
                 aria-label="Ortsbezeichnung"
                 class="location-card-input"
               />
-              <div class="location-card-status">
+              <div class="location-card-status" :class="`is-${locationStatus.kind}`">
                 <LoadingSpinner v-if="locationStatus.kind === 'loading'" size="sm" decorative />
-                <AppIcon v-else :icon="locationStatus.icon" :size="13" group="formFields" />
+                <AppIcon
+                  v-else
+                  :icon="locationStatus.icon"
+                  :size="13"
+                  group="formFields"
+                  class="location-card-status-icon"
+                />
                 <span>{{ locationStatus.text }}</span>
               </div>
             </div>
@@ -1110,21 +1176,30 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <label :for="saveAsSpotId" v-if="canSaveAsSpot" class="save-as-spot-row">
-            <Checkbox :id="saveAsSpotId" v-model="saveAsSpot" size="sm" />
-            <span>Auch als Spot auf der Karte speichern</span>
-          </label>
+          <Transition name="fade">
+            <div v-if="canSaveAsSpot" class="save-as-spot-wrap">
+              <Divider />
+              <CheckboxCard
+                :id="saveAsSpotId"
+                v-model="saveAsSpot"
+                variant="row"
+                label="Auch als Spot auf der Karte speichern"
+                class="save-as-spot-checkbox"
+              />
+            </div>
+          </Transition>
         </template>
-      </div>
+      </Card>
 
       <!-- 3. Ausklappbare Mini-Karte zum Setzen/Verschieben des Pins -->
-      <ScheduleLocationMiniMap
-        v-if="isMiniMapOpen"
-        :model-value="currentCoords"
-        :proximity-bias="proximityBias"
-        @select-coords="onManualPinSet"
-        @close="isMiniMapOpen = false"
-      />
+      <Accordion v-if="hasOpenedMiniMap" :expanded="isMiniMapOpen" class="mini-map-accordion">
+        <ScheduleLocationMiniMap
+          :model-value="currentCoords"
+          :proximity-bias="proximityBias"
+          @select-coords="onManualPinSet"
+          @close="isMiniMapOpen = false"
+        />
+      </Accordion>
     </div>
   </FormField>
 </template>
@@ -1133,19 +1208,39 @@ onBeforeUnmount(() => {
 .schedule-location-field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
   width: 100%;
   min-width: 0;
   position: relative;
 }
 
+.mini-map-accordion {
+  margin-top: 0;
+  transition: margin-top 0.26s ease;
+
+  &.is-expanded {
+    margin-top: var(--space-sm);
+  }
+}
+
+@keyframes location-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .schedule-location-search-row {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-sm);
   width: 100%;
   min-width: 0;
   position: relative;
+  animation: location-panel-in var(--transition-fast);
 }
 
 .schedule-location-input-wrap {
@@ -1156,7 +1251,7 @@ onBeforeUnmount(() => {
 
 .schedule-location-search-icon {
   position: absolute;
-  left: 14px;
+  left: var(--space-md);
   top: 50%;
   transform: translateY(-50%);
   color: var(--color-text-muted);
@@ -1169,20 +1264,29 @@ onBeforeUnmount(() => {
   }
 }
 
-.schedule-location-input-wrap :deep(.schedule-location-input) {
+.schedule-location-input {
   width: 100%;
-  padding-left: 38px;
-  padding-right: 40px;
+  padding-left: calc(var(--space-xl) + var(--space-md));
+  padding-right: calc(var(--space-2xl) + var(--space-xs));
+
+  .schedule-location-input-wrap.has-both-trailing & {
+    padding-right: calc(var(--space-3xl) + var(--space-md));
+  }
+
+  &::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
 }
 
 .schedule-location-input-trailing {
   position: absolute;
-  right: 8px;
+  right: var(--space-sm);
   top: 50%;
   transform: translateY(-50%);
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-xs);
   z-index: 2;
 }
 
@@ -1193,56 +1297,69 @@ onBeforeUnmount(() => {
 .schedule-location-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-sm);
-  background: var(--color-surface-elevated, var(--color-surface));
-  border: 1px solid var(--color-border-divider);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  gap: var(--space-sm);
+  background: var(--color-hover);
+  border-color: var(--color-border-divider);
+  box-shadow: none;
   min-width: 0;
-  transition:
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
+  animation: location-panel-in var(--transition-fast);
+  transition: var(--transition-control);
 
   &.is-modified {
     @include control-modified-outline(true);
+
+    .location-card-input:not(:focus):not(:focus-visible) {
+      border-color: var(--input-border-color);
+      outline: none;
+    }
   }
 }
 
 .location-card-main {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-md);
   min-width: 0;
 }
 
 .location-card-thumb {
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-xs-squircle, var(--radius-xs));
+  border-radius: var(--radius-sm-squircle);
+  corner-shape: squircle;
   object-fit: cover;
   flex-shrink: 0;
   border: 1px solid var(--color-border-divider);
 }
 
 .location-card-icon-box {
-  --card-accent: var(--color-primary);
+  --card-accent: var(--color-text-muted);
 
   display: flex;
   align-items: center;
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-xs-squircle, var(--radius-xs));
+  border-radius: var(--radius-sm-squircle);
+  corner-shape: squircle;
   background: color-mix(in srgb, var(--card-accent) 12%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--card-accent) 22%, transparent);
   color: var(--card-accent);
   flex-shrink: 0;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+
+  &.location-card-icon-box--pin {
+    --card-accent: var(--color-primary);
+  }
 }
 
 .location-card-info {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   flex: 1;
   min-width: 0;
 }
@@ -1257,6 +1374,7 @@ onBeforeUnmount(() => {
 .location-card-title {
   font-weight: 600;
   font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
   color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1265,6 +1383,7 @@ onBeforeUnmount(() => {
 
 .location-card-subtitle {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
   color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1278,40 +1397,49 @@ onBeforeUnmount(() => {
 .location-card-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-xs);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   line-height: var(--line-height-tight);
+  transition: color var(--transition-fast);
+
+  &.is-coords .location-card-status-icon {
+    color: var(--color-primary);
+  }
+
+  &.is-shortlink .location-card-status-icon {
+    color: var(--color-accent);
+  }
 }
 
 .location-card-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   flex-shrink: 0;
 }
 
-.save-as-spot-row {
+.save-as-spot-wrap {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-top: var(--space-1-5);
-  border-top: 1px dashed var(--color-border-divider);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  user-select: none;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.save-as-spot-checkbox {
+  margin: 0;
+  padding: 0;
 }
 
 @include media-down('mobile') {
   .location-card-main {
     flex-wrap: wrap;
     align-items: flex-start;
+    gap: var(--space-sm);
   }
 
   .location-card-info {
-    flex: 1 1 calc(100% - 56px);
+    flex: 1 1 calc(100% - 52px);
   }
 
   .location-card-actions {
@@ -1321,56 +1449,87 @@ onBeforeUnmount(() => {
 }
 
 .schedule-location-dropdown {
-  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
   backdrop-filter: blur(max(12px, var(--glass-blur, 6px))) saturate(180%);
   border: 1px solid var(--color-surface-glass-border, var(--color-border));
   border-radius: var(--radius-md-squircle);
   corner-shape: squircle;
   box-shadow: var(--shadow-floating-island);
   list-style: none;
-  padding: var(--space-1) 0;
+  padding: var(--space-xs) 0;
   margin: 0;
   max-height: 280px;
   overflow-y: auto;
   z-index: var(--z-popover, 1100);
+  transform-origin: top center;
+
+  &.is-flipped {
+    transform-origin: bottom center;
+  }
+
+  &.is-flipped.dropdown-unfold-enter-active {
+    animation-name: schedule-dropdown-unfold-up;
+  }
+
+  &.is-flipped.dropdown-unfold-leave-active {
+    animation-name: schedule-dropdown-unfold-up;
+    animation-direction: reverse;
+  }
+}
+
+@keyframes schedule-dropdown-unfold-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scaleY(0.68) scaleX(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1) scaleX(1);
+  }
+}
+
+.schedule-dropdown-group-item {
+  padding: var(--space-sm) var(--space-md) var(--space-xs);
+  user-select: none;
+
+  &.has-divider {
+    @include divider-engraved('top');
+    margin-top: var(--space-xs);
+  }
 }
 
 .schedule-dropdown-group-label {
-  padding: var(--space-1-5) var(--space-md) var(--space-2xs);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--color-text-muted);
-  user-select: none;
+  margin-bottom: 0;
 }
 
 .schedule-dropdown-option {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-md);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 
   &.is-active,
   &[aria-selected='true'] {
-    background: var(--color-hover);
+    background: var(--color-primary-tint);
   }
 
   @include can-hover {
-    &:hover {
+    &:hover:not(.is-active):not([aria-selected='true']) {
       background: var(--color-hover);
     }
   }
 }
 
 .schedule-dropdown-option--freetext {
+  @include divider-engraved('top');
   align-items: center;
-  border-top: 1px dashed var(--color-border-divider);
-  margin-top: var(--space-2xs);
+  margin-top: var(--space-xs);
   color: var(--color-primary);
-  font-weight: 500;
+  font-weight: 600;
   font-size: var(--font-size-sm);
 }
 
@@ -1396,13 +1555,14 @@ onBeforeUnmount(() => {
 .option-title-row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-sm);
   min-width: 0;
 }
 
 .option-title {
   font-weight: 600;
   font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
   color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1411,6 +1571,7 @@ onBeforeUnmount(() => {
 
 .option-subtitle {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
   color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1426,28 +1587,54 @@ onBeforeUnmount(() => {
 .schedule-dropdown-status {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-md);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
 
 .schedule-dropdown-load-more {
+  @include divider-engraved('top');
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-md);
-  border-top: 1px dashed var(--color-border-divider);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  margin-top: var(--space-xs);
   color: var(--color-primary);
   font-size: var(--font-size-xs);
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color var(--transition-fast);
 
   @include can-hover {
     &:hover {
       background: var(--color-hover);
     }
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
+    outline-offset: -3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-map-accordion,
+  .schedule-location-search-icon,
+  .schedule-location-card,
+  .location-card-icon-box,
+  .location-card-status,
+  .schedule-dropdown-option,
+  .schedule-dropdown-load-more {
+    transition: none !important;
+  }
+
+  .schedule-location-search-row,
+  .schedule-location-card,
+  .schedule-location-dropdown.is-flipped.dropdown-unfold-enter-active,
+  .schedule-location-dropdown.is-flipped.dropdown-unfold-leave-active {
+    animation: none !important;
   }
 }
 </style>
