@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import AppIcon from '../AppIcon.vue';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     variant?:
       | 'default'
@@ -26,6 +27,8 @@ withDefaults(
     closeButtonClass?: string;
     /** Transluzenter Hintergrund (mischt gegen transparent statt --color-surface), passend für farbige/glasige Flächen */
     translucent?: boolean;
+    /** Optionaler führender Zähler / Positions-Indikator (z. B. Stationsnummer) */
+    count?: number | string;
   }>(),
   {
     variant: 'default',
@@ -37,12 +40,17 @@ withDefaults(
     closeTitle: 'Entfernen',
     closeButtonClass: '',
     translucent: false,
+    count: undefined,
   }
 );
 
 const emit = defineEmits<{
   (e: 'close', event: MouseEvent): void;
 }>();
+
+const hasCount = computed(
+  () => props.count !== undefined && props.count !== null && props.count !== ''
+);
 </script>
 
 <template>
@@ -55,11 +63,15 @@ const emit = defineEmits<{
       {
         'badge--interactive': interactive || as === 'button',
         'badge--closable': closable,
+        'badge--has-count': hasCount,
         'badge--translucent': translucent,
       },
     ]"
     :type="as === 'button' ? 'button' : undefined"
   >
+    <span v-if="hasCount" class="badge__count" aria-hidden="true">
+      {{ count }}
+    </span>
     <slot />
     <button
       v-if="closable"
@@ -103,8 +115,16 @@ const emit = defineEmits<{
   font-size: var(--font-size-sm);
 }
 
+.badge--has-count.badge--size-sm {
+  padding-left: var(--space-2xs);
+}
+
+.badge--has-count.badge--size-md {
+  padding-left: var(--space-xs);
+}
+
 .badge--closable.badge--size-sm {
-  padding-right: 3px;
+  padding-right: var(--space-2xs);
 }
 
 .badge--closable.badge--size-md {
@@ -194,7 +214,10 @@ const emit = defineEmits<{
   user-select: none;
   transition:
     transform var(--transition-fast),
-    box-shadow var(--transition-fast);
+    box-shadow var(--transition-fast),
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .badge--interactive:hover {
@@ -265,9 +288,37 @@ const emit = defineEmits<{
   min-height: 22px;
 }
 
+.badge__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
+  font-size: 0.75em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  flex-shrink: 0;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.badge--primary .badge__count {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast, white);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .badge__close-btn {
+  .badge--interactive,
+  .badge__close-btn,
+  .badge__count {
     transition: none;
+    transform: none;
   }
 }
 </style>

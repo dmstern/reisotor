@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onUnmounted } from 'vue';
+import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue';
 import { useTripStore } from '../stores/trip';
 import Modal from './Modal.vue';
 import WeatherIcon from './WeatherIcon.vue';
@@ -8,6 +8,7 @@ import Button from './primitives/Button.vue';
 import Badge from './primitives/Badge.vue';
 import Alert from './primitives/Alert.vue';
 import PagerButton from './primitives/PagerButton.vue';
+import HorizontalScroller from './primitives/HorizontalScroller.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
 import WeatherAlertCard from './WeatherAlertCard.vue';
@@ -23,6 +24,16 @@ import { formatDate as formatDateShared, toLocalDateString } from '../utils/date
 import { useWeatherProviderStore, WEATHER_MODEL_OPTIONS } from '../stores/weatherProvider';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
+
+export interface WeatherLocationOption {
+  key: string;
+  label: string;
+  lat: number;
+  lng: number;
+  days: DailyWeather[];
+  day?: DailyWeather | null;
+  isHome?: boolean;
+}
 
 const props = defineProps<{
   modelValue: boolean;
@@ -43,6 +54,8 @@ const props = defineProps<{
   homeDays?: DailyWeather[];
   initialLocation?: 'vacation' | 'home';
   days?: DailyWeather[];
+  locations?: WeatherLocationOption[];
+  initialLocationKey?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -53,13 +66,108 @@ const emit = defineEmits<{
 
 const tripStore = useTripStore();
 const weatherProvider = useWeatherProviderStore();
+const dialogId = useId();
 const activeLocation = ref<'vacation' | 'home'>('vacation');
+const activeLocationKey = ref('');
+const stationScrollerRef = ref<InstanceType<typeof HorizontalScroller> | null>(null);
 const hourlyList = ref<HourlyWeather[]>([]);
 const loading = ref(false);
 const hourlyCache = new Map<string, HourlyWeather[]>();
+let hourlyRequestSeq = 0;
 const selectedDate = ref<string>('');
 
+const hasLocations = computed(() => Boolean(props.locations && props.locations.length > 0));
+const hasMultipleLocations = computed(() => (props.locations?.length ?? 0) > 1);
+
+const activeStationLocation = computed<WeatherLocationOption | null>(() => {
+  if (!props.locations?.length) {
+    return null;
+  }
+
+  return (
+    props.locations.find((loc) => loc.key === activeLocationKey.value) ?? props.locations[0] ?? null
+  );
+});
+
+const activeStationIndex = computed(() => {
+  if (!props.locations?.length || !activeStationLocation.value) {
+    return -1;
+  }
+
+  return props.locations.findIndex((loc) => loc.key === activeStationLocation.value!.key);
+});
+
+function resolveInitialLocationKey(): string {
+  if (!props.locations?.length) {
+    return '';
+  }
+
+  if (
+    props.initialLocationKey &&
+    props.locations.some((loc) => loc.key === props.initialLocationKey)
+  ) {
+    return props.initialLocationKey;
+  }
+
+  return props.locations[0].key;
+}
+
+function scrollActiveChipIntoView() {
+  const viewport = stationScrollerRef.value?.viewportEl;
+
+  if (!viewport) {
+    return;
+  }
+
+  const activeChip = viewport.querySelector<HTMLElement>('.station-chip[aria-selected="true"]');
+  activeChip?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+function selectLocation(key: string) {
+  activeLocationKey.value = key;
+  nextTick(() => {
+    scrollActiveChipIntoView();
+  });
+}
+
+function collectLocationDays(
+  target: Map<string, DailyWeather>,
+  loc: WeatherLocationOption,
+  overwrite: boolean
+) {
+  for (const day of loc.days) {
+    if (day?.date && (overwrite || !target.has(day.date))) {
+      target.set(day.date, day);
+    }
+  }
+
+  if (loc.day?.date && (overwrite || !target.has(loc.day.date))) {
+    target.set(loc.day.date, loc.day);
+  }
+}
+
+function mergeLocationNavigationDays(
+  locations: WeatherLocationOption[],
+  activeStation: WeatherLocationOption | null
+): DailyWeather[] {
+  const byDate = new Map<string, DailyWeather>();
+
+  for (const loc of locations) {
+    collectLocationDays(byDate, loc, false);
+  }
+
+  if (activeStation) {
+    collectLocationDays(byDate, activeStation, true);
+  }
+
+  return [...byDate.values()];
+}
+
 const navigationDays = computed<DailyWeather[]>(() => {
+  if (hasLocations.value && props.locations) {
+    return mergeLocationNavigationDays(props.locations, activeStationLocation.value);
+  }
+
   if (props.vacationDays && props.vacationDays.length > 0) {
     return props.vacationDays;
   }
@@ -112,6 +220,29 @@ const sortedNavigationDays = computed(() => {
 });
 
 watch(
+  () => [props.modelValue, props.initialLocation, props.initialLocationKey] as const,
+  ([open, initial, initialKey], oldVal) => {
+    if (!open) {
+      return;
+    }
+
+    const wasOpen = oldVal?.[0] ?? false;
+
+    if (!wasOpen || initial !== oldVal?.[1]) {
+      activeLocation.value = initial || 'vacation';
+    }
+
+    if (!wasOpen || initialKey !== oldVal?.[2]) {
+      activeLocationKey.value = resolveInitialLocationKey();
+      nextTick(() => {
+        scrollActiveChipIntoView();
+      });
+    }
+  },
+  { immediate: true }
+);
+
+watch(
   () =>
     [
       props.modelValue,
@@ -119,16 +250,32 @@ watch(
       props.day?.date,
       props.vacationDay?.date,
       props.homeDay?.date,
-      props.initialLocation,
     ] as const,
-  ([open, propDate, dayDate, vacDate, homeDate, initial]) => {
-    if (open) {
-      activeLocation.value = initial || 'vacation';
-      selectedDate.value =
-        propDate || dayDate || vacDate || homeDate || sortedNavigationDays.value[0]?.date || '';
+  ([open, propDate, dayDate, vacDate, homeDate]) => {
+    if (!open) {
+      return;
     }
+
+    selectedDate.value =
+      propDate || dayDate || vacDate || homeDate || sortedNavigationDays.value[0]?.date || '';
   },
   { immediate: true }
+);
+
+watch(
+  () => [props.modelValue, props.locations, props.initialLocationKey] as const,
+  ([open, locations]) => {
+    if (!open || !locations?.length) {
+      return;
+    }
+
+    if (!locations.some((loc) => loc.key === activeLocationKey.value)) {
+      activeLocationKey.value = resolveInitialLocationKey();
+      nextTick(() => {
+        scrollActiveChipIntoView();
+      });
+    }
+  }
 );
 
 const hasHomeLocation = computed(() => {
@@ -154,31 +301,51 @@ const locationToggleOptions = computed(() => [
   },
 ]);
 
-const currentLat = computed(() =>
-  activeLocation.value === 'home'
+const currentLat = computed(() => {
+  if (hasLocations.value) {
+    return activeStationLocation.value?.lat ?? null;
+  }
+
+  return activeLocation.value === 'home'
     ? (props.homeLat ?? null)
-    : (props.vacationLat ?? props.lat ?? null)
-);
+    : (props.vacationLat ?? props.lat ?? null);
+});
 
-const currentLng = computed(() =>
-  activeLocation.value === 'home'
+const currentLng = computed(() => {
+  if (hasLocations.value) {
+    return activeStationLocation.value?.lng ?? null;
+  }
+
+  return activeLocation.value === 'home'
     ? (props.homeLng ?? null)
-    : (props.vacationLng ?? props.lng ?? null)
-);
+    : (props.vacationLng ?? props.lng ?? null);
+});
 
-const currentLocationLabel = computed(() =>
-  activeLocation.value === 'home'
+const currentLocationLabel = computed(() => {
+  if (hasLocations.value) {
+    return activeStationLocation.value?.label || props.locationLabel || 'Reiseziel';
+  }
+
+  return activeLocation.value === 'home'
     ? props.homeLocationLabel || 'Zuhause'
-    : props.vacationLocationLabel || props.locationLabel || 'Reiseziel'
-);
+    : props.vacationLocationLabel || props.locationLabel || 'Reiseziel';
+});
 
-const currentLocationIcon = computed(() =>
-  activeLocation.value === 'home' ? ACTION_ICONS.home : FORM_FIELD_ICONS.maps
-);
+const currentLocationIcon = computed(() => {
+  if (hasLocations.value) {
+    return activeStationLocation.value?.isHome ? ACTION_ICONS.home : FORM_FIELD_ICONS.maps;
+  }
 
-const currentLocationIconGroup = computed(() =>
-  activeLocation.value === 'home' ? ('actions' as const) : ('formFields' as const)
-);
+  return activeLocation.value === 'home' ? ACTION_ICONS.home : FORM_FIELD_ICONS.maps;
+});
+
+const currentLocationIconGroup = computed(() => {
+  if (hasLocations.value) {
+    return activeStationLocation.value?.isHome ? ('actions' as const) : ('formFields' as const);
+  }
+
+  return activeLocation.value === 'home' ? ('actions' as const) : ('formFields' as const);
+});
 
 const currentDate = computed(
   () =>
@@ -235,6 +402,26 @@ const currentHomeDay = computed<DailyWeather | null>(() => {
 });
 
 const currentDay = computed<DailyWeather | null>(() => {
+  if (hasLocations.value) {
+    const station = activeStationLocation.value;
+
+    if (!station) {
+      return null;
+    }
+
+    const found = station.days.find((day) => day.date === currentDate.value);
+
+    if (found) {
+      return found;
+    }
+
+    if (station.day && station.day.date === currentDate.value) {
+      return station.day;
+    }
+
+    return null;
+  }
+
   if (activeLocation.value === 'home') {
     return currentHomeDay.value;
   }
@@ -319,9 +506,14 @@ function handleKeydown(e: KeyboardEvent) {
     return;
   }
 
-  const tag = (e.target as HTMLElement | null)?.tagName;
+  const targetEl = e.target as HTMLElement | null;
+  const tag = targetEl?.tagName;
 
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return;
+  }
+
+  if (targetEl && typeof targetEl.closest === 'function' && targetEl.closest('[role="tablist"]')) {
     return;
   }
 
@@ -336,6 +528,72 @@ function handleKeydown(e: KeyboardEvent) {
       goToNextDay();
     }
   }
+}
+
+function stationTabId(key: string): string {
+  return `${dialogId}-station-${key}`;
+}
+
+function stationChipWeather(loc: WeatherLocationOption): DailyWeather | null {
+  if (!currentDate.value) {
+    return loc.day ?? loc.days[0] ?? null;
+  }
+
+  return (
+    loc.days.find((day) => day.date === currentDate.value) ??
+    (loc.day?.date === currentDate.value ? loc.day : null)
+  );
+}
+
+function stationChipTemp(loc: WeatherLocationOption): string | null {
+  const weather = stationChipWeather(loc);
+  const temp = weather?.tempMax ?? weather?.tempMin;
+  return temp != null ? `${Math.round(temp)}°` : null;
+}
+
+function stationChipTitle(loc: WeatherLocationOption): string {
+  const temp = stationChipTemp(loc);
+  return temp ? `${loc.label} (${temp})` : loc.label;
+}
+
+function onStationTabKeydown(event: KeyboardEvent, idx: number) {
+  const locations = props.locations;
+
+  if (!locations || locations.length <= 1) {
+    return;
+  }
+
+  let nextIdx: number | null = null;
+
+  if (event.key === 'ArrowRight') {
+    nextIdx = (idx + 1) % locations.length;
+  } else if (event.key === 'ArrowLeft') {
+    nextIdx = (idx - 1 + locations.length) % locations.length;
+  } else if (event.key === 'Home') {
+    nextIdx = 0;
+  } else if (event.key === 'End') {
+    nextIdx = locations.length - 1;
+  }
+
+  if (nextIdx === null) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  const target = locations[nextIdx];
+
+  if (!target) {
+    return;
+  }
+
+  selectLocation(target.key);
+  nextTick(() => {
+    const viewport = stationScrollerRef.value?.viewportEl;
+    const buttons = viewport?.querySelectorAll<HTMLButtonElement>('.station-chip');
+    buttons?.[nextIdx]?.focus();
+  });
 }
 
 watch(
@@ -437,7 +695,10 @@ watch(
       weatherProvider.model,
     ] as const,
   async ([open, date, lat, lng, model]) => {
+    const requestSeq = ++hourlyRequestSeq;
+
     if (!open || !date || lat == null || lng == null) {
+      loading.value = false;
       hourlyList.value = [];
       return;
     }
@@ -445,6 +706,7 @@ watch(
     const cacheKey = `${lat},${lng},${date},${model}`;
 
     if (hourlyCache.has(cacheKey)) {
+      loading.value = false;
       hourlyList.value = hourlyCache.get(cacheKey)!;
       return;
     }
@@ -454,11 +716,20 @@ watch(
     try {
       const data = await fetchHourlyForecast(lat, lng, date, model);
       hourlyCache.set(cacheKey, data);
+
+      if (requestSeq !== hourlyRequestSeq) {
+        return;
+      }
+
       hourlyList.value = data;
     } catch {
-      hourlyList.value = [];
+      if (requestSeq === hourlyRequestSeq) {
+        hourlyList.value = [];
+      }
     } finally {
-      loading.value = false;
+      if (requestSeq === hourlyRequestSeq) {
+        loading.value = false;
+      }
     }
   },
   { immediate: true }
@@ -505,8 +776,57 @@ function formatDate(dateStr: string) {
       </div>
     </template>
     <div v-if="currentDate || displayDay" class="weather-detail-body">
+      <!-- Tour-Stationen-Auswahl (horizontal scrollbar, ab 2 Stationen) -->
+      <div v-if="hasMultipleLocations" class="station-selector-wrap">
+        <HorizontalScroller
+          ref="stationScrollerRef"
+          class="station-selector"
+          prev-label="Stationen nach links scrollen"
+          next-label="Stationen nach rechts scrollen"
+          role="tablist"
+          aria-label="Tour-Station für Wetterdetails wählen"
+        >
+          <Badge
+            v-for="(loc, idx) in locations"
+            :id="stationTabId(loc.key)"
+            :key="loc.key"
+            as="button"
+            role="tab"
+            size="md"
+            :variant="loc.key === activeStationLocation?.key ? 'primary' : 'default'"
+            :count="idx + 1"
+            class="station-chip"
+            :data-location-key="loc.key"
+            :aria-selected="loc.key === activeStationLocation?.key"
+            :tabindex="loc.key === activeStationLocation?.key ? 0 : -1"
+            :title="stationChipTitle(loc)"
+            @click="selectLocation(loc.key)"
+            @keydown="onStationTabKeydown($event, idx)"
+          >
+            <span class="station-chip-label">{{ loc.label }}</span>
+            <span
+              v-if="
+                stationChipWeather(loc) &&
+                (stationChipWeather(loc)!.weatherCode != null || stationChipTemp(loc))
+              "
+              class="station-chip-weather"
+              aria-hidden="true"
+            >
+              <WeatherIcon
+                v-if="stationChipWeather(loc)!.weatherCode != null"
+                :code="stationChipWeather(loc)!.weatherCode"
+                :size="15"
+              />
+              <span v-if="stationChipTemp(loc)" class="station-chip-temp">
+                {{ stationChipTemp(loc) }}
+              </span>
+            </span>
+          </Badge>
+        </HorizontalScroller>
+      </div>
+
       <!-- Standort-Toggle (Urlaubsort vs. Heimatort) -->
-      <div v-if="hasHomeLocation" class="location-toggle-wrap">
+      <div v-else-if="hasHomeLocation" class="location-toggle-wrap">
         <SegmentedToggle
           :model-value="activeLocation"
           :options="locationToggleOptions"
@@ -515,140 +835,158 @@ function formatDate(dateStr: string) {
         />
       </div>
 
-      <!-- Unwetter- / Wetter-Warnungen für diesen Tag (Issue #296) -->
-      <div v-if="dayAlerts.length" class="weather-dialog-alerts">
-        <WeatherAlertCard
-          v-for="alert in dayAlerts"
-          :key="alert.id"
-          :severity="alert.severity"
-          :title="alert.title"
-          :description="alert.description"
-        />
-      </div>
-
-      <!-- Haupt-Zusammenfassung -->
       <div
-        class="summary-card"
-        :class="{ 'is-unknown': displayDay && isDayUnknown, 'empty-card': !displayDay }"
+        class="weather-detail-panel"
+        :role="hasMultipleLocations ? 'tabpanel' : undefined"
+        :aria-labelledby="
+          hasMultipleLocations && activeStationLocation
+            ? stationTabId(activeStationLocation.key)
+            : undefined
+        "
       >
-        <div v-if="currentLocationLabel" class="location-badge">
-          <AppIcon :icon="currentLocationIcon" :size="14" :group="currentLocationIconGroup" />
-          <span class="location-badge-text">{{ currentLocationLabel }}</span>
+        <!-- Unwetter- / Wetter-Warnungen für diesen Tag (Issue #296) -->
+        <div v-if="dayAlerts.length" class="weather-dialog-alerts">
+          <WeatherAlertCard
+            v-for="alert in dayAlerts"
+            :key="alert.id"
+            :severity="alert.severity"
+            :title="alert.title"
+            :description="alert.description"
+          />
         </div>
 
-        <template v-if="displayDay">
-          <div class="main-weather">
-            <WeatherIcon :code="displayDay.weatherCode" :size="48" />
-            <div class="meta">
-              <span class="label">{{ weatherCodeMeta(displayDay.weatherCode).label }}</span>
-              <div class="temps">
-                <template v-if="displayDay.tempMax != null && displayDay.tempMin != null">
-                  <span class="temp-max">{{ Math.round(displayDay.tempMax) }}°</span>
-                  <span class="temp-sep" aria-hidden="true">/</span>
-                  <span class="temp-min">{{ Math.round(displayDay.tempMin) }}°</span>
-                </template>
-                <template v-else-if="displayDay.tempMax != null">
-                  <span class="temp-max">{{ Math.round(displayDay.tempMax) }}°</span>
-                </template>
-                <template v-else-if="displayDay.tempMin != null">
-                  <span class="temp-min">{{ Math.round(displayDay.tempMin) }}°</span>
-                </template>
-                <span v-else class="temp-unavailable">–</span>
+        <!-- Haupt-Zusammenfassung -->
+        <div
+          class="summary-card"
+          :class="{ 'is-unknown': displayDay && isDayUnknown, 'empty-card': !displayDay }"
+        >
+          <div v-if="currentLocationLabel" class="location-badge">
+            <AppIcon :icon="currentLocationIcon" :size="14" :group="currentLocationIconGroup" />
+            <Badge
+              v-if="hasMultipleLocations && activeStationIndex >= 0"
+              size="sm"
+              translucent
+              class="location-step-badge"
+            >
+              {{ activeStationIndex + 1 }}/{{ locations!.length }}
+            </Badge>
+            <span class="location-badge-text">{{ currentLocationLabel }}</span>
+          </div>
+
+          <template v-if="displayDay">
+            <div class="main-weather">
+              <WeatherIcon :code="displayDay.weatherCode" :size="48" />
+              <div class="meta">
+                <span class="label">{{ weatherCodeMeta(displayDay.weatherCode).label }}</span>
+                <div class="temps">
+                  <template v-if="displayDay.tempMax != null && displayDay.tempMin != null">
+                    <span class="temp-max">{{ Math.round(displayDay.tempMax) }}°</span>
+                    <span class="temp-sep" aria-hidden="true">/</span>
+                    <span class="temp-min">{{ Math.round(displayDay.tempMin) }}°</span>
+                  </template>
+                  <template v-else-if="displayDay.tempMax != null">
+                    <span class="temp-max">{{ Math.round(displayDay.tempMax) }}°</span>
+                  </template>
+                  <template v-else-if="displayDay.tempMin != null">
+                    <span class="temp-min">{{ Math.round(displayDay.tempMin) }}°</span>
+                  </template>
+                  <span v-else class="temp-unavailable">–</span>
+                </div>
               </div>
             </div>
-          </div>
-          <p v-if="isDayUnknown" class="unknown-explanation">
+            <p v-if="isDayUnknown" class="unknown-explanation">
+              {{ weatherUnknownExplanation }}
+            </p>
+            <div v-else-if="displayDay.precipitationProbability != null" class="rain-meta">
+              <span class="rain-label">Regenwahrscheinlichkeit</span>
+              <span class="rain-val">
+                <AppIcon :icon="ACTION_ICONS.rain" :size="14" group="actions" />
+                <span>{{ displayDay.precipitationProbability }}%</span>
+              </span>
+            </div>
+          </template>
+          <p v-else class="hint">
             {{ weatherUnknownExplanation }}
           </p>
-          <div v-else-if="displayDay.precipitationProbability != null" class="rain-meta">
-            <span class="rain-label">Regenwahrscheinlichkeit</span>
-            <span class="rain-val">
-              <AppIcon :icon="ACTION_ICONS.rain" :size="14" group="actions" />
-              <span>{{ displayDay.precipitationProbability }}%</span>
-            </span>
-          </div>
-        </template>
-        <p v-else class="hint">
-          {{ weatherUnknownExplanation }}
-        </p>
-      </div>
-
-      <!-- Stündlicher Verlauf -->
-      <div class="hourly-section" :class="{ 'is-loading': loading }">
-        <div class="hourly-header">
-          <h3>Tagesverlauf</h3>
-          <Transition name="badge-fade">
-            <Badge
-              v-if="loading"
-              variant="primary"
-              class="hourly-loading-badge"
-              role="status"
-              aria-live="polite"
-            >
-              <LoadingSpinner size="sm" decorative />
-              <span>Lade Verlauf…</span>
-            </Badge>
-          </Transition>
         </div>
 
-        <div class="hourly-stage">
-          <Transition name="hourly-swap" mode="out-in">
-            <!-- Loading Skeleton Grid (6 Kacheln wie die Zielansicht) -->
-            <div
-              v-if="loading"
-              key="skeleton"
-              class="hourly-grid skeleton-grid"
-              aria-busy="true"
-              aria-label="Lade stündlichen Wetterverlauf"
-            >
-              <div
-                v-for="idx in 6"
-                :key="idx"
-                class="hourly-item skeleton-item"
-                :style="{ '--index': idx - 1 }"
+        <!-- Stündlicher Verlauf -->
+        <div class="hourly-section" :class="{ 'is-loading': loading }">
+          <div class="hourly-header">
+            <h3>Tagesverlauf</h3>
+            <Transition name="badge-fade">
+              <Badge
+                v-if="loading"
+                variant="primary"
+                class="hourly-loading-badge"
+                role="status"
+                aria-live="polite"
               >
-                <div class="skeleton-bar skeleton-time"></div>
-                <div class="skeleton-icon-placeholder"></div>
-                <div class="skeleton-bar skeleton-temp"></div>
-                <div class="skeleton-bar skeleton-rain"></div>
-              </div>
-            </div>
+                <LoadingSpinner size="sm" decorative />
+                <span>Lade Verlauf…</span>
+              </Badge>
+            </Transition>
+          </div>
 
-            <!-- Geladene Kacheln mit sanft-schlangigem Hereingleiten -->
-            <div
-              v-else-if="hourlyList.length"
-              key="list"
-              class="hourly-grid"
-              role="region"
-              aria-label="Stündlicher Wetterverlauf"
-            >
+          <div class="hourly-stage">
+            <Transition name="hourly-swap" mode="out-in">
+              <!-- Loading Skeleton Grid (6 Kacheln wie die Zielansicht) -->
               <div
-                v-for="(h, idx) in hourlyList"
-                :key="h.time"
-                class="hourly-item loaded-item"
-                :style="{
-                  '--index': idx,
-                  '--dir': idx % 2 === 0 ? -1 : 1,
-                }"
+                v-if="loading"
+                key="skeleton"
+                class="hourly-grid skeleton-grid"
+                aria-busy="true"
+                aria-label="Lade stündlichen Wetterverlauf"
               >
-                <span class="time">{{ h.time }}</span>
-                <WeatherIcon :code="h.weatherCode" :size="24" />
-                <span class="temp">{{ h.temp != null ? `${Math.round(h.temp)}°` : '–' }}</span>
-                <span
-                  v-if="h.precipitationProbability != null && h.precipitationProbability > 0"
-                  class="rain"
-                  title="Regenwahrscheinlichkeit"
+                <div
+                  v-for="idx in 6"
+                  :key="idx"
+                  class="hourly-item skeleton-item"
+                  :style="{ '--index': idx - 1 }"
                 >
-                  <AppIcon :icon="ACTION_ICONS.rain" :size="11" group="actions" />
-                  <span>{{ h.precipitationProbability }}%</span>
-                </span>
-                <span v-else class="rain rain-placeholder" aria-hidden="true">&nbsp;</span>
+                  <div class="skeleton-bar skeleton-time"></div>
+                  <div class="skeleton-icon-placeholder"></div>
+                  <div class="skeleton-bar skeleton-temp"></div>
+                  <div class="skeleton-bar skeleton-rain"></div>
+                </div>
               </div>
-            </div>
 
-            <!-- Leerer Zustand -->
-            <div v-else key="empty" class="hourly-empty">{{ hourlyEmptyText }}</div>
-          </Transition>
+              <!-- Geladene Kacheln mit sanft-schlangigem Hereingleiten -->
+              <div
+                v-else-if="hourlyList.length"
+                key="list"
+                class="hourly-grid"
+                role="region"
+                aria-label="Stündlicher Wetterverlauf"
+              >
+                <div
+                  v-for="(h, idx) in hourlyList"
+                  :key="h.time"
+                  class="hourly-item loaded-item"
+                  :style="{
+                    '--index': idx,
+                    '--dir': idx % 2 === 0 ? -1 : 1,
+                  }"
+                >
+                  <span class="time">{{ h.time }}</span>
+                  <WeatherIcon :code="h.weatherCode" :size="24" />
+                  <span class="temp">{{ h.temp != null ? `${Math.round(h.temp)}°` : '–' }}</span>
+                  <span
+                    v-if="h.precipitationProbability != null && h.precipitationProbability > 0"
+                    class="rain"
+                    title="Regenwahrscheinlichkeit"
+                  >
+                    <AppIcon :icon="ACTION_ICONS.rain" :size="11" group="actions" />
+                    <span>{{ h.precipitationProbability }}%</span>
+                  </span>
+                  <span v-else class="rain rain-placeholder" aria-hidden="true">&nbsp;</span>
+                </div>
+              </div>
+
+              <!-- Leerer Zustand -->
+              <div v-else key="empty" class="hourly-empty">{{ hourlyEmptyText }}</div>
+            </Transition>
+          </div>
         </div>
       </div>
 
@@ -677,6 +1015,51 @@ function formatDate(dateStr: string) {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
+}
+
+.weather-detail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.station-selector-wrap {
+  min-width: 0;
+  width: 100%;
+}
+
+.station-selector {
+  --horizontal-scroller-gap: var(--space-1-5);
+  --horizontal-scroller-padding: 2px 1px;
+}
+
+.station-chip {
+  flex: none;
+}
+
+.station-chip-label {
+  max-width: 10.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.station-chip-weather {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding-inline-start: var(--space-2xs);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.station-chip-temp {
+  font-weight: 700;
+}
+
+.location-step-badge {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .location-toggle-wrap {
