@@ -12,6 +12,25 @@ export interface UseScheduleItemFormOptions {
   selectedDate?: Ref<string | null>;
 }
 
+export interface SchedulePlaceMeta {
+  name: string;
+  address: string;
+  category?: string;
+}
+
+interface MaybeCreateSpotOptions {
+  tripId: number;
+  fallbackTitle: string;
+  location: string;
+  mapsLink: string;
+  lat: number | null;
+  lng: number | null;
+  detectedPlaceName: string;
+  detectedAddress: string;
+  detectedCategory: string;
+  saveAsSpot: boolean;
+}
+
 export function parseLinkKey(key: string): { spot_id: number | null; idea_id: null } {
   if (key.startsWith('spot:')) {
     return { spot_id: Number(key.slice('spot:'.length)), idea_id: null };
@@ -30,15 +49,13 @@ export function linkKeyFor(item: Pick<ScheduleItem, 'spot_id'>): string {
 
 /**
  * Bündelt die State- und Formularlogik zum Anlegen und Bearbeiten von Terminen,
- * inklusive Entwurfs-Autosave, Validierung, Verknüpfungen (Spot) und Löschung.
+ * inklusive Entwurfs-Autosave, Validierung, Verknüpfungen (Spot), optionaler Spot-Erstellung und Löschung.
  */
 export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
   const tripStore = useTripStore();
   const spotsStore = useSpotsStore();
   const scheduleStore = useScheduleStore();
   const { showToast } = useToast();
-
-  const placeNames = computed(() => spotsStore.spots.map((spot) => spot.title));
 
   // --- Add Form State ---
   const newStartDate = ref('');
@@ -50,8 +67,13 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
   const newLocation = ref('');
   const newMapsLink = ref('');
   const newLinkKey = ref('');
+  const newLat = ref<number | null>(null);
+  const newLng = ref<number | null>(null);
+  const newDetectedPlaceName = ref('');
+  const newDetectedAddress = ref('');
+  const newDetectedCategory = ref('');
+  const newSaveAsSpot = ref(false);
   const showAddForm = ref(false);
-  const showAddLocationSection = ref(false);
 
   const newTitleTouched = ref(false);
   const newStartDateTouched = ref(false);
@@ -82,6 +104,12 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
       newLocation: newLocation.value,
       newMapsLink: newMapsLink.value,
       newLinkKey: newLinkKey.value,
+      newLat: newLat.value,
+      newLng: newLng.value,
+      newDetectedPlaceName: newDetectedPlaceName.value,
+      newDetectedAddress: newDetectedAddress.value,
+      newDetectedCategory: newDetectedCategory.value,
+      newSaveAsSpot: newSaveAsSpot.value,
     }),
     set: (v) => {
       newStartDate.value = (v.newStartDate as string) ?? '';
@@ -93,6 +121,12 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
       newLocation.value = (v.newLocation as string) ?? '';
       newMapsLink.value = (v.newMapsLink as string) ?? '';
       newLinkKey.value = (v.newLinkKey as string) ?? '';
+      newLat.value = typeof v.newLat === 'number' ? v.newLat : null;
+      newLng.value = typeof v.newLng === 'number' ? v.newLng : null;
+      newDetectedPlaceName.value = (v.newDetectedPlaceName as string) ?? '';
+      newDetectedAddress.value = (v.newDetectedAddress as string) ?? '';
+      newDetectedCategory.value = (v.newDetectedCategory as string) ?? '';
+      newSaveAsSpot.value = Boolean(v.newSaveAsSpot);
     },
   });
   const newDraft = useDraftAutosave('schedule:new', newFormBundle, showAddForm);
@@ -100,7 +134,6 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
   // --- Edit Form State ---
   const editingItem = ref<ScheduleItem | null>(null);
   const isItemUploadingAttachments = ref(false);
-  const showEditLocationSection = ref(false);
   const editTitleTouched = ref(false);
 
   const editForm = ref({
@@ -112,6 +145,12 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     location: '',
     mapsLink: '',
     linkKey: '',
+    lat: null as number | null,
+    lng: null as number | null,
+    detectedPlaceName: '',
+    detectedAddress: '',
+    detectedCategory: '',
+    saveAsSpot: false,
   });
 
   const showEditTitleError = computed(() => editTitleTouched.value && !editForm.value.title.trim());
@@ -137,7 +176,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     computed(() => editingItem.value !== null)
   );
 
-  // --- Link Key & Location resolution ---
+  // --- Link Key & Place Metadata resolution ---
   function titleForLinkKey(key: string): string | null {
     const { spot_id } = parseLinkKey(key);
 
@@ -167,36 +206,96 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     }
   );
 
-  function placeMapsLinkFor(name: string): string | null {
-    return spotsStore.spots.find((spot) => spot.title === name)?.maps_link ?? null;
+  function handleAddPlaceMeta(meta: SchedulePlaceMeta) {
+    newDetectedPlaceName.value = meta.name;
+    newDetectedAddress.value = meta.address;
+    newDetectedCategory.value = meta.category ?? '';
   }
 
-  watch(newLocation, (name) => {
-    const mapsLink = placeMapsLinkFor(name);
+  function handleAddPlaceSelected(place: SchedulePlaceMeta) {
+    handleAddPlaceMeta(place);
 
-    if (mapsLink) {
-      newMapsLink.value = mapsLink;
+    if (place.name.trim() && !newTitle.value.trim()) {
+      newTitle.value = place.name.trim();
     }
-  });
+  }
 
-  watch(
-    () => editForm.value.location,
-    (name) => {
-      const mapsLink = placeMapsLinkFor(name);
+  function handleEditPlaceMeta(meta: SchedulePlaceMeta) {
+    editForm.value.detectedPlaceName = meta.name;
+    editForm.value.detectedAddress = meta.address;
+    editForm.value.detectedCategory = meta.category ?? '';
+  }
 
-      if (mapsLink) {
-        editForm.value.mapsLink = mapsLink;
-      }
+  function handleEditPlaceSelected(place: SchedulePlaceMeta) {
+    handleEditPlaceMeta(place);
+
+    if (place.name.trim() && !editForm.value.title.trim()) {
+      editForm.value.title = place.name.trim();
     }
-  );
+  }
+
+  async function maybeCreateSpotFromLocation(opts: MaybeCreateSpotOptions): Promise<number | null> {
+    const hasCoords = opts.lat != null && opts.lng != null;
+    const trimmedMapsLink = opts.mapsLink.trim();
+
+    if (!opts.saveAsSpot || (!hasCoords && !trimmedMapsLink)) {
+      return null;
+    }
+
+    const trimmedLocation = opts.location.trim();
+    const detectedName = opts.detectedPlaceName.trim();
+    const detectedAddr = opts.detectedAddress.trim();
+    const matchesDetectedName =
+      Boolean(detectedName) && trimmedLocation.toLowerCase().startsWith(detectedName.toLowerCase());
+
+    const spotTitle = matchesDetectedName
+      ? detectedName
+      : trimmedLocation || opts.fallbackTitle.trim();
+    let spotAddress: string | undefined;
+
+    if (matchesDetectedName) {
+      spotAddress = detectedAddr || undefined;
+    } else if (trimmedLocation && trimmedLocation !== spotTitle) {
+      spotAddress = trimmedLocation;
+    }
+
+    // Bewusst kein dates-Array übergeben, damit buildSpotEntries() keinen zweiten Kalendereintrag erzeugt.
+    const created = await spotsStore.create({
+      trip_id: opts.tripId,
+      title: spotTitle,
+      address: spotAddress || undefined,
+      lat: opts.lat ?? undefined,
+      lng: opts.lng ?? undefined,
+      maps_link: trimmedMapsLink || undefined,
+      category: opts.detectedCategory.trim() || undefined,
+    });
+
+    showToast({
+      message: `„${created.title}“ wurde auch als Spot gespeichert.`,
+      type: 'success',
+    });
+
+    return created.id;
+  }
 
   // --- Add Form Actions ---
+  function resetAddLocationState() {
+    newLocation.value = '';
+    newMapsLink.value = '';
+    newLinkKey.value = '';
+    newLat.value = null;
+    newLng.value = null;
+    newDetectedPlaceName.value = '';
+    newDetectedAddress.value = '';
+    newDetectedCategory.value = '';
+    newSaveAsSpot.value = false;
+  }
+
   function openAddForm(defaultDate?: string | Event) {
     newTitleTouched.value = false;
     newStartDateTouched.value = false;
     newStartDate.value =
       typeof defaultDate === 'string' ? defaultDate : (options.selectedDate?.value ?? '');
-    showAddLocationSection.value = !!(newLinkKey.value || newLocation.value || newMapsLink.value);
     showAddForm.value = true;
   }
 
@@ -204,32 +303,26 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     newTitleTouched.value = false;
     newStartDateTouched.value = false;
     showAddForm.value = false;
-    showAddLocationSection.value = false;
     newStartDate.value = '';
     newTime.value = '';
     newEndTime.value = '';
     newTitle.value = '';
     newNote.value = '';
     newEndDate.value = '';
-    newLocation.value = '';
-    newMapsLink.value = '';
-    newLinkKey.value = '';
+    resetAddLocationState();
     newDraft.clear();
   }
 
   function discardNewDraft() {
     newTitleTouched.value = false;
     newStartDateTouched.value = false;
-    showAddLocationSection.value = false;
     newStartDate.value = '';
     newTime.value = '';
     newEndTime.value = '';
     newTitle.value = '';
     newNote.value = '';
     newEndDate.value = '';
-    newLocation.value = '';
-    newMapsLink.value = '';
-    newLinkKey.value = '';
+    resetAddLocationState();
     newDraft.clear();
     showToast({ message: 'Entwurf verworfen.', type: 'info' });
   }
@@ -248,7 +341,29 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     }
 
     const parsed = parseLatLngFromMapsLink(newMapsLink.value);
-    const { spot_id } = parseLinkKey(newLinkKey.value);
+    const resolvedLat = newLat.value ?? parsed?.lat ?? undefined;
+    const resolvedLng = newLng.value ?? parsed?.lng ?? undefined;
+    let { spot_id } = parseLinkKey(newLinkKey.value);
+
+    if (spot_id == null && newSaveAsSpot.value) {
+      const createdSpotId = await maybeCreateSpotFromLocation({
+        tripId: tripStore.currentTripId,
+        fallbackTitle: newTitle.value,
+        location: newLocation.value,
+        mapsLink: newMapsLink.value,
+        lat: resolvedLat ?? null,
+        lng: resolvedLng ?? null,
+        detectedPlaceName: newDetectedPlaceName.value,
+        detectedAddress: newDetectedAddress.value,
+        detectedCategory: newDetectedCategory.value,
+        saveAsSpot: newSaveAsSpot.value,
+      });
+
+      if (createdSpotId != null) {
+        spot_id = createdSpotId;
+      }
+    }
+
     const linked = spot_id != null;
     await scheduleStore.create({
       trip_id: tripStore.currentTripId,
@@ -258,10 +373,10 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
       end_time: newEndTime.value || undefined,
       title: newTitle.value.trim(),
       note: newNote.value || undefined,
-      location: linked ? undefined : newLocation.value || undefined,
-      maps_link: linked ? undefined : newMapsLink.value || undefined,
-      lat: linked ? undefined : parsed?.lat,
-      lng: linked ? undefined : parsed?.lng,
+      location: linked ? undefined : newLocation.value.trim() || undefined,
+      maps_link: linked ? undefined : newMapsLink.value.trim() || undefined,
+      lat: linked ? undefined : resolvedLat,
+      lng: linked ? undefined : resolvedLng,
       spot_id,
     });
     closeAddForm();
@@ -279,12 +394,13 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
       location: item.location ?? '',
       mapsLink: item.maps_link ?? '',
       linkKey: linkKeyFor(item),
+      lat: item.lat ?? null,
+      lng: item.lng ?? null,
+      detectedPlaceName: '',
+      detectedAddress: '',
+      detectedCategory: '',
+      saveAsSpot: false,
     };
-    showEditLocationSection.value = !!(
-      editForm.value.linkKey ||
-      editForm.value.location ||
-      editForm.value.mapsLink
-    );
     editingItem.value = item;
   }
 
@@ -299,7 +415,29 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     }
 
     const parsed = parseLatLngFromMapsLink(editForm.value.mapsLink);
-    const { spot_id } = parseLinkKey(editForm.value.linkKey);
+    const resolvedLat = editForm.value.lat ?? parsed?.lat ?? undefined;
+    const resolvedLng = editForm.value.lng ?? parsed?.lng ?? undefined;
+    let { spot_id } = parseLinkKey(editForm.value.linkKey);
+
+    if (spot_id == null && editForm.value.saveAsSpot) {
+      const createdSpotId = await maybeCreateSpotFromLocation({
+        tripId: tripStore.currentTripId,
+        fallbackTitle: editForm.value.title,
+        location: editForm.value.location,
+        mapsLink: editForm.value.mapsLink,
+        lat: resolvedLat ?? null,
+        lng: resolvedLng ?? null,
+        detectedPlaceName: editForm.value.detectedPlaceName,
+        detectedAddress: editForm.value.detectedAddress,
+        detectedCategory: editForm.value.detectedCategory,
+        saveAsSpot: editForm.value.saveAsSpot,
+      });
+
+      if (createdSpotId != null) {
+        spot_id = createdSpotId;
+      }
+    }
+
     const linked = spot_id != null;
     await scheduleStore.update(editingItem.value.id, {
       trip_id: tripStore.currentTripId,
@@ -309,10 +447,10 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
       end_time: editForm.value.endTime || undefined,
       title: editForm.value.title.trim(),
       note: editForm.value.note || undefined,
-      location: linked ? undefined : editForm.value.location || undefined,
-      maps_link: linked ? undefined : editForm.value.mapsLink || undefined,
-      lat: linked ? undefined : (parsed?.lat ?? editingItem.value.lat ?? undefined),
-      lng: linked ? undefined : (parsed?.lng ?? editingItem.value.lng ?? undefined),
+      location: linked ? undefined : editForm.value.location.trim() || undefined,
+      maps_link: linked ? undefined : editForm.value.mapsLink.trim() || undefined,
+      lat: linked ? undefined : resolvedLat,
+      lng: linked ? undefined : resolvedLng,
       spot_id,
       user_modified: 1,
     });
@@ -324,7 +462,6 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     editTitleTouched.value = false;
     editDraft.clear();
     editingItem.value = null;
-    showEditLocationSection.value = false;
   }
 
   function discardEditDraft() {
@@ -356,7 +493,6 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
   }
 
   return {
-    placeNames,
     // Add form
     newStartDate,
     newTime,
@@ -367,8 +503,10 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     newLocation,
     newMapsLink,
     newLinkKey,
+    newLat,
+    newLng,
+    newSaveAsSpot,
     showAddForm,
-    showAddLocationSection,
     newTitleTouched,
     newStartDateTouched,
     showNewTitleError,
@@ -376,6 +514,8 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     canAddScheduleItem,
     addScheduleItemTooltip,
     newDraft,
+    handleAddPlaceSelected,
+    handleAddPlaceMeta,
     openAddForm,
     closeAddForm,
     discardNewDraft,
@@ -383,13 +523,14 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     // Edit form
     editingItem,
     isItemUploadingAttachments,
-    showEditLocationSection,
     editTitleTouched,
     editForm,
     showEditTitleError,
     canSaveEditScheduleItem,
     editScheduleItemTooltip,
     editDraft,
+    handleEditPlaceSelected,
+    handleEditPlaceMeta,
     startEdit,
     submitEdit,
     closeEditForm,

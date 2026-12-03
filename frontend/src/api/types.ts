@@ -309,6 +309,8 @@ export interface CalendarEntry {
   title: string;
   note: string | null;
   location: string | null;
+  /** Voller Orts-String für Kalender-Exporte (.ics / Google / Outlook), z. B. Spot-Titel + Adresse auch bei identischem Termin-Titel. */
+  exportLocation?: string | null;
   category: ScheduleCategory;
   icon?: string;
   iconDef?: IconDef;

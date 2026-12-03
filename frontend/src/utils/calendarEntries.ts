@@ -84,6 +84,49 @@ export function resolveScheduleItemIconDef(
   return resolveScheduleItemIcons(item, spots, excursions, travelItems).iconDef;
 }
 
+function formatSpotLocation(spot: Spot): string {
+  const title = spot.title.trim();
+  const address = spot.address?.trim() ?? '';
+
+  if (!address) {
+    return title;
+  }
+
+  if (
+    address.toLowerCase() === title.toLowerCase() ||
+    address.toLowerCase().startsWith(title.toLowerCase())
+  ) {
+    return address;
+  }
+
+  return `${title}, ${address}`;
+}
+
+function resolveScheduleLocation(
+  item: ScheduleItem,
+  linkedSpot: Spot | undefined
+): { location: string | null; exportLocation: string | null } {
+  if (item.location?.trim()) {
+    return { location: item.location, exportLocation: item.location };
+  }
+
+  if (!linkedSpot) {
+    return { location: null, exportLocation: null };
+  }
+
+  const exportLocation = formatSpotLocation(linkedSpot);
+  const normalizedItemTitle = item.title.trim().toLowerCase();
+  const normalizedSpotTitle = linkedSpot.title.trim().toLowerCase();
+
+  if (normalizedItemTitle === normalizedSpotTitle) {
+    const addr = linkedSpot.address?.trim() ?? '';
+    const displayLocation = addr && addr.toLowerCase() !== normalizedItemTitle ? addr : null;
+    return { location: displayLocation, exportLocation };
+  }
+
+  return { location: exportLocation, exportLocation };
+}
+
 export interface ScheduleItemToEntryOptions {
   spots: Spot[];
   excursions: Excursion[];
@@ -126,6 +169,13 @@ export function scheduleItemToEntry(
     maps = rest[1];
   }
 
+  const linkedSpot =
+    item.spot_id != null
+      ? maps?.spotMap
+        ? maps.spotMap.get(item.spot_id)
+        : spots.find((targetSpot) => targetSpot.id === item.spot_id)
+      : undefined;
+
   const linkedExcursion =
     item.idea_id != null
       ? maps?.excursionMap
@@ -150,6 +200,8 @@ export function scheduleItemToEntry(
     resolvedCategory = 'excursion';
   }
 
+  const resolvedLocation = resolveScheduleLocation(item, linkedSpot);
+
   return {
     key: `s-${item.id}`,
     kind: 'schedule',
@@ -159,7 +211,8 @@ export function scheduleItemToEntry(
     endTime: item.end_time,
     title: item.title,
     note: item.note,
-    location: item.location,
+    location: resolvedLocation.location,
+    exportLocation: resolvedLocation.exportLocation,
     category: resolvedCategory,
     icon: icons.icon,
     iconDef: icons.iconDef,
@@ -282,6 +335,7 @@ export function buildSpotEntries(spots: Spot[]): CalendarEntry[] {
         title: spot.title,
         note: spot.note,
         location: spot.address,
+        exportLocation: formatSpotLocation(spot),
         category: 'spot',
         icon: meta.icon,
         iconDef: meta.tabler,

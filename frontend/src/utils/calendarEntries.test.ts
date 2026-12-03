@@ -8,6 +8,7 @@ import {
   buildTripEntries,
   scheduleItemToEntry,
 } from './calendarEntries';
+import { calendarEventFromEntry } from './calendarExport';
 import type { DiaryEntry, Excursion, ScheduleItem, Spot, TodoItem, Trip } from '../api/types';
 
 const trip: Trip = {
@@ -175,6 +176,90 @@ describe('scheduleItemToEntry', () => {
     const entry = scheduleItemToEntry(item, [], [excursion], []);
     expect(entry.category).toBe('travel');
     expect(entry.ideaId).toBe(4);
+  });
+
+  it('reicht Spot-Ort bei verknüpftem Spot ohne eigenes location-Feld an Tagesliste und Export durch', () => {
+    const spot: Spot = {
+      id: 7,
+      trip_id: 1,
+      title: 'Time Out Market',
+      image_url: null,
+      category: 'Restaurant',
+      note: null,
+      note_format: 'legacy',
+      maps_link: null,
+      lat: null,
+      lng: null,
+      created_by: null,
+      is_home: 0,
+      address: 'Av. 24 de Julho',
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: null,
+      paid_by_user_id: null,
+      budget_expense_id: null,
+      done: 0,
+    };
+    const item = makeScheduleItem({ spot_id: 7, title: 'Abendessen', location: null });
+    const entry = scheduleItemToEntry(item, [spot], [], []);
+    expect(entry.location).toBe('Time Out Market, Av. 24 de Julho');
+    expect(entry.exportLocation).toBe('Time Out Market, Av. 24 de Julho');
+    expect(calendarEventFromEntry(entry).location).toBe('Time Out Market, Av. 24 de Julho');
+  });
+
+  it('vermeidet doppelten Titel in der Tagesliste, behält aber Spot-Titel + Adresse für den Export', () => {
+    const spotWithAddress: Spot = {
+      id: 42,
+      trip_id: 1,
+      title: 'Torre de Belém',
+      image_url: null,
+      category: 'Sehenswürdigkeit',
+      note: null,
+      note_format: 'legacy',
+      maps_link: null,
+      lat: null,
+      lng: null,
+      created_by: null,
+      is_home: 0,
+      address: 'Av. Brasília',
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: null,
+      paid_by_user_id: null,
+      budget_expense_id: null,
+      done: 0,
+    };
+    const spotWithoutAddress: Spot = {
+      ...spotWithAddress,
+      id: 43,
+      address: null,
+    };
+
+    const withAddressEntry = scheduleItemToEntry(
+      makeScheduleItem({ spot_id: 42, title: 'Torre de Belém', location: null }),
+      [spotWithAddress],
+      [],
+      []
+    );
+    expect(withAddressEntry.location).toBe('Av. Brasília');
+    expect(withAddressEntry.exportLocation).toBe('Torre de Belém, Av. Brasília');
+    expect(calendarEventFromEntry(withAddressEntry).location).toBe('Torre de Belém, Av. Brasília');
+
+    const withoutAddressEntry = scheduleItemToEntry(
+      makeScheduleItem({ spot_id: 43, title: 'Torre de Belém', location: null }),
+      [spotWithoutAddress],
+      [],
+      []
+    );
+    expect(withoutAddressEntry.location).toBeNull();
+    expect(withoutAddressEntry.exportLocation).toBe('Torre de Belém');
+    expect(calendarEventFromEntry(withoutAddressEntry).location).toBe('Torre de Belém');
   });
 });
 
