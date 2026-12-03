@@ -35,15 +35,24 @@ Dieses Dokument beschreibt das systematische Code-Review- und Status-System für
 
 ```mermaid
 flowchart TD
-    Start["PR erstellt (Nicht-Draft)"] --> Needed["👀️ review:needed (+ 🧪️ review:needs-manual-test bei UI-Änderungen)"]
-    Needed -->|"Befunde / Polish nötig"| Polish["🛠️ review:needs-polish"]
-    Polish -->|"Fixes gepusht"| Needed
-    Needed -->|"Code-Review sauber"| Reviewed["👍️ review:reviewed"]
-    Reviewed -->|"UI-/App-Änderung noch ungetestet"| Manual["🧪️ review:needs-manual-test"]
-    Manual -->|"Manuell getestet"| Tested["✅️ review:manually-tested"]
-    Tested --> Ready["🚀️ review:ready-to-merge"]
-    Reviewed -->|"Bereits ✅️ getestet oder Test n/a"| Ready
+    Start["PR erstellt (Nicht-Draft)"] -->|"UI-/App-Änderung"| Manual["👀️ review:needed + 🧪️ review:needs-manual-test"]
+    Start -->|"Kein manueller Test nötig (Doku / CI / Tests-only)"| Review["👀️ review:needed → Code-Review"]
+
+    Manual -->|"Test-Feedback / Nacharbeiten"| ManualFix["Nacharbeiten & Push"]
+    ManualFix --> Manual
+    Manual -->|"Manuell getestet, passt"| Tested["✅️ review:manually-tested + 👀️ review:needed"]
+
+    Tested --> Review
+    Review -->|"Befunde / Polish nötig"| ReviewFix["🛠️ review:needs-polish → Nacharbeiten"]
+    ReviewFix --> CIFix["CI-Check & ggf. CI-Fix"]
+    Review -->|"Code-Review sauber"| CIFix
+    CIFix -->|"CI rot"| ReviewFix
+    CIFix -->|"CI grün & Review sauber"| Reviewed["👍️ review:reviewed"]
+    Reviewed -->|"✅️ getestet oder Test n/a"| Ready["🚀️ review:ready-to-merge"]
+    Reviewed -.->|"Größerer UI-Umbau im Review"| Manual
 ```
+
+- **Empfohlene Reihenfolge (Token-Effizienz):** Bei UI-/App-PRs zuerst manuell testen und Nacharbeiten abschließen (`✅️ review:manually-tested`), bevor das ausführliche Code-Review (`review-polish`) inklusive Nacharbeiten und CI-Fix läuft. So spart man doppelte Review-Durchläufe; kleinere Code-/Test-/CI-Fixes im Review behalten `✅️ review:manually-tested` und führen direkt zu `🚀️ review:ready-to-merge`.
 
 - **`👍️ review:reviewed` vs. `🚀️ review:ready-to-merge`:** `👍️ review:reviewed` bedeutet ausdrücklich _„Code-Review sauber erfolgt“_ — nicht automatisch mergefertig, solange z. B. noch `🧪️ review:needs-manual-test` offen ist oder erst noch gesprochen werden soll.
 - **`💬️ review:discussed`** kann zu jedem Zeitpunkt ergänzt werden, sobald ein Gespräch über den PR stattgefunden hat.

@@ -72,7 +72,7 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
   [--ready true|false]
 ```
 
-**Übergangs-Regel:** Meldet der Nutzer _„manuell getestet, passt“_ auf einem PR mit `👍️ review:reviewed` + `🧪️ review:needs-manual-test`, setze `--manual-test done --ready true` (entfernt `needs-manual-test` automatisch und behält `👍️ review:reviewed`).
+**Übergangs-Regel:** Meldet der Nutzer _„manuell getestet, passt“_, setze auf einem noch nicht reviewten PR (`👀️ review:needed`) nur `--manual-test done` (behält `👀️ review:needed` für das anschließende Review); liegt bereits `👍️ review:reviewed` vor, setze `--manual-test done --ready true` (entfernt `needs-manual-test` automatisch und behält `👍️ review:reviewed`).
 
 ### Modus 3: Systematisches Code Review (Vollablauf)
 
