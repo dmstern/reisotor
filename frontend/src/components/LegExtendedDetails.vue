@@ -160,7 +160,7 @@ const props = defineProps<{
 <style scoped>
 .row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-lg);
 }
 
@@ -172,7 +172,7 @@ const props = defineProps<{
 
 @container (max-width: 480px) {
   .row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
