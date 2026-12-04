@@ -74,7 +74,8 @@ describe('CoverImagePicker component', () => {
       '.image-submodal button.btn--danger'
     ) as HTMLButtonElement;
     expect(deleteBtn).not.toBeNull();
-    expect(deleteBtn.textContent).toContain('Bild entfernen');
+    expect(deleteBtn.textContent).toContain('Entfernen');
+    expect(deleteBtn.getAttribute('aria-label')).toBe('Bild entfernen');
     expect(deleteBtn.disabled).toBe(false);
 
     const doneButtons = Array.from(
@@ -200,6 +201,15 @@ describe('CoverImagePicker component', () => {
     ) as HTMLButtonElement;
     expect(modalResetBtn).toBeDefined();
     expect(modalResetBtn.getAttribute('aria-label')).toBe('Änderungen am Bild zurücksetzen');
+
+    const actionButtons = Array.from(
+      document.querySelectorAll('.image-submodal .actions-row button')
+    ) as HTMLButtonElement[];
+    expect(actionButtons.map((b) => b.textContent?.trim())).toEqual([
+      'Entfernen',
+      'Zurücksetzen',
+      'Fertig',
+    ]);
 
     modalResetBtn.click();
     expect(onUpdateModelValue).toHaveBeenCalledWith('https://example.com/original.jpg');

@@ -664,6 +664,20 @@ function handleModalClose(visible: boolean) {
 
         <div class="actions-row">
           <Button
+            v-if="modelValue"
+            type="button"
+            variant="danger"
+            secondary
+            class="actions-delete-btn"
+            :icon="ACTION_ICONS.delete"
+            title="Bild entfernen"
+            aria-label="Bild entfernen"
+            :disabled="isUploading || isSearching"
+            @click="removeImage"
+          >
+            Entfernen
+          </Button>
+          <Button
             v-if="isModified"
             type="button"
             variant="secondary"
@@ -675,18 +689,6 @@ function handleModalClose(visible: boolean) {
           >
             Zurücksetzen
           </Button>
-          <Button
-            v-if="modelValue"
-            type="button"
-            variant="danger"
-            secondary
-            :icon="ACTION_ICONS.delete"
-            :disabled="isUploading || isSearching"
-            @click="removeImage"
-          >
-            Bild entfernen
-          </Button>
-          <div class="spacer" />
           <Button type="button" :disabled="isUploading" @click="showModal = false">Fertig</Button>
         </div>
       </div>
@@ -924,7 +926,13 @@ function handleModalClose(visible: boolean) {
   font-style: italic;
 }
 
-.image-submodal .spacer {
-  flex: 1;
+.actions-delete-btn {
+  margin-right: auto;
+}
+
+@include container-down('modal', 'mobile-sm') {
+  .actions-delete-btn {
+    margin-right: 0;
+  }
 }
 </style>
