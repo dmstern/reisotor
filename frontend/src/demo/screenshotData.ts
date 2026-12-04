@@ -7,6 +7,7 @@ import type {
   TodoItem,
   User,
 } from '../api/types';
+import type { RegionInfo } from '../utils/regionInfo';
 import type { DemoTrip } from './demoData';
 
 const baseUrl =
@@ -426,6 +427,19 @@ export const SCREENSHOT_WEATHER = {
     temperature_2m_min: [18, 19, 18, 19, 17, 18, 19, 20, 19, 18, 19, 18, 18, 19, 20, 19, 18, 18],
     precipitation_probability_max: [5, 5, 10, 0, 20, 10, 5, 0, 5, 5, 10, 15, 10, 5, 0, 0, 10, 5],
   },
+};
+
+/**
+ * Deterministische Regionsinfos für Lissabon/Portugal inkl. Reisehinweis,
+ * damit Baseline-Screenshots nicht von Live-Timeouts externer APIs
+ * (REST Countries, open.er-api.com, Auswärtiges Amt) abhängen.
+ */
+export const SCREENSHOT_REGION_INFO: RegionInfo = {
+  countryName: 'Portugal',
+  languages: ['Portugiesisch'],
+  currency: { code: 'EUR', name: 'Euro' },
+  exchangeRate: null,
+  advisory: { score: 1.0, message: 'Keine Reisewarnung' },
 };
 
 export const SCREENSHOT_NOTES: Note[] = [

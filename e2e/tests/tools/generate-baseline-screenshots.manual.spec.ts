@@ -19,6 +19,7 @@ import {
   SCREENSHOT_DIARY,
   SCREENSHOT_NOTES,
   SCREENSHOT_WEATHER,
+  SCREENSHOT_REGION_INFO,
 } from '../../../frontend/src/demo/screenshotData.js';
 
 const LANDING_SYNC_MAP: Record<string, string> = {
@@ -368,6 +369,15 @@ async function setupScreenshotMocks(page: Page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(SCREENSHOT_WEATHER),
+    });
+  });
+
+  // 2b. Mock region-info proxy (REST Countries / Auswärtiges Amt) for deterministic dashboard screenshots
+  await page.route('**/api/trips/*/region-info*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(SCREENSHOT_REGION_INFO),
     });
   });
 
@@ -1083,6 +1093,11 @@ test.describe('Generate Clean Production Baseline Screenshots (Full HD)', () => 
 
           await page.locator('.drawer-panel').waitFor({ state: 'visible', timeout: 15_000 });
           await page.locator('.todo-page').waitFor({ state: 'visible', timeout: 15_000 });
+        }
+
+        // Dashboard view specific preparation: wait until mocked region-info (inkl. Reisehinweis) is rendered
+        if (view.slug === 'dashboard') {
+          await page.locator('.region-details').waitFor({ state: 'visible', timeout: 10_000 });
         }
 
         // Calendar view specific preparation: focus "Urlaub" instead of "Heute" (Requirement: Urlaub focused in August)
