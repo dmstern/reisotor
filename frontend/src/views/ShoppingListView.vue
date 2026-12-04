@@ -130,6 +130,7 @@ async function quickAddToGroup(group: Group, label: string) {
 
           <QuickAddRow
             class="group-quick-add"
+            stack-extra
             :icon="ACTION_ICONS.shoppingCartPlus"
             placeholder="Artikel hinzufügen…"
             @submit="(label) => quickAddToGroup(group, label)"
@@ -139,7 +140,6 @@ async function quickAddToGroup(group: Group, label: string) {
                 v-if="users.length > 1 && groupBy !== 'buyer'"
                 v-model="newBuyer"
                 aria-label="Einkäufer:in"
-                size="sm"
               >
                 <option value="">Kein:e Käufer:in</option>
                 <option v-for="u in users" :key="u.id" :value="String(u.id)">
@@ -151,14 +151,8 @@ async function quickAddToGroup(group: Group, label: string) {
                 v-model="newShop"
                 :options="knownShops"
                 placeholder="Shop"
-                size="sm"
               />
-              <Select
-                v-if="groupBy !== 'period'"
-                v-model="newPeriod"
-                aria-label="Zeitraum"
-                size="sm"
-              >
+              <Select v-if="groupBy !== 'period'" v-model="newPeriod" aria-label="Zeitraum">
                 <option value="">Zeitraum</option>
                 <option value="before">{{ PERIOD_META.before }}</option>
                 <option value="during">{{ PERIOD_META.during }}</option>
@@ -220,10 +214,6 @@ async function quickAddToGroup(group: Group, label: string) {
   margin-top: 0;
   border-radius: 0;
   box-shadow: none;
-}
-
-.group-quick-add :deep(select) {
-  width: auto;
 }
 
 .list {

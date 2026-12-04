@@ -285,4 +285,8 @@ function discardDraft() {
 .form-details-grid :deep(.form-field) {
   margin-bottom: 0;
 }
+
+.add-form :deep(.draft-status) {
+  margin-top: var(--space-lg);
+}
 </style>

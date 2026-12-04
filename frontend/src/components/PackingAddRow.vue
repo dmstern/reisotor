@@ -187,4 +187,8 @@ function discardDraft() {
   width: 56px;
   text-align: center;
 }
+
+.add-form :deep(.draft-status) {
+  margin-top: var(--space-sm);
+}
 </style>

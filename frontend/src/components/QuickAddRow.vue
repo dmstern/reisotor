@@ -19,6 +19,7 @@ const props = withDefaults(
     disabled?: boolean;
     icon?: IconDef;
     forceExpanded?: boolean;
+    stackExtra?: boolean;
   }>(),
   {
     modelValue: undefined,
@@ -26,6 +27,7 @@ const props = withDefaults(
     disabled: false,
     icon: () => ACTION_ICONS.add,
     forceExpanded: false,
+    stackExtra: false,
   }
 );
 const emit = defineEmits<{
@@ -128,7 +130,7 @@ function onBlur(event: FocusEvent) {
     <!-- Eigene Zeile für Zusatzfelder (Kategorie/Shop/Zeitraum/…):
          Bei Fokus sanft eingeblendet, bündig an der linken Fluchtlinie der Eingabekapsel ausgerichtet. -->
     <Accordion v-if="$slots.extra" :expanded="expanded" class="extra-fields-accordion">
-      <div class="extra-fields">
+      <div class="extra-fields" :class="{ 'extra-fields--stacked': props.stackExtra }">
         <slot name="extra" />
       </div>
     </Accordion>
@@ -302,8 +304,6 @@ function onBlur(event: FocusEvent) {
   /* Bündig an der linken Fluchtlinie der Eingabekapsel ausgerichtet */
   margin-left: 0;
   margin-top: var(--space-2);
-  padding-top: var(--space-2xs);
-  padding-bottom: var(--space-2xs);
   opacity: 0;
   transform: translateY(-4px);
   transition:
@@ -334,24 +334,8 @@ function onBlur(event: FocusEvent) {
 
 .extra-fields :deep(select),
 .extra-fields :deep(.select) {
-  font-size: var(--font-size-sm);
-  height: var(--input-height-sm, 38px);
-  min-height: var(--input-height-sm, 38px);
-  padding: var(--space-1-5) 30px var(--space-1-5) 10px;
-  background-position: right 8px center;
-  background-size: 14px 14px;
   min-width: 0;
   width: auto;
-  border-radius: var(--control-radius-sm);
-
-  /* iOS/WebKit Auto-Zoom-Prävention: Auf Mobilgeräten & Touchscreens mindestens 16px (1rem) */
-  @include media-down('desktop-sm') {
-    font-size: var(--font-size-md);
-  }
-
-  @media (pointer: coarse) {
-    font-size: var(--font-size-md);
-  }
 }
 
 .extra-fields :deep(.combobox) {
@@ -359,27 +343,19 @@ function onBlur(event: FocusEvent) {
   flex: 0 1 auto;
 }
 
-.extra-fields :deep(.combobox-input),
-.extra-fields :deep(.combobox input),
-.extra-fields :deep(.combobox .input) {
-  font-size: var(--font-size-sm);
-  height: var(--input-height-sm, 38px);
-  min-height: var(--input-height-sm, 38px);
-  padding: var(--space-1-5) 28px var(--space-1-5) 10px;
-  width: 100%;
-  border-radius: var(--control-radius-sm);
-
-  /* iOS/WebKit Auto-Zoom-Prävention: Auf Mobilgeräten & Touchscreens mindestens 16px (1rem) */
-  @include media-down('desktop-sm') {
-    font-size: var(--font-size-md);
-  }
-
-  @media (pointer: coarse) {
-    font-size: var(--font-size-md);
-  }
+.extra-fields--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
 }
 
-.extra-fields :deep(.combobox-caret) {
-  right: 8px;
+.extra-fields--stacked :deep(select),
+.extra-fields--stacked :deep(.select),
+.extra-fields--stacked :deep(.combobox),
+.extra-fields--stacked :deep(.input) {
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
 }
 </style>
