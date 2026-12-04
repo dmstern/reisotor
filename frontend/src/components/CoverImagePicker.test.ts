@@ -196,9 +196,10 @@ describe('CoverImagePicker component', () => {
     // Dialog should have preview badge and modal reset button
     expect(document.querySelector('.dialog-preview-badge')?.textContent).toContain('Bild geändert');
     const modalResetBtn = Array.from(document.querySelectorAll('.image-submodal button')).find(
-      (b) => b.textContent?.includes('Änderungen zurücksetzen')
+      (b) => b.textContent?.includes('Zurücksetzen')
     ) as HTMLButtonElement;
     expect(modalResetBtn).toBeDefined();
+    expect(modalResetBtn.getAttribute('aria-label')).toBe('Änderungen am Bild zurücksetzen');
 
     modalResetBtn.click();
     expect(onUpdateModelValue).toHaveBeenCalledWith('https://example.com/original.jpg');
@@ -355,6 +356,64 @@ describe('CoverImagePicker component', () => {
 
     expect(searchBtn.classList.contains('btn--secondary')).toBe(true);
     expect(searchBtn.classList.contains('btn--primary')).toBe(false);
+
+    cleanUp();
+  });
+
+  it('starts search button as secondary and preserves existing image when initialSuggestions is empty', async () => {
+    const onUpdateModelValue = vi.fn();
+    vi.mocked(api.get).mockResolvedValueOnce({
+      name: 'Lissabon, Portugal',
+      imageUrl: 'https://example.com/lissabon2.jpg',
+      images: ['https://example.com/lissabon2.jpg'],
+    });
+
+    const { container, cleanUp } = mountComponent({
+      modelValue: '/demo/lissabon.jpg',
+      searchContext: { name: 'Lissabon, Portugal' },
+      'onUpdate:modelValue': onUpdateModelValue,
+    });
+
+    const editBtn = container.querySelector('.banner-edit-btn') as HTMLButtonElement;
+    editBtn.click();
+    await nextTick();
+
+    const searchBtn = document.querySelector('.browse-search-btn') as HTMLButtonElement;
+    expect(searchBtn).not.toBeNull();
+    expect(searchBtn.classList.contains('btn--secondary')).toBe(true);
+    expect(searchBtn.classList.contains('btn--primary')).toBe(false);
+
+    const searchInput = document.querySelector('.browse-search-input') as HTMLInputElement;
+    searchInput.value = 'Lissabon Küste';
+    searchInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    expect(searchBtn.classList.contains('btn--primary')).toBe(true);
+    expect(searchBtn.classList.contains('btn--secondary')).toBe(false);
+
+    searchInput.value = 'Lissabon, Portugal';
+    searchInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    expect(searchBtn.classList.contains('btn--secondary')).toBe(true);
+
+    const nextBtn = document.querySelector(
+      '.browse-buttons button[title*="Nächstes Bild"]'
+    ) as HTMLButtonElement;
+    await nextBtn.click();
+    await nextTick();
+    await nextTick();
+
+    expect(onUpdateModelValue).toHaveBeenCalledWith('https://example.com/lissabon2.jpg');
+
+    const prevBtn = document.querySelector(
+      '.browse-buttons button[title*="vorherigen"]'
+    ) as HTMLButtonElement;
+    expect(prevBtn.disabled).toBe(false);
+    await prevBtn.click();
+    await nextTick();
+
+    expect(onUpdateModelValue).toHaveBeenCalledWith('/demo/lissabon.jpg');
 
     cleanUp();
   });
