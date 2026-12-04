@@ -395,6 +395,8 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
     const PILL_RADIUS_SLACK = 1;
     const BOX_NON_PILL_SLACK = 2;
     const ALPHA_ZERO_THRESHOLD = 0.01;
+    const PERCENT_DIVISOR = 100;
+    const CONTAINMENT_TOLERANCE = 0.5;
     const MAX_VIOLATIONS = 10;
 
     const describeEl = (el: Element): string => {
@@ -415,6 +417,14 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
     const isTransparentColor = (color: string): boolean => {
       if (!color || color === 'transparent') {
         return true;
+      }
+
+      const slashMatch = color.match(/\/\s*([0-9.]+)(%?)\s*\)$/);
+
+      if (slashMatch) {
+        const rawAlpha = Number.parseFloat(slashMatch[1]);
+        const normalizedAlpha = slashMatch[2] === '%' ? rawAlpha / PERCENT_DIVISOR : rawAlpha;
+        return Number.isFinite(normalizedAlpha) && normalizedAlpha <= ALPHA_ZERO_THRESHOLD;
       }
 
       const rgbaMatch = color.match(/rgba?\(([^)]+)\)/i);
@@ -462,15 +472,6 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
       );
     };
 
-    const maxCornerRadius = (style: CSSStyleDeclaration): number => {
-      return Math.max(
-        parseRadiusPx(style.borderTopLeftRadius),
-        parseRadiusPx(style.borderTopRightRadius),
-        parseRadiusPx(style.borderBottomRightRadius),
-        parseRadiusPx(style.borderBottomLeftRadius)
-      );
-    };
-
     const innerContentBox = (rect: DOMRect, style: CSSStyleDeclaration) => {
       const bLeft = parseRadiusPx(style.borderLeftWidth);
       const bRight = parseRadiusPx(style.borderRightWidth);
@@ -490,11 +491,46 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
       parentInner: { left: number; right: number; top: number; bottom: number }
     ): boolean => {
       return (
-        childRect.left >= parentInner.left - 0.5 &&
-        childRect.right <= parentInner.right + 0.5 &&
-        childRect.top >= parentInner.top - 0.5 &&
-        childRect.bottom <= parentInner.bottom + 0.5
+        childRect.left >= parentInner.left - CONTAINMENT_TOLERANCE &&
+        childRect.right <= parentInner.right + CONTAINMENT_TOLERANCE &&
+        childRect.top >= parentInner.top - CONTAINMENT_TOLERANCE &&
+        childRect.bottom <= parentInner.bottom + CONTAINMENT_TOLERANCE
       );
+    };
+
+    const hasTextBefore = (parent: Element, target: Element): boolean => {
+      for (const node of Array.from(parent.childNodes)) {
+        if (node === target) {
+          return false;
+        }
+
+        if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim().length > 0) {
+          return true;
+        }
+      }
+
+      return false;
+    };
+
+    const hasTextAfter = (parent: Element, target: Element): boolean => {
+      let seenTarget = false;
+
+      for (const node of Array.from(parent.childNodes)) {
+        if (node === target) {
+          seenTarget = true;
+          continue;
+        }
+
+        if (
+          seenTarget &&
+          node.nodeType === Node.TEXT_NODE &&
+          (node.textContent ?? '').trim().length > 0
+        ) {
+          return true;
+        }
+      }
+
+      return false;
     };
 
     const checkPillEndSymmetry = (
@@ -520,10 +556,6 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
       const flowChildren: { el: Element; rect: DOMRect; style: CSSStyleDeclaration }[] = [];
 
       for (const child of Array.from(parent.children)) {
-        if (child.hasAttribute('data-concentric-ignore')) {
-          continue;
-        }
-
         const childStyle = window.getComputedStyle(child);
 
         if (childStyle.position === 'absolute' || childStyle.position === 'fixed') {
@@ -544,13 +576,26 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
       }
 
       const parentInner = innerContentBox(parentRect, parentStyle);
-      const endpoints =
-        flowChildren.length === 1
-          ? [{ entry: flowChildren[0], side: 'start' as const }]
-          : [
-              { entry: flowChildren[0], side: 'start' as const },
-              { entry: flowChildren[flowChildren.length - 1], side: 'end' as const },
-            ];
+      const firstChild = flowChildren[0];
+      const lastChild = flowChildren[flowChildren.length - 1];
+      const endpoints: {
+        entry: { el: Element; rect: DOMRect; style: CSSStyleDeclaration };
+        side: 'start' | 'end';
+      }[] = [];
+
+      if (
+        !firstChild.el.hasAttribute('data-concentric-ignore') &&
+        !hasTextBefore(parent, firstChild.el)
+      ) {
+        endpoints.push({ entry: firstChild, side: 'start' });
+      }
+
+      if (
+        !lastChild.el.hasAttribute('data-concentric-ignore') &&
+        !hasTextAfter(parent, lastChild.el)
+      ) {
+        endpoints.push({ entry: lastChild, side: 'end' });
+      }
 
       for (const item of endpoints) {
         const { el: child, rect: childRect, style: childStyle } = item.entry;
@@ -586,6 +631,82 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
       }
     };
 
+    const findMatchingCornerViolation = (options: {
+      parent: Element;
+      parentRect: DOMRect;
+      parentStyle: CSSStyleDeclaration;
+      child: Element;
+      childRect: DOMRect;
+      childStyle: CSSStyleDeclaration;
+      parentInner: { left: number; right: number; top: number; bottom: number };
+    }): string | null => {
+      const { parent, parentRect, parentStyle, child, childRect, childStyle, parentInner } =
+        options;
+      const gapLeft = childRect.left - parentInner.left;
+      const gapRight = parentInner.right - childRect.right;
+      const gapTop = childRect.top - parentInner.top;
+      const gapBottom = parentInner.bottom - childRect.bottom;
+      const parentPillCutoff = parentRect.height / 2 - BOX_NON_PILL_SLACK;
+      const childPillCutoff = childRect.height / 2 - BOX_NON_PILL_SLACK;
+
+      const corners = [
+        {
+          gapX: gapLeft,
+          gapY: gapTop,
+          parentRadius: parseRadiusPx(parentStyle.borderTopLeftRadius),
+          childRadius: parseRadiusPx(childStyle.borderTopLeftRadius),
+        },
+        {
+          gapX: gapRight,
+          gapY: gapTop,
+          parentRadius: parseRadiusPx(parentStyle.borderTopRightRadius),
+          childRadius: parseRadiusPx(childStyle.borderTopRightRadius),
+        },
+        {
+          gapX: gapRight,
+          gapY: gapBottom,
+          parentRadius: parseRadiusPx(parentStyle.borderBottomRightRadius),
+          childRadius: parseRadiusPx(childStyle.borderBottomRightRadius),
+        },
+        {
+          gapX: gapLeft,
+          gapY: gapBottom,
+          parentRadius: parseRadiusPx(parentStyle.borderBottomLeftRadius),
+          childRadius: parseRadiusPx(childStyle.borderBottomLeftRadius),
+        },
+      ];
+
+      for (const corner of corners) {
+        const isInCorner =
+          corner.gapX >= CORNER_MIN_GAP &&
+          corner.gapX <= CORNER_MAX_GAP &&
+          corner.gapY >= CORNER_MIN_GAP &&
+          corner.gapY <= CORNER_MAX_GAP;
+
+        if (!isInCorner) {
+          continue;
+        }
+
+        const isParentCornerBox =
+          corner.parentRadius >= BOX_MIN_PARENT_RADIUS && corner.parentRadius < parentPillCutoff;
+        const isChildCornerBox =
+          corner.childRadius >= BOX_MIN_CHILD_RADIUS && corner.childRadius < childPillCutoff;
+
+        if (!isParentCornerBox || !isChildCornerBox) {
+          continue;
+        }
+
+        if (corner.childRadius > corner.parentRadius + RADIUS_MONOTONICITY_TOLERANCE) {
+          return (
+            `Invertierter Eckradius in ${describeEl(parent)} (${corner.parentRadius.toFixed(1)}px) -> ` +
+            `${describeEl(child)} (${corner.childRadius.toFixed(1)}px) (DESIGN.md)`
+          );
+        }
+      }
+
+      return null;
+    };
+
     const checkBoxCornerMonotonicity = (
       parent: Element,
       parentRect: DOMRect,
@@ -593,15 +714,6 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
       found: string[]
     ): void => {
       if (parentRect.width < BOX_MIN_SIZE || parentRect.height < BOX_MIN_SIZE) {
-        return;
-      }
-
-      const parentRadius = maxCornerRadius(parentStyle);
-
-      if (
-        parentRadius < BOX_MIN_PARENT_RADIUS ||
-        parentRadius >= parentRect.height / 2 - BOX_NON_PILL_SLACK
-      ) {
         return;
       }
 
@@ -632,37 +744,18 @@ export async function expectConcentricGeometry(page: Page): Promise<void> {
           continue;
         }
 
-        const childRadius = maxCornerRadius(childStyle);
+        const violation = findMatchingCornerViolation({
+          parent,
+          parentRect,
+          parentStyle,
+          child,
+          childRect,
+          childStyle,
+          parentInner,
+        });
 
-        if (
-          childRadius < BOX_MIN_CHILD_RADIUS ||
-          childRadius >= childRect.height / 2 - BOX_NON_PILL_SLACK
-        ) {
-          continue;
-        }
-
-        const gapLeft = childRect.left - parentInner.left;
-        const gapRight = parentInner.right - childRect.right;
-        const gapTop = childRect.top - parentInner.top;
-        const gapBottom = parentInner.bottom - childRect.bottom;
-
-        const minGapX = Math.min(gapLeft, gapRight);
-        const minGapY = Math.min(gapTop, gapBottom);
-
-        if (
-          minGapX < CORNER_MIN_GAP ||
-          minGapX > CORNER_MAX_GAP ||
-          minGapY < CORNER_MIN_GAP ||
-          minGapY > CORNER_MAX_GAP
-        ) {
-          continue;
-        }
-
-        if (childRadius > parentRadius + RADIUS_MONOTONICITY_TOLERANCE) {
-          found.push(
-            `Invertierter Eckradius in ${describeEl(parent)} (${parentRadius.toFixed(1)}px) -> ` +
-              `${describeEl(child)} (${childRadius.toFixed(1)}px) (DESIGN.md)`
-          );
+        if (violation) {
+          found.push(violation);
         }
       }
     };

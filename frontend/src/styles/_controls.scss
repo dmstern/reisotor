@@ -747,6 +747,14 @@
     border-radius: #{$radius};
   }
 
+  @if $inset == 0 {
+    $inset: 0px;
+  }
+
+  @if $border == 0 {
+    $border: 0px;
+  }
+
   --concentric-child-radius: calc(#{$radius} - (#{$inset}) - (#{$border}));
 }
 
