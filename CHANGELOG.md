@@ -5,6 +5,66 @@ Format lose an [Keep a Changelog](https://keepachangelog.com/) angelehnt, Versio
 [Semantic Versioning](https://semver.org/). Neue Einträge werden beim Erstellen eines Releases
 (`.github/workflows/release.yml`) oben ergänzt.
 
+## [2.4.0] - 2026-12-04
+
+### Karte und Navigation
+
+- 🗺️ **Routenberechnung**: Die Routenberechnung nutzt nun den aktuellen OpenRouteService-Endpunkt von HeiGIT, sodass Strecken für Auto, Fahrrad und Fußweg wieder zuverlässig berechnet werden.
+- 🗺️ **Eigene Spot-Detailansicht & kompakte Listenansicht**: Spots öffnen sich beim Antippen in der Listen- und Kartenansicht sowie innerhalb von Touren jetzt genau wie Touren in einer eigenen Detailansicht mit voller Breite, Titelbild, Zurück-Navigation und Escape-Unterstützung. Zudem startet die Spot-Übersicht standardmäßig in der ruhigeren Listenansicht und lässt sich bei Bedarf jederzeit wieder auf Karten umstellen.
+- 🗺️ **Kontrastreichere Tour- und Routenlinien**: Routenlinien für Fußwege, Fahrradtouren, Autofahrten und Tagesübersichten nutzen jetzt klare, von OpenStreetMap-Straßenfarben abgehobene Farben mit heller bzw. dunkler Kontur, sodass sie auch auf detailreichen Stadtplänen im Hell- und Dunkelmodus gut lesbar bleiben.
+
+### Spots, Touren und Unterkünfte
+
+- 📌 **Einheitliche Spot-Status-Logik**: Die Filterung und Gruppierung nach Geplant, Ungeplant und Gemacht berücksichtigt nun einheitlich Besuchstage, Touren, verknüpfte Kalendertermine sowie Unterkunftszeiträume und trennt bereits gemachte Spots sauber von geplanten oder ungeplanten Einträgen.
+- 📝 **Notizen bei Streckenabschnitten**: Das Notizfeld im Dialog für Streckenabschnitte unterstützt jetzt Rich-Text-Formatierungen.
+- 🖼️ **Schlauere Polaroid-Vorschau für Touren**: In der Touren-Liste liegt im Polaroid-Stapel jetzt das eigentliche Ausflugsziel ganz oben statt eines wiederkehrenden Startpunkts wie Zuhause, Unterkunft, Bahnhof oder Parkplatz. Bei Rundtouren wird der entfernteste bzw. mittlere Ziel-Spot hervorgehoben und doppelte Start- und Zielkarten im Stapel vermieden.
+- 🗂️ **Spot-Liste**: Spots auf der Kartenseite lassen sich jetzt im Darstellungs- und Filtermenü wahlweise als kompakte Liste statt als Kartenraster anzeigen und neben Kategorien auch nach Status (Geplant, Ungeplant, Gemacht) oder ohne Gruppierung darstellen.
+- 💾 **Ansichts-Einstellungen**: Die gewählte Ansicht, Gruppierung, Sortierung und die aktiven Filter der Spot-Liste werden pro Urlaub und Konto gespeichert.
+- ✨ **Feinschliff der Größenverhältnisse in Spots- und Tour-Ansicht**: Die Aktionsbuttons zum Zurückkehren zur Tourliste, zum Bearbeiten von Spots und Touren, zum Hoch- und Runterschieben des Spot-Drawers sowie der Such-Button im halb geöffneten Drawer sind nun größer und besser greifbar. In der Tour-Detailansicht ersetzt ein kompakter „Gemacht“-Umschalter das Status-Dropdown, das geplante Datum sitzt direkt bei der Wetteranzeige und den Uhrzeiten, und im Tour-Bearbeitungsdialog steht das Status-Label nun einheitlich über dem Umschalter zwischen „Geplant“ und „Gemacht“.
+- ✨ **Kategorie- und Rollen-Badges direkt hinter dem Titel**: In Spot-Karten (ein- und aufgeklappt), der Touren-Liste und der Tour-Detailansicht stehen Kategorie-, Rollen- und Status-Badges nun direkt hinter dem Titel statt neben dem Bearbeiten-Button oder Pfeil. Auf schmalen Karten brechen die Badges sauber um und bleiben auch bei längeren Kategorien vollständig lesbar.
+- 🪙 **Tour-Gesamtkosten im Überblick**: In der Tour-Detailansicht erscheinen nun die Gesamtkosten aus Wegen sowie Eintritts- oder Ticketkosten der Stationen; per Klick öffnet sich eine Aufschlüsselung nach Wegen und Spots.
+- 🧾 **Optionale Kosten für alle Spots**: Alle Spots unterstützen jetzt einen eigenen Bereich für Kosten, die bei Angabe einer zahlenden Person automatisch ins Gemeinschaftsbudget übernommen werden.
+- 🕒 **Check-in- und Check-out-Zeit als Uhrzeitfeld**: Bei Unterkünften werden die Felder für die Check-in- und Check-out-Zeit nun als Uhrzeitfelder dargestellt, um Uhrzeiten direkt und einheitlich auswählen zu können.
+
+### Budget und Kasse
+
+- ⚡ **Budget-Schnellstart für neue Urlaube**: Bei einem noch leeren Budget ohne Ausgaben und ohne Zielbetrag hilft jetzt eine wegklickbare Schnellstart-Karte beim schnellen Aufsetzen – bei Alleinreisen direkt mit optionalem Gesamtziel und Einstieg zur ersten Ausgabe, bei Gruppen mit einem Klick zwischen Alles gemeinsam, Gemeinsame Kasse plus eigenes Taschengeld oder Jeder zahlt für sich.
+- 💰 **Einfachere Budgets ohne Kategorie-Ziele**: Jedes Budget besteht jetzt nur noch aus Name, Sichtbarkeit für Mitreisende oder privat und einem optionalen Gesamtziel; bisherige Kategorie-Summen bleiben beim Update automatisch als Gesamtziel erhalten.
+- 🗂️ **Acht klare Ausgabenkategorien**: Die Standardkategorien für Ausgaben wurden auf acht übersichtliche Bereiche gestrafft, auf die bestehende Buchungen beim Update automatisch zusammengeführt werden.
+- 📌 **Immer fest zugeordnet**: Jede Ausgabe und jede Gutschrift ist nun fest einem Budget zugeordnet. Bei mehreren Budgets steht die Auswahl direkt im Formular und merkt sich das zuletzt gewählte Budget pro Reise; Erstattungen und Gutschriften werden getrennt von Ausgaben ausgewiesen.
+- 📊 **Kategorie-Aufschlüsselung und sicheres Löschen**: Budgetkarten zeigen Restbetrag, Gutschriften sowie eine aufklappbare Kategorie-Übersicht mit direkter Buchungsansicht, die Liste lässt sich nach Typ, Budget und Kategorie filtern, und beim Löschen befüllter Budgets können Buchungen in ein anderes Budget verschoben werden.
+
+### Kalender und Planung
+
+- 📍 **Komfortable Ortssuche in Terminen**: Im Termindialog ist das Ortsfeld jetzt direkt sichtbar und kombiniert die Auswahl bestehender Spots, die Live-Ortssuche, die Erkennung von Maps-Links (inklusive serverseitiger Kurzlink-Auflösung), eine optionale Mini-Karte zum Setzen des Pins sowie freien Text in einem Feld. Bei neu gesuchten oder auf der Karte gesetzten Orten lässt sich der Ort optional direkt als Spot speichern, und verknüpfte Spots erscheinen auch in der Kalender-Tagesliste und im Kalender-Export.
+
+### Listen, Notizen und Tagebuch
+
+- ✨ **Interaktive Checklisten**: In Notizen, Touren, Reise-Etappen, Kalender-Terminen, Tagebucheinträgen sowie Spots und Unterkünften lassen sich jetzt direkt Checklisten anlegen und in den Detailansichten per Klick abhaken, ohne den Bearbeiten-Dialog öffnen zu müssen.
+- 📝 **Überschriften & Tabellen**: Alle Rich-Text-Felder (Notizen, Tagebuch, Touren, Kalender-Termine und Spots) bieten jetzt ein Überschriften-Menü für Titel, Überschrift, Unterüberschrift und Text sowie eine Tabellen-Funktion zum Einfügen und Bearbeiten von Zeilen, Spalten und Kopfzeilen.
+- 🛒 **Einkäufer:in nachträglich ändern**: Im Bearbeitungsdialog der Einkaufsliste lässt sich die zuständige Person nun jederzeit auswählen, ändern oder wieder entfernen.
+
+### Wetter
+
+- 📅 **Heutiger Tag im Wetterstreifen hervorgehoben**: Während eines laufenden Urlaubs wird die Kachel des heutigen Tages im Dashboard-Wetterstreifen optisch hervorgehoben und automatisch in den sichtbaren Bereich gescrollt, sodass der aktuelle Tag auch bei längeren Reisen sofort im Blick bleibt.
+- 🌦️ **Besseres Wetter für Touren & Stations-Auswahl im Wetterdialog**: Bei Touren richtet sich das Wetter jetzt automatisch nach dem eigentlichen Ausflugsziel statt blind nach der ersten Station (z. B. Unterkunft oder Zuhause), und bei Reise-Etappen steht das Reiseziel im Fokus. Im Wetter-Detaildialog einer Tour lassen sich nun alle Stationen der Route direkt über eine Leiste auswählen und vergleichen, während der Tageswechsel weiterhin erhalten bleibt.
+- 🌦️ **Überarbeiteter Wetter-Dialog & einheitliche Tageskacheln**: Der Wetter-Detaildialog wirkt jetzt aufgeräumter und ruhiger – mit besser abgestimmten Schriftgrößen und Abständen, einem einheitlichen Hinweis-Banner für das Wettermodell sowie klar abgegrenzten Infoboxen und luftigen Stundenwerten. Im Dashboard-Wetter trennen dezente vertikale Linien die Kalenderwochen, und anklickbare Kalender- und Wetter-Tageskacheln sind visuell vereinheitlicht.
+
+### Design und Bedienung
+
+- 💡 **Verbesserung**: Schließen- und Aktions-Buttons in Dialogen, der Kalender-Schublade sowie Info-Hinweisen sind nun größer und dadurch auf Desktop und Touch-Geräten komfortabler zu treffen.
+- 🎨 **Vereinheitlichte Eckenrundungen**: Größere Flächen wie Karten, Dialoge, Schubladen und Menüs behalten weiche Squircle-Ecken, während Buttons, Eingabefelder und kleinere Bedienelemente klassisch runde Ecken mit harmonisch abgestimmten Innenradien erhalten.
+- 🎨 **Harmonische Ecken & Abstände**: Eckenradien und Randabstände von Eingabefeldern, Buttons, Budget-Karten, Polaroid-Bildern und der schwebenden Navigationsleiste wurden harmonisch an ihre umgebenden Karten, Dialoge und Pillen angepasst.
+- 🧭 **Dropdown-Positionierung am Bildschirmrand**: Popover- und Dropdown-Menüs (wie die Karten-App-Auswahl sowie Kalender- und Tour-Menüs) berücksichtigen beim Öffnen nun ihre tatsächliche unskalierte Höhe und wandern bei Platzmangel am unteren Bildschirmrand automatisch nach oben, sodass alle Einträge vollständig sichtbar bleiben.
+- 🗺️ **Aufgeräumte Auswahllisten**: Die Spot-Auswahl im Touren-Formular nutzt jetzt dasselbe kompakte Popover wie die Tour-Detailansicht – breiter, mit alphabetischer Sortierung ohne Like-Zähler, farblicher Hervorhebung und Zähler-Badge für bereits enthaltene Spots sowie Suchfilter bei längeren Listen. Das Umsortieren der Tour-Stationen per Buttons oder Ziehen wird sanft animiert, und die Auswahllisten für Aufzeichnungen und Tagebucheinträge sind einheitlich und besser per Touch und Tastatur bedienbar.
+- 🐛 **Behoben**: Der Abstand des Info-Symbols neben der Überschrift der Spots-, Touren- und Tracks-Ansicht wurde auf Desktop und Mobilgeräten harmonisiert, sodass sich auf schmalen Bildschirmen und Zwischengrößen keine Buttons mehr überlagern.
+- 💡 **Einheitliche Änderungsmarkierung in Formularen**: Geänderte Felder werden nun in allen Bearbeitungsdialogen und Einstellungen einheitlich mit einem grünen Rahmen sowie farbig hervorgehobener Beschriftung markiert.
+- 🎛️ **Einheitliche Umschalter in Orts- und Tour-Dialogen**: Die Zuordnung eines Ortes zwischen Urlaubsregion und Heimat-Seite nutzt nun eine übersichtliche Segment-Auswahl mit klaren Beschriftungen, während der Abschlussstatus einer Tour als einheitlicher Schalter im gewohnten Formularfeld-Design dargestellt wird.
+
+### Demo und Feedback
+
+- 🐛 **Fehlerdiagnose im Feedback-Formular**: HTML-Fehlerantworten externer Dienste werden in der Diagnose bereinigt, doppelte Fehlertexte vermieden und sehr lange Diagnosen automatisch gekürzt, sodass Bug-Meldungen zuverlässig innerhalb des Zeichenlimits abgeschickt werden können.
+
 ## [2.3.1] - 2026-11-23
 
 ### Kalender und Planung
