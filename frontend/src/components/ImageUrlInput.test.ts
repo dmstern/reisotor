@@ -72,9 +72,18 @@ describe('ImageUrlInput component', () => {
     expect(input.value).toBe('https://example.com/photo.jpg');
     expect(input.placeholder).toBe('Test-Placeholder');
 
-    const fileLabel = container.querySelector('.upload-label');
-    expect(fileLabel).not.toBeNull();
-    expect(fileLabel?.textContent).toContain('Oder Bild hochladen');
+    const uploadBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Oder Bild hochladen')
+    ) as HTMLButtonElement | undefined;
+    expect(uploadBtn).toBeDefined();
+    expect(uploadBtn?.classList.contains('btn--secondary')).toBe(true);
+    expect(uploadBtn?.classList.contains('btn--sm')).toBe(true);
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(fileInput).not.toBeNull();
+    const clickSpy = vi.spyOn(fileInput, 'click');
+    uploadBtn?.click();
+    expect(clickSpy).toHaveBeenCalledTimes(1);
 
     cleanUp();
   });
@@ -227,9 +236,13 @@ describe('ImageUrlInput component', () => {
     expect(container.textContent).toContain('Oder Bild hochladen');
     expect(container.textContent).toContain('Plus');
 
-    const button = container.querySelector('button.upload-label--restricted') as HTMLButtonElement;
-    expect(button).not.toBeNull();
-    button.click();
+    const button = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Oder Bild hochladen')
+    ) as HTMLButtonElement | undefined;
+    expect(button).toBeDefined();
+    expect(button?.classList.contains('btn--secondary')).toBe(true);
+    expect(button?.classList.contains('btn--sm')).toBe(true);
+    button?.click();
 
     expect(isOpen.value).toBe(true);
     expect(highlightedFeature.value).toBe('uploads');
