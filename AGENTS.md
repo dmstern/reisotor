@@ -12,7 +12,7 @@ Alle Skripte liegen zentral in [`package.json`](package.json) (`npm run dev`, `t
 
 - **Pre-Flight-Check (Pflicht vor Edits):** `git status --porcelain` prüfen. Bei uncommitteten Fremdänderungen **niemals** blind überschreiben, zurücksetzen (`git restore`/`checkout`) oder in eigenem Commit mischen — und **kein** LLM-Polling (Timer/Sleeps). Sofort stoppen, modifizierte Dateien nennen und Nutzer fragen.
 - **Git Worktrees (Best Practice für Parallelität):** Separaten Worktree nutzen (`git worktree add ../reisotor-<task> -b <branch>` bzw. UI **„New Worktree“** / `Ctrl+.`), danach `npm run dev:fresh` (oder `npm run setup:worktree`).
-- **Branch- & Clean-Exit-Pflicht:** **Niemals direkt auf `main` committen** (vorab `git checkout -b <type>/<slug>`). Am Ende immer formatieren, prüfen, semantisch committen, pushen und bei fehlendem PR (`gh pr view 2>/dev/null`) automatisch `gh pr create` ausführen. Worktree sauber hinterlassen.
+- **Branch- & Clean-Exit-Pflicht:** **Niemals direkt auf `main` committen** (vorab `git checkout -b <type>/<slug>`). Am Ende jeder Aufgabe **immer ohne Rückfrage** formatieren, prüfen, semantisch committen und pushen: Existiert für den aktuellen Worktree/Branch bereits ein offener PR (`gh pr view --json state 2>/dev/null`), direkt darauf committen und pushen; existiert kein offener PR (oder man startet auf `main`), neuen Branch anlegen/nutzen, pushen und automatisch `gh pr create` ausführen. Worktree sauber hinterlassen.
 
 ## UI-Audits & Layout-Testing
 
