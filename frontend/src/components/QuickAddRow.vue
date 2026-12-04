@@ -146,8 +146,11 @@ function onBlur(event: FocusEvent) {
   display: flex;
   flex-direction: column;
   padding: var(--space-md);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent(
+    $radius: var(--radius-md),
+    $inset: var(--space-md),
+    $border: var(--border-width, 1px)
+  );
   transition:
     padding 0.2s cubic-bezier(0.16, 1, 0.3, 1),
     border-color 0.2s ease,
@@ -231,23 +234,8 @@ function onBlur(event: FocusEvent) {
   padding-right: 46px;
 }
 
-.submit-btn {
-  position: absolute;
-  /* Abstand rechts = Abstand oben/unten (Button zentriert in der Eingabekapsel abzgl. Rahmen) */
-  right: calc((var(--input-height, 46px) - 2 * 1.5px - 36px) / 2);
-  top: 0;
-  bottom: 0;
-  margin-block: auto;
-  translate: none;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
-  padding: 0;
-  border-radius: var(--control-radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.input-container .submit-btn {
+  @include input-inline-action-btn($inset-from-border: true);
   box-shadow: none;
   transition:
     background 0.15s ease,

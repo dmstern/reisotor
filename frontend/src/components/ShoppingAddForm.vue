@@ -204,27 +204,11 @@ function discardDraft() {
 
 .input-inline-action-wrap :deep(.input) {
   width: 100%;
-  padding-right: 44px;
+  padding-right: 46px;
 }
 
-.inline-submit-btn {
-  --inline-submit-size: var(--input-height-sm, 38px);
-  position: absolute;
-  right: calc((var(--input-height, 46px) - var(--inline-submit-size)) / 2);
-  top: 0;
-  bottom: 0;
-  margin-block: auto;
-  translate: none;
-  width: var(--inline-submit-size);
-  height: var(--inline-submit-size);
-  min-width: var(--inline-submit-size);
-  min-height: var(--inline-submit-size);
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border-radius: var(--control-radius-sm);
+.input-inline-action-wrap .inline-submit-btn {
+  @include input-inline-action-btn;
 }
 
 .quick-input-actions {

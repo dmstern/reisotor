@@ -264,22 +264,7 @@ function formatCommentDate(dateStr?: string): string {
 }
 
 .comment-input-wrap .send-btn {
-  position: absolute;
-  right: 5px;
-  top: 0;
-  bottom: 0;
-  margin-block: auto;
-  translate: none;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
-  aspect-ratio: 1 / 1;
-  padding: 0;
-  border-radius: var(--control-radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  @include input-inline-action-btn;
   box-shadow: none;
   transition:
     background 0.15s ease,
