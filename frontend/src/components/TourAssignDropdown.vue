@@ -8,7 +8,7 @@ import PickerMenu from './primitives/PickerMenu.vue';
 import AppIcon from './AppIcon.vue';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import { computePopoverPosition } from '../utils/popoverPosition';
+import { observePopoverPosition, type PopoverPositionResult } from '../utils/popoverPosition';
 
 export interface TourItem {
   id: number;
@@ -44,7 +44,12 @@ const open = ref(false);
 const newTourTitle = ref('');
 const buttonRef = ref<ComponentPublicInstance | HTMLElement | null>(null);
 const popupRef = ref<InstanceType<typeof PickerMenu> | null>(null);
-const popupStyle = ref<{ top: string; left: string }>({ top: '0px', left: '0px' });
+const popupStyle = ref<PopoverPositionResult>({
+  top: '0px',
+  left: '0px',
+  maxHeight: 'calc(100dvh - 16px)',
+});
+let stopObservePopup: (() => void) | null = null;
 
 function resolveTriggerEl(event?: MouseEvent): HTMLElement | null {
   return (
@@ -59,7 +64,31 @@ function close() {
   open.value = false;
 }
 
-async function toggle(event?: MouseEvent) {
+function resolveMenuEl(): HTMLElement | null {
+  const menuInstance = popupRef.value as
+    (ComponentPublicInstance & { el?: HTMLElement | null }) | null;
+
+  return menuInstance?.el ?? (menuInstance?.$el as HTMLElement | null) ?? null;
+}
+
+function startPopupObserver(fallbackTarget?: HTMLElement | null) {
+  stopObservePopup?.();
+  stopObservePopup = observePopoverPosition({
+    getTrigger: () =>
+      fallbackTarget ||
+      ((buttonRef.value as ComponentPublicInstance | null)?.$el as HTMLElement | null) ||
+      (buttonRef.value as HTMLElement | null),
+    getMenu: resolveMenuEl,
+    menuWidth: DEFAULT_MENU_WIDTH,
+    menuHeight: DEFAULT_MENU_HEIGHT,
+    offset: MENU_OFFSET,
+    onUpdate: (coords) => {
+      popupStyle.value = coords;
+    },
+  });
+}
+
+function toggle(event?: MouseEvent) {
   if (open.value) {
     close();
     return;
@@ -71,25 +100,9 @@ async function toggle(event?: MouseEvent) {
     return;
   }
 
-  popupStyle.value = computePopoverPosition(triggerEl, {
-    menuWidth: DEFAULT_MENU_WIDTH,
-    menuHeight: DEFAULT_MENU_HEIGHT,
-    offset: MENU_OFFSET,
-  });
+  startPopupObserver(triggerEl);
   open.value = true;
-
-  await nextTick();
-
-  const menuEl = popupRef.value?.el;
-
-  if (menuEl && triggerEl) {
-    const rect = menuEl.getBoundingClientRect();
-    popupStyle.value = computePopoverPosition(triggerEl, {
-      menuWidth: rect.width,
-      menuHeight: rect.height,
-      offset: MENU_OFFSET,
-    });
-  }
+  nextTick(() => startPopupObserver(triggerEl));
 }
 
 function handleToggle(id: number) {
@@ -119,16 +132,17 @@ function onWindowKeydown(event: KeyboardEvent) {
 
 watch(open, (isOpen) => {
   if (isOpen) {
-    window.addEventListener('resize', close, { passive: true });
     window.addEventListener('keydown', onWindowKeydown, true);
   } else {
-    window.removeEventListener('resize', close);
+    stopObservePopup?.();
+    stopObservePopup = null;
     window.removeEventListener('keydown', onWindowKeydown, true);
   }
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', close);
+  stopObservePopup?.();
+  stopObservePopup = null;
   window.removeEventListener('keydown', onWindowKeydown, true);
 });
 </script>

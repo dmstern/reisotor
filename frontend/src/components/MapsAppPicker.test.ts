@@ -132,4 +132,62 @@ describe('MapsAppPicker', () => {
 
     cleanUp();
   });
+
+  it('positions menu using unscaled layout height so it never overflows the bottom viewport edge', async () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+
+    try {
+      const { container, cleanUp } = mountPicker({
+        mapsLink: 'https://example.com/original-link',
+      });
+      const button = container.querySelector('button')!;
+      button.getBoundingClientRect = () =>
+        ({
+          top: 560,
+          bottom: 596,
+          left: 200,
+          right: 360,
+          width: 160,
+          height: 36,
+          x: 200,
+          y: 560,
+          toJSON: () => ({}),
+        }) as DOMRect;
+
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await nextTick();
+
+      const menu = document.querySelector<HTMLElement>('.maps-picker-menu')!;
+      Object.defineProperty(menu, 'offsetWidth', { value: 220, configurable: true });
+      Object.defineProperty(menu, 'offsetHeight', { value: 230, configurable: true });
+      Object.defineProperty(menu, 'scrollHeight', { value: 230, configurable: true });
+      menu.getBoundingClientRect = () =>
+        ({
+          top: 602,
+          bottom: 758,
+          left: 200,
+          right: 407,
+          width: 207,
+          height: 156,
+          x: 200,
+          y: 602,
+          toJSON: () => ({}),
+        }) as DOMRect;
+
+      window.dispatchEvent(new Event('resize'));
+      await nextTick();
+
+      const topPx = Number.parseInt(menu.style.top, 10);
+      expect(topPx + 230).toBeLessThanOrEqual(800 - 8);
+      expect(topPx).toBe(324);
+
+      cleanUp();
+    } finally {
+      Object.defineProperty(window, 'innerHeight', {
+        value: originalInnerHeight,
+        configurable: true,
+      });
+    }
+  });
 });

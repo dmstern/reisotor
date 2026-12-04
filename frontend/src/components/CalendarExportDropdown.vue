@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, watch, onUnmounted } from 'vue';
+import { ref, computed, nextTick, watch, onUnmounted, type ComponentPublicInstance } from 'vue';
 import type { CalendarEntry } from '../api/types';
 import Button from './primitives/Button.vue';
 import AppIcon from './AppIcon.vue';
@@ -13,7 +13,10 @@ import {
   outlookCalendarHref,
   triggerIcsDownload,
 } from '../utils/calendarExport';
-import { computePopoverPosition } from '../utils/popoverPosition';
+import { observePopoverPosition, type PopoverPositionResult } from '../utils/popoverPosition';
+
+const CALENDAR_MENU_WIDTH_PX = 188;
+const CALENDAR_MENU_HEIGHT_PX = 160;
 
 const props = withDefaults(
   defineProps<{
@@ -36,48 +39,63 @@ const props = withDefaults(
 );
 
 const isOpen = ref(false);
-const pickerStyle = ref({ top: '0px', left: '0px' });
+const buttonRef = ref<InstanceType<typeof Button> | null>(null);
+const menuRef = ref<InstanceType<typeof PickerMenu> | null>(null);
+const pickerStyle = ref<PopoverPositionResult>({
+  top: '0px',
+  left: '0px',
+  maxHeight: 'calc(100dvh - 16px)',
+});
+let stopObserveMenu: (() => void) | null = null;
 const eventData = computed(() => calendarEventFromEntry(props.entry));
 
-function close() {
-  isOpen.value = false;
+function resolveTriggerEl(fallbackTarget?: HTMLElement | null): HTMLElement | null {
+  return fallbackTarget || ((buttonRef.value?.$el as HTMLElement | undefined) ?? null);
+}
+
+function resolveMenuEl(): HTMLElement | null {
+  const menuInstance = menuRef.value as
+    (ComponentPublicInstance & { el?: HTMLElement | null }) | null;
+
+  return menuInstance?.el ?? (menuInstance?.$el as HTMLElement | null) ?? null;
+}
+
+function startMenuObserver(fallbackTarget?: HTMLElement | null) {
+  stopObserveMenu?.();
+  stopObserveMenu = observePopoverPosition({
+    getTrigger: () => resolveTriggerEl(fallbackTarget),
+    getMenu: resolveMenuEl,
+    menuWidth: CALENDAR_MENU_WIDTH_PX,
+    menuHeight: CALENDAR_MENU_HEIGHT_PX,
+    align: 'right',
+    onUpdate: (coords) => {
+      pickerStyle.value = coords;
+    },
+  });
 }
 
 watch(isOpen, (open) => {
-  if (open) {
-    window.addEventListener('resize', close, { passive: true });
-  } else {
-    window.removeEventListener('resize', close);
+  if (!open) {
+    stopObserveMenu?.();
+    stopObserveMenu = null;
   }
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', close);
+  stopObserveMenu?.();
+  stopObserveMenu = null;
 });
 
-async function togglePicker(event: MouseEvent) {
+function togglePicker(event: MouseEvent) {
   if (isOpen.value) {
     isOpen.value = false;
     return;
   }
 
   const target = event.currentTarget as HTMLElement;
+  startMenuObserver(target);
   isOpen.value = true;
-  pickerStyle.value = computePopoverPosition(target, {
-    menuWidth: 188,
-    menuHeight: 120,
-    align: 'right',
-  });
-  await nextTick();
-  const menuEl = document.querySelector('.calendar-export-menu') as HTMLElement | null;
-
-  if (menuEl) {
-    pickerStyle.value = computePopoverPosition(target, {
-      menuWidth: 188,
-      menuHeight: menuEl.getBoundingClientRect().height,
-      align: 'right',
-    });
-  }
+  nextTick(() => startMenuObserver(target));
 }
 
 function downloadIcs() {
@@ -89,6 +107,7 @@ function downloadIcs() {
 <template>
   <div class="calendar-export">
     <Button
+      ref="buttonRef"
       :variant="variant"
       :size="size"
       class="calendar-btn"
@@ -103,6 +122,7 @@ function downloadIcs() {
     <Teleport to="body">
       <PickerMenu
         v-if="isOpen"
+        ref="menuRef"
         class="calendar-export-menu"
         :style="pickerStyle"
         origin="top-right"
