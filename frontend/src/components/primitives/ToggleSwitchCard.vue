@@ -211,14 +211,13 @@ function onChange(val: boolean) {
 
 /* Card-Variante: Taktile Einstellungs-Kachel */
 .toggle-switch-card--card {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-lg);
   margin: var(--space-3) 0;
   background-color: var(--color-surface);
   background-image: var(--gradient-surface-3d);
   box-shadow: var(--shadow-card);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
 }
 
 .toggle-switch-card--card:hover:not(.is-disabled),
