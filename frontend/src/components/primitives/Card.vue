@@ -316,7 +316,7 @@ const isNewHighlight = computed(() => {
   border: var(--border-width) solid var(--color-border);
   --card-padding: var(--space-lg);
   @include concentric-parent(
-    $radius: var(--radius-md),
+    $radius: var(--card-radius, var(--radius-md)),
     $inset: var(--card-padding),
     $border: var(--border-width)
   );

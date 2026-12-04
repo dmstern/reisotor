@@ -283,15 +283,11 @@ onMounted(async () => {
 <style lang="scss" scoped>
 .calendar-drawer-content {
   container: schedule-view / inline-size;
-  padding: var(--space-lg);
+  padding: var(--drawer-padding, var(--space-lg));
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
   min-width: 0;
-
-  @include media-up('desktop') {
-    padding: var(--space-xl);
-  }
 }
 
 /* Als eigenständige Seite (Route /calendar) übernimmt kein Drawer-Panel mehr das Scrollen/die
@@ -345,9 +341,7 @@ onMounted(async () => {
   .calendar-drawer-content:not(.standalone) .calendar-header {
     flex-wrap: wrap;
     gap: var(--space-sm) var(--space-xs);
-    padding-right: calc(
-      var(--control-height-md, 46px) * 2 + var(--space-xs) * 2 + var(--space-lg) - var(--space-xl)
-    );
+    padding-right: calc(var(--control-height-md, 46px) * 2 + var(--space-xs) * 2);
   }
 
   .calendar-drawer-content:not(.standalone) .calendar-header h2 {
