@@ -427,6 +427,7 @@ const isEmailModified = computed(() => emailForm.value.email !== (auth.user?.ema
 }
 
 .jump-to-unsynced {
+  @include touch-target($expand: true);
   display: inline-block;
   margin-left: var(--space-sm);
   background: none;
@@ -438,6 +439,13 @@ const isEmailModified = computed(() => emailForm.value.email !== (auth.user?.ema
   color: var(--color-accent);
   cursor: pointer;
   text-decoration: underline;
+  border-radius: var(--radius-xs);
+}
+
+.jump-to-unsynced:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
 }
 
 .header {

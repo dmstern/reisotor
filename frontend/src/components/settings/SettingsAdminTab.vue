@@ -1604,6 +1604,7 @@ async function handleGenerateVapid() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
@@ -1656,6 +1657,7 @@ async function handleGenerateVapid() {
 .section-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-md);
   margin-top: var(--space-lg);
   padding-top: var(--space-lg);

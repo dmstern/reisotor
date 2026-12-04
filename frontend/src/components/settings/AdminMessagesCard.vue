@@ -371,7 +371,9 @@ onMounted(() => {
 .matched-user-info {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-sm);
+  min-width: 0;
 }
 
 .unmatched-user-box {
@@ -387,6 +389,7 @@ onMounted(() => {
 .message-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-sm);
   margin-top: var(--space-xs);
 }
@@ -394,10 +397,10 @@ onMounted(() => {
 .error-banner {
   padding: var(--space-sm) var(--space-md);
   margin-bottom: var(--space-lg);
-  background: var(--color-danger-subtle, rgba(239, 68, 68, 0.1));
-  border: 1px solid var(--color-danger, #ef4444);
-  color: var(--color-danger, #ef4444);
-  border-radius: var(--radius-sm-squircle, 6px);
+  background: var(--color-danger-tint);
+  border: 1px solid var(--color-danger);
+  color: var(--color-danger);
+  border-radius: var(--radius-sm-squircle);
   corner-shape: squircle;
   font-size: var(--font-size-sm);
 }

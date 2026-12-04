@@ -369,4 +369,17 @@ const previewStyle = computed(() => {
 .preview-pill-item.active {
   color: var(--color-primary);
 }
+
+@include container-app-main-down('mobile') {
+  .preview-glass-pill {
+    gap: var(--space-md);
+    padding: var(--space-xs) var(--space-md);
+    max-width: calc(100% - var(--space-md));
+  }
+
+  .preview-pill-item {
+    gap: var(--space-xs);
+    font-size: var(--font-size-xs);
+  }
+}
 </style>

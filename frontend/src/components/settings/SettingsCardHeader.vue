@@ -81,7 +81,8 @@ defineEmits<{
   align-items: center;
   gap: var(--space-sm);
   flex-wrap: wrap;
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card-reset-btn {
