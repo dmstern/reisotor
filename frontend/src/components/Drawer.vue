@@ -430,11 +430,6 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
   --scroll-fade-bg: var(--color-surface);
   --tab-bar-fade-bg: var(--color-surface);
-  --drawer-padding: var(--space-lg);
-  /* Außenradius nach außen vergrößert (R_card + Padding + Border = 16px + 16px + 1px = 33px),
-     damit eingebettete Cards ihren vollen --radius-md (16px) konzentrisch behalten können,
-     statt nach innen verkleinert werden zu müssen. */
-  --drawer-radius: calc(var(--radius-md) + var(--drawer-padding) + var(--border-width));
   border: var(--border-width) solid var(--color-border);
   @include concentric-parent(
     $radius: var(--drawer-radius),

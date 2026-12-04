@@ -3073,7 +3073,15 @@ onUnmounted(() => {
       z-index: 5;
       background: var(--color-surface);
       backdrop-filter: none;
-      @include concentric-parent($radius: var(--radius-md), $inset: var(--space-lg), $border: 1px);
+      @include concentric-parent(
+        $radius: var(--drawer-radius),
+        $inset: var(--drawer-padding),
+        $border: var(--border-width)
+      );
+      --card-radius: max(
+        calc(var(--drawer-radius) - var(--drawer-padding) - var(--border-width)),
+        var(--radius-sm)
+      );
       border: 1px solid var(--color-border);
       box-shadow: var(--shadow-md);
       --color-divider-groove: var(--color-divider-groove-surface);

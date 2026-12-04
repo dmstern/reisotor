@@ -346,6 +346,12 @@
   --radius-lg: 22px;
   --radius-xl: 28px;
 
+  /* Einheitliche Basis-Geometrie für schwebende Desktop-Drawer (.drawer-panel & .spots-col):
+     Außenradius nach außen vergrößert (R_card + Padding + Border = 16px + 16px + 1px = 33px),
+     damit eingebettete Cards ihren vollen --radius-md (16px) konzentrisch behalten. */
+  --drawer-padding: var(--space-lg);
+  --drawer-radius: calc(var(--radius-md) + var(--drawer-padding) + var(--border-width));
+
   /* Spezielle Radien-Tokens für Pillen (Chips/Badges/Toggles) und vollkommen runde Formen (Kreise/Avatare/FABs).
      Einheitlich 9999px (stadium shape) statt 50% nutzen: 9999px skaliert bei Rechtecken zur echten Pillen-Form
      und bei 1:1-Quadraten zum perfekten Kreis. border-radius: 50% darf NIEMALS auf Rechtecken/Badges liegen,
