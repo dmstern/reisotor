@@ -231,6 +231,14 @@ function onChange(event: Event) {
   color: var(--color-primary);
 }
 
+.checkbox-card:first-child {
+  margin-top: 0;
+}
+
+.checkbox-card:last-child {
+  margin-bottom: 0;
+}
+
 /* Checkbox-Container: Vertikal feinjustiert mit der Text-Grundlinie */
 .checkbox-card__control {
   display: flex;

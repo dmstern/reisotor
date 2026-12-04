@@ -258,6 +258,14 @@ function onChange(val: boolean) {
   color: var(--color-primary);
 }
 
+.toggle-switch-card:first-child {
+  margin-top: 0;
+}
+
+.toggle-switch-card:last-child {
+  margin-bottom: 0;
+}
+
 .toggle-switch-card__body {
   flex: 1;
   min-width: 0;
