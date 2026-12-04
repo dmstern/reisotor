@@ -187,7 +187,7 @@ defineExpose({
               <Input
                 :id="titleInputId"
                 :model-value="editTitleInput"
-                size="sm"
+                size="md"
                 class="polaroid-field-input inline-edit-input"
                 name="title"
                 data-testid="spot-title-input"
@@ -283,7 +283,7 @@ defineExpose({
                 :model-value="editCategoryInput"
                 type="spot"
                 :options="categoryOptions"
-                size="sm"
+                size="md"
                 placeholder="Kategorie wählen..."
                 :modified="isFieldModified"
                 @update:model-value="emit('update:editCategoryInput', $event)"
@@ -382,7 +382,7 @@ defineExpose({
                 <Input
                   :id="addressInputId"
                   :model-value="editAddressInput"
-                  size="sm"
+                  size="md"
                   class="polaroid-field-input inline-edit-input"
                   :name="context === 'trip' ? 'destination' : 'spot-address'"
                   :data-testid="
@@ -674,16 +674,19 @@ defineExpose({
 }
 
 .inline-title-input-wrap.is-searching :deep(input) {
-  padding-right: 38px;
+  padding-right: 40px;
 }
 
-.inline-address-input-wrap.has-sparkle :deep(input),
+.inline-address-input-wrap.has-sparkle :deep(input) {
+  padding-right: 42px;
+}
+
 .inline-address-input-wrap.is-searching :deep(input) {
-  padding-right: 38px;
+  padding-right: 40px;
 }
 
 .inline-address-input-wrap.has-sparkle.is-searching :deep(input) {
-  padding-right: 62px;
+  padding-right: 64px;
 }
 
 .inline-category-combobox {
@@ -696,11 +699,19 @@ defineExpose({
 }
 
 .inline-category-combobox.has-sparkle :deep(input) {
-  padding-right: 62px;
+  padding-right: 70px;
 }
 
 .inline-category-combobox :deep(.category-sparkle-btn) {
-  right: 28px;
+  right: 34px;
+}
+
+.inline-category-combobox.has-sparkle:has(.has-clear-button) :deep(input) {
+  padding-right: 90px;
+}
+
+.inline-category-combobox.has-sparkle:has(.has-clear-button) :deep(.category-sparkle-btn) {
+  right: 54px;
 }
 
 .inline-category-combobox :deep(.combobox) {
@@ -710,7 +721,7 @@ defineExpose({
 
 .address-input-spinner-wrap {
   position: absolute;
-  right: 10px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
@@ -719,7 +730,7 @@ defineExpose({
 }
 
 .inline-address-input-wrap.has-sparkle .address-input-spinner-wrap {
-  right: 34px;
+  right: 40px;
 }
 
 .address-input-spinner,
@@ -729,7 +740,7 @@ defineExpose({
 
 .title-input-spinner-wrap {
   position: absolute;
-  right: 10px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;

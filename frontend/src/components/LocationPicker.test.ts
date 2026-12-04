@@ -2168,7 +2168,16 @@ describe('LocationPicker', () => {
       const titleInput = container.querySelector(
         '[data-testid="spot-title-input"]'
       ) as HTMLInputElement;
+      const addressInput = container.querySelector(
+        '[data-testid="spot-address-input"]'
+      ) as HTMLInputElement;
+      const categoryCombobox = container.querySelector(
+        '.inline-category-combobox .combobox'
+      ) as HTMLElement;
       expect(titleInput).toBeTruthy();
+      expect(titleInput.classList.contains('input--sm')).toBe(false);
+      expect(addressInput?.classList.contains('input--sm')).toBe(false);
+      expect(categoryCombobox?.classList.contains('combobox--sm')).toBe(false);
 
       titleInput.value = 'Brandenburger';
       titleInput.dispatchEvent(new Event('input'));

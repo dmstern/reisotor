@@ -1197,7 +1197,7 @@ onBeforeUnmount(() => {
                 <Input
                   :id="id"
                   v-model="location"
-                  size="sm"
+                  size="md"
                   placeholder="Ortsbezeichnung eingeben…"
                   aria-label="Ortsbezeichnung"
                   data-skip-modified-outline
@@ -1451,6 +1451,12 @@ onBeforeUnmount(() => {
   &.location-card-icon-box--pin {
     --card-accent: var(--color-primary);
   }
+}
+
+.location-card-input-row .location-card-icon-box {
+  width: var(--control-height-md, 46px);
+  height: var(--control-height-md, 46px);
+  border-radius: var(--control-radius-md);
 }
 
 .location-card-info {

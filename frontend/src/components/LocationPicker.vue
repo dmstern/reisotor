@@ -808,8 +808,8 @@ defineExpose({
 }
 
 .has-polaroid-media .location-picker-map {
-  height: 475px;
-  min-height: 475px;
+  height: 505px;
+  min-height: 505px;
 }
 
 .map-canvas-wrap .mobile-map-expand-btn {

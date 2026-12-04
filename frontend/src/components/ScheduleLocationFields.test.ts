@@ -371,6 +371,7 @@ describe('ScheduleLocationFields', () => {
     expect(card?.classList.contains('is-modified')).toBe(true);
     const innerInput = container.querySelector('.location-card-input') as HTMLInputElement | null;
     expect(innerInput?.hasAttribute('data-skip-modified-outline')).toBe(true);
+    expect(innerInput?.classList.contains('input--sm')).toBe(false);
 
     const mapToggleBtn = container.querySelector(
       'button[aria-label="Auf Karte anpassen"]'
