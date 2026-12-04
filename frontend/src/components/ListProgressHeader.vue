@@ -64,7 +64,7 @@ const isAllDone = computed(() => props.completed === props.total && props.total 
 
 .title-with-pill {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-sm);
   flex-wrap: wrap;
 }
@@ -73,6 +73,7 @@ const isAllDone = computed(() => props.completed === props.total && props.total 
   margin: 0;
   font-size: var(--font-size-2xl);
   font-weight: 700;
+  line-height: var(--line-height-none);
   color: var(--color-text);
   word-break: break-word;
   overflow-wrap: break-word;
