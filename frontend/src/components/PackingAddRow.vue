@@ -132,25 +132,21 @@ function discardDraft() {
   >
     <template #extra>
       <div class="pack-quick-extra">
-        <Combobox v-model="category" :options="categories" placeholder="Kategorie" size="sm" />
-        <Combobox
-          v-model="subcategory"
-          :options="subcategories"
-          placeholder="Unterkategorie"
-          size="sm"
-        />
-        <label :for="`quick-add-qty-${list.key}`" class="qty-field quick-add-qty">
-          <Input
-            :id="`quick-add-qty-${list.key}`"
-            v-model.number="quantity"
-            type="number"
-            inputmode="numeric"
-            min="1"
-            step="1"
-            placeholder="1"
-            size="sm"
-          />
-        </label>
+        <Combobox v-model="category" :options="categories" placeholder="Kategorie" />
+        <div class="pack-quick-secondary">
+          <Combobox v-model="subcategory" :options="subcategories" placeholder="Unterkategorie" />
+          <label :for="`quick-add-qty-${list.key}`" class="qty-field quick-add-qty">
+            <Input
+              :id="`quick-add-qty-${list.key}`"
+              v-model.number="quantity"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              step="1"
+              placeholder="1"
+            />
+          </label>
+        </div>
       </div>
     </template>
     <template #footer>
@@ -165,17 +161,34 @@ function discardDraft() {
 </template>
 
 <style scoped>
+.add-form :deep(.extra-fields) {
+  margin-top: var(--space-md);
+}
+
 .pack-quick-extra {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-md);
   width: 100%;
 }
 
-.pack-quick-extra :deep(.combobox) {
-  flex: 1 1 110px;
-  min-width: 90px;
+.add-form .pack-quick-extra > :deep(.combobox) {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.pack-quick-secondary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.add-form .pack-quick-secondary :deep(.combobox) {
+  flex: 1 1 140px;
+  min-width: 0;
 }
 
 .quick-add-qty {
@@ -184,11 +197,12 @@ function discardDraft() {
 }
 
 .quick-add-qty :deep(.input) {
-  width: 56px;
+  width: 80px;
   text-align: center;
 }
 
 .add-form :deep(.draft-status) {
-  margin-top: var(--space-sm);
+  margin-top: var(--space-md);
+  row-gap: var(--space-md);
 }
 </style>
