@@ -314,9 +314,12 @@ const isNewHighlight = computed(() => {
   background-color: var(--color-surface);
   background-image: var(--gradient-surface-3d);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
   --card-padding: var(--space-lg);
+  @include concentric-parent(
+    $radius: var(--radius-md),
+    $inset: var(--card-padding),
+    $border: var(--border-width)
+  );
   padding: var(--card-padding);
   box-shadow: var(--shadow-card);
   transition:
@@ -406,9 +409,8 @@ const isNewHighlight = computed(() => {
 .card--polaroid {
   background-color: #ffffff;
   background-image: var(--gradient-surface-3d);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
   box-shadow: var(--shadow-card-polaroid);
+  --card-padding: var(--space-sm);
   padding: var(--space-sm) var(--space-sm) 14px var(--space-sm);
   transform-origin: center center;
   transition:

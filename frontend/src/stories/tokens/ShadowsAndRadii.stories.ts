@@ -167,9 +167,9 @@ export const ShadowsAndRadiiSystem: Story = {
         </div>
 
         <!-- 3. Nested-Radius-Regel -->
-        <h3 style="margin-bottom: 12px; border-bottom: 1px solid var(--color-border); padding-bottom: 4px;">3. Nested-Radius-Regel (R_inner = max(R_outer − Padding, R_min))</h3>
+        <h3 style="margin-bottom: 12px; border-bottom: 1px solid var(--color-border); padding-bottom: 4px;">3. Konzentrische Radien (R_inner = max(R_outer − (Padding + Border), R_min))</h3>
         <p style="font-size: 0.85rem; color: var(--color-text-muted); margin-bottom: 16px;">
-          Verschachtelte Boxen reduzieren den Radius entsprechend dem Innenabstand, damit Ecken konzentrisch mitlaufen (Beispiel: Modal 28px → Sub-Box 10px → Control 8px).
+          Verschachtelte Boxen reduzieren den Radius entsprechend Padding und Außenrahmen via <code>@include concentric-parent(...)</code> und <code>@include concentric-child(...)</code>, damit Ecken konzentrisch mitlaufen. Ausführliche Gut-/Schlecht-Beispiele siehe <strong>Design Tokens / Concentric Border-Radii</strong>.
         </p>
         <div style="padding: var(--space-xl); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl-squircle); corner-shape: squircle; background: var(--color-surface); box-shadow: var(--shadow-md); margin-bottom: 36px;">
           <div style="font-size: 0.75rem; color: var(--color-text-muted); margin-bottom: 10px;">

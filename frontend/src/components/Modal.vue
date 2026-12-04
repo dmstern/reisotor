@@ -542,8 +542,12 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   --scroll-fade-bg: var(--color-surface);
   --tab-bar-fade-bg: var(--color-surface);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-xl-squircle);
-  corner-shape: squircle;
+  --modal-inset: var(--space-xl);
+  @include concentric-parent(
+    $radius: var(--radius-xl),
+    $inset: var(--modal-inset),
+    $border: var(--border-width)
+  );
   /* Ausreichend Außen-Padding unten (20px Desktop, 12px Mobile), damit der Scrollbereich
      klar innerhalb der abgerundeten Squircle-Ecken von .modal bleibt; weitere 16px Abstand
      (--space-lg) liegen innerhalb von .modal-body für unbeschnittene Schatten (gesamt 36px Desktop / 28px Mobile). */
@@ -572,6 +576,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   }
 
   .modal {
+    --modal-inset: var(--space-lg);
     padding: var(--space-lg) var(--space-lg) var(--space-md);
   }
 }

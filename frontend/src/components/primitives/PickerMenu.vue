@@ -142,8 +142,11 @@ onUnmounted(() => {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent(
+    $radius: var(--radius-md),
+    $inset: var(--space-2),
+    $border: var(--border-width)
+  );
   padding: var(--space-2);
   display: flex;
   flex-direction: column;
@@ -208,7 +211,7 @@ onUnmounted(() => {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1-5) var(--space-sm);
-  border-radius: var(--control-radius-sm);
+  @include concentric-child($fallback: var(--control-radius-sm), $min: var(--radius-xs));
   color: var(--color-text);
   font-family: inherit;
   font-size: var(--font-size-sm);

@@ -726,17 +726,106 @@
   }
 }
 
+/// Konzentrische Ecken-Vererbung für umschließende Container (Cards, Modals, Menüs, Boxen).
+/// Setzt den Außenradius (optional mit Squircle-Kompensation) und gibt den rohen Basis-Innenradius
+/// (`R_outer - inset - border`) ungeclampt an direkte/indirekte Kinder weiter.
+///
+/// @param {Length|String} $radius - Basis-Außenradius (Standard: var(--radius-md))
+/// @param {Length|String} $inset - Gleichmäßiger Randabstand zu den anliegenden Kanten
+/// @param {Length|String} $border - Außenrahmen-Stärke des Containers
+/// @param {Boolean} $squircle - Ob corner-shape: squircle + --squircle-factor angewendet wird
+@mixin concentric-parent(
+  $radius: var(--radius-md),
+  $inset: var(--space-lg),
+  $border: var(--border-width, 0px),
+  $squircle: true
+) {
+  @if $squircle {
+    border-radius: calc(#{$radius} * var(--squircle-factor, 1));
+    corner-shape: squircle;
+  } @else {
+    border-radius: #{$radius};
+  }
+
+  @if $inset == 0 {
+    $inset: 0px;
+  }
+
+  @if $border == 0 {
+    $border: 0px;
+  }
+
+  --concentric-child-radius: calc(#{$radius} - (#{$inset}) - (#{$border}));
+}
+
+/// Konzentrischer Innenradius für Controls oder Sub-Boxen innerhalb eines `concentric-parent`.
+/// Verwendet den vererbten `--concentric-child-radius` mit Untergrenze `$min` (nie 0px) und
+/// Fallback `$fallback`, falls die Komponente außerhalb eines `concentric-parent` gerendert wird.
+/// Hinweis: Wenn eine Sub-Box selbst wieder Parent für innere Controls ist, nutzt sie stattdessen
+/// `concentric-parent(...)` mit explizitem Basis-Radius, um CSS-Property-Zyklen zu vermeiden.
+///
+/// @param {Length|String} $fallback - Basis-Radius außerhalb eines concentric-parent
+/// @param {Length|String} $min - Mindest-Radius (Standard: var(--radius-xs) = 6px)
+/// @param {Boolean} $squircle - Ob Squircle-Faktor + corner-shape: squircle angewendet wird
+@mixin concentric-child(
+  $fallback: var(--control-radius-sm),
+  $min: var(--radius-xs),
+  $squircle: false
+) {
+  @if $squircle {
+    border-radius: calc(
+      max(var(--concentric-child-radius, #{$fallback}), #{$min}) * var(--squircle-factor, 1)
+    );
+    corner-shape: squircle;
+  } @else {
+    border-radius: max(var(--concentric-child-radius, #{$fallback}), #{$min});
+  }
+}
+
+/// Konzentrisches Pill-Padding für Pillen (`--radius-pill`) mit runden/kreisförmigen Elementen
+/// am Anfang oder Ende. Gleicht das End-Padding an das vertikale Padding an, damit sich der
+/// Kreis konzentrisch in die Halbkreis-Kappe der Pille schmiegt.
+///
+/// @param {Length|String} $padding-block - Vertikales Padding
+/// @param {Length|String} $padding-inline - Standard-Horizontal-Padding für reine Text-Kanten
+/// @param {Boolean} $circle-start - Rundes Element am Anfang (links in LTR)
+/// @param {Boolean} $circle-end - Rundes Element am Ende (rechts in LTR)
+@mixin concentric-pill($padding-block, $padding-inline, $circle-start: false, $circle-end: false) {
+  border-radius: var(--radius-pill);
+  padding-block: #{$padding-block};
+
+  @if $circle-start {
+    padding-inline-start: #{$padding-block};
+  } @else {
+    padding-inline-start: #{$padding-inline};
+  }
+
+  @if $circle-end {
+    padding-inline-end: #{$padding-block};
+  } @else {
+    padding-inline-end: #{$padding-inline};
+  }
+}
+
 /// Versenkte, ruhige Innenfläche für Fieldsets, Vorschau-Boxen, gruppierte
 /// Zusammenfassungen (z. B. Tageszusammenfassung im WeatherDayDetailDialog) und Inset-Bereiche
 /// (analog zu CollapsibleFieldset). Sorgt für konsistenten Kontrast im Light- und
 /// Dark-Mode inkl. korrekter Input-Hintergrundfarbe für darin liegende Eingabefelder.
-/// @param {Length|String} $radius - Eckenradius (Standard: var(--radius-sm-squircle))
+/// Ohne expliziten `$radius` erbt die Box den konzentrischen Radius des umgebenden Containers
+/// (`concentric-child`, Minimum `--radius-sm` für Squircle-Flächen).
+/// @param {Length|String|Null} $radius - Expliziter Eckenradius (Standard: null = automatisch konzentrisch)
 /// @param {String} $border-style - Rahmenstil (Standard: solid, z. B. dashed für Platzhalter)
-@mixin surface-sunken-box($radius: var(--radius-sm-squircle), $border-style: solid) {
+@mixin surface-sunken-box($radius: null, $border-style: solid) {
   background: var(--color-surface-sunken);
   border: 1px $border-style var(--color-border-divider);
-  border-radius: $radius;
-  corner-shape: squircle;
+
+  @if $radius == null {
+    @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
+  } @else {
+    border-radius: $radius;
+    corner-shape: squircle;
+  }
+
   --color-input-bg: var(--color-input-bg-sunken);
 }
 

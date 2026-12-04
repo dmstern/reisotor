@@ -350,9 +350,9 @@ nicht nur im eingebetteten Grundzustand.
 |                          | `--control-radius-md`                  | `10px`    | — (round)           | Standard-Buttons, Inputs, Selects, Textareas, Dropdown-Trigger (46px Höhe)            |
 |                          | `--control-radius-lg`                  | `12px`    | — (round)           | `lg`-Buttons/-Inputs/-Selects (52px Höhe)                                             |
 
-### Squircle-Paarung & Nested-Radius-Regel
+### Squircle-Paarung & Konzentrische Ecken-/Abstands-Regel
 
-Für Squircle-Container **immer** beide Deklarationen zusammen setzen:
+Für Squircle-Container **immer** beide Deklarationen zusammen setzen (oder direkt `@include concentric-parent(...)` nutzen):
 
 ```css
 border-radius: var(--radius-md-squircle); /* nicht --radius-md! */
@@ -362,20 +362,31 @@ corner-shape: squircle;
 Warum zwei getrennte Variablen-Sets: `corner-shape: squircle` konzentriert die Rundung stärker auf
 den unmittelbaren Eckpunkt als ein Kreisbogen – bei identischem `border-radius`-Wert sieht ein
 Squircle sichtbar _weniger_ rund aus. Die `-squircle`-Variablen kompensieren das per `@supports
-(corner-shape: squircle)`-Feature-Query um Faktor 1.75 (per Pixel-Vergleich ermittelt), damit ein
-Squircle optisch genauso rund wirkt wie ein normaler Kreisbogen mit dem Basis-Radius. Ohne
-Squircle-Unterstützung im Browser fallen `-squircle`-Variablen automatisch auf die Basiswerte
-zurück (normaler Kreisbogen, kein optischer Bruch).
+(corner-shape: squircle)`-Feature-Query über `--squircle-factor` (`1` im Fallback, `1.75` bei
+Squircle-Support), damit ein Squircle optisch genauso rund wirkt wie ein normaler Kreisbogen mit dem
+Basis-Radius. Ohne Squircle-Unterstützung im Browser fallen `-squircle`-Variablen automatisch auf die
+Basiswerte zurück (normaler Kreisbogen, kein optischer Bruch).
 
-**Nested-Radius-Regel (`R_inner = max(R_outer - Padding, R_min)`):** Verschachtelte Elemente erhalten einen kleineren Innenradius als ihr umschließender Container, damit Ecken konzentrisch und harmonisch mitlaufen:
+**Einheitliches Konzentrizitäts-Prinzip (Form + Abstand zusammen):**
 
-- **Modal (`--radius-xl-squircle`, 28px) + `--space-xl` (24px) Padding** → innere Sub-Box (`surface-sunken-box`) nutzt `--radius-sm-squircle` (10px).
-- **Card (`--radius-md-squircle`, 16px) + `--space-lg` (16px) Padding** → inneres Control nutzt `--control-radius-xs`/`--control-radius-sm` (6px–8px) oder Sub-Box `--radius-sm-squircle` (10px).
-- **PickerMenu (`--radius-md-squircle`, 16px) + `--space-2` (8px) Padding** → Menüpunkte (`DropdownMenuItem`) nutzen `--control-radius-sm` (8px = 16px − 8px).
+$$R_{\text{inner}} = \max(R_{\text{outer}} - (\text{Padding} + \text{Border}_{\text{outer}}),\; R_{\min})$$
 
-- **Konzentrische Pill-End-Padding-Regel (runde Elemente am Anfang oder Ende von Pillen):** Steht ein rundes bzw. kreisförmiges Element (z. B. Zähler-Kreis `.badge__count`, runder Schließen-Button `.badge__close-btn`, Avatar, runder Status-Indikator oder runder Action-Button) am **Anfang oder Ende** eines pillenförmigen Containers (`border-radius: var(--radius-pill)`), muss sein Abstand zum jeweiligen Pillen-Rand (`padding-inline-start` bzw. `padding-inline-end`) **exakt dem vertikalen Abstand zur Ober- und Unterkante** entsprechen (`padding-inline-start/end === effektiver vertikaler Abstand`, im Normalfall `padding-block`, sodass `R_inner = R_outer - Abstand` konzentrisch erfüllt ist und sich die Kreisrundung sauber in die Halbkreis-Kappe der Pille einschmiegt). Die größere Standard-Horizontalpolsterung reiner Text-Pillen (z. B. `4px 10px` bei `Badge` `md` oder `2px 8px` bei `sm`) darf auf der Seite des runden Elements niemals unverändert stehen bleiben, sondern wird über Zustands-Klassen (wie `.badge--has-count` → `padding-left: var(--space-xs)` / `var(--space-2xs)`, `.badge--closable` → `padding-right: var(--space-xs)` / `var(--space-2xs)`) an das vertikale Padding angeglichen. Ist der Kreis kleiner als die Zeilenhöhe der Pille, zählt entsprechend der tatsächliche vertikale Randabstand `(Innenhöhe - Durchmesser) / 2` (oder der Kreis füllt die volle Content-Höhe aus).
+Damit verschachtelte Flächen wie aus einem Guss wirken (gemeinsamer Kurvenmittelpunkt auch in der 45°-Biegung), gelten zwei untrennbare Regeln:
 
-Bei einer PR-Selbstprüfung: jede neue `border-radius`-Deklaration an einem Container ab ≥ 10px (Card, Modal, Drawer, Sub-Box, Popover/Menü) sollte eine `-squircle`-Variable UND `corner-shape: squircle` auf derselben Regel haben; interaktive Controls (`Button`, `Input`, `Select`, `Textarea`, `DropdownMenu`-Trigger, `Checkbox`) und kleine Elemente (`< 10px`) setzen dagegen klassisch runde Radien ohne `corner-shape: squircle`.
+1. **Symmetrischer Eck-Inset ($d_x = d_y$) für jede innere Fläche mit eigener Kante/Füllung/Rahmen:**
+   - **Rechteckige Flächen in Box-Ecken** (Buttons, Inputs, Sub-Boxen, Menüpunkte, Kacheln in Cards/Modals/Menüs): Sitzt eine innere Fläche in einer Ecke ihres umschließenden Containers, müssen die beiden angrenzenden Randabstände gleich groß sein (`inset_horizontal === inset_vertical`, z. B. links-unten → `left === bottom`, oben-rechts → `right === top`).
+   - **Runde/kreisförmige Elemente am Anfang oder Ende von Pillen (`--radius-pill`) — geometrischer Spezialfall derselben Formel ($R\_{\text{outer}} = H/2$):** Steht ein rundes Element (z. B. Zähler-Kreis `.badge__count`, runder Schließen-Button `.badge__close-btn`, Avatar, runder Status-Indikator oder runder Action-Button) am **Anfang oder Ende** einer Pille, muss sein Abstand zum jeweiligen Pillen-Rand (`padding-inline-start` bzw. `padding-inline-end`) **exakt dem vertikalen Abstand zur Ober- und Unterkante** entsprechen (`padding-inline-start/end === effektiver vertikaler Abstand`), sodass sich die Kreisrundung sauber in die Halbkreis-Kappe der Pille einschmiegt. Die größere Standard-Horizontalpolsterung reiner Text-Pillen (z. B. `4px 10px` bei `Badge` `md` oder `2px 8px` bei `sm`) darf auf der Seite des runden Elements niemals unverändert stehen bleiben, sondern wird über `@include concentric-pill(...)` bzw. Zustands-Klassen (`.badge--has-count`, `.badge--closable`) angeglichen. Ist der Kreis kleiner als die Zeilenhöhe der Pille, zählt entsprechend der tatsächliche vertikale Randabstand `(Innenhöhe - Durchmesser) / 2` (oder der Kreis füllt die volle Content-Höhe aus).
+   - **Bewusste Abgrenzung:** Reine Text-Kanten ohne eigene Fläche/Rahmen behalten ihr gewohntes Horizontal-Padding (z. B. rechte Text-Seite einer Pille mit linkem Kreis), da Text optisch mehr seitliche Luft benötigt.
+
+2. **Dynamische CSS-Berechnung statt bloßem Raten (`_controls.scss`-Mixins):**
+   - Konzentrische Radien werden immer auf dem **Basis-Radius** berechnet; `--squircle-factor` (`1` / `1.75`) wird ausschließlich auf Squircle-Kinder (`>= 10px`) multipliziert, niemals vor der Subtraktion auf den Außenradius.
+   - **Standard-Werkzeuge in `frontend/src/styles/_controls.scss`:**
+     - Container: `@include concentric-parent($radius, $inset, $border, $squircle: true)` setzt den Außenradius und vererbt `--concentric-child-radius` ungeclampt an seine Kinder (z. B. `PickerMenu`, `Card`, `Modal`).
+     - Kinder: `@include concentric-child($fallback, $min, $squircle: false)` übernimmt automatisch `max(var(--concentric-child-radius, $fallback), $min)` (z. B. `DropdownMenuItem` in `PickerMenu`: `16px - 8px - 1px = 7px`; `surface-sunken-box` ohne explizites Argument in `Modal`: `28px - 24px - 1px` geclampt auf `--radius-sm` `10px`). Ist ein Kind selbst wieder Container für innere Controls, nutzt es `concentric-parent(...)` mit seinem expliziten Basis-Radius (vermeidet CSS-Zyklus).
+     - Pillen: `@include concentric-pill($padding-block, $padding-inline, $circle-start, $circle-end)` setzt automatisch symmetrisches End-Padding auf Seiten mit rundem Element.
+   - **Untergrenze ($R\_{\min}$):** Ist der Abstand größer oder gleich dem Außenradius ($d \ge R_{\text{outer}}$), greift $R_{\min}$ (`--radius-xs` = `6px` für Controls, `--radius-sm` = `10px` für Squircle-Flächen), sodass nirgends 90°-Ecken entstehen.
+
+Bei einer PR-Selbstprüfung: jede neue `border-radius`-Deklaration an einem Container ab ≥ 10px (Card, Modal, Drawer, Sub-Box, Popover/Menü) sollte `@include concentric-parent(...)` bzw. eine `-squircle`-Variable UND `corner-shape: squircle` auf derselben Regel haben; interaktive Controls (`Button`, `Input`, `Select`, `Textarea`, `DropdownMenu`-Trigger, `Checkbox`) und kleine Elemente (`< 10px`) setzen dagegen klassisch runde Radien (ggf. via `@include concentric-child(...)`) ohne `corner-shape: squircle`.
 
 ## Schatten
 

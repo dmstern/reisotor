@@ -208,7 +208,7 @@ function handleClick(event: MouseEvent) {
   padding: 10px var(--space-md);
   border: none;
   background: transparent;
-  border-radius: var(--control-radius-sm);
+  @include concentric-child($fallback: var(--control-radius-sm), $min: var(--radius-xs));
   color: var(--color-text);
   font-family: inherit;
   font-size: var(--font-size-sm);
