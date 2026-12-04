@@ -42,7 +42,6 @@ const heroStyle = computed(() => {
       <div class="banner-actions">
         <Button
           variant="overlay"
-          shape="pill"
           size="sm"
           :icon="ACTION_ICONS.edit"
           class="banner-action-btn"

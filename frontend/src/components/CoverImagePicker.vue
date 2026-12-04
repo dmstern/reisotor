@@ -513,7 +513,6 @@ function handleModalClose(visible: boolean) {
             type="button"
             variant="overlay"
             size="sm"
-            shape="pill"
             :icon="ACTION_ICONS.restore"
             class="banner-reset-btn"
             title="Änderungen am Bild zurücksetzen"
@@ -526,7 +525,6 @@ function handleModalClose(visible: boolean) {
             type="button"
             variant="overlay"
             size="sm"
-            shape="pill"
             :icon="ACTION_ICONS.edit"
             class="banner-edit-btn"
             @click="showModal = true"
@@ -688,8 +686,7 @@ function handleModalClose(visible: boolean) {
   position: relative;
   margin: 0 0 var(--space-2);
   height: 6rem;
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-2), $border: 0px);
   background: var(--color-primary-tint) center/cover no-repeat;
   background-origin: border-box;
   display: flex;
@@ -709,8 +706,7 @@ function handleModalClose(visible: boolean) {
   height: 140px;
   width: 100%;
   margin: 0;
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-sm), $inset: var(--space-1), $border: 1px);
   background-color: var(--color-surface-sunken);
   border: 1px solid var(--color-border-divider);
   padding: var(--space-2);
