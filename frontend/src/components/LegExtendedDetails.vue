@@ -157,7 +157,7 @@ const props = defineProps<{
   </CollapsibleFieldset>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -170,7 +170,7 @@ const props = defineProps<{
   color: var(--color-text-muted);
 }
 
-@container (max-width: 480px) {
+@include container-down('mobile') {
   .row {
     grid-template-columns: minmax(0, 1fr);
   }
