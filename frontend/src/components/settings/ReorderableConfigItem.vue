@@ -118,6 +118,8 @@ li {
 .nav-config-visible {
   display: flex;
   align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm, 36px);
   margin-left: var(--space-sm);
   flex-shrink: 0;
 }

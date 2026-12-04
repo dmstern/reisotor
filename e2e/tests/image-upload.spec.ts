@@ -42,7 +42,26 @@ test('Spot-Formular: Bild lässt sich direkt hochladen statt nur per URL zu verl
   // eine manuell eingegebene URL - Upload und Textfeld sind dasselbe image_url-Feld, kein separater
   // Zustand.
   await expect(urlField).toHaveValue(/\/api\/uploads\//, { timeout: 10_000 });
-  await imageSubModal.getByRole('button', { name: 'Fertig' }).click();
+
+  // Bei geändertem Bild sitzen Entfernen (links), Zurücksetzen und Fertig (rechts) in einer Zeile.
+  const actionsRow = imageSubModal.locator('.actions-row');
+  const deleteBtn = actionsRow.getByRole('button', { name: 'Bild entfernen' });
+  const resetBtn = actionsRow.getByRole('button', { name: 'Änderungen am Bild zurücksetzen' });
+  const doneBtn = actionsRow.getByRole('button', { name: 'Fertig' });
+  const [deleteBox, resetBox, doneBox] = await Promise.all([
+    deleteBtn.boundingBox(),
+    resetBtn.boundingBox(),
+    doneBtn.boundingBox(),
+  ]);
+  expect(deleteBox).not.toBeNull();
+  expect(resetBox).not.toBeNull();
+  expect(doneBox).not.toBeNull();
+  expect(Math.abs(deleteBox!.y - doneBox!.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(resetBox!.y - doneBox!.y)).toBeLessThanOrEqual(2);
+  expect(deleteBox!.x).toBeLessThan(resetBox!.x);
+  expect(resetBox!.x).toBeLessThan(doneBox!.x);
+
+  await doneBtn.click();
   await expect(imageSubModal).toBeHidden();
 
   await expect(modal.locator('.form-image-banner')).toHaveCSS('background-image', /api\/uploads/);

@@ -6,7 +6,7 @@ import Badge from '../primitives/Badge.vue';
 import Input from '../primitives/Input.vue';
 import Textarea from '../primitives/Textarea.vue';
 import CheckboxCard from '../primitives/CheckboxCard.vue';
-import Radio from '../primitives/Radio.vue';
+import RadioCard from '../primitives/RadioCard.vue';
 import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
 import Alert from '../primitives/Alert.vue';
 import InfoPopover from '../primitives/InfoPopover.vue';
@@ -412,72 +412,36 @@ async function handleGenerateVapid() {
           role="radiogroup"
           aria-label="Selbstregistrierung Standard-Rechte"
         >
-          <label
-            for="reg-mode-off"
-            class="mode-option"
-            :class="{ active: regForm.registrationMode === 'off' }"
-          >
-            <Radio
-              id="reg-mode-off"
-              name="adminRegistrationMode"
-              value="off"
-              v-model="regForm.registrationMode"
-            />
-            <div class="mode-content">
-              <span class="mode-title">
-                <strong>Deaktiviert</strong>
-              </span>
-              <span class="mode-desc">
-                Die Selbstregistrierung ist gesperrt. Neue Konten können nur von Administrator:innen
-                über „Nutzer anlegen“ erstellt werden.
-              </span>
-            </div>
-          </label>
+          <RadioCard
+            id="reg-mode-off"
+            v-model="regForm.registrationMode"
+            name="adminRegistrationMode"
+            value="off"
+            label="Deaktiviert"
+            description="Die Selbstregistrierung ist gesperrt. Neue Konten können nur von Administrator:innen über „Nutzer anlegen“ erstellt werden."
+          />
 
-          <label
-            for="reg-mode-restricted"
-            class="mode-option"
-            :class="{ active: regForm.registrationMode === 'restricted' }"
+          <RadioCard
+            id="reg-mode-restricted"
+            v-model="regForm.registrationMode"
+            name="adminRegistrationMode"
+            value="restricted"
+            label="Offen als Basis-Konto"
+            description="Freunde können sich selbst registrieren und starten mit Basis-Rechten (kein Datei-Upload, max. 1 eigener Urlaub), bis du sie oben per Klick freischaltest."
           >
-            <Radio
-              id="reg-mode-restricted"
-              name="adminRegistrationMode"
-              value="restricted"
-              v-model="regForm.registrationMode"
-            />
-            <div class="mode-content">
-              <span class="mode-title">
-                <strong>Offen als Basis-Konto</strong>
-                <Badge variant="accent-secondary" size="sm">Empfohlen</Badge>
-              </span>
-              <span class="mode-desc">
-                Freunde können sich selbst registrieren und starten mit Basis-Rechten (kein
-                Datei-Upload, max. 1 eigener Urlaub), bis du sie oben per Klick freischaltest.
-              </span>
-            </div>
-          </label>
+            <template #badge>
+              <Badge variant="accent-secondary" size="sm">Empfohlen</Badge>
+            </template>
+          </RadioCard>
 
-          <label
-            for="reg-mode-full"
-            class="mode-option"
-            :class="{ active: regForm.registrationMode === 'full' }"
-          >
-            <Radio
-              id="reg-mode-full"
-              name="adminRegistrationMode"
-              value="full"
-              v-model="regForm.registrationMode"
-            />
-            <div class="mode-content">
-              <span class="mode-title">
-                <strong>Offen mit Reisotor Plus</strong>
-              </span>
-              <span class="mode-desc">
-                Jeder neu registrierte Account erhält sofort volle Berechtigungen für Urlaube und
-                Datei-Uploads.
-              </span>
-            </div>
-          </label>
+          <RadioCard
+            id="reg-mode-full"
+            v-model="regForm.registrationMode"
+            name="adminRegistrationMode"
+            value="full"
+            label="Offen mit Reisotor Plus"
+            description="Jeder neu registrierte Account erhält sofort volle Berechtigungen für Urlaube und Datei-Uploads."
+          />
         </div>
 
         <CheckboxCard
@@ -1442,7 +1406,7 @@ async function handleGenerateVapid() {
             </span>
           </div>
 
-          <div class="form-group">
+          <div class="form-group full-width">
             <label for="push-subject">VAPID Kontakt-E-Mail oder URL (Subject)</label>
             <Input
               id="push-subject"
@@ -1454,24 +1418,20 @@ async function handleGenerateVapid() {
               <code>mailto:admin@deine-domain.de</code>).
             </span>
           </div>
-
-          <div class="form-group push-gen-col">
-            <span class="invisible-label" aria-hidden="true">Schlüssel-Aktion</span>
-            <Button
-              variant="secondary"
-              size="md"
-              :loading="generatingVapid"
-              @click="handleGenerateVapid"
-            >
-              <AppIcon :icon="KEY_ICON" :size="16" group="actions" />
-              Neue VAPID-Schlüssel generieren
-            </Button>
-          </div>
         </div>
 
         <div class="section-actions">
           <Button variant="primary" size="sm" :loading="savingSection === 'push'" @click="savePush">
             <AppIcon :icon="ACTION_ICONS.save" :size="14" group="actions" /> Speichern
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            :loading="generatingVapid"
+            @click="handleGenerateVapid"
+          >
+            <AppIcon :icon="KEY_ICON" :size="14" group="actions" />
+            Neue VAPID-Schlüssel generieren
           </Button>
           <span v-if="saveSuccess['push']" class="save-success-msg">
             <AppIcon :icon="ACTION_ICONS.done" :size="14" group="actions" /> Gespeichert
@@ -1511,58 +1471,6 @@ async function handleGenerateVapid() {
   flex-direction: column;
   gap: var(--space-sm);
   margin: 0 0 var(--space-lg);
-}
-
-.mode-option {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-md);
-  padding: var(--space-md);
-  border: 1px solid var(--color-border-divider);
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast);
-}
-
-.mode-option :deep(.radio) {
-  margin-top: var(--space-2xs);
-}
-
-.mode-option:hover {
-  background: var(--color-hover);
-}
-
-.mode-option:focus-visible,
-.mode-option:focus-within {
-  outline: 2px solid var(--color-focus-ring, var(--color-primary));
-  outline-offset: 2px;
-}
-
-.mode-option.active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-tint);
-}
-
-.mode-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-
-.mode-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  font-size: var(--font-size-sm);
-}
-
-.mode-desc {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  line-height: var(--line-height-snug);
 }
 
 .reg-email-alert {
@@ -1634,24 +1542,6 @@ async function handleGenerateVapid() {
 .secret-input-row button,
 .secret-input-row :deep(button) {
   flex-shrink: 0;
-}
-
-.push-gen-col {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.push-gen-col :deep(.btn) {
-  white-space: normal;
-  text-align: center;
-}
-
-.invisible-label {
-  visibility: hidden;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
 }
 
 .section-actions {

@@ -577,7 +577,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
 
   .modal {
     --modal-inset: var(--space-lg);
-    padding: var(--space-lg) var(--space-lg) var(--space-md);
+    padding: var(--space-lg);
   }
 }
 
@@ -609,6 +609,9 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* Gleicht die 6px Fokusring-Pufferung in .modal-body horizontal aus, damit der Inhalt
+     bündig zu .modal-head und symmetrisch zum Modal-Rand sitzt. */
+  margin-inline: calc(var(--space-1-5) * -1);
   display: flex;
   flex-direction: column;
   position: relative;

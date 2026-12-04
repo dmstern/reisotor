@@ -33,7 +33,7 @@
   box-shadow: var(--control-field-rest-shadow, none);
   background: var(--color-input-bg);
   border: 1.5px solid var(--input-border-color);
-  border-radius: var(--control-radius-md);
+  @include concentric-child($fallback: var(--control-radius-md), $min: var(--control-radius-sm));
   transition: var(--transition-control);
 
   @if $focus-within {
@@ -331,7 +331,7 @@
   );
   background-origin: border-box;
   border: 1.5px solid var(--color-border);
-  border-radius: var(--control-radius-md);
+  @include concentric-child($fallback: var(--control-radius-md), $min: var(--control-radius-sm));
   transition: var(--transition-control);
 
   @include can-hover {
@@ -805,6 +805,41 @@
   } @else {
     padding-inline-end: #{$padding-inline};
   }
+}
+
+/// Positionierung, Größe und dynamisch konzentrischer Eckenradius für Inline-Submit-Buttons
+/// rechts innerhalb eines einzeiligen 46px-Eingabefelds (z. B. Kommentarfeld, QuickAddRow,
+/// Einkaufs-/Aufgaben-Schnelleingabe).
+///
+/// @param {Length|String} $size - Quadratische Button-Kantenlänge (Standard: var(--input-height-sm, 36px))
+/// @param {Boolean} $inset-from-border - true, wenn position:relative am Element mit 1.5px-Border liegt
+@mixin input-inline-action-btn($size: var(--input-height-sm, 36px), $inset-from-border: false) {
+  $inset-outer: calc((var(--input-height, 46px) - #{$size}) / 2);
+  $input-radius: max(
+    var(--concentric-child-radius, var(--control-radius-md)),
+    var(--control-radius-sm)
+  );
+
+  position: absolute;
+  @if $inset-from-border {
+    right: calc(#{$inset-outer} - 1.5px);
+  } @else {
+    right: #{$inset-outer};
+  }
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
+  translate: none;
+  width: #{$size};
+  height: #{$size};
+  min-width: #{$size};
+  min-height: #{$size};
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: max(calc(#{$input-radius} - #{$inset-outer}), var(--radius-2xs, 4px));
 }
 
 /// Versenkte, ruhige Innenfläche für Fieldsets, Vorschau-Boxen, gruppierte

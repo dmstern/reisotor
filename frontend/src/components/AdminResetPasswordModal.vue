@@ -276,7 +276,7 @@ async function copyToClipboard(text?: string | null, type?: 'password' | 'link')
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  @include surface-sunken-box(var(--radius-sm-squircle));
+  @include surface-sunken-box;
 }
 
 .credential-row {

@@ -733,8 +733,14 @@ function onCardKeydown(event: KeyboardEvent) {
 
 .spot-card.is-list-item:focus,
 .spot-card.is-list-item.is-map-focused {
-  margin-inline: var(--space-2xs);
+  --card-padding: var(--space-sm);
+  margin-inline: var(--space-sm);
   z-index: var(--z-card-elevated, 5);
+}
+
+.spot-card.is-list-item:focus .spot-list-row,
+.spot-card.is-list-item.is-map-focused .spot-list-row {
+  padding-inline: calc(var(--spots-col-pad, var(--space-lg)) - var(--space-sm));
 }
 
 .spot-card.is-list-item::before {
@@ -761,7 +767,7 @@ function onCardKeydown(event: KeyboardEvent) {
     background: var(--color-hover) !important;
   }
 
-  .spot-card.is-list-item:hover::before {
+  .spot-card.is-list-item:not(.is-map-focused):not(:focus):hover::before {
     opacity: 1;
     transform: scaleY(1);
   }
@@ -781,8 +787,7 @@ function onCardKeydown(event: KeyboardEvent) {
   width: 56px;
   height: 56px;
   flex-shrink: 0;
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
   background: var(--color-primary-tint) center/cover no-repeat;
   display: flex;
   align-items: center;

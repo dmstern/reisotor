@@ -152,7 +152,7 @@ async function handleCopy(event: MouseEvent) {
   color: var(--color-text-muted);
   cursor: pointer;
   padding: 0;
-  border-radius: var(--control-radius-xs);
+  @include concentric-child($fallback: var(--control-radius-xs), $min: var(--control-radius-xs));
   box-sizing: border-box;
   flex-shrink: 0;
   vertical-align: middle;

@@ -128,6 +128,22 @@ const DIALOGS: InteractiveTargetSpec[] = [
     waitSelector: '.modal:has-text("Urlaub bearbeiten"), .trip-form',
   },
   {
+    slug: 'dialog-trip-banner-image',
+    path: '/trips',
+    rootSelector: '.modal',
+    open: async (page) => {
+      const btn = page.locator('.trip-card').first().locator('.edit-btn');
+      await btn.scrollIntoViewIfNeeded();
+      await btn.click();
+      const tripModal = page.locator('.modal:has-text("Urlaub bearbeiten")');
+      await tripModal.waitFor({ state: 'visible', timeout: 8000 });
+      const editBannerBtn = tripModal.locator('.banner-edit-btn');
+      await editBannerBtn.scrollIntoViewIfNeeded();
+      await editBannerBtn.click();
+    },
+    waitSelector: '.modal:has-text("Dashboard-Banner bearbeiten")',
+  },
+  {
     slug: 'dialog-create-user',
     path: '/settings?tab=users',
     rootSelector: '.modal',
@@ -168,6 +184,31 @@ const DIALOGS: InteractiveTargetSpec[] = [
       await btn.click();
     },
     waitSelector: '.modal:has-text("Spot bearbeiten")',
+  },
+  {
+    slug: 'dialog-spot-image',
+    path: '/excursions?group=category',
+    rootSelector: '.modal',
+    open: async (page) => {
+      const card = page.locator('.spot-card').first();
+      await card.waitFor({ state: 'visible', timeout: 10000 });
+      const titleBtn = card.locator('.spot-card-title-btn').first();
+      await titleBtn.scrollIntoViewIfNeeded();
+      await titleBtn.click();
+      const btn = page
+        .locator(
+          '.spot-detail-view .spot-edit-btn, .spot-detail-view button[aria-label*="bearbeiten"]'
+        )
+        .first();
+      await btn.waitFor({ state: 'visible', timeout: 8000 });
+      await btn.click();
+      const spotModal = page.locator('.modal:has-text("Spot bearbeiten")');
+      await spotModal.waitFor({ state: 'visible', timeout: 8000 });
+      const editImgBtn = spotModal.locator('.banner-edit-btn');
+      await editImgBtn.scrollIntoViewIfNeeded();
+      await editImgBtn.click();
+    },
+    waitSelector: '.modal:has-text("Spot-Bild bearbeiten")',
   },
   {
     slug: 'dialog-spot-create',

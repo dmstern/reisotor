@@ -170,7 +170,7 @@ function onChange(val: boolean) {
   margin: 0;
   background: var(--color-input-bg);
   border: 1.5px solid var(--input-border-color);
-  border-radius: var(--control-radius-md);
+  @include concentric-child($fallback: var(--control-radius-md), $min: var(--control-radius-sm));
   box-shadow: var(--control-field-rest-shadow, none);
 
   &:hover:not(.is-disabled):not(:focus-visible):not(:has(:focus-visible)) {
@@ -211,14 +211,13 @@ function onChange(val: boolean) {
 
 /* Card-Variante: Taktile Einstellungs-Kachel */
 .toggle-switch-card--card {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-lg);
   margin: var(--space-3) 0;
   background-color: var(--color-surface);
   background-image: var(--gradient-surface-3d);
   box-shadow: var(--shadow-card);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
 }
 
 .toggle-switch-card--card:hover:not(.is-disabled),
@@ -257,6 +256,14 @@ function onChange(val: boolean) {
 
 .toggle-switch-card--row:hover:not(.is-disabled) .toggle-switch-card__label {
   color: var(--color-primary);
+}
+
+.toggle-switch-card:first-child {
+  margin-top: 0;
+}
+
+.toggle-switch-card:last-child {
+  margin-bottom: 0;
 }
 
 .toggle-switch-card__body {

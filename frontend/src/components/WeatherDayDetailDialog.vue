@@ -1078,7 +1078,7 @@ function formatDate(dateStr: string) {
 }
 
 .summary-card {
-  @include surface-sunken-box(var(--radius-sm-squircle));
+  @include surface-sunken-box;
   padding: var(--space-lg);
   display: flex;
   flex-direction: column;
@@ -1394,7 +1394,7 @@ function formatDate(dateStr: string) {
 }
 
 .hourly-empty {
-  @include surface-sunken-box(var(--radius-sm-squircle), dashed);
+  @include surface-sunken-box($border-style: dashed);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onUnmounted } from 'vue';
+import { computed, ref, useId, onUnmounted } from 'vue';
 import { api } from '../api/client';
 import { compressImage } from '../utils/imageCompression';
 import { useAuthStore } from '../stores/auth';
@@ -7,6 +7,7 @@ import { useAccountTierModal } from '../composables/useAccountTierModal';
 import PremiumBadge from './PremiumBadge.vue';
 import Alert from './primitives/Alert.vue';
 import Button from './primitives/Button.vue';
+import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import UploadProgressBar from './UploadProgressBar.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
@@ -35,6 +36,7 @@ const emit = defineEmits<{
 }>();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const urlInputId = useId();
 
 const urlValue = computed<string>({
   get: () => props.modelValue ?? '',
@@ -172,13 +174,15 @@ defineExpose({
     <!-- type="text" statt "url": das Feld kann seit dem Datei-Upload oben auch eine relative
          /api/uploads/…-URL enthalten (kein eigenes Schema/Host), das würde die native
          type="url"-Validierung des Browsers sonst ablehnen und das Formular blockieren. -->
-    <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
-    <Input
-      v-model="urlValue"
-      type="text"
-      :placeholder="placeholder ?? 'Bild-URL'"
-      :disabled="isUploading"
-    />
+    <FormField :id="urlInputId" icon="link" label="Bild-URL">
+      <Input
+        :id="urlInputId"
+        v-model="urlValue"
+        type="text"
+        :placeholder="placeholder ?? 'https://…'"
+        :disabled="isUploading"
+      />
+    </FormField>
 
     <div class="upload-control">
       <input
@@ -227,7 +231,7 @@ defineExpose({
 .image-url-input {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-sm);
 }
 
 .file-input-hidden {

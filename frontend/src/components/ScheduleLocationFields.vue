@@ -1388,7 +1388,7 @@ onBeforeUnmount(() => {
 }
 
 .schedule-location-card {
-  @include surface-sunken-box(var(--radius-sm-squircle));
+  @include surface-sunken-box;
   display: flex;
   flex-direction: column;
   padding: var(--space-md);

@@ -41,7 +41,7 @@ export function buildDefaultImageSearchQuery(context?: ImageSearchContext): stri
 </script>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import type { IconDef } from '../utils/icon';
 import type { IconGroup } from '../stores/iconStyle';
 import { ACTION_ICONS } from '../utils/actionIcons';
@@ -105,11 +105,18 @@ const isSearchingAction = ref<'query' | 'next' | null>(null);
 const isSearching = computed(() => isSearchingAction.value !== null);
 const searchMessage = ref<string | null>(null);
 
+const searchInputId = useId();
 const searchQuery = ref(buildDefaultImageSearchQuery(props.searchContext));
+
+function hasInitialImageOrSuggestions(): boolean {
+  return (
+    (props.initialSuggestions && props.initialSuggestions.length > 0) ||
+    Boolean(props.modelValue?.trim())
+  );
+}
+
 const lastSearchedQuery = ref(
-  props.initialSuggestions && props.initialSuggestions.length > 0
-    ? buildDefaultImageSearchQuery(props.searchContext)
-    : ''
+  hasInitialImageOrSuggestions() ? buildDefaultImageSearchQuery(props.searchContext) : ''
 );
 
 watch(
@@ -122,8 +129,10 @@ watch(
     const defaultQuery = buildDefaultImageSearchQuery(props.searchContext);
     searchQuery.value = defaultQuery;
 
-    if (suggestions.value.length === 0) {
+    if (suggestions.value.length === 0 && !props.modelValue?.trim()) {
       lastSearchedQuery.value = '';
+    } else if (!lastSearchedQuery.value) {
+      lastSearchedQuery.value = defaultQuery;
     }
   }
 );
@@ -138,8 +147,10 @@ watch(
     const defaultQuery = buildDefaultImageSearchQuery(props.searchContext);
     searchQuery.value = defaultQuery;
 
-    if (suggestions.value.length === 0) {
+    if (suggestions.value.length === 0 && !props.modelValue?.trim()) {
       lastSearchedQuery.value = '';
+    } else {
+      lastSearchedQuery.value = defaultQuery;
     }
 
     searchMessage.value = null;
@@ -181,7 +192,7 @@ watch(
   (val) => {
     syncSuggestions(val);
 
-    if (!val || val.length === 0) {
+    if ((!val || val.length === 0) && !props.modelValue?.trim()) {
       lastSearchedQuery.value = '';
     }
   },
@@ -513,7 +524,6 @@ function handleModalClose(visible: boolean) {
             type="button"
             variant="overlay"
             size="sm"
-            shape="pill"
             :icon="ACTION_ICONS.restore"
             class="banner-reset-btn"
             title="Änderungen am Bild zurücksetzen"
@@ -526,7 +536,6 @@ function handleModalClose(visible: boolean) {
             type="button"
             variant="overlay"
             size="sm"
-            shape="pill"
             :icon="ACTION_ICONS.edit"
             class="banner-edit-btn"
             @click="showModal = true"
@@ -564,7 +573,8 @@ function handleModalClose(visible: boolean) {
         <!-- Bildvorschläge durchblättern -->
         <div v-if="canBrowse" class="suggestion-browse-bar">
           <div class="browse-header">
-            <span class="browse-title">Vorschläge aus der Ortssuche</span>
+            <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+            <label :for="searchInputId" class="browse-title">Vorschläge aus der Ortssuche</label>
             <span v-if="suggestionStatusText" class="browse-counter">
               {{ suggestionStatusText }}
             </span>
@@ -573,8 +583,10 @@ function handleModalClose(visible: boolean) {
           <div class="browse-search-row">
             <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
             <Input
+              :id="searchInputId"
               v-model="searchQuery"
-              type="search"
+              type="text"
+              inputmode="search"
               class="browse-search-input"
               placeholder="Suchbegriff für Bildersuche…"
               aria-label="Suchbegriff für Bildersuche"
@@ -584,6 +596,7 @@ function handleModalClose(visible: boolean) {
             />
             <Button
               type="button"
+              class="browse-search-btn"
               :variant="isSearchButtonPrimary ? 'primary' : 'secondary'"
               size="md"
               :icon="isSearchingAction === 'query' ? undefined : ACTION_ICONS.search"
@@ -630,7 +643,7 @@ function handleModalClose(visible: boolean) {
               <AppIcon
                 v-if="isSearchingAction !== 'next'"
                 :icon="ACTION_ICONS.scrollRight"
-                :size="16"
+                :size="18"
                 group="actions"
               />
             </Button>
@@ -651,27 +664,31 @@ function handleModalClose(visible: boolean) {
 
         <div class="actions-row">
           <Button
-            v-if="isModified"
-            type="button"
-            variant="secondary"
-            :icon="ACTION_ICONS.restore"
-            :disabled="isUploading || isSearching"
-            @click="resetImage"
-          >
-            Änderungen zurücksetzen
-          </Button>
-          <Button
             v-if="modelValue"
             type="button"
             variant="danger"
             secondary
+            class="actions-delete-btn"
             :icon="ACTION_ICONS.delete"
+            title="Bild entfernen"
+            aria-label="Bild entfernen"
             :disabled="isUploading || isSearching"
             @click="removeImage"
           >
-            Bild entfernen
+            Entfernen
           </Button>
-          <div class="spacer" />
+          <Button
+            v-if="isModified"
+            type="button"
+            variant="secondary"
+            :icon="ACTION_ICONS.restore"
+            title="Änderungen am Bild zurücksetzen"
+            aria-label="Änderungen am Bild zurücksetzen"
+            :disabled="isUploading || isSearching"
+            @click="resetImage"
+          >
+            Zurücksetzen
+          </Button>
           <Button type="button" :disabled="isUploading" @click="showModal = false">Fertig</Button>
         </div>
       </div>
@@ -688,8 +705,7 @@ function handleModalClose(visible: boolean) {
   position: relative;
   margin: 0 0 var(--space-2);
   height: 6rem;
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-2), $border: 0px);
   background: var(--color-primary-tint) center/cover no-repeat;
   background-origin: border-box;
   display: flex;
@@ -709,8 +725,7 @@ function handleModalClose(visible: boolean) {
   height: 140px;
   width: 100%;
   margin: 0;
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-sm), $inset: var(--space-1), $border: 1px);
   background-color: var(--color-surface-sunken);
   border: 1px solid var(--color-border-divider);
   padding: var(--space-2);
@@ -826,15 +841,14 @@ function handleModalClose(visible: boolean) {
 .image-submodal {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-lg);
 }
 
 .dialog-image-preview {
   position: relative;
   width: 100%;
   height: 9rem;
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
   overflow: hidden;
   border: 1px solid var(--color-border-divider);
   background: var(--color-surface-sunken);
@@ -858,21 +872,25 @@ function handleModalClose(visible: boolean) {
 .suggestion-browse-bar {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-sm);
+  padding: var(--space-md);
   @include surface-sunken-box;
+  @include concentric-parent($radius: var(--radius-sm), $inset: var(--space-md), $border: 1px);
 }
 
 .browse-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  min-width: 0;
   font-size: var(--font-size-sm);
 }
 
 .browse-title {
   font-weight: 600;
-  color: var(--color-text-muted);
+  color: var(--color-text);
 }
 
 .browse-counter {
@@ -882,20 +900,24 @@ function handleModalClose(visible: boolean) {
 
 .browse-search-row {
   display: flex;
-  gap: var(--space-2);
-  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: stretch;
 }
 
 .browse-search-input {
-  flex: 1;
+  flex: 999 1 160px;
   min-width: 0;
 }
 
+.browse-search-btn {
+  flex: 1 0 auto;
+}
+
 .browse-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: var(--space-sm);
 }
 
 .browse-msg {
@@ -904,7 +926,13 @@ function handleModalClose(visible: boolean) {
   font-style: italic;
 }
 
-.image-submodal .spacer {
-  flex: 1;
+.actions-delete-btn {
+  margin-right: auto;
+}
+
+@include container-down('modal', 'mobile-sm') {
+  .actions-delete-btn {
+    margin-right: 0;
+  }
 }
 </style>

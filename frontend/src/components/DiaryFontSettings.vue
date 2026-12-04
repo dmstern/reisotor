@@ -101,8 +101,7 @@ const currentFont = computed(() => {
   gap: var(--space-1-5);
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border-divider);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
   cursor: pointer;
   transition: all 0.15s ease;
   box-shadow: none;
@@ -152,13 +151,17 @@ const currentFont = computed(() => {
   margin-top: var(--space-xl);
   padding: var(--space-lg);
   @include surface-sunken-box;
+  @include concentric-parent(
+    $radius: var(--radius-sm),
+    $inset: var(--space-lg),
+    $border: var(--border-width)
+  );
 }
 
 .diary-preview-card {
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border-divider);
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-xs), $min: var(--radius-xs));
   padding: var(--space-lg);
   transition: font-family 0.2s ease;
 }

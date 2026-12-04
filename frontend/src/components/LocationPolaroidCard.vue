@@ -496,8 +496,7 @@ defineExpose({
   background-image: var(--gradient-surface-3d);
   background-origin: border-box;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-md), $border: 1px);
   box-shadow:
     inset 0 1px 0 var(--shadow-control-highlight),
     var(--shadow-md);

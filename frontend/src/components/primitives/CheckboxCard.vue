@@ -145,14 +145,13 @@ function onChange(event: Event) {
 
 /* Card-Variante: Die moderne Einstellungs-Kachel */
 .checkbox-card--card {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-lg);
   margin: var(--space-3) 0;
   background-color: var(--color-surface);
   background-image: var(--gradient-surface-3d);
   box-shadow: var(--shadow-card);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
 }
 
 .checkbox-card--card:hover:not(.is-disabled),
@@ -188,12 +187,11 @@ function onChange(event: Event) {
   margin: var(--space-2) 0;
   background-color: var(--color-hover);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
 }
 
 .checkbox-card--popover {
-  border-radius: var(--radius-sm-squircle);
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
 }
 
 .checkbox-card--muted:hover:not(.is-disabled),
@@ -231,6 +229,14 @@ function onChange(event: Event) {
 
 .checkbox-card--row:hover:not(.is-disabled) .checkbox-card__label {
   color: var(--color-primary);
+}
+
+.checkbox-card:first-child {
+  margin-top: 0;
+}
+
+.checkbox-card:last-child {
+  margin-bottom: 0;
 }
 
 /* Checkbox-Container: Vertikal feinjustiert mit der Text-Grundlinie */

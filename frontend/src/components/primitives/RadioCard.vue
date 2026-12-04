@@ -168,8 +168,7 @@ function onChange(event: Event) {
   background-image: var(--gradient-surface-3d);
   box-shadow: var(--shadow-card);
   border: 1.5px solid var(--color-border-strong);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
 }
 
 .radio-card--card:hover:not(.is-disabled),
@@ -206,8 +205,7 @@ function onChange(event: Event) {
   padding: var(--space-3);
   background-color: var(--color-hover);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
 }
 
 .radio-card--muted:hover:not(.is-disabled),

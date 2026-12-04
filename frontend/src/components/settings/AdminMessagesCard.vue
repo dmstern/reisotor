@@ -363,7 +363,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
-  @include surface-sunken-box(var(--radius-sm-squircle));
+  @include surface-sunken-box;
   font-size: var(--font-size-xs);
   flex-wrap: wrap;
 }
@@ -378,7 +378,7 @@ onMounted(() => {
 
 .unmatched-user-box {
   padding: var(--space-sm) var(--space-md);
-  @include surface-sunken-box(var(--radius-sm-squircle), dashed);
+  @include surface-sunken-box($border-style: dashed);
   font-size: var(--font-size-xs);
 }
 

@@ -143,14 +143,13 @@ const resolvedIcon = computed<IconDef | null>(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .alert {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  border-radius: var(--radius-sm-squircle, 6px);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--control-radius-sm), $min: var(--radius-xs));
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,

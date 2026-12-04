@@ -431,10 +431,18 @@ onBeforeUnmount(() => {
   --scroll-fade-bg: var(--color-surface);
   --tab-bar-fade-bg: var(--color-surface);
   border: var(--border-width) solid var(--color-border);
+  @include concentric-parent(
+    $radius: var(--drawer-radius),
+    $inset: var(--drawer-padding),
+    $border: var(--border-width)
+  );
+  --card-radius: max(
+    calc(var(--drawer-radius) - var(--drawer-padding) - var(--border-width)),
+    var(--radius-sm)
+  );
   box-shadow:
     inset 0 1px 0 var(--shadow-control-highlight),
     var(--shadow-md);
-  corner-shape: squircle;
   z-index: 12;
   overflow-y: auto;
   /* Rein defensiv (kein bekannter aktueller Grund für horizontalen Überlauf) – .resize-handle liegt
@@ -453,13 +461,11 @@ onBeforeUnmount(() => {
 .drawer.left .drawer-panel {
   left: 0;
   transform: translateX(-100%);
-  border-radius: var(--radius-lg-squircle);
 }
 
 .drawer.right .drawer-panel {
   right: 0;
   transform: translateX(100%);
-  border-radius: var(--radius-lg-squircle);
 }
 
 .drawer.open .drawer-panel {
@@ -507,8 +513,8 @@ onBeforeUnmount(() => {
   }
 
   .drawer-header-actions {
-    top: var(--space-xl);
-    right: var(--space-lg);
+    top: var(--drawer-padding);
+    right: var(--drawer-padding);
     gap: var(--space-xs);
   }
 
@@ -633,8 +639,6 @@ onBeforeUnmount(() => {
     box-shadow:
       inset 0 1px 0 var(--shadow-control-highlight),
       var(--shadow-md);
-    border-radius: var(--radius-lg-squircle);
-    corner-shape: squircle;
     border: var(--border-width) solid var(--color-border);
     width: var(--drawer-width);
     transition:
@@ -693,8 +697,6 @@ onBeforeUnmount(() => {
     height: auto;
     max-height: none;
     transform: none;
-    border-radius: var(--radius-lg-squircle);
-    corner-shape: squircle;
     border: var(--border-width) solid var(--color-border);
     z-index: 16;
   }
