@@ -46,9 +46,13 @@ describe('AdminBackupCard', () => {
 
     expect(container.textContent).toContain('Datensicherung');
     expect(container.textContent).toContain('Backup exportieren (ZIP)');
+    expect(container.textContent).toContain('Wiederherstellung (Import)');
     expect(container.textContent).toContain(
-      'Die Wiederherstellung (Import) erfolgt ab sofort manuell auf dem Server'
+      'Ein Backup kann nicht über die Weboberfläche eingespielt werden.'
     );
+    const docsLink = container.querySelector('a.backup-docs-link') as HTMLAnchorElement | null;
+    expect(docsLink).not.toBeNull();
+    expect(docsLink?.href).toContain('DEPLOYMENT.md#backup-einspielen-import');
 
     const button = container.querySelector('button');
     expect(button).not.toBeNull();

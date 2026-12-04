@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import Card from '../primitives/Card.vue';
 import Button from '../primitives/Button.vue';
 import Alert from '../primitives/Alert.vue';
 import AppIcon from '../AppIcon.vue';
 import SettingsCardHeader from './SettingsCardHeader.vue';
 import { useBackupExport } from '../../composables/useBackupExport';
+import { useBuildInfoStore } from '../../stores/buildInfo';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { IconDatabase, IconDatabaseFilled } from '@tabler/icons-vue';
 import type { IconDef } from '../../utils/icon';
@@ -17,6 +19,13 @@ const DATA_ICON: IconDef = {
 };
 
 const { exporting, exportError, exportBackup } = useBackupExport();
+const buildInfoStore = useBuildInfoStore();
+
+const backupDocsUrl = computed(() => {
+  const baseUrl =
+    buildInfoStore.buildInfo?.repoUrl?.trim() || 'https://github.com/dmstern/reisotor';
+  return `${baseUrl}/blob/main/DEPLOYMENT.md#backup-einspielen-import`;
+});
 </script>
 
 <template>
@@ -46,11 +55,14 @@ const { exporting, exportError, exportBackup } = useBackupExport();
       error-context="Datensicherung Export"
       class="hint error"
     />
-    <p class="hint info-hint">
-      <AppIcon :icon="ACTION_ICONS.info" :size="14" group="actions" /> Die Wiederherstellung
-      (Import) erfolgt ab sofort manuell auf dem Server, um einen sicheren Austausch der Datenbank
-      (data.sqlite) und der Uploads zu gewährleisten.
-    </p>
+    <Alert variant="info" size="sm" title="Wiederherstellung (Import)">
+      Ein Backup kann nicht über die Weboberfläche eingespielt werden. Die Wiederherstellung
+      (data.sqlite und uploads/) erfolgt manuell auf dem Server bei gestopptem Backend-Dienst –
+      siehe
+      <a :href="backupDocsUrl" target="_blank" rel="noopener noreferrer" class="backup-docs-link">
+        Deployment-Dokumentation</a
+      >.
+    </Alert>
   </Card>
 </template>
 
@@ -72,5 +84,12 @@ const { exporting, exportError, exportBackup } = useBackupExport();
 
 .hint.error {
   color: var(--color-danger-dark);
+}
+
+.backup-docs-link {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 </style>
