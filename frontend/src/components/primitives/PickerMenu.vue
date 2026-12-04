@@ -142,8 +142,11 @@ onUnmounted(() => {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent(
+    $radius: var(--radius-md),
+    $inset: var(--space-2),
+    $border: var(--border-width)
+  );
   padding: var(--space-2);
   display: flex;
   flex-direction: column;

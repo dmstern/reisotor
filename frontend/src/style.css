@@ -338,7 +338,7 @@
   /* Einheitliche Container- & Flächen-Skala (Issue #823):
      --radius-2xs / --radius-xs bleiben klassisch rund (Mikro-Elemente, <code>, kleine Boxen);
      ab --radius-sm (10px) erhalten Container & Flächen die passende *-squircle-Variante.
-     Nested-Radius-Regel: R_inner = max(R_outer - Padding, R_min). */
+     Nested-Radius-Regel: R_inner = max(R_outer - (Padding + Border), R_min). */
   --radius-2xs: 4px;
   --radius-xs: 6px;
   --radius-sm: 10px;
@@ -352,6 +352,10 @@
      da es diese zu unschönen ovalen Eiern verzieht. */
   --radius-pill: 9999px;
   --radius-full: var(--radius-pill);
+
+  /* Kompensationsfaktor für corner-shape: squircle (1 im Fallback, 1.75 bei Squircle-Support).
+     Wird für konzentrische Berechnungen (`calc(base * var(--squircle-factor))`) genutzt. */
+  --squircle-factor: 1;
 
   /* Squircle-Varianten ausschließlich für Container & Flächen ab >= 10px Radius (Cards, Modals,
      Drawers, Sub-Boxen, Popovers/Menüs, CheckboxCard/RadioCard). Default = identisch zum Basiswert
@@ -633,10 +637,11 @@
    Basiswerte (normaler Kreisbogen) bekommen statt einer zu starken Rundung ohne squircle-Effekt. */
 @supports (corner-shape: squircle) {
   :root {
-    --radius-sm-squircle: calc(var(--radius-sm) * 1.75);
-    --radius-md-squircle: calc(var(--radius-md) * 1.75);
-    --radius-lg-squircle: calc(var(--radius-lg) * 1.75);
-    --radius-xl-squircle: calc(var(--radius-xl) * 1.75);
+    --squircle-factor: 1.75;
+    --radius-sm-squircle: calc(var(--radius-sm) * var(--squircle-factor));
+    --radius-md-squircle: calc(var(--radius-md) * var(--squircle-factor));
+    --radius-lg-squircle: calc(var(--radius-lg) * var(--squircle-factor));
+    --radius-xl-squircle: calc(var(--radius-xl) * var(--squircle-factor));
   }
 }
 
