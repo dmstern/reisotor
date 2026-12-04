@@ -314,8 +314,7 @@ function fmt(value: number) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  row-gap: var(--space-2xs);
-  gap: var(--space-sm);
+  gap: var(--space-2xs) var(--space-sm);
   min-width: 0;
   font-size: var(--font-size-sm);
 }
