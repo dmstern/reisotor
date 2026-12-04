@@ -1,17 +1,18 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue';
 import { useTripStore } from '../stores/trip';
 import { toLocalDateString } from '../utils/dateFormat';
-import { computePopoverPosition } from '../utils/popoverPosition';
+import {
+  computePopoverPosition,
+  measurePopoverDimensions,
+  type PopoverPositionResult,
+} from '../utils/popoverPosition';
 
 export const DATES_POPOVER_WIDTH_PX = 320;
 export const UNPLANNED_POPOVER_WIDTH_PX = 290;
 export const UNPLANNED_POPOVER_HEIGHT_PX = 220;
 const POPOVER_VIEWPORT_PADDING_PX = 16;
 
-export interface PopoverPositionStyle {
-  top: string;
-  left: string;
-}
+export type PopoverPositionStyle = PopoverPositionResult;
 
 export interface OpenDonePopoverOptions {
   event?: MouseEvent;
@@ -30,10 +31,18 @@ export function useDoneStatusPopovers() {
   const tripStore = useTripStore();
 
   const datesPopoverOpen = ref(false);
-  const datesPopoverStyle = ref<PopoverPositionStyle>({ top: '0px', left: '0px' });
+  const datesPopoverStyle = ref<PopoverPositionStyle>({
+    top: '0px',
+    left: '0px',
+    maxHeight: 'calc(100dvh - 16px)',
+  });
 
   const unplannedPopoverOpen = ref(false);
-  const unplannedPopoverStyle = ref<PopoverPositionStyle>({ top: '0px', left: '0px' });
+  const unplannedPopoverStyle = ref<PopoverPositionStyle>({
+    top: '0px',
+    left: '0px',
+    maxHeight: 'calc(100dvh - 16px)',
+  });
 
   const defaultDate = computed(() => {
     const trip = tripStore.currentTrip;
@@ -76,10 +85,13 @@ export function useDoneStatusPopovers() {
       const menuEl = document.querySelector(popoverOptions.selector) as HTMLElement | null;
 
       if (menuEl && triggerEl) {
-        const rect = menuEl.getBoundingClientRect();
+        const { width, height } = measurePopoverDimensions(menuEl, {
+          menuWidth: initialWidth,
+          menuHeight: popoverOptions.heightPx,
+        });
         popoverOptions.styleRef.value = computePopoverPosition(triggerEl, {
-          menuWidth: rect.width,
-          menuHeight: rect.height,
+          menuWidth: width,
+          menuHeight: height,
         });
       }
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue';
 import AppIcon from './AppIcon.vue';
 import Button from './primitives/Button.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
@@ -12,7 +12,10 @@ import {
   buildGoogleMapsLink,
   buildOsmLink,
 } from '../utils/googleMaps';
-import { computePopoverPosition } from '../utils/popoverPosition';
+import { observePopoverPosition, type PopoverPositionResult } from '../utils/popoverPosition';
+
+const MAPS_PICKER_MENU_WIDTH_PX = 216;
+const MAPS_PICKER_MENU_HEIGHT_PX = 220;
 
 // Eigenständige Komponente (Spot/Unterkunft/Reise): zeigt ein Auswahl-Menü der gängigen Karten-Apps.
 // Nutzt Teleport nach <body> und feste Positionierung (DESIGN.md, Z-Index-Stapelung), damit
@@ -34,7 +37,14 @@ const props = withDefaults(
 );
 const open = ref(false);
 const buttonRef = ref<InstanceType<typeof Button> | null>(null);
-const menuStyle = ref<{ top: string; left: string }>({ top: '0px', left: '0px' });
+const menuRef = ref<InstanceType<typeof PickerMenu> | null>(null);
+const menuStyle = ref<PopoverPositionResult>({
+  top: '0px',
+  left: '0px',
+  maxHeight: 'calc(100dvh - 16px)',
+});
+let stopObserveMenu: (() => void) | null = null;
+let isUnmounted = false;
 
 const genericMapsUrl = computed(() => buildGenericMapsLink(props.lat, props.lng, props.title));
 const googleMapsUrl = computed(() => buildGoogleMapsLink(props.lat, props.lng));
@@ -42,35 +52,44 @@ const appleMapsUrl = computed(() => buildAppleMapsLink(props.lat, props.lng, pro
 const OSM_DEFAULT_ZOOM = 16;
 const osmUrl = computed(() => buildOsmLink(props.lat, props.lng, OSM_DEFAULT_ZOOM));
 
-async function toggle(event?: MouseEvent) {
+function resolveTriggerEl(fallbackTarget?: HTMLElement | null): HTMLElement | null {
+  return fallbackTarget || ((buttonRef.value?.$el as HTMLElement | undefined) ?? null);
+}
+
+function resolveMenuEl(): HTMLElement | null {
+  const menuInstance = menuRef.value as
+    (ComponentPublicInstance & { el?: HTMLElement | null }) | null;
+
+  return menuInstance?.el ?? (menuInstance?.$el as HTMLElement | null) ?? null;
+}
+
+function startMenuObserver(fallbackTarget?: HTMLElement | null) {
+  stopObserveMenu?.();
+  stopObserveMenu = observePopoverPosition({
+    getTrigger: () => resolveTriggerEl(fallbackTarget),
+    getMenu: resolveMenuEl,
+    menuWidth: MAPS_PICKER_MENU_WIDTH_PX,
+    menuHeight: MAPS_PICKER_MENU_HEIGHT_PX,
+    onUpdate: (coords) => {
+      menuStyle.value = coords;
+    },
+  });
+}
+
+function toggle(event?: MouseEvent) {
   if (open.value) {
     open.value = false;
     return;
   }
 
-  const triggerEl =
-    (event?.currentTarget as HTMLElement) ||
-    ((buttonRef.value?.$el as HTMLElement | undefined) ?? null);
-
-  if (!triggerEl) {
-    return;
-  }
-
-  // Erste synchrone Berechnung mit geschätzter Menühöhe
-  menuStyle.value = computePopoverPosition(triggerEl, { menuWidth: 216, menuHeight: 190 });
+  const target = (event?.currentTarget as HTMLElement | null) ?? null;
+  startMenuObserver(target);
   open.value = true;
-
-  // Nach dem Rendern mit den tatsächlichen DOM-Dimensionen nachjustieren
-  await nextTick();
-  const menuEl = document.querySelector('.maps-picker-menu') as HTMLElement | null;
-
-  if (menuEl && triggerEl) {
-    const rect = menuEl.getBoundingClientRect();
-    menuStyle.value = computePopoverPosition(triggerEl, {
-      menuWidth: rect.width,
-      menuHeight: rect.height,
-    });
-  }
+  nextTick(() => {
+    if (open.value && !isUnmounted) {
+      startMenuObserver(target);
+    }
+  });
 }
 
 function close() {
@@ -78,15 +97,16 @@ function close() {
 }
 
 watch(open, (isOpen) => {
-  if (isOpen) {
-    window.addEventListener('resize', close, { passive: true });
-  } else {
-    window.removeEventListener('resize', close);
+  if (!isOpen) {
+    stopObserveMenu?.();
+    stopObserveMenu = null;
   }
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', close);
+  isUnmounted = true;
+  stopObserveMenu?.();
+  stopObserveMenu = null;
 });
 </script>
 
@@ -104,7 +124,13 @@ onUnmounted(() => {
       In Maps-App öffnen
     </Button>
     <Teleport to="body">
-      <PickerMenu v-if="open" class="maps-picker-menu" :style="menuStyle" @close="close">
+      <PickerMenu
+        v-if="open"
+        ref="menuRef"
+        class="maps-picker-menu"
+        :style="menuStyle"
+        @close="close"
+      >
         <DropdownMenuItem
           :href="genericMapsUrl"
           :icon="ACTION_ICONS.deviceMobile"

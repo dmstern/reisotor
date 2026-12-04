@@ -139,12 +139,12 @@ export function computePopoverPosition(
   };
 }
 
-function resolveMenuDimensions(
+export function measurePopoverDimensions(
   menuEl: HTMLElement | null,
-  config: ObservePopoverPositionConfig
+  fallback: { menuWidth?: number; menuHeight?: number } = {}
 ): { width: number | undefined; height: number | undefined } {
   if (!menuEl) {
-    return { width: config.menuWidth, height: config.menuHeight };
+    return { width: fallback.menuWidth, height: fallback.menuHeight };
   }
 
   const menuRect =
@@ -155,7 +155,7 @@ function resolveMenuDimensions(
   // offsetWidth/offsetHeight/scrollHeight ignorieren CSS-Transforms (z. B. scaleY(0.68) der
   // PickerMenu-Öffnungsanimation), sodass die finale unskalierte Größe schon beim ersten Öffnen
   // korrekt in die Viewport-Klemmung eingeht (Fallback auf getBoundingClientRect für Test-Mocks).
-  let width = config.menuWidth;
+  let width = fallback.menuWidth;
 
   if (layoutWidth > 0) {
     width = layoutWidth;
@@ -163,7 +163,7 @@ function resolveMenuDimensions(
     width = Math.round(menuRect.width);
   }
 
-  let height = config.menuHeight;
+  let height = fallback.menuHeight;
 
   if (layoutHeight > 0) {
     height = layoutHeight;
@@ -198,7 +198,10 @@ export function observePopoverPosition(config: ObservePopoverPositionConfig): ()
       observedMenuEl = menuEl;
     }
 
-    const { width: measuredWidth, height: measuredHeight } = resolveMenuDimensions(menuEl, config);
+    const { width: measuredWidth, height: measuredHeight } = measurePopoverDimensions(
+      menuEl,
+      config
+    );
 
     const coords = computePopoverPosition(triggerEl, {
       ...config,

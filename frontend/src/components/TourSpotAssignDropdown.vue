@@ -9,7 +9,7 @@ import Input from './primitives/Input.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { spotCategoryMeta } from '../utils/spotCategory';
-import { computePopoverPosition } from '../utils/popoverPosition';
+import { observePopoverPosition, type PopoverPositionResult } from '../utils/popoverPosition';
 
 const DEFAULT_MENU_WIDTH = 380;
 const DEFAULT_MENU_HEIGHT = 320;
@@ -40,7 +40,13 @@ const open = ref(false);
 const searchQuery = ref('');
 const buttonRef = ref<ComponentPublicInstance | HTMLElement | null>(null);
 const popupRef = ref<InstanceType<typeof PickerMenu> | null>(null);
-const popupStyle = ref<{ top: string; left: string }>({ top: '0px', left: '0px' });
+const popupStyle = ref<PopoverPositionResult>({
+  top: '0px',
+  left: '0px',
+  maxHeight: 'calc(100dvh - 16px)',
+});
+let stopObservePopup: (() => void) | null = null;
+let isUnmounted = false;
 
 const spotUsageCounts = computed(() => {
   const counts = new Map<number, number>();
@@ -82,7 +88,31 @@ function close() {
   searchQuery.value = '';
 }
 
-async function toggle(event?: MouseEvent) {
+function resolveMenuEl(): HTMLElement | null {
+  const menuInstance = popupRef.value as
+    (ComponentPublicInstance & { el?: HTMLElement | null }) | null;
+
+  return menuInstance?.el ?? (menuInstance?.$el as HTMLElement | null) ?? null;
+}
+
+function startPopupObserver(fallbackTarget?: HTMLElement | null) {
+  stopObservePopup?.();
+  stopObservePopup = observePopoverPosition({
+    getTrigger: () =>
+      fallbackTarget ||
+      ((buttonRef.value as ComponentPublicInstance | null)?.$el as HTMLElement | null) ||
+      (buttonRef.value as HTMLElement | null),
+    getMenu: resolveMenuEl,
+    menuWidth: DEFAULT_MENU_WIDTH,
+    menuHeight: DEFAULT_MENU_HEIGHT,
+    offset: MENU_OFFSET,
+    onUpdate: (coords) => {
+      popupStyle.value = coords;
+    },
+  });
+}
+
+function toggle(event?: MouseEvent) {
   if (open.value) {
     close();
     return;
@@ -94,25 +124,13 @@ async function toggle(event?: MouseEvent) {
     return;
   }
 
-  popupStyle.value = computePopoverPosition(triggerEl, {
-    menuWidth: DEFAULT_MENU_WIDTH,
-    menuHeight: DEFAULT_MENU_HEIGHT,
-    offset: MENU_OFFSET,
-  });
+  startPopupObserver(triggerEl);
   open.value = true;
-
-  await nextTick();
-
-  const menuEl = popupRef.value?.el;
-
-  if (menuEl && triggerEl) {
-    const rect = menuEl.getBoundingClientRect();
-    popupStyle.value = computePopoverPosition(triggerEl, {
-      menuWidth: rect.width,
-      menuHeight: rect.height,
-      offset: MENU_OFFSET,
-    });
-  }
+  nextTick(() => {
+    if (open.value && !isUnmounted) {
+      startPopupObserver(triggerEl);
+    }
+  });
 }
 
 function handleSelectSpot(spotId: number) {
@@ -140,16 +158,18 @@ function onWindowKeydown(event: KeyboardEvent) {
 
 watch(open, (isOpen) => {
   if (isOpen) {
-    window.addEventListener('resize', close, { passive: true });
     window.addEventListener('keydown', onWindowKeydown, true);
   } else {
-    window.removeEventListener('resize', close);
+    stopObservePopup?.();
+    stopObservePopup = null;
     window.removeEventListener('keydown', onWindowKeydown, true);
   }
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', close);
+  isUnmounted = true;
+  stopObservePopup?.();
+  stopObservePopup = null;
   window.removeEventListener('keydown', onWindowKeydown, true);
 });
 </script>
