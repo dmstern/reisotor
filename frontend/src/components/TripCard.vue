@@ -290,8 +290,7 @@ function onCardClick(event: MouseEvent) {
 .trip-cover {
   height: 136px;
   background: var(--color-primary-tint);
-  border-radius: calc(var(--radius-md-squircle) - var(--space-1));
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
   overflow: hidden;
   display: flex;
   align-items: center;

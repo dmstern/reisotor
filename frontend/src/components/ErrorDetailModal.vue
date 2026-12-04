@@ -265,7 +265,7 @@ function openBugReport() {
 .stacktrace-box {
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  @include surface-sunken-box(var(--radius-sm-squircle));
+  @include surface-sunken-box;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: var(--font-size-xs);
   line-height: var(--line-height-normal);

@@ -80,10 +80,8 @@ function resetColor() {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
+  @include concentric-pill(var(--space-sm), var(--space-md), $circle-start: true);
   border: var(--border-width) solid var(--color-border-divider);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
   background: var(--color-surface);
   cursor: pointer;
   transition:

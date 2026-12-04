@@ -13,7 +13,6 @@ import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import BudgetMeter from './BudgetMeter.vue';
 import EditButton from './EditButton.vue';
 import AppIcon from './AppIcon.vue';
-import Card from './primitives/Card.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import Accordion from './primitives/Accordion.vue';
@@ -92,7 +91,7 @@ function categoryIcon(row: CategoryBreakdownRow) {
 </script>
 
 <template>
-  <Card class="pot-card">
+  <section class="pot-card">
     <div class="pot-top">
       <div class="pot-head">
         <div class="pot-title">
@@ -305,17 +304,20 @@ function categoryIcon(row: CategoryBreakdownRow) {
     </div>
 
     <p v-else class="pot-empty">Noch keine Buchungen in diesem Budget.</p>
-  </Card>
+  </section>
 </template>
 
 <style scoped lang="scss">
 .pot-card {
+  @include surface-sunken-box;
+  @include concentric-parent($radius: var(--radius-sm), $inset: var(--space-lg));
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
   min-width: 0;
   width: 100%;
   padding: var(--space-lg);
+  box-sizing: border-box;
 }
 
 .pot-top {

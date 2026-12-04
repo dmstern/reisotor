@@ -33,7 +33,7 @@
   box-shadow: var(--control-field-rest-shadow, none);
   background: var(--color-input-bg);
   border: 1.5px solid var(--input-border-color);
-  border-radius: var(--control-radius-md);
+  @include concentric-child($fallback: var(--control-radius-md), $min: var(--control-radius-sm));
   transition: var(--transition-control);
 
   @if $focus-within {
@@ -331,7 +331,7 @@
   );
   background-origin: border-box;
   border: 1.5px solid var(--color-border);
-  border-radius: var(--control-radius-md);
+  @include concentric-child($fallback: var(--control-radius-md), $min: var(--control-radius-sm));
   transition: var(--transition-control);
 
   @include can-hover {

@@ -33,8 +33,7 @@ defineProps<{
   justify-content: center;
   position: relative;
   box-sizing: border-box;
-  border-radius: calc(var(--radius-md-squircle) - var(--space-1));
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
   overflow: hidden;
   flex-shrink: 0;
 }

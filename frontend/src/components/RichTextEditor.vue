@@ -978,7 +978,7 @@ defineExpose({
   min-height: var(--input-height, 46px);
   width: 100%;
   border: 1.5px solid var(--input-border-color);
-  border-radius: var(--control-radius-md);
+  @include concentric-child($fallback: var(--control-radius-md), $min: var(--control-radius-sm));
   background: var(--color-input-bg);
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);

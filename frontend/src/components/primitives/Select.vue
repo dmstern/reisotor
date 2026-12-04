@@ -110,7 +110,7 @@ function onChange(event: Event) {
   height: var(--input-height-sm, 36px);
   min-height: var(--input-height-sm, 36px);
   font-size: var(--font-size-sm);
-  border-radius: var(--control-radius-sm);
+  @include concentric-child($fallback: var(--control-radius-sm), $min: var(--control-radius-sm));
 
   /* iOS/WebKit Auto-Zoom-Prävention: Auf Mobilgeräten & Touchscreens mindestens 16px (1rem) */
   @include media-down('desktop-sm') {
@@ -128,6 +128,6 @@ function onChange(event: Event) {
   height: var(--input-height-lg, 52px);
   min-height: var(--input-height-lg, 52px);
   font-size: var(--font-size-md);
-  border-radius: var(--control-radius-lg);
+  @include concentric-child($fallback: var(--control-radius-lg), $min: var(--control-radius-sm));
 }
 </style>

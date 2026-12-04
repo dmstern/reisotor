@@ -279,7 +279,8 @@ function selectAndClose(id: number) {
 }
 
 .trip-switcher.is-docked {
-  margin: 0 var(--space-2);
+  /* Konzentrischer Start-Abstand zum Pillen-Rand der Floating-Island (Vertikal ≈ 15px, Island-Padding = 4px + 12px = 16px) */
+  margin: 0 var(--space-2) 0 var(--space-md);
 }
 
 .trip-switcher.is-docked .switcher-btn {

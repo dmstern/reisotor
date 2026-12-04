@@ -129,7 +129,7 @@ const store = useBudgetStore();
   flex-wrap: wrap;
   gap: var(--space-sm);
   padding: var(--space-md);
-  @include surface-sunken-box(var(--radius-sm-squircle));
+  @include surface-sunken-box;
 }
 
 .suggestion-text {

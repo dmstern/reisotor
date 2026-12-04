@@ -122,6 +122,7 @@ function toggle() {
 <style scoped lang="scss">
 .collapsible-fieldset {
   @include surface-sunken-box;
+  @include concentric-parent($radius: var(--radius-sm), $inset: var(--space-lg), $border: 1px);
   padding: var(--space-xs) var(--space-lg) var(--space-lg);
   margin: 0;
   min-inline-size: 0;

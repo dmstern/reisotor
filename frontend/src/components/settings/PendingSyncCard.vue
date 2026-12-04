@@ -722,7 +722,7 @@ function handleMigrateData() {
 .item-details-box {
   margin-top: var(--space-sm);
   padding: var(--space-sm) var(--space-lg);
-  @include surface-sunken-box(var(--radius-sm-squircle));
+  @include surface-sunken-box;
   font-size: var(--font-size-xs);
   display: flex;
   flex-direction: column;

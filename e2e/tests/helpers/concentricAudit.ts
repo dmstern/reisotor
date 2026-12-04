@@ -484,6 +484,62 @@ export async function collectConcentricFindings(
       return false;
     };
 
+    const isOverflowClipping = (overflow: string): boolean => {
+      return (
+        overflow === 'hidden' || overflow === 'auto' || overflow === 'scroll' || overflow === 'clip'
+      );
+    };
+
+    const isClippedByScrollAncestor = (
+      child: Element,
+      childRect: DOMRect,
+      parent: Element,
+      edge: 'left' | 'right' | 'top' | 'bottom'
+    ): boolean => {
+      let holder = child.parentElement;
+
+      while (holder && holder !== parent) {
+        const style = window.getComputedStyle(holder);
+        const clipsY = isOverflowClipping(style.overflowY);
+        const clipsX = isOverflowClipping(style.overflowX);
+
+        if (!clipsY && !clipsX) {
+          holder = holder.parentElement;
+          continue;
+        }
+
+        const clipRect = holder.getBoundingClientRect();
+
+        if (edge === 'top' && clipsY && childRect.top < clipRect.top - CONTAINMENT_TOLERANCE) {
+          return true;
+        }
+
+        if (
+          edge === 'bottom' &&
+          clipsY &&
+          childRect.bottom > clipRect.bottom + CONTAINMENT_TOLERANCE
+        ) {
+          return true;
+        }
+
+        if (edge === 'left' && clipsX && childRect.left < clipRect.left - CONTAINMENT_TOLERANCE) {
+          return true;
+        }
+
+        if (
+          edge === 'right' &&
+          clipsX &&
+          childRect.right > clipRect.right + CONTAINMENT_TOLERANCE
+        ) {
+          return true;
+        }
+
+        holder = holder.parentElement;
+      }
+
+      return false;
+    };
+
     const checkBoxCorners = (
       child: Element,
       childRect: DOMRect,
@@ -580,7 +636,9 @@ export async function collectConcentricFindings(
 
         if (
           hasSiblingBetween(child, childRect, parent, corner.xEdge) ||
-          hasSiblingBetween(child, childRect, parent, corner.yEdge)
+          hasSiblingBetween(child, childRect, parent, corner.yEdge) ||
+          isClippedByScrollAncestor(child, childRect, parent, corner.xEdge) ||
+          isClippedByScrollAncestor(child, childRect, parent, corner.yEdge)
         ) {
           continue;
         }

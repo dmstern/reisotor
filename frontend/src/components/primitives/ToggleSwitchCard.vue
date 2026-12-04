@@ -170,7 +170,7 @@ function onChange(val: boolean) {
   margin: 0;
   background: var(--color-input-bg);
   border: 1.5px solid var(--input-border-color);
-  border-radius: var(--control-radius-md);
+  @include concentric-child($fallback: var(--control-radius-md), $min: var(--control-radius-sm));
   box-shadow: var(--control-field-rest-shadow, none);
 
   &:hover:not(.is-disabled):not(:focus-visible):not(:has(:focus-visible)) {
