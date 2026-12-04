@@ -790,8 +790,8 @@ defineExpose({
 }
 
 .toolbar-btn--danger:hover {
-  background: var(--color-danger-tint, rgba(220, 38, 38, 0.12));
-  color: var(--color-danger, #dc2626);
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
 }
 
 .toolbar-btn:focus-visible {
@@ -802,7 +802,7 @@ defineExpose({
 
 .toolbar-btn.active {
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-primary-contrast);
 }
 
 .toolbar-btn:disabled {

@@ -318,8 +318,9 @@ watch(
 }
 
 .focus-banner-toggle-btn:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
 }
 
 .focus-banner-thumb {
@@ -413,15 +414,19 @@ watch(
   text-align: left;
 }
 
-.focus-banner .focus-title-btn:hover {
-  color: var(--color-primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+@include can-hover {
+  .focus-banner .focus-title-btn:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 
 .focus-banner .focus-title-btn:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
+  border-radius: var(--radius-xs);
 }
 
 .focus-banner :deep(.focus-close-btn),

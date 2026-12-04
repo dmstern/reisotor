@@ -46,6 +46,7 @@ const includeEmail = ref(false);
 const contactEmail = ref(getDefaultContactEmail());
 const screenshot = ref<string | null>(null);
 const screenshotName = ref('');
+const screenshotInputRef = ref<HTMLInputElement | null>(null);
 const submitting = ref(false);
 const showPublishConfirm = ref(false);
 const error = ref('');
@@ -115,6 +116,10 @@ async function onScreenshotSelected(event: Event) {
   screenshotName.value = isHeicFile(file)
     ? file.name.replace(/\.(heic|heif)$/i, '.jpg')
     : file.name;
+}
+
+function handleScreenshotUploadClick() {
+  screenshotInputRef.value?.click();
 }
 
 function removeScreenshot() {
@@ -262,17 +267,25 @@ function close() {
           </label>
         </div>
 
-        <label for="auto-id-1788301175436-6" v-if="!screenshot" class="upload-label">
+        <div v-if="!screenshot" class="upload-control">
           <input
-            id="auto-id-1788301175436-6"
+            ref="screenshotInputRef"
             type="file"
             accept="image/*,.heic,.heif"
-            class="hidden-input"
+            class="file-input-hidden"
+            aria-label="Screenshot auswählen"
             @change="onScreenshotSelected"
           />
-          <AppIcon :icon="ACTION_ICONS.photoPlus" :size="14" group="actions" /> Screenshot
-          hinzufügen
-        </label>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            :icon="ACTION_ICONS.photoPlus"
+            @click="handleScreenshotUploadClick"
+          >
+            Screenshot hinzufügen
+          </Button>
+        </div>
         <div v-else class="screenshot-preview-container">
           <div class="screenshot-preview">
             <img :src="screenshot" alt="" />
@@ -457,35 +470,8 @@ label:not(.checkbox-card) {
   color: var(--color-success);
 }
 
-.upload-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  align-self: flex-start;
-  min-height: 44px;
-  font-size: var(--font-size-sm);
-  font-weight: 400;
-  color: var(--color-primary);
-  cursor: pointer;
-  border-radius: var(--radius-xs);
-}
-
-.upload-label:has(.hidden-input:focus-visible) {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: var(--focus-ring-offset, 2px);
-  box-shadow: var(--focus-ring-halo);
-}
-
-.hidden-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+.file-input-hidden {
+  display: none;
 }
 
 .screenshot-preview-container {

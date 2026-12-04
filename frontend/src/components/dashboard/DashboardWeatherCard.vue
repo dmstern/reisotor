@@ -511,7 +511,7 @@ onMounted(() => {
   word-break: break-word;
 }
 
-a.weather-source {
+.weather-source:not(.static) {
   @include touch-target($expand: true);
 }
 

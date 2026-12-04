@@ -312,4 +312,27 @@ describe('FeedbackDialog', () => {
 
     cleanUp();
   });
+
+  it('triggers file input click via secondary small screenshot upload button', async () => {
+    const { cleanUp } = mountDialog({ modelValue: true });
+    await nextTick();
+
+    const uploadBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Screenshot hinzufügen')
+    ) as HTMLButtonElement | undefined;
+    expect(uploadBtn).toBeDefined();
+    expect(uploadBtn?.classList.contains('btn--secondary')).toBe(true);
+    expect(uploadBtn?.classList.contains('btn--sm')).toBe(true);
+
+    const fileInput = document.body.querySelector(
+      'input[type="file"][aria-label="Screenshot auswählen"]'
+    ) as HTMLInputElement | null;
+    expect(fileInput).not.toBeNull();
+    const clickSpy = vi.spyOn(fileInput!, 'click');
+
+    uploadBtn?.click();
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    cleanUp();
+  });
 });

@@ -366,11 +366,13 @@ async function handleSelectPreset(preset: BudgetQuickstartPreset) {
     background-color 0.15s ease;
 }
 
-.preset-card:hover:not(:disabled) {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
-  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
-  box-shadow: var(--shadow-md);
+@include can-hover {
+  .preset-card:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+    background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+    box-shadow: var(--shadow-md);
+  }
 }
 
 .preset-card:active:not(:disabled) {
@@ -378,8 +380,9 @@ async function handleSelectPreset(preset: BudgetQuickstartPreset) {
 }
 
 .preset-card:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
 }
 
 .preset-card:disabled {
@@ -414,6 +417,8 @@ async function handleSelectPreset(preset: BudgetQuickstartPreset) {
   font-weight: 700;
   line-height: 1.3;
   color: var(--color-text);
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .preset-desc {
@@ -421,6 +426,8 @@ async function handleSelectPreset(preset: BudgetQuickstartPreset) {
   color: var(--color-text-muted);
   line-height: 1.45;
   flex: 1;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .preset-cta {

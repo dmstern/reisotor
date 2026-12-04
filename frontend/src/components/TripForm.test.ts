@@ -159,6 +159,12 @@ describe('TripForm', () => {
       }
     );
 
+    const destinationInput = container.querySelector(
+      '[data-testid="trip-destination-input"]'
+    ) as HTMLInputElement | null;
+    expect(destinationInput).not.toBeNull();
+    expect(destinationInput?.classList.contains('input--sm')).toBe(false);
+
     const formEl = container.querySelector('form');
     formEl?.dispatchEvent(new Event('submit', { cancelable: true }));
     await nextTick();

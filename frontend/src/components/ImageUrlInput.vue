@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, onUnmounted, useId } from 'vue';
+import { computed, ref, onUnmounted } from 'vue';
 import { api } from '../api/client';
 import { compressImage } from '../utils/imageCompression';
 import { useAuthStore } from '../stores/auth';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import PremiumBadge from './PremiumBadge.vue';
-import AppIcon from './AppIcon.vue';
 import Alert from './primitives/Alert.vue';
+import Button from './primitives/Button.vue';
 import Input from './primitives/Input.vue';
 import UploadProgressBar from './UploadProgressBar.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
@@ -34,7 +34,6 @@ const emit = defineEmits<{
   (e: 'update:uploading', value: boolean): void;
 }>();
 
-const fileInputId = useId();
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 const urlValue = computed<string>({
@@ -149,6 +148,15 @@ async function onFileSelected(event: Event) {
   }
 }
 
+function handleUploadClick() {
+  if (auth.user?.restricted) {
+    openAccountTierModal('uploads');
+    return;
+  }
+
+  fileInputRef.value?.click();
+}
+
 onUnmounted(() => {
   abortUpload();
 });
@@ -172,36 +180,36 @@ defineExpose({
       :disabled="isUploading"
     />
 
-    <UploadProgressBar
-      v-if="isUploading"
-      :progress-percent="progressPercent"
-      :filename="currentFileName"
-      :cancellable="true"
-      @cancel="abortUpload"
-    />
-
-    <button
-      v-else-if="auth.user?.restricted"
-      type="button"
-      class="upload-label upload-label--restricted"
-      @click="openAccountTierModal('uploads')"
-    >
-      <AppIcon :icon="FORM_FIELD_ICONS.image" :size="14" group="formFields" />
-      <span>Oder Bild hochladen</span>
-      <PremiumBadge feature="uploads" as="span" :stop="false" />
-    </button>
-
-    <label v-else :for="fileInputId" class="upload-label">
+    <div class="upload-control">
       <input
-        :id="fileInputId"
+        v-if="!auth.user?.restricted"
         ref="fileInputRef"
         type="file"
+        class="file-input-hidden"
         accept="image/*,.heic,.heif"
+        aria-label="Bild hochladen"
+        :disabled="isUploading"
         @change="onFileSelected"
       />
-      <AppIcon :icon="FORM_FIELD_ICONS.image" :size="14" group="formFields" />
-      <span>Oder Bild hochladen</span>
-    </label>
+      <UploadProgressBar
+        v-if="isUploading"
+        :progress-percent="progressPercent"
+        :filename="currentFileName"
+        :cancellable="true"
+        @cancel="abortUpload"
+      />
+      <Button
+        v-else
+        type="button"
+        variant="secondary"
+        size="sm"
+        :icon="FORM_FIELD_ICONS.image"
+        @click="handleUploadClick"
+      >
+        Oder Bild hochladen
+        <PremiumBadge v-if="auth.user?.restricted" feature="uploads" as="span" :stop="false" />
+      </Button>
+    </div>
 
     <Alert
       v-if="uploadError"
@@ -222,31 +230,7 @@ defineExpose({
   gap: var(--space-3);
 }
 
-button.upload-label {
-  background: none;
-  border: none;
-  font-family: inherit;
-  text-align: left;
-}
-
-.upload-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  align-self: flex-start;
-  font-size: var(--font-size-sm);
-  color: var(--color-primary);
-  cursor: pointer;
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-xs);
-  transition: background-color 0.15s;
-}
-
-.upload-label:hover {
-  background: var(--color-primary-tint);
-}
-
-.upload-label input {
+.file-input-hidden {
   display: none;
 }
 </style>

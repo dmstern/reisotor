@@ -507,6 +507,7 @@ async function confirmDelete() {
   margin: 0;
   color: var(--color-text);
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .delete-strategy-group {

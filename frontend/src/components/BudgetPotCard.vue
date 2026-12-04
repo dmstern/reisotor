@@ -440,6 +440,7 @@ function categoryIcon(row: CategoryBreakdownRow) {
 .breakdown-row-btn:focus-visible {
   outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
   outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
 }
 
 .breakdown-list {
@@ -461,8 +462,10 @@ function categoryIcon(row: CategoryBreakdownRow) {
 .breakdown-row-btn {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--space-2xs) var(--space-sm);
   width: 100%;
+  min-height: 44px;
   border: none;
   background: transparent;
   color: var(--color-text);
@@ -530,6 +533,7 @@ function categoryIcon(row: CategoryBreakdownRow) {
 .drilldown-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-sm);
   padding: var(--space-2xs) 0;
   min-width: 0;

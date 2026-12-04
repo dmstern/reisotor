@@ -145,7 +145,7 @@ async function copyToClipboard(text?: string | null, type?: 'password' | 'link')
 
       <p v-if="error" class="error-msg">{{ error }}</p>
 
-      <div class="actions actions-row">
+      <div class="actions-row">
         <Button variant="secondary" :disabled="loading" @click="close">Abbrechen</Button>
         <Button variant="primary" :loading="loading" :disabled="loading" @click="handleReset">
           <AppIcon :icon="ACTION_ICONS.key" :size="14" group="actions" />
@@ -212,7 +212,7 @@ async function copyToClipboard(text?: string | null, type?: 'password' | 'link')
         dem Nutzer das Einmal-Passwort oder den Link persönlich oder per Messenger mit.
       </p>
 
-      <div class="actions actions-row">
+      <div class="actions-row">
         <Button variant="primary" @click="close">Fertig</Button>
       </div>
     </div>
@@ -321,7 +321,7 @@ async function copyToClipboard(text?: string | null, type?: 'password' | 'link')
   flex-shrink: 0;
 }
 
-@container (max-width: 420px) {
+@include container-down('modal', 'mobile-sm') {
   .credential-row {
     flex-direction: column;
     align-items: stretch;
@@ -343,12 +343,5 @@ async function copyToClipboard(text?: string | null, type?: 'password' | 'link')
 
 .email-hint.success {
   color: var(--color-success);
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
 }
 </style>

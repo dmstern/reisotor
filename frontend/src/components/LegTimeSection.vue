@@ -184,7 +184,7 @@ function onArrivalChange(event: Event) {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .time-section {
   display: flex;
   flex-direction: column;
@@ -193,7 +193,7 @@ function onArrivalChange(event: Event) {
 
 .time-row {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: flex-end;
   gap: var(--space-2);
   position: relative;
@@ -251,6 +251,7 @@ function onArrivalChange(event: Event) {
 }
 
 .time-link-btn {
+  @include touch-target;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -271,12 +272,14 @@ function onArrivalChange(event: Event) {
   z-index: 1;
 }
 
-.time-link-btn:hover:not(:disabled) {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: var(--color-hover);
-  transform: scale(1.1);
-  box-shadow: var(--shadow-sm);
+@include can-hover {
+  .time-link-btn:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background: var(--color-hover);
+    transform: scale(1.1);
+    box-shadow: var(--shadow-sm);
+  }
 }
 
 .time-link-btn:active:not(:disabled) {
@@ -289,10 +292,12 @@ function onArrivalChange(event: Event) {
   color: var(--color-primary);
 }
 
-.time-link-btn.is-linked:hover:not(:disabled) {
-  background: var(--color-primary-tint);
-  border-color: var(--color-primary-dark);
-  color: var(--color-primary-dark);
+@include can-hover {
+  .time-link-btn.is-linked:hover:not(:disabled) {
+    background: var(--color-primary-tint);
+    border-color: var(--color-primary-dark);
+    color: var(--color-primary-dark);
+  }
 }
 
 .time-link-btn:disabled {
@@ -301,8 +306,9 @@ function onArrivalChange(event: Event) {
 }
 
 .time-link-btn:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
 }
 
 .time-meta-row {
@@ -334,9 +340,8 @@ function onArrivalChange(event: Event) {
 }
 
 .time-sync-message {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 @keyframes route-content-in {

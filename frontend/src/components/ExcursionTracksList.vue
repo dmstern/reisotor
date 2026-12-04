@@ -258,7 +258,9 @@ onMounted(() => {
 }
 
 .track-row:has(.track-row-main:focus-visible) {
-  outline: 2px solid var(--color-primary);
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
 }
 
 .track-row-main {

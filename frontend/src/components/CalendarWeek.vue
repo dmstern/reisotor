@@ -486,6 +486,9 @@ function isTripEnd(date: string) {
   padding: 0 var(--space-xs);
   text-align: right;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @container (min-width: 520px) {

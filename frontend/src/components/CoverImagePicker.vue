@@ -691,16 +691,14 @@ function handleModalClose(visible: boolean) {
   border-radius: var(--radius-md-squircle);
   corner-shape: squircle;
   background: var(--color-primary-tint) center/cover no-repeat;
+  background-origin: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
   padding: var(--space-3);
   overflow: hidden;
-  border: 2px solid transparent;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+  transition: box-shadow 0.15s ease;
 }
 
 .form-image-banner.is-modified {

@@ -581,7 +581,7 @@ function handleMigrateData() {
           <p v-if="editJsonError" class="hint error">{{ editJsonError }}</p>
         </div>
 
-        <div class="modal-buttons">
+        <div class="actions-row">
           <Button type="button" variant="secondary" @click="closeEditModal">Abbrechen</Button>
           <Button type="submit" variant="primary">Speichern</Button>
         </div>
@@ -757,13 +757,6 @@ function handleMigrateData() {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-}
-
-.modal-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-sm);
-  margin-top: var(--space-sm);
 }
 
 .field.is-modified label {

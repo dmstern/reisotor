@@ -282,7 +282,7 @@ const profileTitle = computed(() => {
   z-index: 1;
 }
 
-@media (max-width: 479px) {
+@include media-down('mobile') {
   .header-row {
     padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-2) 0;
   }
@@ -544,7 +544,7 @@ const profileTitle = computed(() => {
   }
 }
 
-@media (max-width: 479px) {
+@include media-down('mobile') {
   .brand {
     display: inline-flex;
     background: transparent;
@@ -600,7 +600,7 @@ const profileTitle = computed(() => {
   }
 }
 
-@media (max-width: 360px) {
+@include media-down('mobile-compact') {
   .header-row {
     padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-1) 0;
   }
