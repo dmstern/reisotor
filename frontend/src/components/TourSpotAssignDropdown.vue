@@ -46,6 +46,7 @@ const popupStyle = ref<PopoverPositionResult>({
   maxHeight: 'calc(100dvh - 16px)',
 });
 let stopObservePopup: (() => void) | null = null;
+let isUnmounted = false;
 
 const spotUsageCounts = computed(() => {
   const counts = new Map<number, number>();
@@ -125,7 +126,11 @@ function toggle(event?: MouseEvent) {
 
   startPopupObserver(triggerEl);
   open.value = true;
-  nextTick(() => startPopupObserver(triggerEl));
+  nextTick(() => {
+    if (open.value && !isUnmounted) {
+      startPopupObserver(triggerEl);
+    }
+  });
 }
 
 function handleSelectSpot(spotId: number) {
@@ -162,6 +167,7 @@ watch(open, (isOpen) => {
 });
 
 onUnmounted(() => {
+  isUnmounted = true;
   stopObservePopup?.();
   stopObservePopup = null;
   window.removeEventListener('keydown', onWindowKeydown, true);

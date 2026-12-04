@@ -47,6 +47,7 @@ const pickerStyle = ref<PopoverPositionResult>({
   maxHeight: 'calc(100dvh - 16px)',
 });
 let stopObserveMenu: (() => void) | null = null;
+let isUnmounted = false;
 const eventData = computed(() => calendarEventFromEntry(props.entry));
 
 function resolveTriggerEl(fallbackTarget?: HTMLElement | null): HTMLElement | null {
@@ -82,6 +83,7 @@ watch(isOpen, (open) => {
 });
 
 onUnmounted(() => {
+  isUnmounted = true;
   stopObserveMenu?.();
   stopObserveMenu = null;
 });
@@ -95,7 +97,11 @@ function togglePicker(event: MouseEvent) {
   const target = event.currentTarget as HTMLElement;
   startMenuObserver(target);
   isOpen.value = true;
-  nextTick(() => startMenuObserver(target));
+  nextTick(() => {
+    if (isOpen.value && !isUnmounted) {
+      startMenuObserver(target);
+    }
+  });
 }
 
 function downloadIcs() {

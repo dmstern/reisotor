@@ -44,6 +44,7 @@ const menuStyle = ref<PopoverPositionResult>({
   maxHeight: 'calc(100dvh - 16px)',
 });
 let stopObserveMenu: (() => void) | null = null;
+let isUnmounted = false;
 
 const genericMapsUrl = computed(() => buildGenericMapsLink(props.lat, props.lng, props.title));
 const googleMapsUrl = computed(() => buildGoogleMapsLink(props.lat, props.lng));
@@ -84,7 +85,11 @@ function toggle(event?: MouseEvent) {
   const target = (event?.currentTarget as HTMLElement | null) ?? null;
   startMenuObserver(target);
   open.value = true;
-  nextTick(() => startMenuObserver(target));
+  nextTick(() => {
+    if (open.value && !isUnmounted) {
+      startMenuObserver(target);
+    }
+  });
 }
 
 function close() {
@@ -99,6 +104,7 @@ watch(open, (isOpen) => {
 });
 
 onUnmounted(() => {
+  isUnmounted = true;
   stopObserveMenu?.();
   stopObserveMenu = null;
 });
