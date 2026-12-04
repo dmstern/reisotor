@@ -34,6 +34,7 @@ Jeder Prüfdurchlauf analysiert systematisch folgende fünf Kriterien:
    - Sind Sekundär- und Badge-Labels lesbar (nicht unter 11-12px) und semantisch gefärbt?
    - Werden für Badges/Pillen niemals `border-radius: 50%`, sondern `--radius-pill` verwendet?
    - Werden alle Punkte der „Praxis-Checkliste für harmonische Abstände (Audit-Learnings)“ in `DESIGN.md` eingehalten (einheitliches Card-Padding `--space-lg`, symmetrische `<Divider />` / `@include divider-engraved` statt flacher 1px-Linien, kein doppeltes Padding/`margin-bottom` bei `h3`/`p`/`FormField`/`.edit-form`/`.actions-row`, quadratische `<IconButton :badge />` statt `<Button>`)?
+   - Auch nicht-initiale Zustände im Code mitprüfen (aufgeklappte Accordions/Details, fokussierte Inline-Formulare, bedingte Status-/Entwurfsleisten): keine abstandslos angeklebten Statuszeilen in Containern ohne `gap`, keine verkleinerten `:deep(...)`-Control-Overrides neben größeren Hauptfeldern, kein `width: auto`-Ausfransen in schmalen Spalten und `align-items: center` statt `baseline` bei gepaddeten Badges neben Überschriften.
 5. **Desktop-Drawer-Stresstest (1280x800px mit Kalenderschublade auf 500px+):**
    - Hält der Inhaltsbereich die reduzierte Breite stabil aus?
    - Springen Elemente oder bricht das Layout unruhig um?
