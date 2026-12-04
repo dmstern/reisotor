@@ -6,6 +6,7 @@
     "test": "playwright test",
     "test:a11y": "playwright test tests/accessibility.spec.ts",
     "test:audit": "playwright test tests/scratch/audit-template.spec.ts",
+    "audit:concentric": "INCLUDE_MANUAL=1 playwright test tests/tools/audit-concentric-radii.manual.spec.ts --reporter=line",
     "generate:screenshots": "SCREENSHOT_MODE=1 E2E_PROD_MODE=1 INCLUDE_MANUAL=1 playwright test tests/tools/generate-baseline-screenshots.manual.spec.ts",
     "lint": "eslint .",
     "format:check": "prettier --check .",
