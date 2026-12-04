@@ -30,6 +30,7 @@ Klassische funktionale E2E-Tests (`expect(btn).toBeVisible()`) sind visuell blin
 - **Kein horizontaler Overflow:** In E2E-Tests immer `await expectNoHorizontalOverflow(page)` aus `helpers/layout.ts` aufrufen (`document.documentElement.scrollWidth <= window.innerWidth`). Kein Screen darf auf Mobile seitlich wackeln.
 - **Touch-Targets einhalten:** Interaktive Elemente auf Mobile mit `expectMinTouchTarget(locator, 44)` auf mindestens 44x44px absichern.
 - **Keine Element-Verdeckung:** Schwebende Menüs, Modals oder Aktions-Buttons auf Kollision mit Backdrops oder Headern mittels `expectNotCoveredBy(page, target, blocker)` prüfen.
+- **Konzentrische Geometrie:** Mit `expectConcentricGeometry(page)` symmetrisches Pill-End-Padding bei runden Elementen am Pill-Rand sowie konzentrische Radien (`R_inner <= R_outer`) in engen Box-Ecken automatisch absichern.
 
 ---
 
@@ -40,6 +41,7 @@ Klassische funktionale E2E-Tests (`expect(btn).toBeVisible()`) sind visuell blin
    - `expectNoHorizontalOverflow(page)`: Prüft mathematisch auf horizontalen Scrollbar-Overflow.
    - `expectMinTouchTarget(locator, minSize)`: Prüft Mindestgröße (44x44px) auf Mobile.
    - `expectNotCoveredBy(page, target, blocker)`: Prüft Sichtbarkeit per `elementFromPoint()`.
+   - `expectConcentricGeometry(page)`: Prüft symmetrische Pill-End-Abstände bei runden Kind-Elementen sowie Radius-Monotonie (`R_inner <= R_outer`) in engen Container-Ecken.
    - `setCalendarDrawerOpen(page, open)` / `setCalendarDrawerWidth(page, width)`: Steuert die Kalenderschublade.
    - `setSpotsColumnWidth(page, width)`: Verstellt die Spots-Spalte stufenlos.
    - `getAppMainContentWidth(page)`: Misst die tatsächliche gerenderte Breite von `.app-main`.

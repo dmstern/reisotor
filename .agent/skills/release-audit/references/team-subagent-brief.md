@@ -13,6 +13,7 @@ STRIKTE LEITPLANKEN:
 - Keine Architektur-Refactorings: Keine neuen Props/Emits, keine Store-Umbauten, keine Komponenten-Zerlegung!
 - Ausschließlich risikoarme, zielgerichtete CSS-/Template-/Token-Korrekturen:
   * Design-Tokens (--space-*, --color-*, --radius-pill statt 50% oder magischer Pixel)
+  * Konzentrische Ecken & Abstände (`DESIGN.md`: `@include concentric-parent`/`concentric-child`/`concentric-pill`, symmetrischer Eck-/Pill-End-Abstand)
   * Container-Queries (@container app-main statt @media für Komponenten innerhalb von .app-main)
   * Enge-Resilienz (min-width: 0, flex-wrap: wrap, overflow-wrap: break-word, white-space: nowrap für Badges/Beträge)
   * Overlays & Popovers (z-index, kein Abschneiden durch overflow: hidden)

@@ -372,3 +372,333 @@ export async function setSpotsColumnWidth(page: Page, targetWidth: number): Prom
   await page.mouse.up();
   await page.waitForTimeout(150);
 }
+
+/** Prüft konservativ auf Verstöße gegen die konzentrische Ecken- & Abstands-Regel (DESIGN.md):
+ *  A) Pill-End-Symmetrie: Runde Elemente am Anfang oder Ende einer Pille müssen denselben
+ *     Abstand zur Außenkante wie im Mittel zur Ober-/Unterkante haben (|Δx - Δy| <= 3px).
+ *  B) Radius-Monotonie in engen Box-Ecken: Eingebettete Boxen in Ecken dürfen keinen größeren
+ *     Corner-Radius als ihr umschließender Container besitzen.
+ *  Elemente mit `data-concentric-ignore` (oder innerhalb eines solchen Containers) werden übersprungen. */
+export async function expectConcentricGeometry(page: Page): Promise<void> {
+  const violations = await page.evaluate(() => {
+    const PILL_MIN_HEIGHT = 14;
+    const PILL_MAX_HEIGHT = 64;
+    const PILL_MIN_WIDTH = 20;
+    const CHILD_MIN_SIZE = 10;
+    const BOX_MIN_SIZE = 20;
+    const BOX_MIN_PARENT_RADIUS = 8;
+    const BOX_MIN_CHILD_RADIUS = 4;
+    const CORNER_MIN_GAP = 2;
+    const CORNER_MAX_GAP = 16;
+    const PILL_ASYMMETRY_TOLERANCE = 3;
+    const RADIUS_MONOTONICITY_TOLERANCE = 1;
+    const PILL_RADIUS_SLACK = 1;
+    const BOX_NON_PILL_SLACK = 2;
+    const ALPHA_ZERO_THRESHOLD = 0.01;
+    const MAX_VIOLATIONS = 10;
+
+    const describeEl = (el: Element): string => {
+      const tag = el.tagName.toLowerCase();
+      const cls =
+        typeof el.className === 'string'
+          ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.')
+          : '';
+
+      return cls ? `${tag}.${cls}` : tag;
+    };
+
+    const parseRadiusPx = (value: string): number => {
+      const parsed = Number.parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+
+    const isTransparentColor = (color: string): boolean => {
+      if (!color || color === 'transparent') {
+        return true;
+      }
+
+      const rgbaMatch = color.match(/rgba?\(([^)]+)\)/i);
+
+      if (!rgbaMatch) {
+        return false;
+      }
+
+      const parts = rgbaMatch[1].split(',').map((part) => part.trim());
+
+      if (parts.length < 4) {
+        return false;
+      }
+
+      const alpha = Number.parseFloat(parts[3]);
+      return Number.isFinite(alpha) && alpha <= ALPHA_ZERO_THRESHOLD;
+    };
+
+    const hasOwnSurface = (el: Element, style: CSSStyleDeclaration): boolean => {
+      if (el.tagName === 'IMG') {
+        return true;
+      }
+
+      const hasBg = !isTransparentColor(style.backgroundColor);
+      const hasBorder =
+        parseRadiusPx(style.borderTopWidth) > 0 && !isTransparentColor(style.borderTopColor);
+
+      return hasBg || hasBorder;
+    };
+
+    const isVisibleElement = (el: Element, style: CSSStyleDeclaration, rect: DOMRect): boolean => {
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return false;
+      }
+
+      return rect.width > 0 && rect.height > 0;
+    };
+
+    const minCornerRadius = (style: CSSStyleDeclaration): number => {
+      return Math.min(
+        parseRadiusPx(style.borderTopLeftRadius),
+        parseRadiusPx(style.borderTopRightRadius),
+        parseRadiusPx(style.borderBottomRightRadius),
+        parseRadiusPx(style.borderBottomLeftRadius)
+      );
+    };
+
+    const maxCornerRadius = (style: CSSStyleDeclaration): number => {
+      return Math.max(
+        parseRadiusPx(style.borderTopLeftRadius),
+        parseRadiusPx(style.borderTopRightRadius),
+        parseRadiusPx(style.borderBottomRightRadius),
+        parseRadiusPx(style.borderBottomLeftRadius)
+      );
+    };
+
+    const innerContentBox = (rect: DOMRect, style: CSSStyleDeclaration) => {
+      const bLeft = parseRadiusPx(style.borderLeftWidth);
+      const bRight = parseRadiusPx(style.borderRightWidth);
+      const bTop = parseRadiusPx(style.borderTopWidth);
+      const bBottom = parseRadiusPx(style.borderBottomWidth);
+
+      return {
+        left: rect.left + bLeft,
+        right: rect.right - bRight,
+        top: rect.top + bTop,
+        bottom: rect.bottom - bBottom,
+      };
+    };
+
+    const isInsideParent = (
+      childRect: DOMRect,
+      parentInner: { left: number; right: number; top: number; bottom: number }
+    ): boolean => {
+      return (
+        childRect.left >= parentInner.left - 0.5 &&
+        childRect.right <= parentInner.right + 0.5 &&
+        childRect.top >= parentInner.top - 0.5 &&
+        childRect.bottom <= parentInner.bottom + 0.5
+      );
+    };
+
+    const checkPillEndSymmetry = (
+      parent: Element,
+      parentRect: DOMRect,
+      parentStyle: CSSStyleDeclaration,
+      found: string[]
+    ): void => {
+      if (
+        parentRect.height < PILL_MIN_HEIGHT ||
+        parentRect.height > PILL_MAX_HEIGHT ||
+        parentRect.width < PILL_MIN_WIDTH
+      ) {
+        return;
+      }
+
+      const minRadius = minCornerRadius(parentStyle);
+
+      if (minRadius < parentRect.height / 2 - PILL_RADIUS_SLACK) {
+        return;
+      }
+
+      const flowChildren: { el: Element; rect: DOMRect; style: CSSStyleDeclaration }[] = [];
+
+      for (const child of Array.from(parent.children)) {
+        if (child.hasAttribute('data-concentric-ignore')) {
+          continue;
+        }
+
+        const childStyle = window.getComputedStyle(child);
+
+        if (childStyle.position === 'absolute' || childStyle.position === 'fixed') {
+          continue;
+        }
+
+        const childRect = child.getBoundingClientRect();
+
+        if (!isVisibleElement(child, childStyle, childRect)) {
+          continue;
+        }
+
+        flowChildren.push({ el: child, rect: childRect, style: childStyle });
+      }
+
+      if (flowChildren.length === 0) {
+        return;
+      }
+
+      const parentInner = innerContentBox(parentRect, parentStyle);
+      const endpoints =
+        flowChildren.length === 1
+          ? [{ entry: flowChildren[0], side: 'start' as const }]
+          : [
+              { entry: flowChildren[0], side: 'start' as const },
+              { entry: flowChildren[flowChildren.length - 1], side: 'end' as const },
+            ];
+
+      for (const item of endpoints) {
+        const { el: child, rect: childRect, style: childStyle } = item.entry;
+
+        if (childRect.width < CHILD_MIN_SIZE || childRect.height < CHILD_MIN_SIZE) {
+          continue;
+        }
+
+        if (!hasOwnSurface(child, childStyle) || !isInsideParent(childRect, parentInner)) {
+          continue;
+        }
+
+        const childRadius = minCornerRadius(childStyle);
+
+        if (childRadius < childRect.height / 2 - PILL_RADIUS_SLACK) {
+          continue;
+        }
+
+        const gapTop = childRect.top - parentInner.top;
+        const gapBottom = parentInner.bottom - childRect.bottom;
+        const gapVertical = (gapTop + gapBottom) / 2;
+        const gapEdge =
+          item.side === 'start'
+            ? childRect.left - parentInner.left
+            : parentInner.right - childRect.right;
+
+        if (Math.abs(gapEdge - gapVertical) > PILL_ASYMMETRY_TOLERANCE) {
+          found.push(
+            `Pill-End-Asymmetrie in ${describeEl(parent)} -> ${describeEl(child)} (${item.side}): ` +
+              `Randabstand=${gapEdge.toFixed(1)}px vs. Vertikal=${gapVertical.toFixed(1)}px (DESIGN.md)`
+          );
+        }
+      }
+    };
+
+    const checkBoxCornerMonotonicity = (
+      parent: Element,
+      parentRect: DOMRect,
+      parentStyle: CSSStyleDeclaration,
+      found: string[]
+    ): void => {
+      if (parentRect.width < BOX_MIN_SIZE || parentRect.height < BOX_MIN_SIZE) {
+        return;
+      }
+
+      const parentRadius = maxCornerRadius(parentStyle);
+
+      if (
+        parentRadius < BOX_MIN_PARENT_RADIUS ||
+        parentRadius >= parentRect.height / 2 - BOX_NON_PILL_SLACK
+      ) {
+        return;
+      }
+
+      const parentInner = innerContentBox(parentRect, parentStyle);
+
+      for (const child of Array.from(parent.children)) {
+        if (child.hasAttribute('data-concentric-ignore')) {
+          continue;
+        }
+
+        const childStyle = window.getComputedStyle(child);
+
+        if (childStyle.position === 'absolute' || childStyle.position === 'fixed') {
+          continue;
+        }
+
+        const childRect = child.getBoundingClientRect();
+
+        if (
+          !isVisibleElement(child, childStyle, childRect) ||
+          childRect.width < BOX_MIN_SIZE ||
+          childRect.height < BOX_MIN_SIZE
+        ) {
+          continue;
+        }
+
+        if (!hasOwnSurface(child, childStyle) || !isInsideParent(childRect, parentInner)) {
+          continue;
+        }
+
+        const childRadius = maxCornerRadius(childStyle);
+
+        if (
+          childRadius < BOX_MIN_CHILD_RADIUS ||
+          childRadius >= childRect.height / 2 - BOX_NON_PILL_SLACK
+        ) {
+          continue;
+        }
+
+        const gapLeft = childRect.left - parentInner.left;
+        const gapRight = parentInner.right - childRect.right;
+        const gapTop = childRect.top - parentInner.top;
+        const gapBottom = parentInner.bottom - childRect.bottom;
+
+        const minGapX = Math.min(gapLeft, gapRight);
+        const minGapY = Math.min(gapTop, gapBottom);
+
+        if (
+          minGapX < CORNER_MIN_GAP ||
+          minGapX > CORNER_MAX_GAP ||
+          minGapY < CORNER_MIN_GAP ||
+          minGapY > CORNER_MAX_GAP
+        ) {
+          continue;
+        }
+
+        if (childRadius > parentRadius + RADIUS_MONOTONICITY_TOLERANCE) {
+          found.push(
+            `Invertierter Eckradius in ${describeEl(parent)} (${parentRadius.toFixed(1)}px) -> ` +
+              `${describeEl(child)} (${childRadius.toFixed(1)}px) (DESIGN.md)`
+          );
+        }
+      }
+    };
+
+    const collected: string[] = [];
+    const allElements = Array.from(document.querySelectorAll('body *'));
+
+    for (const parent of allElements) {
+      if (collected.length >= MAX_VIOLATIONS) {
+        break;
+      }
+
+      if (parent.closest('[data-concentric-ignore]')) {
+        continue;
+      }
+
+      const parentStyle = window.getComputedStyle(parent);
+      const parentRect = parent.getBoundingClientRect();
+
+      if (!isVisibleElement(parent, parentStyle, parentRect)) {
+        continue;
+      }
+
+      if (!hasOwnSurface(parent, parentStyle)) {
+        continue;
+      }
+
+      checkPillEndSymmetry(parent, parentRect, parentStyle, collected);
+      checkBoxCornerMonotonicity(parent, parentRect, parentStyle, collected);
+    }
+
+    return collected;
+  });
+
+  expect(
+    violations,
+    `Konzentrische Geometrie-Verstöße gefunden:\n${violations.join('\n')}`
+  ).toEqual([]);
+}

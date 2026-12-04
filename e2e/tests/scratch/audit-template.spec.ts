@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { forceFontDisplayBlock, waitForAppReady, waitForMapTiles } from '../helpers/fonts.js';
 import {
+  expectConcentricGeometry,
   expectNoHorizontalOverflow,
   setCalendarDrawerOpen,
   setCalendarDrawerWidth,
@@ -122,6 +123,10 @@ for (const targetRoute of targetRoutes) {
         // 1. Mathematische Layout-Integrität im Initialzustand der Zielroute
         await expectNoHorizontalOverflow(page);
 
+        if (vp.name === 'mobile-390') {
+          await expectConcentricGeometry(page);
+        }
+
         // 2. Sichtbarkeits-Check: Hauptcontainer muss vorhanden und sichtbar sein
         const mainContainer = page
           .locator('.page, .app-main, .dashboard, .budget-page, .landing, .login-page')
@@ -164,6 +169,10 @@ for (const targetRoute of targetRoutes) {
         // Zustand 1: Schublade geöffnet (Default auf Desktop)
         await setCalendarDrawerOpen(page, true);
         await expectNoHorizontalOverflow(page);
+
+        if (vp.name === 'desktop-1280') {
+          await expectConcentricGeometry(page);
+        }
 
         if (process.env.AUDIT_SCREENSHOTS) {
           await waitForMapTiles(page);
