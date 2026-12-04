@@ -1406,7 +1406,7 @@ async function handleGenerateVapid() {
             </span>
           </div>
 
-          <div class="form-group">
+          <div class="form-group full-width">
             <label for="push-subject">VAPID Kontakt-E-Mail oder URL (Subject)</label>
             <Input
               id="push-subject"
@@ -1418,24 +1418,20 @@ async function handleGenerateVapid() {
               <code>mailto:admin@deine-domain.de</code>).
             </span>
           </div>
-
-          <div class="form-group push-gen-col">
-            <span class="invisible-label" aria-hidden="true">Schlüssel-Aktion</span>
-            <Button
-              variant="secondary"
-              size="md"
-              :loading="generatingVapid"
-              @click="handleGenerateVapid"
-            >
-              <AppIcon :icon="KEY_ICON" :size="16" group="actions" />
-              Neue VAPID-Schlüssel generieren
-            </Button>
-          </div>
         </div>
 
         <div class="section-actions">
           <Button variant="primary" size="sm" :loading="savingSection === 'push'" @click="savePush">
             <AppIcon :icon="ACTION_ICONS.save" :size="14" group="actions" /> Speichern
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            :loading="generatingVapid"
+            @click="handleGenerateVapid"
+          >
+            <AppIcon :icon="KEY_ICON" :size="14" group="actions" />
+            Neue VAPID-Schlüssel generieren
           </Button>
           <span v-if="saveSuccess['push']" class="save-success-msg">
             <AppIcon :icon="ACTION_ICONS.done" :size="14" group="actions" /> Gespeichert
@@ -1546,24 +1542,6 @@ async function handleGenerateVapid() {
 .secret-input-row button,
 .secret-input-row :deep(button) {
   flex-shrink: 0;
-}
-
-.push-gen-col {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.push-gen-col :deep(.btn) {
-  white-space: normal;
-  text-align: center;
-}
-
-.invisible-label {
-  visibility: hidden;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
 }
 
 .section-actions {
