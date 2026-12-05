@@ -1749,7 +1749,7 @@ onUnmounted(() => {
               <InfoPopover
                 v-if="sheetState !== 'collapsed'"
                 class="header-info-popover"
-                size="xs"
+                size="sm"
                 :title="
                   groupMode === 'tours'
                     ? 'Was sind Touren?'
@@ -1898,7 +1898,7 @@ onUnmounted(() => {
                eines neuen Tooltip-Mechanismus. -->
               <InfoPopover
                 class="header-info-popover"
-                size="xs"
+                size="sm"
                 :title="
                   groupMode === 'tours'
                     ? 'Was sind Touren?'

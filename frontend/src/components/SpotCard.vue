@@ -224,7 +224,7 @@ function onCardKeydown(event: KeyboardEvent) {
           <span v-if="hasSpotCost" class="spot-list-meta-item" :title="spotCostTooltip">
             <AppIcon
               :icon="FORM_FIELD_ICONS.amount"
-              :size="12"
+              :size="13"
               group="formFields"
               aria-hidden="true"
             />
@@ -244,7 +244,7 @@ function onCardKeydown(event: KeyboardEvent) {
             class="spot-list-meta-item"
             :title="spotDistanceTooltip"
           >
-            <AppIcon :icon="ACTION_ICONS.distance" :size="12" group="actions" aria-hidden="true" />
+            <AppIcon :icon="ACTION_ICONS.distance" :size="13" group="actions" aria-hidden="true" />
             <span class="spot-distance-text">
               {{
                 formatSpotDistance(
@@ -259,7 +259,7 @@ function onCardKeydown(event: KeyboardEvent) {
                       accommodationDistance.profile === 'foot-walking' ? 'zu Fuß' : 'Auto'
                     )
                   "
-                  :size="12"
+                  :size="13"
                   group="actions"
                   force-style="icons"
                 />
@@ -733,7 +733,7 @@ function onCardKeydown(event: KeyboardEvent) {
 
 .spot-card.is-list-item:focus,
 .spot-card.is-list-item.is-map-focused {
-  --card-padding: var(--space-sm);
+  --card-padding: var(--space-lg);
   margin-inline: var(--space-sm);
   z-index: var(--z-card-elevated, 5);
 }
@@ -780,7 +780,7 @@ function onCardKeydown(event: KeyboardEvent) {
   flex-direction: row;
   align-items: center;
   gap: var(--space-md);
-  padding: var(--space-sm) var(--spots-col-pad, var(--space-lg));
+  padding: var(--space-lg) var(--spots-col-pad, var(--space-lg));
 }
 
 .spot-list-thumb {
@@ -801,7 +801,7 @@ function onCardKeydown(event: KeyboardEvent) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
 }
 
 .spot-list-top {
@@ -850,19 +850,31 @@ function onCardKeydown(event: KeyboardEvent) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   line-height: var(--line-height-snug);
   color: var(--color-text-muted);
   min-width: 0;
 }
 
 .spot-list-meta-sep {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   opacity: 0.6;
 }
 
 .spot-list-social {
   margin-left: auto;
+}
+
+@include container-down('spots-col', 'mobile-compact') {
+  .spot-card.is-list-item:focus,
+  .spot-card.is-list-item.is-map-focused {
+    --card-padding: var(--space-md);
+  }
+
+  .spot-list-row {
+    padding: var(--space-md) var(--spots-col-pad, var(--space-lg));
+    gap: var(--space-sm);
+  }
 }
 </style>
