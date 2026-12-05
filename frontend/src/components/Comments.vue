@@ -230,7 +230,7 @@ function formatCommentDate(dateStr?: string): string {
 .comment-edit-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: var(--space-md);
   margin-top: var(--space-xs);
   width: 100%;
 }

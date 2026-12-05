@@ -172,7 +172,7 @@ function onCardKeydown(event: KeyboardEvent) {
   flex-direction: row;
   align-items: stretch;
   min-height: 5rem;
-  margin-inline: var(--space-2xs);
+  margin-inline: 0;
   border: var(--border-width) solid transparent;
   background: transparent !important;
   cursor: pointer;
@@ -195,6 +195,22 @@ function onCardKeydown(event: KeyboardEvent) {
 .excursion-card:focus {
   outline: none;
   @include card-focus-ring;
+}
+
+.card.excursion-card:focus,
+.excursion-card:focus,
+.card.excursion-card.is-map-focused,
+.excursion-card.is-map-focused {
+  --card-padding: var(--space-lg);
+  margin-inline: var(--space-sm);
+  z-index: var(--z-card-elevated, 5);
+}
+
+.card.excursion-card:focus .tour-card-main,
+.excursion-card:focus .tour-card-main,
+.card.excursion-card.is-map-focused .tour-card-main,
+.excursion-card.is-map-focused .tour-card-main {
+  padding-inline: calc(var(--spots-col-pad, var(--space-lg)) - var(--space-sm));
 }
 
 .excursion-card.is-travel,
@@ -235,7 +251,7 @@ function onCardKeydown(event: KeyboardEvent) {
     box-shadow: none !important;
   }
 
-  .excursion-card:hover::before {
+  .excursion-card:not(.is-map-focused):not(:focus):hover::before {
     opacity: 1;
     transform: scaleY(1);
   }
@@ -375,6 +391,13 @@ function onCardKeydown(event: KeyboardEvent) {
 }
 
 @include container-down('spots-col', 'mobile-compact') {
+  .card.excursion-card:focus,
+  .excursion-card:focus,
+  .card.excursion-card.is-map-focused,
+  .excursion-card.is-map-focused {
+    --card-padding: var(--space-md);
+  }
+
   .tour-card-main {
     padding: var(--space-md) var(--spots-col-pad, var(--space-lg));
     gap: var(--space-sm);

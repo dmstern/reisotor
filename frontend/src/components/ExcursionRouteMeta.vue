@@ -57,7 +57,7 @@ defineProps<{
 
 .route {
   margin: 0;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   line-height: var(--line-height-snug);
   color: var(--color-text-muted);
   overflow: hidden;
@@ -66,7 +66,8 @@ defineProps<{
 }
 
 .tour-stations-summary {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
   color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -80,7 +81,7 @@ defineProps<{
   flex-wrap: wrap;
   gap: var(--space-1);
   margin: 0;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   line-height: var(--line-height-snug);
   color: var(--color-text-muted);
 }

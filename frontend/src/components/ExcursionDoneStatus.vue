@@ -131,7 +131,7 @@ function openCalendarAtDate(date: string) {
     <template v-if="excursion.done">
       <AppIcon
         :icon="ACTION_ICONS.done"
-        :size="13"
+        :size="14"
         group="actions"
         active
         class="tour-status-done-icon"
@@ -141,7 +141,7 @@ function openCalendarAtDate(date: string) {
         <span class="done-toggle-date">
           <AppIcon
             :icon="FORM_FIELD_ICONS.date"
-            :size="12"
+            :size="13"
             group="formFields"
             class="done-toggle-calendar-icon"
           />
@@ -155,7 +155,7 @@ function openCalendarAtDate(date: string) {
       <span class="done-toggle-date">
         <AppIcon
           :icon="FORM_FIELD_ICONS.date"
-          :size="12"
+          :size="13"
           group="formFields"
           class="done-toggle-calendar-icon"
         />
@@ -201,7 +201,7 @@ function openCalendarAtDate(date: string) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   line-height: var(--line-height-snug);
   color: var(--color-text-muted);
   min-width: 0;
