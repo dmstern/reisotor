@@ -5,6 +5,12 @@ Format lose an [Keep a Changelog](https://keepachangelog.com/) angelehnt, Versio
 [Semantic Versioning](https://semver.org/). Neue Einträge werden beim Erstellen eines Releases
 (`.github/workflows/release.yml`) oben ergänzt.
 
+## [2.4.1] - 2026-12-05
+
+### Spots, Touren und Unterkünfte
+
+- ✨ **Einheitlicheres Listen-Layout**: Spot- und Touren-Listen teilen jetzt dieselben luftigeren Zeilenabstände, einen einheitlichen Abstand des Fokusrahmens zum Drawer-Rand, eine symmetrischere Thumbnail-Einpassung in der Spot-Liste, eine einheitlich größere Schriftgröße für Detailzeilen sowie einen etwas größeren Info-Button neben der Überschrift.
+
 ## [2.4.0] - 2026-12-04
 
 ### Karte und Navigation
