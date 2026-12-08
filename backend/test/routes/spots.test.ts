@@ -126,6 +126,49 @@ describe('spots route coordinate preservation', () => {
     expect(created.link).toBe('https://www.booking.com/hotel/at/sacher.html?checkin=2026-09-01');
   });
 
+  it('auto-populates cleaned link and resolves coordinates when maps_link is a HappyCow link (issue #974)', async () => {
+    const mockHappyCowHtml = `
+      <html>
+        <head>
+          <script type="application/ld+json">
+            {
+              "@type": "Restaurant",
+              "name": "VielSinn",
+              "geo": { "@type": "GeoCoordinates", "latitude": 53.8905474, "longitude": 11.4681203 }
+            }
+          </script>
+        </head>
+      </html>
+    `;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        status: 200,
+        url: 'https://www.happycow.net/reviews/vielsinn-wismar-341900',
+        headers: new Headers(),
+        text: () => Promise.resolve(mockHappyCowHtml),
+      })
+    );
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/spots',
+      headers: { cookie },
+      payload: {
+        trip_id: tripId,
+        title: 'VielSinn',
+        category: 'Restaurant',
+        maps_link: 'https://www.happycow.net/reviews/vielsinn-wismar-341900?utm_source=test',
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const created = res.json();
+    expect(created.link).toBe('https://www.happycow.net/reviews/vielsinn-wismar-341900');
+    expect(created.lat).toBeCloseTo(53.8905474, 5);
+    expect(created.lng).toBeCloseTo(11.4681203, 5);
+  });
+
   it('allows explicitly clearing coordinates by passing null', async () => {
     const createRes = await app.inject({
       method: 'POST',
@@ -420,6 +463,79 @@ describe('spots route coordinate preservation', () => {
         'https://www.booking.com/hotel/at/grand-hotel-wien.html?checkin=2026-09-10&checkout=2026-09-15'
       );
       expect(data.contact).toBe('+43 1 515800');
+    });
+
+    it('resolves HappyCow link preview with restaurant fields, provider and attributes (issue #974)', async () => {
+      const mockHappyCowHtml = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta property="og:description" content="100% vegan restaurant in Wismar." />
+            <script type="application/ld+json">
+              {
+                "@context": "https://schema.org",
+                "@type": "Restaurant",
+                "name": "VielSinn",
+                "image": "https://cdn.happycow.net/photos/vielsinn.jpg",
+                "address": {
+                  "@type": "PostalAddress",
+                  "streetAddress": "Schatterau 16",
+                  "postalCode": "23966",
+                  "addressLocality": "Wismar",
+                  "addressCountry": "Deutschland"
+                },
+                "geo": {
+                  "@type": "GeoCoordinates",
+                  "latitude": 53.8905474,
+                  "longitude": 11.4681203
+                },
+                "telephone": "+49 3841 123456"
+              }
+            </script>
+          </head>
+        </html>
+      `;
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          if (String(url).includes('happycow.net')) {
+            return Promise.resolve({
+              status: 200,
+              url: 'https://www.happycow.net/reviews/vielsinn-wismar-341900',
+              headers: new Headers(),
+              text: () => Promise.resolve(mockHappyCowHtml),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            text: () => Promise.resolve(''),
+            json: () => Promise.resolve({ query: { pages: [] } }),
+          });
+        })
+      );
+
+      const testLink = 'https://www.happycow.net/reviews/vielsinn-wismar-341900?utm_source=test';
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/spots/preview?maps_link=${encodeURIComponent(testLink)}`,
+        headers: { cookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const data = res.json();
+      expect(data.name).toBe('VielSinn');
+      expect(data.category).toBe('Restaurant');
+      expect(data.imageUrl).toBe('https://cdn.happycow.net/photos/vielsinn.jpg');
+      expect(data.address).toBe('Schatterau 16, 23966 Wismar, Deutschland');
+      expect(data.city).toBe('Wismar');
+      expect(data.lat).toBe(53.8905474);
+      expect(data.lng).toBe(11.4681203);
+      expect(data.contact).toBe('+49 3841 123456');
+      expect(data.provider).toBe('happycow');
+      expect(data.attributes).toEqual(['vegan']);
+      expect(data.sourceUrl).toBe('https://www.happycow.net/reviews/vielsinn-wismar-341900');
     });
   });
 

@@ -140,6 +140,10 @@ function onDropdownScroll(e: Event) {
                 Trivago ein – Name, Fotos, Adresse, Preis und Reisedaten werden automatisch
                 übernommen.
               </p>
+              <p>
+                <strong>Orts-Links:</strong> Füge z. B. einen HappyCow-Link ein – Name, Adresse,
+                Kategorie und Position werden automatisch übernommen.
+              </p>
               <p class="popover-tip">
                 <AppIcon
                   :icon="FORM_FIELD_ICONS.location"

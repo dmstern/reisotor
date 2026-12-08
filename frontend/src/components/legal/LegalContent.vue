@@ -819,9 +819,9 @@ const isFeedbackActive = computed(() =>
             Reisotor sendet im regulären Betrieb <strong>keinerlei Daten</strong> an kommerzielle
             Karten- oder Buchungsdienste. Ausschließlich dann, wenn du selbst gezielt einen Link
             eingibst oder einfügst (z. B. Google Maps, Apple Maps, OpenStreetMap, Booking.com,
-            Airbnb, Trivago, Fewo-direkt, Hotels.com etc.), ruft unser Server die entsprechende
-            öffentliche Webseite ab, um Koordinaten, Unterkunftsnamen, Reisedaten, Preise und
-            Vorschaubilder für dich auszulesen:
+            Airbnb, Trivago, Fewo-direkt, Hotels.com, HappyCow etc.), ruft unser Server die
+            entsprechende öffentliche Webseite ab, um Koordinaten, Unterkunftsnamen, Reisedaten,
+            Preise und Vorschaubilder für dich auszulesen:
           </p>
           <ul>
             <li>

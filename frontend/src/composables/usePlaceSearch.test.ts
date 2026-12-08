@@ -67,6 +67,28 @@ describe('usePlaceSearch', () => {
     expect(onMapsLinkInput).toHaveBeenCalledWith(bookingUrl);
   });
 
+  it('detects HappyCow place links, sets detectedPlaceLink and skips place search (issue #974)', () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy;
+    const onMapsLinkInput = vi.fn();
+    const onPlaceLinkInput = vi.fn();
+    const search = usePlaceSearch({ onMapsLinkInput, onPlaceLinkInput });
+    const happyCowUrl = 'https://www.happycow.net/reviews/vielsinn-wismar-341900';
+
+    search.handleInput(happyCowUrl);
+    vi.advanceTimersByTime(500);
+
+    expect(search.detectedPlaceLink.value).toEqual({
+      provider: 'happycow',
+      label: 'HappyCow',
+    });
+    expect(search.bookingLinkDetected.value).toBe(false);
+    expect(search.isSearching.value).toBe(false);
+    expect(onPlaceLinkInput).toHaveBeenCalledWith(happyCowUrl, 'happycow');
+    expect(onMapsLinkInput).toHaveBeenCalledWith(happyCowUrl);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('does not trigger search for inputs under 2 chars', () => {
     const search = usePlaceSearch();
     search.handleInput('a');

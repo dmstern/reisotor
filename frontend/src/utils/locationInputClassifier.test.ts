@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { classifyLocationInput, isMapsLink, isBookingLink } from './locationInputClassifier';
+import {
+  classifyLocationInput,
+  isMapsLink,
+  isBookingLink,
+  isPlaceLink,
+} from './locationInputClassifier';
 
 describe('locationInputClassifier', () => {
   describe('empty inputs', () => {
@@ -250,6 +255,40 @@ describe('locationInputClassifier', () => {
       expect(isBookingLink('https://example.com/not-a-hotel')).toBe(false);
       expect(isBookingLink('Wien')).toBe(false);
       expect(isBookingLink(null)).toBe(false);
+    });
+  });
+
+  describe('external place links (issue #974)', () => {
+    it('classifies HappyCow links as place_link', () => {
+      const url = 'https://www.happycow.net/reviews/vielsinn-wismar-341900';
+      expect(classifyLocationInput(url)).toEqual({
+        type: 'place_link',
+        url,
+        provider: 'happycow',
+        providerLabel: 'HappyCow',
+      });
+    });
+
+    it('normalizes HappyCow links without scheme and handles subdomains', () => {
+      expect(classifyLocationInput('happycow.net/reviews/vielsinn-wismar-341900')).toEqual({
+        type: 'place_link',
+        url: 'https://happycow.net/reviews/vielsinn-wismar-341900',
+        provider: 'happycow',
+        providerLabel: 'HappyCow',
+      });
+      expect(isPlaceLink('https://m.happycow.net/reviews/vielsinn-wismar-341900')).toBe(true);
+      expect(isPlaceLink('ftp://www.happycow.net/reviews/vielsinn-wismar-341900')).toBe(false);
+      expect(isPlaceLink('https://www.booking.com/hotel/at/sacher.html')).toBe(false);
+      expect(isPlaceLink(null)).toBe(false);
+    });
+
+    it('prioritizes explicit place portal domains over generic accommodation path heuristics', () => {
+      expect(classifyLocationInput('https://www.happycow.net/hotels/vegan-hotel-123')).toEqual({
+        type: 'place_link',
+        url: 'https://www.happycow.net/hotels/vegan-hotel-123',
+        provider: 'happycow',
+        providerLabel: 'HappyCow',
+      });
     });
   });
 });
