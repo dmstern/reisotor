@@ -311,4 +311,26 @@ describe('usePlaceSearch', () => {
     expect(search.searchError.value).toBeNull();
     expect(search.results.value).toHaveLength(1);
   });
+
+  it('ignores HTTP 401 without setting searchError or notifying useErrorNotifier', async () => {
+    const { recentErrors } = useErrorNotifier();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+      })
+    );
+
+    const search = usePlaceSearch();
+    search.handleInput('Wismar', true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(search.results.value).toEqual([]);
+    expect(search.isOpen.value).toBe(false);
+    expect(search.searchError.value).toBeNull();
+    expect(recentErrors.value).toEqual([]);
+  });
 });

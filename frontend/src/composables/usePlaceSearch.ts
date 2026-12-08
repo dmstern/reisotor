@@ -2,6 +2,7 @@ import { getCurrentInstance, onUnmounted, ref, watch, type Ref } from 'vue';
 import { classifyLocationInput } from '../utils/locationInputClassifier';
 import { createCapturedError, useErrorNotifier, type CapturedError } from './useErrorNotifier';
 
+const HTTP_STATUS_UNAUTHORIZED = 401;
 const HTTP_STATUS_SERVICE_UNAVAILABLE = 503;
 
 export interface PlaceSearchResult {
@@ -202,6 +203,14 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
         }
 
         if (!res.ok) {
+          if (res.status === HTTP_STATUS_UNAUTHORIZED) {
+            results.value = [];
+            hasMore.value = false;
+            isOpen.value = false;
+            searchError.value = null;
+            return;
+          }
+
           results.value = [];
           hasMore.value = false;
           isOpen.value = true;

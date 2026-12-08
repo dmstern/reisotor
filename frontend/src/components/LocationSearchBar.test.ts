@@ -186,7 +186,7 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
   });
 
   it('renders outage error state with report button instead of empty state when searchError is set', async () => {
-    let reported = false;
+    let reportCount = 0;
     const { container, cleanUp } = mountLocationSearchBar(
       {
         ...defaultProps,
@@ -205,7 +205,7 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
       },
       {
         onReportError: () => {
-          reported = true;
+          reportCount++;
         },
       }
     );
@@ -219,10 +219,11 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
       '[data-testid="location-search-report-error-btn"]'
     ) as HTMLButtonElement;
     expect(reportBtn).not.toBeNull();
+    reportBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     reportBtn.click();
     await nextTick();
 
-    expect(reported).toBe(true);
+    expect(reportCount).toBe(1);
     cleanUp();
   });
 });

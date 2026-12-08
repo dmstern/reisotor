@@ -483,6 +483,84 @@ describe('places utility (unit)', () => {
       expect(second).toEqual([]);
       expect(photonCalls).toBe(2);
     });
+
+    it('resets Photon cooldown when Nominatim fails during cooldown so Photon is probed again', async () => {
+      let photonHealthy = false;
+      let nominatimHealthy = true;
+      const requestedUrls: string[] = [];
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          requestedUrls.push(url);
+
+          if (url.includes('nominatim')) {
+            if (!nominatimHealthy) {
+              return Promise.resolve({ ok: false, status: 429, statusText: 'Too Many Requests' });
+            }
+
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve([
+                  {
+                    place_id: 1,
+                    osm_type: 'node',
+                    osm_id: 11,
+                    lat: '53.89',
+                    lon: '11.46',
+                    name: 'Wismar',
+                    display_name: 'Wismar, Deutschland',
+                  },
+                ]),
+            });
+          }
+
+          if (!photonHealthy) {
+            return Promise.resolve({ ok: false, status: 503, statusText: 'Service Unavailable' });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                type: 'FeatureCollection',
+                features: [
+                  {
+                    type: 'Feature',
+                    geometry: { type: 'Point', coordinates: [12.0991, 54.0924] },
+                    properties: {
+                      osm_id: 22,
+                      osm_type: 'N',
+                      name: 'Rostock',
+                      country: 'Deutschland',
+                    },
+                  },
+                ],
+              }),
+          });
+        })
+      );
+
+      // 1. Photon fails, Nominatim succeeds -> Cooldown tripped
+      const first = await searchPlaces({ q: 'Wismar' });
+      expect(first).toHaveLength(1);
+
+      // 2. Photon recovered & Nominatim rate-limited (429) during cooldown -> cooldown resets
+      photonHealthy = true;
+      nominatimHealthy = false;
+      requestedUrls.length = 0;
+      const second = await searchPlaces({ q: 'Rostock' });
+      expect(second).toEqual([]);
+      expect(requestedUrls.some((u) => u.includes('photon.komoot.io'))).toBe(false);
+
+      // 3. Next request probes Photon again and succeeds
+      requestedUrls.length = 0;
+      const third = await searchPlaces({ q: 'Rostock' });
+      expect(third).toHaveLength(1);
+      expect(third[0].name).toBe('Rostock');
+      expect(requestedUrls.some((u) => u.includes('photon.komoot.io'))).toBe(true);
+    });
   });
 
   describe('reverseGeocode', () => {
@@ -584,6 +662,49 @@ describe('places utility (unit)', () => {
       expect(result?.formatted_address).toBe('Dankwartstraße 1, 23966 Wismar, Deutschland');
       expect(result?.city).toBe('Wismar');
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('preserves subpath prefix when deriving Nominatim /reverse URL from NOMINATIM_API_URL', async () => {
+      const requestedUrls: string[] = [];
+      const originalNomUrl = process.env.NOMINATIM_API_URL;
+      process.env.NOMINATIM_API_URL = 'https://proxy.example/nominatim';
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          requestedUrls.push(url);
+
+          if (url.includes('proxy.example')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  place_id: 1,
+                  lat: '53.89',
+                  lon: '11.46',
+                  name: 'Wismar',
+                  display_name: 'Wismar, Deutschland',
+                }),
+            });
+          }
+
+          return Promise.resolve({ ok: false, status: 503, statusText: 'Service Unavailable' });
+        })
+      );
+
+      try {
+        const result = await reverseGeocode({ lat: 53.89, lng: 11.46 });
+        expect(result?.name).toBe('Wismar');
+        expect(
+          requestedUrls.some((u) => u.startsWith('https://proxy.example/nominatim/reverse'))
+        ).toBe(true);
+      } finally {
+        if (originalNomUrl === undefined) {
+          delete process.env.NOMINATIM_API_URL;
+        } else {
+          process.env.NOMINATIM_API_URL = originalNomUrl;
+        }
+      }
     });
   });
 });

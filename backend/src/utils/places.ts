@@ -1480,6 +1480,10 @@ export async function searchPlacesWithMeta(
         options.onPhotonFallback?.(photonReason);
       }
     } else {
+      if (photonSkipped) {
+        resetPhotonCooldown();
+      }
+
       nominatimReason = fallback.reason ?? 'unknown';
     }
   } else if (
@@ -1758,7 +1762,7 @@ async function fetchNominatimReverse(
     if (/\/search\/?$/.test(url.pathname)) {
       url.pathname = url.pathname.replace(/\/search\/?$/, '/reverse');
     } else {
-      url.pathname = '/reverse';
+      url.pathname = `${url.pathname.replace(/\/+$/, '')}/reverse`;
     }
   } catch {
     return { ok: false, result: null, reason: 'invalid_url' };
@@ -1885,6 +1889,10 @@ export async function reverseGeocodeWithMeta(
   const nomAttempt = await fetchNominatimReverse({ lat, lng, lang });
 
   if (!nomAttempt.ok) {
+    if (photonSkipped) {
+      resetPhotonCooldown();
+    }
+
     return {
       result: null,
       error: `photon:${photonReason};nominatim:${nomAttempt.reason ?? 'unknown'}`,

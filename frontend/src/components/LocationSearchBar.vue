@@ -164,8 +164,7 @@ function onDropdownScroll(e: Event) {
           v-if="
             isOpen &&
             (results.length > 0 ||
-              Boolean(searchError) ||
-              (!isSearching && modelValue.trim().length >= 2))
+              (!isSearching && (Boolean(searchError) || modelValue.trim().length >= 2)))
           "
           class="location-dropdown options"
           role="listbox"
@@ -182,6 +181,7 @@ function onDropdownScroll(e: Event) {
               :icon="ACTION_ICONS.warning"
               :size="16"
               group="actions"
+              aria-hidden="true"
               class="item-icon item-icon-error"
             />
             <div class="location-empty-content">
@@ -197,7 +197,7 @@ function onDropdownScroll(e: Event) {
                   type="button"
                   :icon="ACTION_ICONS.comment"
                   data-testid="location-search-report-error-btn"
-                  @mousedown.prevent="emit('reportError')"
+                  @mousedown.prevent
                   @click="emit('reportError')"
                 >
                   Fehler melden
