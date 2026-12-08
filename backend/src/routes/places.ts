@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { searchPlaces, reverseGeocode } from '../utils/places.js';
+import { searchPlacesWithMeta, reverseGeocodeWithMeta } from '../utils/places.js';
 
 export const placesRoutes: FastifyPluginAsync = async (app) => {
   app.get<{
@@ -61,16 +61,23 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
       const lat = rawLat != null && Number.isFinite(rawLat) ? rawLat : undefined;
       const lng = rawLng != null && Number.isFinite(rawLng) ? rawLng : undefined;
 
-      const results = await searchPlaces({
+      const outcome = await searchPlacesWithMeta({
         q: query,
         lat,
         lng,
         limit,
         offset,
         lang: req.query.lang,
+        onPhotonFallback: (reason) => {
+          req.log.warn({ reason }, 'Photon place search failed, falling back to Nominatim');
+        },
       });
 
-      return results;
+      if (outcome.error) {
+        reply.header('X-Places-Error', outcome.error);
+      }
+
+      return outcome.results;
     }
   );
 
@@ -88,12 +95,19 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'Gültige Koordinaten (lat, lng) erforderlich' });
     }
 
-    const result = await reverseGeocode({
+    const outcome = await reverseGeocodeWithMeta({
       lat: rawLat,
       lng: rawLng,
       lang: req.query.lang,
+      onPhotonFallback: (reason) => {
+        req.log.warn({ reason }, 'Photon reverse geocode failed, falling back to Nominatim');
+      },
     });
 
-    return result;
+    if (outcome.error) {
+      reply.header('X-Places-Error', outcome.error);
+    }
+
+    return outcome.result;
   });
 };

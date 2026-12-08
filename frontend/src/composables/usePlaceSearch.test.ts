@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import { usePlaceSearch, type PlaceSearchResult } from './usePlaceSearch';
+import { useErrorNotifier } from './useErrorNotifier';
 
 describe('usePlaceSearch', () => {
   beforeEach(() => {
+    setActivePinia(createPinia());
     vi.useFakeTimers();
+    useErrorNotifier().clearErrors();
   });
 
   afterEach(() => {
+    useErrorNotifier().clearErrors();
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -245,5 +250,65 @@ describe('usePlaceSearch', () => {
     expect(search.isSearching.value).toBe(false);
     expect(search.results.value).toHaveLength(1);
     expect(search.results.value[0].name).toBe('Wismar');
+  });
+
+  it('captures X-Places-Error outage, notifies useErrorNotifier, and opens feedback on reportSearchError', async () => {
+    const { recentErrors, isFeedbackModalOpen } = useErrorNotifier();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'X-Places-Error': 'photon:timeout;nominatim:http_503' }),
+        json: async () => [],
+      })
+    );
+
+    const search = usePlaceSearch();
+    search.handleInput('Wismar', true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(search.results.value).toEqual([]);
+    expect(search.isOpen.value).toBe(true);
+    expect(search.searchError.value).not.toBeNull();
+    expect(search.searchError.value?.summary).toBe('Ortssuche momentan nicht erreichbar');
+    expect(recentErrors.value.length).toBeGreaterThanOrEqual(1);
+
+    search.reportSearchError();
+    expect(isFeedbackModalOpen.value).toBe(true);
+  });
+
+  it('captures HTTP 500 or network failure, opens dropdown, and clears error on subsequent success', async () => {
+    let shouldFail = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => {
+        if (shouldFail) {
+          return Promise.reject(new Error('Network down'));
+        }
+
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers(),
+          json: async () => [
+            { name: 'Wismar', formatted_address: 'Wismar, Deutschland', lat: 53.89, lng: 11.46 },
+          ],
+        });
+      })
+    );
+
+    const search = usePlaceSearch();
+    search.handleInput('Wismar', true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(search.searchError.value).not.toBeNull();
+    expect(search.isOpen.value).toBe(true);
+
+    shouldFail = false;
+    search.handleInput('Wismar', true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(search.searchError.value).toBeNull();
+    expect(search.results.value).toHaveLength(1);
   });
 });

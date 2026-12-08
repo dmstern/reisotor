@@ -483,9 +483,11 @@ const {
   activeIndex,
   shortlinkDetected,
   bookingLinkDetected,
+  searchError,
   handleInput,
   loadMore,
   selectPlace,
+  reportSearchError,
   onKeydown,
   onFocus,
 } = search;
@@ -573,6 +575,7 @@ defineExpose({
         :placeholder="computedPlaceholder"
         :placeholder-phrases="computedPlaceholderPhrases"
         :is-details-visible="isDetailsVisible"
+        :search-error="searchError"
         @update:model-value="handleInput"
         @select="selectPlace"
         @keydown="onKeydown"
@@ -580,6 +583,7 @@ defineExpose({
         @blur="onBlur"
         @load-more="loadMore"
         @open-manual-details="openManualDetails"
+        @report-error="reportSearchError"
       />
 
       <!-- 2. Polaroid-Card: schwebt links unterhalb des Suchfelds auf der Karte (Desktop) bzw. steht im Fluss (Mobile) -->

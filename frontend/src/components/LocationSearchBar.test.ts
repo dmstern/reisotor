@@ -184,4 +184,45 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     ).toBe(true);
     second.cleanUp();
   });
+
+  it('renders outage error state with report button instead of empty state when searchError is set', async () => {
+    let reported = false;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        modelValue: 'Wismar',
+        isOpen: true,
+        results: [],
+        searchError: {
+          id: 1,
+          summary: 'Ortssuche momentan nicht erreichbar',
+          kind: 'api',
+          errorName: 'Error',
+          rawMessage: 'Suchdienste nicht erreichbar',
+          timestamp: new Date().toISOString(),
+          online: true,
+        },
+      },
+      {
+        onReportError: () => {
+          reported = true;
+        },
+      }
+    );
+
+    const errorItem = container.querySelector('[data-testid="location-search-error"]');
+    expect(errorItem).not.toBeNull();
+    expect(errorItem?.textContent).toContain('Ortssuche momentan nicht erreichbar');
+    expect(container.textContent).not.toContain('Kein passender Ort gefunden');
+
+    const reportBtn = container.querySelector(
+      '[data-testid="location-search-report-error-btn"]'
+    ) as HTMLButtonElement;
+    expect(reportBtn).not.toBeNull();
+    reportBtn.click();
+    await nextTick();
+
+    expect(reported).toBe(true);
+    cleanUp();
+  });
 });

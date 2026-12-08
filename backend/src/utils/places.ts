@@ -56,6 +56,12 @@ export interface SearchPlacesOptions {
   limit?: number;
   offset?: number;
   lang?: string;
+  onPhotonFallback?: (reason: string) => void;
+}
+
+export interface PlaceSearchOutcome {
+  results: PlaceSearchResult[];
+  error?: string;
 }
 
 export function mapOsmToCategory(osmKey?: string, osmValue?: string): string {
@@ -1145,6 +1151,18 @@ interface NominatimPlace {
 interface NominatimSearchResponse {
   ok: boolean;
   results: PlaceSearchResult[];
+  reason?: string;
+}
+
+function classifyFetchError(err: unknown): string {
+  if (
+    (err instanceof DOMException && err.name === 'TimeoutError') ||
+    (err instanceof Error && err.name === 'TimeoutError')
+  ) {
+    return 'timeout';
+  }
+
+  return 'network';
 }
 
 function formatNominatimAddress(item: NominatimPlace): string {
@@ -1190,7 +1208,7 @@ async function fetchNominatimPlaces(
   } = {}
 ): Promise<NominatimSearchResponse> {
   if (getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') === 'false') {
-    return { ok: false, results: [] };
+    return { ok: false, results: [], reason: 'disabled' };
   }
 
   const baseUrl =
@@ -1204,7 +1222,7 @@ async function fetchNominatimPlaces(
   try {
     url = new URL(baseUrl);
   } catch {
-    return { ok: false, results: [] };
+    return { ok: false, results: [], reason: 'invalid_url' };
   }
 
   url.searchParams.set('q', query);
@@ -1239,13 +1257,13 @@ async function fetchNominatimPlaces(
     });
 
     if (!res.ok) {
-      return { ok: false, results: [] };
+      return { ok: false, results: [], reason: `http_${res.status}` };
     }
 
     const data = (await res.json()) as NominatimPlace[];
 
     if (!Array.isArray(data)) {
-      return { ok: false, results: [] };
+      return { ok: false, results: [], reason: 'invalid_json' };
     }
 
     const results: PlaceSearchResult[] = [];
@@ -1291,8 +1309,8 @@ async function fetchNominatimPlaces(
     }
 
     return { ok: true, results };
-  } catch {
-    return { ok: false, results: [] };
+  } catch (err: unknown) {
+    return { ok: false, results: [], reason: classifyFetchError(err) };
   }
 }
 
@@ -1300,6 +1318,7 @@ interface PrimaryPhotonAttempt {
   ok: boolean;
   results: PlaceSearchResult[];
   tripCooldown: boolean;
+  reason?: string;
 }
 
 async function fetchPrimaryPhoton(primaryUrl: URL): Promise<PrimaryPhotonAttempt> {
@@ -1313,8 +1332,8 @@ async function fetchPrimaryPhoton(primaryUrl: URL): Promise<PrimaryPhotonAttempt
         Accept: 'application/json',
       },
     });
-  } catch {
-    return { ok: false, results: [], tripCooldown: true };
+  } catch (err: unknown) {
+    return { ok: false, results: [], tripCooldown: true, reason: classifyFetchError(err) };
   }
 
   if (!primaryResponse.ok) {
@@ -1322,6 +1341,7 @@ async function fetchPrimaryPhoton(primaryUrl: URL): Promise<PrimaryPhotonAttempt
       ok: false,
       results: [],
       tripCooldown: shouldTripPhotonCooldown(primaryResponse.status),
+      reason: `http_${primaryResponse.status}`,
     };
   }
 
@@ -1333,7 +1353,7 @@ async function fetchPrimaryPhoton(primaryUrl: URL): Promise<PrimaryPhotonAttempt
       tripCooldown: false,
     };
   } catch {
-    return { ok: false, results: [], tripCooldown: true };
+    return { ok: false, results: [], tripCooldown: true, reason: 'invalid_json' };
   }
 }
 
@@ -1355,11 +1375,13 @@ async function runNominatimSearchFallback(
   return fetchNominatimPlaces(parsed.cleaned, options);
 }
 
-export async function searchPlaces(options: SearchPlacesOptions): Promise<PlaceSearchResult[]> {
+export async function searchPlacesWithMeta(
+  options: SearchPlacesOptions
+): Promise<PlaceSearchOutcome> {
   const rawQ = options.q?.trim();
 
   if (!rawQ) {
-    return [];
+    return { results: [] };
   }
 
   const limit =
@@ -1379,7 +1401,7 @@ export async function searchPlaces(options: SearchPlacesOptions): Promise<PlaceS
   const cached = getCachedPlaces(cacheKey);
 
   if (cached) {
-    return cached;
+    return { results: cached };
   }
 
   const parsed = parseLocationQuery(rawQ);
@@ -1394,7 +1416,7 @@ export async function searchPlaces(options: SearchPlacesOptions): Promise<PlaceS
   try {
     primaryUrl = new URL(baseUrl);
   } catch {
-    return [];
+    return { results: [], error: 'photon:invalid_url' };
   }
 
   primaryUrl.searchParams.set('q', parsed.cleaned);
@@ -1412,14 +1434,16 @@ export async function searchPlaces(options: SearchPlacesOptions): Promise<PlaceS
 
   const photonSkipped = isPhotonInCooldown(baseUrl);
   const primaryAttempt: PrimaryPhotonAttempt = photonSkipped
-    ? { ok: false, results: [], tripCooldown: false }
+    ? { ok: false, results: [], tripCooldown: false, reason: 'cooldown' }
     : await fetchPrimaryPhoton(primaryUrl);
   const photonFailed = photonSkipped || !primaryAttempt.ok;
   const shouldTrip = !photonSkipped && primaryAttempt.tripCooldown;
+  const photonReason = primaryAttempt.reason ?? 'unknown';
 
   const primaryResults = primaryAttempt.results;
   const allCandidates: PlaceSearchResult[] = [...primaryResults];
   let anyProviderSucceeded = !photonFailed;
+  let nominatimReason = '';
 
   // Prüfen, ob Primärabfrage bereits die gesuchte Kategorie + Name gefunden hat (z. B. "Hotel Sacher", "Café Central")
   const hasExactCategoryInPrimary =
@@ -1453,7 +1477,10 @@ export async function searchPlaces(options: SearchPlacesOptions): Promise<PlaceS
 
       if (shouldTrip) {
         markPhotonUnavailable(baseUrl);
+        options.onPhotonFallback?.(photonReason);
       }
+    } else {
+      nominatimReason = fallback.reason ?? 'unknown';
     }
   } else if (
     parsed.category &&
@@ -1556,18 +1583,36 @@ export async function searchPlaces(options: SearchPlacesOptions): Promise<PlaceS
 
   const results = scored.slice(offset, offset + limit).map((scoredItem) => scoredItem.place);
 
-  if (!anyProviderSucceeded || (photonFailed && results.length === 0)) {
-    return [];
+  if (!anyProviderSucceeded) {
+    return {
+      results: [],
+      error: `photon:${photonReason};nominatim:${nominatimReason || 'unknown'}`,
+    };
+  }
+
+  if (photonFailed && results.length === 0) {
+    return { results: [] };
   }
 
   setCachedPlaces(cacheKey, results);
-  return results;
+  return { results };
+}
+
+export async function searchPlaces(options: SearchPlacesOptions): Promise<PlaceSearchResult[]> {
+  const outcome = await searchPlacesWithMeta(options);
+  return outcome.results;
 }
 
 export interface ReverseGeocodeOptions {
   lat: number;
   lng: number;
   lang?: string;
+  onPhotonFallback?: (reason: string) => void;
+}
+
+export interface ReverseGeocodeOutcome {
+  result: ReverseGeocodeResult | null;
+  error?: string;
 }
 
 export interface ReverseGeocodeResult {
@@ -1618,6 +1663,7 @@ interface PhotonReverseAttempt {
   ok: boolean;
   result: ReverseGeocodeResult | null;
   tripCooldown: boolean;
+  reason?: string;
 }
 
 async function fetchPhotonReverse(
@@ -1635,12 +1681,17 @@ async function fetchPhotonReverse(
         Accept: 'application/json',
       },
     });
-  } catch {
-    return { ok: false, result: null, tripCooldown: true };
+  } catch (err: unknown) {
+    return { ok: false, result: null, tripCooldown: true, reason: classifyFetchError(err) };
   }
 
   if (!res.ok) {
-    return { ok: false, result: null, tripCooldown: shouldTripPhotonCooldown(res.status) };
+    return {
+      ok: false,
+      result: null,
+      tripCooldown: shouldTripPhotonCooldown(res.status),
+      reason: `http_${res.status}`,
+    };
   }
 
   let data: PhotonResponse;
@@ -1648,7 +1699,7 @@ async function fetchPhotonReverse(
   try {
     data = (await res.json()) as PhotonResponse;
   } catch {
-    return { ok: false, result: null, tripCooldown: true };
+    return { ok: false, result: null, tripCooldown: true, reason: 'invalid_json' };
   }
 
   if (!data?.features || !Array.isArray(data.features) || data.features.length === 0) {
@@ -1687,9 +1738,9 @@ async function fetchPhotonReverse(
 
 async function fetchNominatimReverse(
   options: ReverseGeocodeOptions
-): Promise<{ ok: boolean; result: ReverseGeocodeResult | null }> {
+): Promise<{ ok: boolean; result: ReverseGeocodeResult | null; reason?: string }> {
   if (getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') === 'false') {
-    return { ok: false, result: null };
+    return { ok: false, result: null, reason: 'disabled' };
   }
 
   const nominatimSearchUrl =
@@ -1710,7 +1761,7 @@ async function fetchNominatimReverse(
       url.pathname = '/reverse';
     }
   } catch {
-    return { ok: false, result: null };
+    return { ok: false, result: null, reason: 'invalid_url' };
   }
 
   url.searchParams.set('lat', String(options.lat));
@@ -1732,7 +1783,7 @@ async function fetchNominatimReverse(
     });
 
     if (!res.ok) {
-      return { ok: false, result: null };
+      return { ok: false, result: null, reason: `http_${res.status}` };
     }
 
     const data = (await res.json()) as NominatimPlace;
@@ -1774,18 +1825,18 @@ async function fetchNominatimReverse(
     };
 
     return { ok: true, result };
-  } catch {
-    return { ok: false, result: null };
+  } catch (err: unknown) {
+    return { ok: false, result: null, reason: classifyFetchError(err) };
   }
 }
 
-export async function reverseGeocode(
+export async function reverseGeocodeWithMeta(
   options: ReverseGeocodeOptions
-): Promise<ReverseGeocodeResult | null> {
+): Promise<ReverseGeocodeOutcome> {
   const { lat, lng } = options;
 
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-    return null;
+    return { result: null };
   }
 
   const lang = options.lang?.trim() || 'de';
@@ -1793,7 +1844,7 @@ export async function reverseGeocode(
   const cached = reverseCache.get(cacheKey);
 
   if (cached && Date.now() < cached.expiresAt) {
-    return cached.data;
+    return { result: cached.data };
   }
 
   const photonBaseUrl =
@@ -1805,7 +1856,7 @@ export async function reverseGeocode(
     url = new URL(photonBaseUrl);
     url.pathname = url.pathname.replace(/\/api\/?$/, '/reverse');
   } catch {
-    return null;
+    return { result: null, error: 'photon:invalid_url' };
   }
 
   url.searchParams.set('lat', String(lat));
@@ -1817,31 +1868,44 @@ export async function reverseGeocode(
 
   const photonSkipped = isPhotonInCooldown(photonBaseUrl);
   let photonTripCooldown = false;
+  let photonReason = 'cooldown';
 
   if (!photonSkipped) {
     const photonAttempt = await fetchPhotonReverse(url, lat, lng);
 
     if (photonAttempt.ok) {
       setCachedReverse(cacheKey, photonAttempt.result);
-      return photonAttempt.result;
+      return { result: photonAttempt.result };
     }
 
     photonTripCooldown = photonAttempt.tripCooldown;
+    photonReason = photonAttempt.reason ?? 'unknown';
   }
 
   const nomAttempt = await fetchNominatimReverse({ lat, lng, lang });
 
   if (!nomAttempt.ok) {
-    return null;
+    return {
+      result: null,
+      error: `photon:${photonReason};nominatim:${nomAttempt.reason ?? 'unknown'}`,
+    };
   }
 
   if (!photonSkipped && photonTripCooldown) {
     markPhotonUnavailable(photonBaseUrl);
+    options.onPhotonFallback?.(photonReason);
   }
 
   if (nomAttempt.result !== null) {
     setCachedReverse(cacheKey, nomAttempt.result);
   }
 
-  return nomAttempt.result;
+  return { result: nomAttempt.result };
+}
+
+export async function reverseGeocode(
+  options: ReverseGeocodeOptions
+): Promise<ReverseGeocodeResult | null> {
+  const outcome = await reverseGeocodeWithMeta(options);
+  return outcome.result;
 }
