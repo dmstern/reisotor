@@ -199,4 +199,51 @@ describe('usePlaceSearch', () => {
     expect(search.results.value.length).toBe(15);
     expect(search.hasMore.value).toBe(false); // second batch had 5 (<10)
   });
+
+  it('keeps isSearching true when an earlier in-flight request is aborted by a newer query', async () => {
+    let resolveFirstFetch: ((value: Response) => void) | null = null;
+    let callCount = 0;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        callCount++;
+
+        if (callCount === 1) {
+          return new Promise<Response>((resolve, reject) => {
+            resolveFirstFetch = resolve;
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'));
+            });
+          });
+        }
+
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { name: 'Wismar', formatted_address: 'Wismar, Deutschland', lat: 53.89, lng: 11.46 },
+          ],
+        } as unknown as Response);
+      })
+    );
+
+    const search = usePlaceSearch();
+    search.handleInput('wis', true);
+    expect(search.isSearching.value).toBe(true);
+
+    // User continues typing while the first request is still in-flight
+    search.handleInput('wismar');
+    expect(search.isSearching.value).toBe(true);
+
+    // Flush microtasks for aborted first fetch's catch/finally
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.isSearching.value).toBe(true);
+    expect(resolveFirstFetch).not.toBeNull();
+
+    // Advance debounce for second query and finish
+    await vi.advanceTimersByTimeAsync(300);
+    expect(search.isSearching.value).toBe(false);
+    expect(search.results.value).toHaveLength(1);
+    expect(search.results.value[0].name).toBe('Wismar');
+  });
 });

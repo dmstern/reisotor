@@ -183,13 +183,24 @@ describe('Challenger 2 Adversarial Stress: Upstream Failures & Timeouts', () => 
   });
 
   it('8. Upstream failures are NEVER cached: subsequent request queries upstream and succeeds', async () => {
-    let callCount = 0;
+    let photonCallCount = 0;
+    let nominatimFailedOnFirstRequest = false;
+
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => {
-        callCount++;
+      vi.fn((url: string) => {
+        if (url.includes('nominatim')) {
+          nominatimFailedOnFirstRequest = true;
+          return Promise.resolve({
+            ok: false,
+            status: 500,
+            statusText: 'Internal Server Error',
+          });
+        }
 
-        if (callCount === 1) {
+        photonCallCount++;
+
+        if (photonCallCount === 1) {
           return Promise.resolve({
             ok: false,
             status: 500,
@@ -214,7 +225,7 @@ describe('Challenger 2 Adversarial Stress: Upstream Failures & Timeouts', () => 
       })
     );
 
-    // Call 1: Upstream 500 -> Returns []
+    // Call 1: All upstreams fail (500) -> Returns []
     const res1 = await app.inject({
       method: 'GET',
       url: '/api/places/search?q=HealCheck',
@@ -222,8 +233,9 @@ describe('Challenger 2 Adversarial Stress: Upstream Failures & Timeouts', () => 
     });
     expect(res1.statusCode).toBe(200);
     expect(res1.json()).toEqual([]);
+    expect(nominatimFailedOnFirstRequest).toBe(true);
 
-    // Call 2: Must call fetch again, NOT return stale cached []
+    // Call 2: Must call Photon fetch again, NOT return stale cached []
     const res2 = await app.inject({
       method: 'GET',
       url: '/api/places/search?q=HealCheck',
@@ -233,7 +245,7 @@ describe('Challenger 2 Adversarial Stress: Upstream Failures & Timeouts', () => 
     const body2 = res2.json();
     expect(body2).toHaveLength(1);
     expect(body2[0].name).toBe('Recovered Tor');
-    expect(callCount).toBe(2);
+    expect(photonCallCount).toBe(2);
   });
 
   it('9. Real native fetch with hanging HTTP server triggers AbortSignal.timeout(5000) cleanly', async () => {
@@ -248,7 +260,9 @@ describe('Challenger 2 Adversarial Stress: Upstream Failures & Timeouts', () => 
 
     const port = (hangServer.address() as { port: number }).port;
     const originalEnv = process.env.PHOTON_API_URL;
+    const originalNominatimEnabled = process.env.NOMINATIM_ENABLED;
     process.env.PHOTON_API_URL = `http://127.0.0.1:${port}/api/`;
+    process.env.NOMINATIM_ENABLED = 'false';
 
     try {
       // Use real un-mocked native fetch
@@ -265,7 +279,18 @@ describe('Challenger 2 Adversarial Stress: Upstream Failures & Timeouts', () => 
       // Should have taken ~5000ms due to AbortSignal.timeout(5000)
       expect(durationMs).toBeGreaterThanOrEqual(4800);
     } finally {
-      process.env.PHOTON_API_URL = originalEnv;
+      if (originalEnv === undefined) {
+        delete process.env.PHOTON_API_URL;
+      } else {
+        process.env.PHOTON_API_URL = originalEnv;
+      }
+
+      if (originalNominatimEnabled === undefined) {
+        delete process.env.NOMINATIM_ENABLED;
+      } else {
+        process.env.NOMINATIM_ENABLED = originalNominatimEnabled;
+      }
+
       await new Promise<void>((resolve) => hangServer.close(() => resolve()));
     }
   }, 12000);

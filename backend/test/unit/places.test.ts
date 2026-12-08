@@ -351,6 +351,138 @@ describe('places utility (unit)', () => {
       expect(results[0].lat).toBe(50.0);
       expect(results[0].lng).toBe(10.0);
     });
+
+    it('falls back to Nominatim for single-word queries when Photon times out or returns 503', async () => {
+      const fetchSpy = vi.fn((url: string) => {
+        if (url.includes('nominatim')) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve([
+                {
+                  place_id: 143341426,
+                  osm_type: 'relation',
+                  osm_id: 62599,
+                  lat: '53.8909832',
+                  lon: '11.4647932',
+                  category: 'boundary',
+                  type: 'administrative',
+                  name: 'Wismar',
+                  display_name: 'Wismar, Nordwestmecklenburg, Mecklenburg-Vorpommern, Deutschland',
+                  address: {
+                    town: 'Wismar',
+                    county: 'Nordwestmecklenburg',
+                    state: 'Mecklenburg-Vorpommern',
+                    country: 'Deutschland',
+                    country_code: 'de',
+                  },
+                },
+              ]),
+          });
+        }
+
+        return Promise.reject(new DOMException('The operation timed out', 'TimeoutError'));
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      const results = await searchPlaces({ q: 'Wismar', limit: 5 });
+      expect(results).toHaveLength(1);
+      expect(results[0].name).toBe('Wismar');
+      expect(results[0].lat).toBeCloseTo(53.8909832);
+      expect(results[0].lng).toBeCloseTo(11.4647932);
+      expect(results[0].formatted_address).toContain('Mecklenburg-Vorpommern');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('activates Photon cooldown after outage fallback and skips Photon until cooldown expires or URL changes', async () => {
+      const requestedUrls: string[] = [];
+      let fakeNow = 1_000_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => fakeNow);
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          requestedUrls.push(url);
+
+          if (url.includes('nominatim')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve([
+                  {
+                    place_id: 1,
+                    osm_type: 'node',
+                    osm_id: 11,
+                    lat: '54.0924',
+                    lon: '12.0991',
+                    name: 'Rostock',
+                    display_name: 'Rostock, Deutschland',
+                  },
+                ]),
+            });
+          }
+
+          return Promise.resolve({ ok: false, status: 503, statusText: 'Service Unavailable' });
+        })
+      );
+
+      // 1. Call: Photon fails (503) -> Nominatim succeeds -> Cooldown tripped
+      const first = await searchPlaces({ q: 'Wismar' });
+      expect(first).toHaveLength(1);
+      expect(requestedUrls.some((u) => u.includes('photon.komoot.io'))).toBe(true);
+      expect(requestedUrls.some((u) => u.includes('nominatim'))).toBe(true);
+
+      // 2. Call within cooldown: Photon is skipped completely
+      requestedUrls.length = 0;
+      const second = await searchPlaces({ q: 'Rostock' });
+      expect(second).toHaveLength(1);
+      expect(requestedUrls.some((u) => u.includes('photon.komoot.io'))).toBe(false);
+      expect(requestedUrls.some((u) => u.includes('nominatim'))).toBe(true);
+
+      // 3. Call with different PHOTON_API_URL: cooldown is keyed per URL, so new URL is tried
+      const originalPhotonUrl = process.env.PHOTON_API_URL;
+      process.env.PHOTON_API_URL = 'https://custom-photon.example/api/';
+
+      try {
+        requestedUrls.length = 0;
+        await searchPlaces({ q: 'Lübeck' });
+        expect(requestedUrls.some((u) => u.includes('custom-photon.example'))).toBe(true);
+      } finally {
+        if (originalPhotonUrl === undefined) {
+          delete process.env.PHOTON_API_URL;
+        } else {
+          process.env.PHOTON_API_URL = originalPhotonUrl;
+        }
+      }
+
+      // 4. Advance past 2-minute cooldown: default Photon is queried again
+      fakeNow += 2 * 60 * 1000 + 1;
+      requestedUrls.length = 0;
+      await searchPlaces({ q: 'Stralsund' });
+      expect(requestedUrls.some((u) => u.includes('photon.komoot.io'))).toBe(true);
+    });
+
+    it('does not cache empty results or trip cooldown when both Photon and Nominatim fail', async () => {
+      let photonCalls = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          if (url.includes('photon.komoot.io')) {
+            photonCalls++;
+          }
+
+          return Promise.resolve({ ok: false, status: 500, statusText: 'Server Error' });
+        })
+      );
+
+      const first = await searchPlaces({ q: 'BothFail' });
+      expect(first).toEqual([]);
+      expect(photonCalls).toBe(1);
+
+      const second = await searchPlaces({ q: 'BothFail' });
+      expect(second).toEqual([]);
+      expect(photonCalls).toBe(2);
+    });
   });
 
   describe('reverseGeocode', () => {
@@ -414,6 +546,44 @@ describe('places utility (unit)', () => {
 
       const result = await reverseGeocode({ lat: 52.5, lng: 13.4 });
       expect(result).toBeNull();
+    });
+
+    it('falls back to Nominatim /reverse when Photon /reverse times out or returns 503', async () => {
+      const fetchSpy = vi.fn((url: string) => {
+        if (url.includes('nominatim.openstreetmap.org/reverse')) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                place_id: 144478055,
+                lat: '53.8909732',
+                lon: '11.4647549',
+                category: 'building',
+                type: 'residential',
+                name: '',
+                display_name: '1, Dankwartstraße, Altstadt, Wismar, Deutschland',
+                address: {
+                  house_number: '1',
+                  road: 'Dankwartstraße',
+                  suburb: 'Altstadt',
+                  town: 'Wismar',
+                  postcode: '23966',
+                  country: 'Deutschland',
+                },
+              }),
+          });
+        }
+
+        return Promise.resolve({ ok: false, status: 503, statusText: 'Service Unavailable' });
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      const result = await reverseGeocode({ lat: 53.8909832, lng: 11.4647932 });
+      expect(result).not.toBeNull();
+      expect(result?.name).toBe('Dankwartstraße 1');
+      expect(result?.formatted_address).toBe('Dankwartstraße 1, 23966 Wismar, Deutschland');
+      expect(result?.city).toBe('Wismar');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
   });
 });

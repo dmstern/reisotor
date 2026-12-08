@@ -42,6 +42,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let activeAbortController: AbortController | null = null;
+  let latestSearchRequestId = 0;
 
   // Initialisiere Textfeld mit übergebenem Link oder Adresse nur, wenn noch kein Standort gesetzt ist
   if (options.mapsLink) {
@@ -80,6 +81,8 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   }
 
   function cancelDebounceAndInFlight() {
+    latestSearchRequestId++;
+
     if (debounceTimer) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
@@ -159,10 +162,12 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     isSearching.value = true;
     hasMore.value = false;
     activeIndex.value = -1;
+    const requestId = latestSearchRequestId;
 
     const runSearch = async () => {
       try {
-        activeAbortController = new AbortController();
+        const controller = new AbortController();
+        activeAbortController = controller;
         const bias = options.proximityBias?.value ?? options.center?.value;
         let url = `/api/places/search?q=${encodeURIComponent(trimmed)}&limit=10`;
 
@@ -170,7 +175,11 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
           url += `&lat=${bias.lat}&lng=${bias.lng}`;
         }
 
-        const res = await fetch(url, { signal: activeAbortController.signal });
+        const res = await fetch(url, { signal: controller.signal });
+
+        if (requestId !== latestSearchRequestId) {
+          return;
+        }
 
         if (!res.ok) {
           results.value = [];
@@ -180,19 +189,29 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
         }
 
         const data = (await res.json()) as PlaceSearchResult[];
+
+        if (requestId !== latestSearchRequestId) {
+          return;
+        }
+
         const list = Array.isArray(data) ? data : [];
         results.value = list;
         hasMore.value = list.length >= 10;
         isOpen.value = true;
       } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
+        if (
+          requestId !== latestSearchRequestId ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
           return;
         }
 
         results.value = [];
         hasMore.value = false;
       } finally {
-        isSearching.value = false;
+        if (requestId === latestSearchRequestId) {
+          isSearching.value = false;
+        }
       }
     };
 
