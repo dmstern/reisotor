@@ -93,6 +93,11 @@ export function detectPlaceLink(
 
   try {
     const parsed = new URL(normalized);
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+
     const matchedProvider = PLACE_LINK_PROVIDERS.find((providerDef) =>
       providerDef.hostRegex.test(parsed.hostname)
     );
@@ -217,7 +222,19 @@ export function classifyLocationInput(
     };
   }
 
-  // 3. Check if it's a booking / accommodation link (Booking.com, Airbnb, Trivago, etc.)
+  // 3. Check if it's a known external place portal link (e.g. HappyCow)
+  const detectedPlace = detectPlaceLink(trimmed);
+
+  if (detectedPlace) {
+    return {
+      type: 'place_link',
+      url: detectedPlace.url,
+      provider: detectedPlace.provider,
+      providerLabel: detectedPlace.providerLabel,
+    };
+  }
+
+  // 4. Check if it's a booking / accommodation link (Booking.com, Airbnb, Trivago, etc.)
   if (isBookingLink(trimmed)) {
     let normalized = trimmed;
 
@@ -228,18 +245,6 @@ export function classifyLocationInput(
     return {
       type: 'booking_link',
       url: normalized,
-    };
-  }
-
-  // 4. Check if it's a known external place portal link (e.g. HappyCow)
-  const detectedPlace = detectPlaceLink(trimmed);
-
-  if (detectedPlace) {
-    return {
-      type: 'place_link',
-      url: detectedPlace.url,
-      provider: detectedPlace.provider,
-      providerLabel: detectedPlace.providerLabel,
     };
   }
 

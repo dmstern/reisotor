@@ -277,8 +277,18 @@ describe('locationInputClassifier', () => {
         providerLabel: 'HappyCow',
       });
       expect(isPlaceLink('https://m.happycow.net/reviews/vielsinn-wismar-341900')).toBe(true);
+      expect(isPlaceLink('ftp://www.happycow.net/reviews/vielsinn-wismar-341900')).toBe(false);
       expect(isPlaceLink('https://www.booking.com/hotel/at/sacher.html')).toBe(false);
       expect(isPlaceLink(null)).toBe(false);
+    });
+
+    it('prioritizes explicit place portal domains over generic accommodation path heuristics', () => {
+      expect(classifyLocationInput('https://www.happycow.net/hotels/vegan-hotel-123')).toEqual({
+        type: 'place_link',
+        url: 'https://www.happycow.net/hotels/vegan-hotel-123',
+        provider: 'happycow',
+        providerLabel: 'HappyCow',
+      });
     });
   });
 });

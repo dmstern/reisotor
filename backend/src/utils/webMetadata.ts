@@ -11,6 +11,7 @@ export const MAX_BOT_CHALLENGE_HTML_LENGTH = 80000;
 export const FETCH_TIMEOUT_MS = 6000;
 export const HTTP_REDIRECT_MIN = 300;
 export const HTTP_REDIRECT_MAX = 400;
+export const HTTP_ERROR_MIN = 400;
 
 const TRACKING_QUERY_PARAMS = new Set([
   'utm_source',
@@ -342,10 +343,11 @@ export function isBotChallenge(html: string): boolean {
 export async function fetchWithFollowRedirects(
   initialUrl: string,
   userAgent: string
-): Promise<{ html: string; finalUrl: string } | null> {
+): Promise<{ html: string; finalUrl: string; status?: number } | null> {
   let current = initialUrl;
   let finalHtml = '';
   let finalUrl = initialUrl;
+  let finalStatus: number | undefined;
 
   const headers = {
     'User-Agent': userAgent,
@@ -386,6 +388,7 @@ export async function fetchWithFollowRedirects(
     }
 
     try {
+      finalStatus = typeof res.status === 'number' ? res.status : undefined;
       finalHtml = await res.text();
       finalUrl = res.url || current;
       break;
@@ -394,5 +397,5 @@ export async function fetchWithFollowRedirects(
     }
   }
 
-  return { html: finalHtml, finalUrl };
+  return { html: finalHtml, finalUrl, status: finalStatus };
 }

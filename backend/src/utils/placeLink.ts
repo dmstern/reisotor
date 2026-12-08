@@ -2,6 +2,7 @@ import { isGenericPlaceholderImage, isSafeUrl } from './mapsLink.js';
 import { searchPlaces, type PlaceSearchResult } from './places.js';
 import {
   BROWSER_UA,
+  HTTP_ERROR_MIN,
   cleanExternalUrl,
   decodeHtmlEntities,
   extractJsonLdBlocks,
@@ -105,7 +106,7 @@ const TOKEN_STOPWORDS = new Set([
   'vegetarian',
 ]);
 
-const MIN_PREFIX_MATCH_LEN = 3;
+const MIN_WORD_PREFIX_LEN = 4;
 const TOKEN_EXACT_SCORE = 10;
 const TOKEN_SUBSTRING_SCORE = 5;
 const VENUE_KEY_BONUS = 3;
@@ -131,7 +132,13 @@ function normalizeHttpUrl(urlString: string | null | undefined): URL | null {
   }
 
   try {
-    return new URL(candidate);
+    const parsed = new URL(candidate);
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+
+    return parsed;
   } catch {
     return null;
   }
@@ -290,17 +297,17 @@ const CATEGORY_RULES: Array<{
   {
     category: 'Eiscafé',
     schemaTypes: ['icecreamshop'],
-    textPattern: /\b(?:ice cream|gelato|eiscaf[eé]|eisdiele|sorbet)\b/,
+    textPattern: /\b(?:ice cream|gelato|eiscafe|eisdiele|sorbet)\b/,
   },
   {
     category: 'Bäckerei',
     schemaTypes: ['bakery'],
-    textPattern: /\b(?:bakery|bäckerei|baeckerei|patisserie|donut|pastry)\b/,
+    textPattern: /\b(?:bakery|backerei|baeckerei|patisserie|donut|pastry)\b/,
   },
   {
     category: 'Café',
     schemaTypes: ['cafeorcoffeeshop'],
-    textPattern: /\b(?:caf[eé]|coffee|tea house|juice bar|espresso)\b/,
+    textPattern: /\b(?:cafe|coffee|tea house|juice bar|espresso)\b/,
   },
   {
     category: 'Bar',
@@ -329,8 +336,8 @@ const CATEGORY_RULES: Array<{
   },
 ];
 
-function inferHappyCowCategory(schemaTypes: string[], textHints: string): string {
-  const combinedHints = `${schemaTypes.join(' ')} ${textHints}`.toLowerCase();
+function inferHappyCowCategory(schemaTypes: string[], textHints: string): string | null {
+  const combinedHints = normalizeMatchText(`${schemaTypes.join(' ')} ${textHints}`);
 
   for (const rule of CATEGORY_RULES) {
     const matchesSchema = rule.schemaTypes?.some((type) => schemaTypes.includes(type)) ?? false;
@@ -340,7 +347,7 @@ function inferHappyCowCategory(schemaTypes: string[], textHints: string): string
     }
   }
 
-  return 'Restaurant';
+  return null;
 }
 
 function formatServesCuisine(servesCuisine: unknown): string {
@@ -657,6 +664,8 @@ function scoreVenueCandidate(
   tokens: string[]
 ): { score: number; matchedToken: boolean } {
   const normalizedName = normalizeMatchText(candidate.name || '');
+  const nameWords = normalizedName.split(/[\s\-/&,]+/).filter(Boolean);
+  const normalizedCity = normalizeMatchText(candidate.city || '');
   const normalizedContext = normalizeMatchText(
     `${candidate.city || ''} ${candidate.formatted_address || ''}`
   );
@@ -673,20 +682,33 @@ function scoreVenueCandidate(
   let matchedToken = false;
 
   for (const token of effectiveTokens) {
-    if (normalizedName === token || normalizedName.split(/\s+/).includes(token)) {
+    const isCityToken = Boolean(normalizedCity && token === normalizedCity);
+
+    if (normalizedName === token || nameWords.includes(token)) {
       score += TOKEN_EXACT_SCORE;
-      matchedToken = true;
-    } else if (
-      normalizedName.includes(token) ||
-      (token.length >= MIN_PREFIX_MATCH_LEN &&
-        normalizedName
-          .split(/\s+/)
-          .some((word) => word.startsWith(token.slice(0, MIN_PREFIX_MATCH_LEN))))
-    ) {
-      score += TOKEN_SUBSTRING_SCORE;
-      matchedToken = true;
-    } else if (normalizedContext.includes(token)) {
-      score += CITY_MATCH_BONUS;
+
+      if (!isCityToken) {
+        matchedToken = true;
+      }
+    } else {
+      const isStrongPartialMatch =
+        token.length >= MIN_WORD_PREFIX_LEN &&
+        (normalizedName.includes(token) ||
+          nameWords.some(
+            (word) =>
+              word.length >= MIN_WORD_PREFIX_LEN &&
+              (word.startsWith(token) || token.startsWith(word))
+          ));
+
+      if (isStrongPartialMatch) {
+        score += TOKEN_SUBSTRING_SCORE;
+
+        if (!isCityToken) {
+          matchedToken = true;
+        }
+      } else if (normalizedContext.includes(token)) {
+        score += CITY_MATCH_BONUS;
+      }
     }
   }
 
@@ -783,7 +805,10 @@ async function resolveHappyCowPreview(
   cleanedUrl: string
 ): Promise<ExternalPlacePreview> {
   const fetchResult = await fetchWithFollowRedirects(normalizedUrl, BROWSER_UA);
-  const hasUsableHtml = Boolean(fetchResult?.html && !isBotChallenge(fetchResult.html));
+  const isHttpError = fetchResult?.status != null && fetchResult.status >= HTTP_ERROR_MIN;
+  const hasUsableHtml = Boolean(
+    fetchResult?.html && !isHttpError && !isBotChallenge(fetchResult.html)
+  );
   const finalUrl = fetchResult?.finalUrl || normalizedUrl;
 
   const meta = hasUsableHtml ? extractHappyCowMetadataFromHtml(fetchResult!.html, finalUrl) : {};

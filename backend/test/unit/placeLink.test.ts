@@ -32,10 +32,11 @@ describe('placeLink', () => {
       ).toBe('happycow');
     });
 
-    it('rejects non-portal or empty URLs', () => {
+    it('rejects non-portal, non-http(s) or empty URLs', () => {
       expect(isHappyCowUrl('https://www.booking.com/hotel/at/sacher.html')).toBe(false);
       expect(isHappyCowUrl('https://maps.google.com/?q=53.89,11.46')).toBe(false);
       expect(isHappyCowUrl('https://nothappycow.net/reviews/foo')).toBe(false);
+      expect(isHappyCowUrl('ftp://www.happycow.net/reviews/vielsinn-wismar-341900')).toBe(false);
       expect(isExternalPlaceLinkUrl('')).toBe(false);
       expect(isExternalPlaceLinkUrl(null)).toBe(false);
       expect(isExternalPlaceLinkUrl(undefined)).toBe(false);
@@ -219,6 +220,38 @@ describe('placeLink', () => {
       expect(meta.lat).toBe(53.5511);
       expect(meta.lng).toBe(9.9937);
     });
+
+    it('detects accented categories (Café, Eiscafé) and returns null when no category hint matches', () => {
+      const makeOgHtml = (title: string, desc: string) => `
+        <html>
+          <head>
+            <meta property="og:title" content="${title}" />
+            <meta property="og:description" content="${desc}" />
+          </head>
+        </html>
+      `;
+
+      expect(
+        extractHappyCowMetadataFromHtml(
+          makeOgHtml('Bohne - Berlin, Germany | HappyCow', 'Veganes Café in Berlin'),
+          'https://www.happycow.net/reviews/bohne-1'
+        ).category
+      ).toBe('Café');
+
+      expect(
+        extractHappyCowMetadataFromHtml(
+          makeOgHtml('Eiszeit - Hamburg, Germany | HappyCow', 'Veganes Eiscafé in Hamburg'),
+          'https://www.happycow.net/reviews/eiszeit-2'
+        ).category
+      ).toBe('Eiscafé');
+
+      expect(
+        extractHappyCowMetadataFromHtml(
+          makeOgHtml('VielSinn - Wismar, Germany | HappyCow', '100% vegan'),
+          'https://www.happycow.net/reviews/vielsinn-3'
+        ).category
+      ).toBeNull();
+    });
   });
 
   describe('fetchExternalPlacePreview', () => {
@@ -354,6 +387,81 @@ describe('placeLink', () => {
       expect(preview).toMatchObject({
         provider: 'happycow',
         name: 'Unknown Bistro Wismar',
+        lat: null,
+        lng: null,
+      });
+    });
+
+    it('falls back to slug + searchPlaces when server returns HTTP 403 without known WAF markers', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          status: 403,
+          url: 'https://www.happycow.net/reviews/vielsinn-wismar-341900',
+          headers: new Headers(),
+          text: () => Promise.resolve('<html><head><title>403 Forbidden</title></head></html>'),
+        })
+      );
+
+      vi.spyOn(placesModule, 'searchPlaces').mockResolvedValue([
+        {
+          name: 'VielSinn Gaststube',
+          formatted_address: 'Schatterau 16, 23966 Wismar, Deutschland',
+          address: 'Schatterau 16, 23966 Wismar, Deutschland',
+          lat: 53.8905474,
+          lng: 11.4681203,
+          category: 'Café',
+          osmKey: 'amenity',
+          osmValue: 'cafe',
+          city: 'Wismar',
+        },
+      ]);
+
+      const preview = await fetchExternalPlacePreview(
+        'https://www.happycow.net/reviews/vielsinn-wismar-341900'
+      );
+
+      expect(preview).toMatchObject({
+        provider: 'happycow',
+        name: 'VielSinn Gaststube',
+        category: 'Café',
+        lat: 53.8905474,
+        lng: 11.4681203,
+      });
+    });
+
+    it('rejects city-only venue matches and 3-char prefix false positives in geocode fallback', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network error')));
+      vi.spyOn(placesModule, 'searchPlaces').mockResolvedValue([
+        {
+          name: 'Wismarer Fischhaus',
+          formatted_address: 'Am Hafen 1, 23966 Wismar, Deutschland',
+          address: 'Am Hafen 1, 23966 Wismar, Deutschland',
+          lat: 53.895,
+          lng: 11.462,
+          osmKey: 'amenity',
+          osmValue: 'restaurant',
+          city: 'Wismar',
+        },
+        {
+          name: "Greta's Steakhouse",
+          formatted_address: 'Friedrichstr. 1, Berlin, Deutschland',
+          address: 'Friedrichstr. 1, Berlin, Deutschland',
+          lat: 52.52,
+          lng: 13.4,
+          osmKey: 'amenity',
+          osmValue: 'restaurant',
+          city: 'Berlin',
+        },
+      ]);
+
+      const preview = await fetchExternalPlacePreview(
+        'https://www.happycow.net/reviews/green-leaf-berlin-12345'
+      );
+
+      expect(preview).toMatchObject({
+        provider: 'happycow',
+        name: 'Green Leaf Berlin',
         lat: null,
         lng: null,
       });

@@ -1,11 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db, resolveExpenseBudgetId } from '../db/index.js';
 import { fetchPlacePreview, resolveLatLng, tilePreviewUrl } from '../utils/mapsLink.js';
-import {
-  isBookingLinkUrl,
-  fetchAccommodationPreview,
-  cleanBookingUrl,
-} from '../utils/bookingLink.js';
+import { isBookingLinkUrl, fetchAccommodationPreview } from '../utils/bookingLink.js';
 import {
   isExternalPlaceLinkUrl,
   fetchExternalPlacePreview,
@@ -411,7 +407,57 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     let previewProvider: PlaceLinkProviderId | null = null;
     let previewAttributes: PlaceAttribute[] = [];
 
-    if (maps_link && isBookingLinkUrl(maps_link)) {
+    if (maps_link && isExternalPlaceLinkUrl(maps_link)) {
+      const placePreview = await fetchExternalPlacePreview(maps_link);
+
+      if (placePreview) {
+        previewProvider = placePreview.provider;
+        previewAttributes = placePreview.attributes;
+
+        if (placePreview.name && !previewName) {
+          previewName = placePreview.name;
+        }
+
+        if (placePreview.imageUrl) {
+          previewImage = placePreview.imageUrl;
+          previewImages.push(placePreview.imageUrl);
+        }
+
+        for (const img of placePreview.images ?? []) {
+          if (!previewImages.includes(img)) {
+            previewImages.push(img);
+          }
+        }
+
+        if (placePreview.category && !previewCategory) {
+          previewCategory = placePreview.category;
+        }
+
+        if (placePreview.address) {
+          previewAddress = placePreview.address;
+        }
+
+        if (placePreview.city && !previewCity) {
+          previewCity = placePreview.city;
+        }
+
+        if (placePreview.lat != null && previewLat == null) {
+          previewLat = placePreview.lat;
+        }
+
+        if (placePreview.lng != null && previewLng == null) {
+          previewLng = placePreview.lng;
+        }
+
+        if (placePreview.contact) {
+          previewContact = placePreview.contact;
+        }
+
+        if (placePreview.sourceUrl) {
+          previewSourceUrl = placePreview.sourceUrl;
+        }
+      }
+    } else if (maps_link && isBookingLinkUrl(maps_link)) {
       const bookingPreview = await fetchAccommodationPreview(maps_link);
 
       if (bookingPreview) {
@@ -478,56 +524,6 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
         if (bookingPreview.sourceUrl) {
           previewSourceUrl = bookingPreview.sourceUrl;
-        }
-      }
-    } else if (maps_link && isExternalPlaceLinkUrl(maps_link)) {
-      const placePreview = await fetchExternalPlacePreview(maps_link);
-
-      if (placePreview) {
-        previewProvider = placePreview.provider;
-        previewAttributes = placePreview.attributes;
-
-        if (placePreview.name && !previewName) {
-          previewName = placePreview.name;
-        }
-
-        if (placePreview.imageUrl) {
-          previewImage = placePreview.imageUrl;
-          previewImages.push(placePreview.imageUrl);
-        }
-
-        for (const img of placePreview.images ?? []) {
-          if (!previewImages.includes(img)) {
-            previewImages.push(img);
-          }
-        }
-
-        if (placePreview.category && !previewCategory) {
-          previewCategory = placePreview.category;
-        }
-
-        if (placePreview.address) {
-          previewAddress = placePreview.address;
-        }
-
-        if (placePreview.city && !previewCity) {
-          previewCity = placePreview.city;
-        }
-
-        if (placePreview.lat != null && previewLat == null) {
-          previewLat = placePreview.lat;
-        }
-
-        if (placePreview.lng != null && previewLng == null) {
-          previewLng = placePreview.lng;
-        }
-
-        if (placePreview.contact) {
-          previewContact = placePreview.contact;
-        }
-
-        if (placePreview.sourceUrl) {
-          previewSourceUrl = placePreview.sourceUrl;
         }
       }
     } else if (maps_link) {
@@ -611,14 +607,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     }
 
     if ((lat == null || lng == null) && maps_link) {
-      if (isBookingLinkUrl(maps_link)) {
-        const accPreview = await fetchAccommodationPreview(maps_link);
-        lat = accPreview?.lat ?? undefined;
-        lng = accPreview?.lng ?? undefined;
-      } else if (isExternalPlaceLinkUrl(maps_link)) {
+      if (isExternalPlaceLinkUrl(maps_link)) {
         const placePreview = await fetchExternalPlacePreview(maps_link);
         lat = placePreview?.lat ?? undefined;
         lng = placePreview?.lng ?? undefined;
+      } else if (isBookingLinkUrl(maps_link)) {
+        const accPreview = await fetchAccommodationPreview(maps_link);
+        lat = accPreview?.lat ?? undefined;
+        lng = accPreview?.lng ?? undefined;
       }
 
       if (lat == null || lng == null) {
@@ -742,14 +738,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     }
 
     if ((lat == null || lng == null) && maps_link) {
-      if (isBookingLinkUrl(maps_link)) {
-        const accPreview = await fetchAccommodationPreview(maps_link);
-        lat = accPreview?.lat ?? undefined;
-        lng = accPreview?.lng ?? undefined;
-      } else if (isExternalPlaceLinkUrl(maps_link)) {
+      if (isExternalPlaceLinkUrl(maps_link)) {
         const placePreview = await fetchExternalPlacePreview(maps_link);
         lat = placePreview?.lat ?? undefined;
         lng = placePreview?.lng ?? undefined;
+      } else if (isBookingLinkUrl(maps_link)) {
+        const accPreview = await fetchAccommodationPreview(maps_link);
+        lat = accPreview?.lat ?? undefined;
+        lng = accPreview?.lng ?? undefined;
       }
 
       if (lat == null || lng == null) {
@@ -789,7 +785,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     let spotLink: string | null = existing.link ?? null;
 
     if (body.link !== undefined) {
-      spotLink = body.link?.trim() ? cleanBookingUrl(body.link.trim()) : null;
+      spotLink = body.link?.trim() ? cleanExternalUrl(body.link.trim()) : null;
     }
 
     let processedNote: string | null = null;
