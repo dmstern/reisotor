@@ -1,4 +1,12 @@
 import { getEffectiveSetting } from '../instanceSettings.js';
+import {
+  detectVeganIntent,
+  resetOverpassCooldown,
+  searchVeganPlaces,
+  type SpotVeganStatus,
+} from './veganPlaces.js';
+
+export { resetOverpassCooldown, type SpotVeganStatus };
 
 export interface PhotonFeatureProperties {
   osm_type?: string;
@@ -47,6 +55,7 @@ export interface PlaceSearchResult {
   country?: string;
   countryCode?: string;
   postcode?: string;
+  vegan?: SpotVeganStatus;
 }
 
 export interface SearchPlacesOptions {
@@ -56,6 +65,7 @@ export interface SearchPlacesOptions {
   limit?: number;
   offset?: number;
   lang?: string;
+  vegan?: boolean;
   onPhotonFallback?: (reason: string) => void;
 }
 
@@ -343,6 +353,7 @@ export interface BuildCacheKeyOptions {
   lng?: number;
   limit?: number;
   lang?: string;
+  vegan?: boolean;
 }
 
 const PHOTON_TIMEOUT_MS = 5000;
@@ -392,10 +403,11 @@ export function resetPhotonCooldown(): void {
 
 export function buildCacheKey(query: string, options?: BuildCacheKeyOptions): string {
   const COORD_KEY_PRECISION = 3;
-  const { lat, lng, limit = 5, lang = 'de' } = options ?? {};
+  const { lat, lng, limit = 5, lang = 'de', vegan } = options ?? {};
   const latStr = lat != null && Number.isFinite(lat) ? lat.toFixed(COORD_KEY_PRECISION) : '';
   const lngStr = lng != null && Number.isFinite(lng) ? lng.toFixed(COORD_KEY_PRECISION) : '';
-  return `${query.trim().toLowerCase()}|${latStr}|${lngStr}|${limit}|${lang}`;
+  const baseKey = `${query.trim().toLowerCase()}|${latStr}|${lngStr}|${limit}|${lang}`;
+  return vegan ? `${baseKey}|vegan:1` : baseKey;
 }
 
 export function getCachedPlaces(key: string): PlaceSearchResult[] | null {
@@ -434,6 +446,7 @@ export function setCachedPlaces(key: string, data: PlaceSearchResult[]): void {
 export function clearPlacesCache(): void {
   placesCache.clear();
   resetPhotonCooldown();
+  resetOverpassCooldown();
 }
 
 export const _clearPlacesCache = clearPlacesCache;
@@ -769,8 +782,13 @@ const CATEGORY_KEYWORDS: Record<
   // Ice Cream / Eiscafé
   eiscafé: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
   eiscafe: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  eiscafés: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  eiscafes: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
   eisdiele: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  eisdielen: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  eis: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
   gelateria: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  gelato: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
 
   // Books & Library
   bibliothek: { tags: [{ key: 'amenity', value: 'library' }], label: 'Bibliothek & Buchhandlung' },
@@ -1376,6 +1394,64 @@ async function runNominatimSearchFallback(
 }
 
 export async function searchPlacesWithMeta(
+  options: SearchPlacesOptions
+): Promise<PlaceSearchOutcome> {
+  const rawQ = options.q?.trim() ?? '';
+  const limit =
+    options.limit != null && Number.isFinite(options.limit)
+      ? Math.min(Math.max(Math.floor(options.limit), 1), 10)
+      : DEFAULT_SEARCH_LIMIT;
+  const lang = options.lang?.trim() || 'de';
+  const lat = options.lat != null && Number.isFinite(options.lat) ? options.lat : undefined;
+  const lng = options.lng != null && Number.isFinite(options.lng) ? options.lng : undefined;
+  const offset =
+    options.offset != null && Number.isFinite(options.offset)
+      ? Math.max(Math.floor(options.offset), 0)
+      : 0;
+
+  const veganIntent = detectVeganIntent(rawQ);
+  const isVeganMode = Boolean(options.vegan) || veganIntent.hasVeganKeyword;
+
+  if (isVeganMode) {
+    const veganCacheKey = buildCacheKey(`${veganIntent.queryWithoutVegan}|off:${offset}`, {
+      lat,
+      lng,
+      limit,
+      lang,
+      vegan: true,
+    });
+    const cachedVegan = getCachedPlaces(veganCacheKey);
+
+    if (cachedVegan) {
+      return { results: cachedVegan };
+    }
+
+    const veganOutcome = await searchVeganPlaces({
+      rawQuery: rawQ,
+      queryWithoutVegan: veganIntent.queryWithoutVegan,
+      lat,
+      lng,
+      limit,
+      offset,
+      lang,
+      geocodeSearch: (geoOpts) =>
+        searchStandardPlacesWithMeta({
+          ...geoOpts,
+          onPhotonFallback: options.onPhotonFallback,
+        }),
+    });
+
+    if (!veganOutcome.error) {
+      setCachedPlaces(veganCacheKey, veganOutcome.results);
+    }
+
+    return veganOutcome;
+  }
+
+  return searchStandardPlacesWithMeta(options);
+}
+
+async function searchStandardPlacesWithMeta(
   options: SearchPlacesOptions
 ): Promise<PlaceSearchOutcome> {
   const rawQ = options.q?.trim();

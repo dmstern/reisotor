@@ -61,6 +61,7 @@ interface SpotBody {
   amount?: number;
   paid_by_user_id?: number | null;
   link?: string | null;
+  vegan?: 'only' | 'yes' | null;
   dates?: SpotDateInput[];
   diary_ids?: number[];
   done?: boolean | number;
@@ -71,9 +72,35 @@ interface SpotRow {
   trip_id: number;
   lat: number | null;
   lng: number | null;
+  maps_link?: string | null;
   category: string | null;
   budget_expense_id: number | null;
   link?: string | null;
+  vegan?: string | null;
+}
+
+function normalizeSpotVegan(value: unknown): 'only' | 'yes' | null {
+  if (value === 'only' || value === 'yes') {
+    return value;
+  }
+
+  return null;
+}
+
+function deriveVeganFromAttributes(attributes?: PlaceAttribute[]): 'only' | 'yes' | null {
+  if (!attributes || attributes.length === 0) {
+    return null;
+  }
+
+  if (attributes.includes('vegan')) {
+    return 'only';
+  }
+
+  if (attributes.includes('veg_options') || attributes.includes('vegetarian')) {
+    return 'yes';
+  }
+
+  return null;
 }
 
 interface CommentBody {
@@ -184,7 +211,7 @@ const selectSpotsByTripStmt = db.prepare(
 );
 const selectSpotByIdStmt = db.prepare('SELECT * FROM spots WHERE id = ?');
 const selectSpotForUpdateStmt = db.prepare(
-  'SELECT id, trip_id, lat, lng, budget_expense_id, link FROM spots WHERE id = ?'
+  'SELECT id, trip_id, lat, lng, maps_link, budget_expense_id, link, vegan FROM spots WHERE id = ?'
 );
 const selectSpotTripIdStmt = db.prepare('SELECT id, trip_id FROM spots WHERE id = ?');
 const selectSpotForDeleteStmt = db.prepare(
@@ -582,6 +609,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       sourceUrl: previewSourceUrl,
       provider: previewProvider,
       attributes: previewAttributes,
+      vegan: deriveVeganFromAttributes(previewAttributes),
     };
   });
 
@@ -606,11 +634,13 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       associateUploadWithTrip(image_url.slice('/api/uploads/'.length), trip_id, req.session.userId);
     }
 
+    let resolvedExternalPreview: Awaited<ReturnType<typeof fetchExternalPlacePreview>> = null;
+
     if ((lat == null || lng == null) && maps_link) {
       if (isExternalPlaceLinkUrl(maps_link)) {
-        const placePreview = await fetchExternalPlacePreview(maps_link);
-        lat = placePreview?.lat ?? undefined;
-        lng = placePreview?.lng ?? undefined;
+        resolvedExternalPreview = await fetchExternalPlacePreview(maps_link);
+        lat = resolvedExternalPreview?.lat ?? undefined;
+        lng = resolvedExternalPreview?.lng ?? undefined;
       } else if (isBookingLinkUrl(maps_link)) {
         const accPreview = await fetchAccommodationPreview(maps_link);
         lat = accPreview?.lat ?? undefined;
@@ -646,14 +676,23 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       processedNote = isHtml ? sanitizeHtml(note) : note;
     }
 
+    let spotVegan: 'only' | 'yes' | null = null;
+
+    if (body.vegan !== undefined) {
+      spotVegan = normalizeSpotVegan(body.vegan);
+    } else if (maps_link && isExternalPlaceLinkUrl(maps_link)) {
+      const placePreview = resolvedExternalPreview ?? (await fetchExternalPlacePreview(maps_link));
+      spotVegan = deriveVeganFromAttributes(placePreview?.attributes);
+    }
+
     const result = db
       .prepare(
         `INSERT INTO spots (
            trip_id, title, image_url, category, note, note_format, maps_link, lat, lng, created_by, is_home,
            address, start_date, end_date, checkin, checkout, contact, amount, paid_by_user_id, budget_expense_id,
-           link
+           link, vegan
          )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         trip_id,
@@ -676,7 +715,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         body.amount ?? null,
         body.paid_by_user_id ?? null,
         budgetExpenseId,
-        spotLink
+        spotLink,
+        spotVegan
       );
     const createdSpotId = result.lastInsertRowid as number;
 
@@ -737,11 +777,13 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       );
     }
 
+    let resolvedExternalPreview: Awaited<ReturnType<typeof fetchExternalPlacePreview>> = null;
+
     if ((lat == null || lng == null) && maps_link) {
       if (isExternalPlaceLinkUrl(maps_link)) {
-        const placePreview = await fetchExternalPlacePreview(maps_link);
-        lat = placePreview?.lat ?? undefined;
-        lng = placePreview?.lng ?? undefined;
+        resolvedExternalPreview = await fetchExternalPlacePreview(maps_link);
+        lat = resolvedExternalPreview?.lat ?? undefined;
+        lng = resolvedExternalPreview?.lng ?? undefined;
       } else if (isBookingLinkUrl(maps_link)) {
         const accPreview = await fetchAccommodationPreview(maps_link);
         lat = accPreview?.lat ?? undefined;
@@ -794,10 +836,24 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       processedNote = isHtml ? sanitizeHtml(note) : note;
     }
 
+    let spotVegan: 'only' | 'yes' | null = normalizeSpotVegan(existing.vegan);
+
+    if (body.vegan !== undefined) {
+      spotVegan = normalizeSpotVegan(body.vegan);
+    } else if (
+      !spotVegan &&
+      maps_link &&
+      maps_link !== existing.maps_link &&
+      isExternalPlaceLinkUrl(maps_link)
+    ) {
+      const placePreview = resolvedExternalPreview ?? (await fetchExternalPlacePreview(maps_link));
+      spotVegan = deriveVeganFromAttributes(placePreview?.attributes);
+    }
+
     db.prepare(
       `UPDATE spots SET title = ?, image_url = ?, category = ?, note = ?, note_format = ?, maps_link = ?, lat = ?, lng = ?, is_home = ?,
          address = ?, start_date = ?, end_date = ?, checkin = ?, checkout = ?, contact = ?, amount = ?,
-         paid_by_user_id = ?, budget_expense_id = ?, link = ?
+         paid_by_user_id = ?, budget_expense_id = ?, link = ?, vegan = ?
        WHERE id = ?`
     ).run(
       title,
@@ -819,6 +875,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       body.paid_by_user_id ?? null,
       budgetExpenseId,
       spotLink,
+      spotVegan,
       req.params.id
     );
 

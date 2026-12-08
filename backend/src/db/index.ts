@@ -266,7 +266,8 @@ CREATE TABLE IF NOT EXISTS spots (
   lat REAL,
   lng REAL,
   created_by INTEGER REFERENCES users(id),
-  link TEXT
+  link TEXT,
+  vegan TEXT
 );
 
 -- Verknüpfung Tour<->Spot: welche Spots gehören zu welcher Tour, in welcher Reihenfolge (Batch 13:
@@ -2259,6 +2260,9 @@ try {
 // Ermöglicht das Hinterlegen und Aufrufen von Buchungs-Links (Booking, Airbnb, Trivago etc.)
 // sowie allgemeinen Ticket- und Webseiten-Links für alle Spot-Kategorien.
 ensureColumn('spots', 'link', 'TEXT');
+
+// Veganes Angebot eines Spots (#976): 'only' (rein vegan), 'yes' (gutes veganes Angebot) oder NULL.
+ensureColumn('spots', 'vegan', 'TEXT');
 
 // Direkte Kalender-Projektion (Issue #800):
 // 1. Touren (ideas) tragen ihr Datum direkt als Spalte ideas.date statt über Schatten-Termine.

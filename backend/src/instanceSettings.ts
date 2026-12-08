@@ -21,6 +21,8 @@ export interface AdminSettingsDto {
     photonApiUrl: string;
     nominatimApiUrl: string;
     nominatimEnabled: boolean;
+    overpassApiUrl: string;
+    overpassEnabled: boolean;
   };
   email: {
     smtpHost: string;
@@ -65,6 +67,8 @@ export interface UpdateAdminSettingsPayload {
     photonApiUrl?: string;
     nominatimApiUrl?: string;
     nominatimEnabled?: boolean;
+    overpassApiUrl?: string;
+    overpassEnabled?: boolean;
   };
   email?: {
     smtpHost?: string;
@@ -175,6 +179,8 @@ export function getAllAdminSettings(): AdminSettingsDto {
 
   const nominatimEnabled =
     getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') !== 'false';
+  const overpassEnabled =
+    getEffectiveSetting('overpass_enabled', 'OVERPASS_ENABLED', 'true') !== 'false';
 
   const DEFAULT_SMTP_PORT = 587;
   const SMTPS_PORT = 465;
@@ -228,6 +234,12 @@ export function getAllAdminSettings(): AdminSettingsDto {
         'https://nominatim.openstreetmap.org/search'
       ),
       nominatimEnabled,
+      overpassApiUrl: getEffectiveSetting(
+        'overpass_api_url',
+        'OVERPASS_API_URL',
+        'https://overpass-api.de/api/interpreter'
+      ),
+      overpassEnabled,
     },
     email: {
       smtpHost: getEffectiveSetting('smtp_host', 'SMTP_HOST', ''),
@@ -319,9 +331,14 @@ export function updateAdminSettings(payload: UpdateAdminSettingsPayload): AdminS
 
     setOrDelete('photon_api_url', payload.geo.photonApiUrl);
     setOrDelete('nominatim_api_url', payload.geo.nominatimApiUrl);
+    setOrDelete('overpass_api_url', payload.geo.overpassApiUrl);
 
     if (payload.geo.nominatimEnabled !== undefined) {
       setInstanceSetting('nominatim_enabled', payload.geo.nominatimEnabled ? 'true' : 'false');
+    }
+
+    if (payload.geo.overpassEnabled !== undefined) {
+      setInstanceSetting('overpass_enabled', payload.geo.overpassEnabled ? 'true' : 'false');
     }
   }
 

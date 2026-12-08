@@ -290,4 +290,51 @@ describe('GET /api/places/search route', () => {
       expect(res.headers['x-places-error']).toBe('photon:http_503;nominatim:http_503');
     });
   });
+
+  describe('GET /api/places/search?vegan=true (#976)', () => {
+    it('allows empty q when vegan=true and coordinates are given, but rejects without coordinates', async () => {
+      const missingCoordsRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?vegan=true',
+        headers: { cookie },
+      });
+      expect(missingCoordsRes.statusCode).toBe(400);
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                elements: [
+                  {
+                    type: 'node',
+                    id: 901,
+                    lat: 53.891,
+                    lon: 11.462,
+                    tags: {
+                      name: 'VielSinn',
+                      amenity: 'cafe',
+                      'diet:vegan': 'only',
+                    },
+                  },
+                ],
+              }),
+          })
+        )
+      );
+
+      const okRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?vegan=true&lat=53.89&lng=11.46',
+        headers: { cookie },
+      });
+      expect(okRes.statusCode).toBe(200);
+      const data = okRes.json();
+      expect(data).toHaveLength(1);
+      expect(data[0].name).toBe('VielSinn');
+      expect(data[0].vegan).toBe('only');
+    });
+  });
 });
