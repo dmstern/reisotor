@@ -1334,4 +1334,27 @@ describe('Budget-Quickstart budget_mode Migration (#931)', () => {
     };
     expect(row).toEqual({ id: 1, budget_mode: 'shared' });
   });
+
+  it('ergänzt spots.vegan additiv mit Default NULL für bestehende Spots (#976)', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'reisotor-migration-test-976-'));
+    dbPath = path.join(dir, 'legacy.sqlite');
+
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE trips (id INTEGER PRIMARY KEY, name TEXT NOT NULL, start_date TEXT, end_date TEXT);
+      CREATE TABLE spots (id INTEGER PRIMARY KEY, trip_id INTEGER, title TEXT NOT NULL, deleted_at TEXT);
+      INSERT INTO trips (id, name, start_date, end_date) VALUES (1, 'Alturlaub', '2026-07-01', '2026-07-10');
+      INSERT INTO spots (id, trip_id, title) VALUES (1, 1, 'Alt-Spot');
+    `);
+    legacy.close();
+
+    process.env.DB_PATH = dbPath;
+    const { db } = await import('../../src/db/index.js');
+
+    const row = db.prepare('SELECT id, vegan FROM spots WHERE id = 1').get() as {
+      id: number;
+      vegan: string | null;
+    };
+    expect(row).toEqual({ id: 1, vegan: null });
+  });
 });

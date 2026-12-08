@@ -10,6 +10,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
       limit?: string | number;
       offset?: string | number;
       lang?: string;
+      vegan?: boolean | string;
     };
   }>(
     '/places/search',
@@ -24,20 +25,24 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
             limit: { type: 'number' },
             offset: { type: 'number' },
             lang: { type: 'string' },
+            vegan: { type: 'boolean' },
           },
         },
       },
     },
     async (req, reply) => {
       const rawQ = req.query.q;
+      const query = typeof rawQ === 'string' ? rawQ.trim() : '';
+      const vegan = req.query.vegan === true || req.query.vegan === 'true';
+      const rawLat = req.query.lat != null ? Number(req.query.lat) : undefined;
+      const rawLng = req.query.lng != null ? Number(req.query.lng) : undefined;
+      const lat = rawLat != null && Number.isFinite(rawLat) ? rawLat : undefined;
+      const lng = rawLng != null && Number.isFinite(rawLng) ? rawLng : undefined;
 
-      if (!rawQ || typeof rawQ !== 'string' || !rawQ.trim()) {
+      if (!query && !(vegan && lat !== undefined && lng !== undefined)) {
         return reply.code(400).send({ error: 'Suchbegriff erforderlich' });
       }
 
-      const query = rawQ.trim();
-      const rawLat = req.query.lat != null ? Number(req.query.lat) : undefined;
-      const rawLng = req.query.lng != null ? Number(req.query.lng) : undefined;
       let limit = req.query.limit != null ? Number(req.query.limit) : 10;
 
       if (!Number.isFinite(limit) || limit < 1) {
@@ -58,9 +63,6 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
         offset = 100;
       }
 
-      const lat = rawLat != null && Number.isFinite(rawLat) ? rawLat : undefined;
-      const lng = rawLng != null && Number.isFinite(rawLng) ? rawLng : undefined;
-
       const outcome = await searchPlacesWithMeta({
         q: query,
         lat,
@@ -68,6 +70,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
         limit,
         offset,
         lang: req.query.lang,
+        vegan,
         onPhotonFallback: (reason) => {
           req.log.warn({ reason }, 'Photon place search failed, falling back to Nominatim');
         },

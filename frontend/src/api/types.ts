@@ -68,6 +68,8 @@ export interface AdminSettings {
     photonApiUrl: string;
     nominatimApiUrl: string;
     nominatimEnabled: boolean;
+    overpassApiUrl?: string;
+    overpassEnabled?: boolean;
   };
   email: {
     smtpHost: string;
@@ -195,6 +197,9 @@ export interface LegalServicesConfig {
   nominatimEnabled: boolean;
   nominatimUrl: string;
   isCustomNominatim: boolean;
+  overpassEnabled?: boolean;
+  overpassUrl?: string;
+  isCustomOverpass?: boolean;
   orsConfigured: boolean;
   githubFeedbackConfigured: boolean;
   feedbackRelayEnabled?: boolean;
@@ -227,6 +232,9 @@ export const DEFAULT_LEGAL_CONFIG: LegalConfig = {
     nominatimEnabled: true,
     nominatimUrl: 'https://nominatim.openstreetmap.org/search',
     isCustomNominatim: false,
+    overpassEnabled: true,
+    overpassUrl: 'https://overpass-api.de/api/interpreter',
+    isCustomOverpass: false,
     orsConfigured: false,
     githubFeedbackConfigured: false,
     feedbackRelayEnabled: true,
@@ -255,6 +263,9 @@ export const DEMO_LEGAL_CONFIG: LegalConfig = {
     nominatimEnabled: true,
     nominatimUrl: 'https://nominatim.openstreetmap.org/search',
     isCustomNominatim: false,
+    overpassEnabled: true,
+    overpassUrl: 'https://overpass-api.de/api/interpreter',
+    isCustomOverpass: false,
     orsConfigured: false,
     githubFeedbackConfigured: true,
     feedbackRelayEnabled: false,
@@ -528,6 +539,8 @@ export interface SpotDateEntry {
   created_at?: string;
 }
 
+export type SpotVeganStatus = 'only' | 'yes';
+
 export interface Spot {
   id: number;
   trip_id: number;
@@ -557,6 +570,8 @@ export interface Spot {
   paid_by_user_id: number | null;
   budget_expense_id: number | null;
   link?: string | null;
+  /** Veganes Angebot (#976): 'only' = Rein vegan, 'yes' = Vegane Optionen, null = keine Angabe. */
+  vegan?: SpotVeganStatus | null;
   /** Direkte Besuchstage des Spots (#800: Tabelle spot_dates). */
   dates?: SpotDateEntry[];
   /** Unabhängig von Besuchstagen: explizit als tatsächlich besucht markiert (#800). */

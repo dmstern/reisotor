@@ -724,6 +724,18 @@ const isFeedbackActive = computed(() =>
                 </template>
                 als Fallback abgefragt.
               </template>
+              <template v-if="services.overpassEnabled !== false">
+                Bei einer expliziten Suche nach Orten mit veganem Angebot wird ergänzend die
+                <template v-if="services.isCustomOverpass">
+                  eigene Overpass-Instanz (<code>{{ services.overpassUrl }}</code
+                  >)
+                </template>
+                <template v-else>
+                  <em>OpenStreetMap Overpass API</em> (<code>overpass-api.de</code>)
+                </template>
+                rein serverseitig nach passenden OpenStreetMap-Merkmalen (<code>diet:vegan</code>)
+                abgefragt, ohne dass deine Browser-IP übermittelt wird.
+              </template>
             </li>
             <li>
               <strong>Hinweis zu Adressdaten &amp; Heimatorten:</strong> Wenn du deine private

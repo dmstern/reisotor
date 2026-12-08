@@ -696,4 +696,69 @@ describe('spots route coordinate preservation', () => {
       expect(restoredExpense.category).toBe('Aktivitäten & Ausflüge');
     });
   });
+
+  describe('spots vegan field persistence (#976)', () => {
+    it('persists vegan status on create and preserves or updates it on edit', async () => {
+      const createRes = await app.inject({
+        method: 'POST',
+        url: '/api/spots',
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'VielSinn Wismar',
+          category: 'Café',
+          lat: 53.89,
+          lng: 11.46,
+          vegan: 'only',
+        },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const created = createRes.json();
+      expect(created.vegan).toBe('only');
+
+      // PUT without vegan preserves existing value
+      const keepRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'VielSinn Café',
+          category: 'Café',
+        },
+      });
+      expect(keepRes.statusCode).toBe(200);
+      expect(keepRes.json().vegan).toBe('only');
+
+      // PUT with vegan='yes' updates it
+      const updateRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'VielSinn Café',
+          category: 'Café',
+          vegan: 'yes',
+        },
+      });
+      expect(updateRes.statusCode).toBe(200);
+      expect(updateRes.json().vegan).toBe('yes');
+
+      // PUT with vegan=null clears it
+      const clearRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'VielSinn Café',
+          category: 'Café',
+          vegan: null,
+        },
+      });
+      expect(clearRes.statusCode).toBe(200);
+      expect(clearRes.json().vegan).toBeNull();
+    });
+  });
 });

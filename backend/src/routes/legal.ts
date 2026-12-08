@@ -19,6 +19,9 @@ export interface LegalServicesConfig {
   nominatimEnabled: boolean;
   nominatimUrl: string;
   isCustomNominatim: boolean;
+  overpassEnabled: boolean;
+  overpassUrl: string;
+  isCustomOverpass: boolean;
   orsConfigured: boolean;
   githubFeedbackConfigured: boolean;
   feedbackRelayEnabled: boolean;
@@ -69,6 +72,17 @@ export function getLegalConfig(): LegalConfig {
   const isCustomNominatim = Boolean(
     getEffectiveSetting('nominatim_api_url', 'NOMINATIM_API_URL').trim()
   );
+  const overpassEnabled =
+    getEffectiveSetting('overpass_enabled', 'OVERPASS_ENABLED', 'true') !== 'false';
+  const overpassUrl =
+    getEffectiveSetting(
+      'overpass_api_url',
+      'OVERPASS_API_URL',
+      'https://overpass-api.de/api/interpreter'
+    ).trim() || 'https://overpass-api.de/api/interpreter';
+  const isCustomOverpass = Boolean(
+    getEffectiveSetting('overpass_api_url', 'OVERPASS_API_URL').trim()
+  );
   const orsConfigured = Boolean(getEffectiveSetting('ors_api_key', 'ORS_API_KEY').trim());
   const githubFeedbackConfigured = Boolean(
     getEffectiveSetting('github_token', 'GITHUB_TOKEN').trim()
@@ -98,6 +112,9 @@ export function getLegalConfig(): LegalConfig {
       nominatimEnabled,
       nominatimUrl,
       isCustomNominatim,
+      overpassEnabled,
+      overpassUrl,
+      isCustomOverpass,
       orsConfigured,
       githubFeedbackConfigured,
       feedbackRelayEnabled,
