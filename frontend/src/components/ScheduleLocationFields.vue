@@ -1015,6 +1015,46 @@ onBeforeUnmount(() => {
                     <span>Orte werden gesucht…</span>
                   </li>
                   <li
+                    v-else-if="
+                      !search.isSearching.value &&
+                      search.results.value.length === 0 &&
+                      search.searchError.value
+                    "
+                    class="schedule-dropdown-status schedule-dropdown-error"
+                    role="alert"
+                    data-testid="schedule-location-search-error"
+                  >
+                    <AppIcon
+                      :icon="ACTION_ICONS.warning"
+                      :size="16"
+                      group="actions"
+                      aria-hidden="true"
+                      class="schedule-dropdown-error-icon"
+                    />
+                    <div class="schedule-dropdown-error-content">
+                      <span class="schedule-dropdown-error-title"
+                        >Ortssuche momentan nicht erreichbar</span
+                      >
+                      <span class="schedule-dropdown-error-desc">
+                        Die Kartendienste antworten derzeit nicht. Du kannst einen eigenen Ort
+                        eingeben oder das Problem melden.
+                      </span>
+                      <div class="schedule-dropdown-error-actions">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          type="button"
+                          :icon="ACTION_ICONS.comment"
+                          data-testid="schedule-location-search-report-error-btn"
+                          @mousedown.prevent
+                          @click="search.reportSearchError"
+                        >
+                          Fehler melden
+                        </Button>
+                      </div>
+                    </div>
+                  </li>
+                  <li
                     v-else-if="!search.isSearching.value && search.results.value.length === 0"
                     class="schedule-dropdown-status"
                     role="status"
@@ -1745,6 +1785,37 @@ onBeforeUnmount(() => {
   padding: var(--space-sm) var(--space-md);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+.schedule-dropdown-error {
+  align-items: flex-start;
+}
+
+.schedule-dropdown-error-icon {
+  margin-top: var(--space-2xs);
+  color: var(--color-danger);
+  flex-shrink: 0;
+}
+
+.schedule-dropdown-error-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.schedule-dropdown-error-title {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.schedule-dropdown-error-desc {
+  line-height: var(--line-height-snug);
+}
+
+.schedule-dropdown-error-actions {
+  margin-top: var(--space-xs);
+  display: flex;
 }
 
 .schedule-dropdown-load-more {

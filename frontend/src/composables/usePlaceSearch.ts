@@ -1,5 +1,9 @@
 import { getCurrentInstance, onUnmounted, ref, watch, type Ref } from 'vue';
 import { classifyLocationInput } from '../utils/locationInputClassifier';
+import { createCapturedError, useErrorNotifier, type CapturedError } from './useErrorNotifier';
+
+const HTTP_STATUS_UNAUTHORIZED = 401;
+const HTTP_STATUS_SERVICE_UNAVAILABLE = 503;
 
 export interface PlaceSearchResult {
   id?: string;
@@ -39,9 +43,26 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   const selectedPlace = ref<PlaceSearchResult | null>(null);
   const shortlinkDetected = ref(false);
   const bookingLinkDetected = ref(false);
+  const searchError = ref<CapturedError | null>(null);
+
+  const { notifyError, openErrorFeedback } = useErrorNotifier();
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let activeAbortController: AbortController | null = null;
+  let latestSearchRequestId = 0;
+
+  function handleSearchFailure(err: unknown, path: string, status?: number) {
+    const errorOpts = {
+      kind: 'api' as const,
+      method: 'GET',
+      path,
+      status,
+      context: 'Ortssuche',
+      summaryOverride: 'Ortssuche momentan nicht erreichbar',
+    };
+    const captured = notifyError(err, errorOpts) ?? createCapturedError(err, errorOpts);
+    searchError.value = captured;
+  }
 
   // Initialisiere Textfeld mit übergebenem Link oder Adresse nur, wenn noch kein Standort gesetzt ist
   if (options.mapsLink) {
@@ -80,6 +101,8 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   }
 
   function cancelDebounceAndInFlight() {
+    latestSearchRequestId++;
+
     if (debounceTimer) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
@@ -95,6 +118,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     inputText.value = val;
     shortlinkDetected.value = false;
     bookingLinkDetected.value = false;
+    searchError.value = null;
 
     cancelDebounceAndInFlight();
 
@@ -159,40 +183,86 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     isSearching.value = true;
     hasMore.value = false;
     activeIndex.value = -1;
+    const requestId = latestSearchRequestId;
 
     const runSearch = async () => {
+      const bias = options.proximityBias?.value ?? options.center?.value;
+      let url = `/api/places/search?q=${encodeURIComponent(trimmed)}&limit=10`;
+
+      if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
+        url += `&lat=${bias.lat}&lng=${bias.lng}`;
+      }
+
       try {
-        activeAbortController = new AbortController();
-        const bias = options.proximityBias?.value ?? options.center?.value;
-        let url = `/api/places/search?q=${encodeURIComponent(trimmed)}&limit=10`;
+        const controller = new AbortController();
+        activeAbortController = controller;
+        const res = await fetch(url, { signal: controller.signal });
 
-        if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
-          url += `&lat=${bias.lat}&lng=${bias.lng}`;
-        }
-
-        const res = await fetch(url, { signal: activeAbortController.signal });
-
-        if (!res.ok) {
-          results.value = [];
-          hasMore.value = false;
-          isOpen.value = true;
+        if (requestId !== latestSearchRequestId) {
           return;
         }
 
+        if (!res.ok) {
+          if (res.status === HTTP_STATUS_UNAUTHORIZED) {
+            results.value = [];
+            hasMore.value = false;
+            isOpen.value = false;
+            searchError.value = null;
+            return;
+          }
+
+          results.value = [];
+          hasMore.value = false;
+          isOpen.value = true;
+          handleSearchFailure(
+            new Error(`Ortssuche fehlgeschlagen (HTTP ${res.status})`),
+            url,
+            res.status
+          );
+          return;
+        }
+
+        const upstreamError = res.headers?.get?.('X-Places-Error') ?? null;
         const data = (await res.json()) as PlaceSearchResult[];
+
+        if (requestId !== latestSearchRequestId) {
+          return;
+        }
+
         const list = Array.isArray(data) ? data : [];
+
+        if (upstreamError && list.length === 0) {
+          results.value = [];
+          hasMore.value = false;
+          isOpen.value = true;
+          handleSearchFailure(
+            new Error(`Suchdienste nicht erreichbar (${upstreamError})`),
+            url,
+            HTTP_STATUS_SERVICE_UNAVAILABLE
+          );
+          return;
+        }
+
+        searchError.value = null;
         results.value = list;
         hasMore.value = list.length >= 10;
         isOpen.value = true;
       } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
+        if (
+          requestId !== latestSearchRequestId ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
           return;
         }
 
         results.value = [];
         hasMore.value = false;
+        isOpen.value = true;
+        handleSearchFailure(err, url);
       } finally {
-        isSearching.value = false;
+        if (requestId === latestSearchRequestId) {
+          isSearching.value = false;
+        }
       }
     };
 
@@ -290,6 +360,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     isLoadingMore.value = false;
     results.value = [];
     activeIndex.value = -1;
+    searchError.value = null;
     options.onSelectPlace?.(place);
   }
 
@@ -302,6 +373,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     activeIndex.value = -1;
     shortlinkDetected.value = false;
     bookingLinkDetected.value = false;
+    searchError.value = null;
     cancelDebounceAndInFlight();
     inputText.value = '';
   }
@@ -348,8 +420,17 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   }
 
   function onFocus() {
-    if (results.value.length > 0 && inputText.value.trim().length >= 2) {
+    if (
+      (results.value.length > 0 || searchError.value !== null) &&
+      inputText.value.trim().length >= 2
+    ) {
       isOpen.value = true;
+    }
+  }
+
+  function reportSearchError() {
+    if (searchError.value) {
+      openErrorFeedback(searchError.value);
     }
   }
 
@@ -370,11 +451,13 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     selectedPlace,
     shortlinkDetected,
     bookingLinkDetected,
+    searchError,
     handleInput,
     loadMore,
     selectPlace,
     resetSearch,
     clearSearch,
+    reportSearchError,
     onKeydown,
     onBlur,
     onFocus,

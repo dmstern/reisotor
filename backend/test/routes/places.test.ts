@@ -121,7 +121,7 @@ describe('GET /api/places/search route', () => {
     expect(place.id).toBe('N123456');
   });
 
-  it('returns empty array 200 instead of 500 when upstream Photon service fails', async () => {
+  it('returns empty array 200 with X-Places-Error header when all upstream services fail, and omits header when fallback succeeds', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() =>
@@ -133,14 +133,57 @@ describe('GET /api/places/search route', () => {
       )
     );
 
-    const res = await app.inject({
+    const totalOutageRes = await app.inject({
       method: 'GET',
       url: '/api/places/search?q=CrashTest',
       headers: { cookie },
     });
 
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
+    expect(totalOutageRes.statusCode).toBe(200);
+    expect(totalOutageRes.json()).toEqual([]);
+    expect(totalOutageRes.headers['x-places-error']).toBe('photon:http_503;nominatim:http_503');
+
+    clearPlacesCache();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('nominatim')) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve([
+                {
+                  place_id: 1,
+                  osm_type: 'relation',
+                  osm_id: 62599,
+                  lat: '53.8909832',
+                  lon: '11.4647932',
+                  name: 'Wismar',
+                  display_name: 'Wismar, Deutschland',
+                },
+              ]),
+          });
+        }
+
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+        });
+      })
+    );
+
+    const fallbackRes = await app.inject({
+      method: 'GET',
+      url: '/api/places/search?q=Wismar',
+      headers: { cookie },
+    });
+
+    expect(fallbackRes.statusCode).toBe(200);
+    expect(fallbackRes.headers['x-places-error']).toBeUndefined();
+    expect(fallbackRes.json()).toHaveLength(1);
+    expect(fallbackRes.json()[0].name).toBe('Wismar');
   });
 
   it('clamps limit to maximum of 10', async () => {
@@ -222,6 +265,29 @@ describe('GET /api/places/search route', () => {
       const data = res.json();
       expect(data.name).toBe('Quadriga mit Victoria');
       expect(data.formatted_address).toBe('Platz des 18. März, 10117 Berlin, Deutschland');
+    });
+
+    it('sets X-Places-Error header and returns null when all reverse geocoding services fail', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve({
+            ok: false,
+            status: 503,
+            statusText: 'Service Unavailable',
+          })
+        )
+      );
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/places/reverse?lat=53.89&lng=11.46',
+        headers: { cookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toBeNull();
+      expect(res.headers['x-places-error']).toBe('photon:http_503;nominatim:http_503');
     });
   });
 });

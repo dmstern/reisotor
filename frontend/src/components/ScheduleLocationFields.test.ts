@@ -6,6 +6,7 @@ import ScheduleLocationFields from './ScheduleLocationFields.vue';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
 import { useTripStore } from '../stores/trip';
+import { useErrorNotifier } from '../composables/useErrorNotifier';
 import type { Excursion, Spot, Trip } from '../api/types';
 
 vi.mock('../api/client', () => ({
@@ -32,9 +33,11 @@ describe('ScheduleLocationFields', () => {
   beforeEach(() => {
     vi.stubGlobal('EventSource', MockEventSource);
     vi.useFakeTimers();
+    useErrorNotifier().clearErrors();
   });
 
   afterEach(() => {
+    useErrorNotifier().clearErrors();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
@@ -386,6 +389,45 @@ describe('ScheduleLocationFields', () => {
     expect(mapToggleBtn?.getAttribute('aria-expanded')).toBe('true');
     expect(accordion?.classList.contains('is-expanded')).toBe(true);
 
+    cleanUp();
+  });
+
+  it('zeigt bei komplettem Suchausfall den Fehlerhinweis statt leerer Trefferliste und öffnet Feedback', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'X-Places-Error': 'photon:timeout;nominatim:http_503' }),
+        json: async () => [],
+      })
+    );
+
+    const { container, cleanUp } = await mountFields();
+    await nextTick();
+
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement;
+    input.dispatchEvent(new FocusEvent('focus'));
+    input.value = 'Wismar';
+    input.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    await vi.advanceTimersByTimeAsync(350);
+    await nextTick();
+
+    const errorEl = container.querySelector('[data-testid="schedule-location-search-error"]');
+    expect(errorEl).not.toBeNull();
+    expect(errorEl?.textContent).toContain('Ortssuche momentan nicht erreichbar');
+    expect(container.textContent).not.toContain('Keine Online-Treffer gefunden');
+
+    const reportBtn = container.querySelector(
+      '[data-testid="schedule-location-search-report-error-btn"]'
+    ) as HTMLButtonElement;
+    expect(reportBtn).not.toBeNull();
+    reportBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    reportBtn.click();
+    await nextTick();
+
+    expect(useErrorNotifier().isFeedbackModalOpen.value).toBe(true);
     cleanUp();
   });
 });

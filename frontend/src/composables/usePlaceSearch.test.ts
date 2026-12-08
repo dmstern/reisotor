@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import { usePlaceSearch, type PlaceSearchResult } from './usePlaceSearch';
+import { useErrorNotifier } from './useErrorNotifier';
 
 describe('usePlaceSearch', () => {
   beforeEach(() => {
+    setActivePinia(createPinia());
     vi.useFakeTimers();
+    useErrorNotifier().clearErrors();
   });
 
   afterEach(() => {
+    useErrorNotifier().clearErrors();
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -198,5 +203,134 @@ describe('usePlaceSearch', () => {
     expect(requestedUrls[1]).toContain('/api/places/search?q=cafe%20berlin&limit=10&offset=10');
     expect(search.results.value.length).toBe(15);
     expect(search.hasMore.value).toBe(false); // second batch had 5 (<10)
+  });
+
+  it('keeps isSearching true when an earlier in-flight request is aborted by a newer query', async () => {
+    let resolveFirstFetch: ((value: Response) => void) | null = null;
+    let callCount = 0;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        callCount++;
+
+        if (callCount === 1) {
+          return new Promise<Response>((resolve, reject) => {
+            resolveFirstFetch = resolve;
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'));
+            });
+          });
+        }
+
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { name: 'Wismar', formatted_address: 'Wismar, Deutschland', lat: 53.89, lng: 11.46 },
+          ],
+        } as unknown as Response);
+      })
+    );
+
+    const search = usePlaceSearch();
+    search.handleInput('wis', true);
+    expect(search.isSearching.value).toBe(true);
+
+    // User continues typing while the first request is still in-flight
+    search.handleInput('wismar');
+    expect(search.isSearching.value).toBe(true);
+
+    // Flush microtasks for aborted first fetch's catch/finally
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.isSearching.value).toBe(true);
+    expect(resolveFirstFetch).not.toBeNull();
+
+    // Advance debounce for second query and finish
+    await vi.advanceTimersByTimeAsync(300);
+    expect(search.isSearching.value).toBe(false);
+    expect(search.results.value).toHaveLength(1);
+    expect(search.results.value[0].name).toBe('Wismar');
+  });
+
+  it('captures X-Places-Error outage, notifies useErrorNotifier, and opens feedback on reportSearchError', async () => {
+    const { recentErrors, isFeedbackModalOpen } = useErrorNotifier();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'X-Places-Error': 'photon:timeout;nominatim:http_503' }),
+        json: async () => [],
+      })
+    );
+
+    const search = usePlaceSearch();
+    search.handleInput('Wismar', true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(search.results.value).toEqual([]);
+    expect(search.isOpen.value).toBe(true);
+    expect(search.searchError.value).not.toBeNull();
+    expect(search.searchError.value?.summary).toBe('Ortssuche momentan nicht erreichbar');
+    expect(recentErrors.value.length).toBeGreaterThanOrEqual(1);
+
+    search.reportSearchError();
+    expect(isFeedbackModalOpen.value).toBe(true);
+  });
+
+  it('captures HTTP 500 or network failure, opens dropdown, and clears error on subsequent success', async () => {
+    let shouldFail = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => {
+        if (shouldFail) {
+          return Promise.reject(new Error('Network down'));
+        }
+
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers(),
+          json: async () => [
+            { name: 'Wismar', formatted_address: 'Wismar, Deutschland', lat: 53.89, lng: 11.46 },
+          ],
+        });
+      })
+    );
+
+    const search = usePlaceSearch();
+    search.handleInput('Wismar', true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(search.searchError.value).not.toBeNull();
+    expect(search.isOpen.value).toBe(true);
+
+    shouldFail = false;
+    search.handleInput('Wismar', true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(search.searchError.value).toBeNull();
+    expect(search.results.value).toHaveLength(1);
+  });
+
+  it('ignores HTTP 401 without setting searchError or notifying useErrorNotifier', async () => {
+    const { recentErrors } = useErrorNotifier();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+      })
+    );
+
+    const search = usePlaceSearch();
+    search.handleInput('Wismar', true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(search.results.value).toEqual([]);
+    expect(search.isOpen.value).toBe(false);
+    expect(search.searchError.value).toBeNull();
+    expect(recentErrors.value).toEqual([]);
   });
 });

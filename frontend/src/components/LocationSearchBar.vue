@@ -9,6 +9,7 @@ import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import InfoPopover from './primitives/InfoPopover.vue';
 import CategoryChip from './CategoryChip.vue';
 import type { PlaceSearchResult } from '../composables/usePlaceSearch';
+import type { CapturedError } from '../composables/useErrorNotifier';
 import { useAnimatedPlaceholder } from '../composables/useAnimatedPlaceholder';
 
 const props = defineProps<{
@@ -22,6 +23,7 @@ const props = defineProps<{
   isDetailsVisible: boolean;
   hasMore?: boolean;
   isLoadingMore?: boolean;
+  searchError?: CapturedError | null;
 }>();
 
 const emit = defineEmits<{
@@ -32,6 +34,7 @@ const emit = defineEmits<{
   (e: 'blur', event: FocusEvent): void;
   (e: 'openManualDetails'): void;
   (e: 'loadMore'): void;
+  (e: 'reportError'): void;
 }>();
 
 const isFocused = ref(false);
@@ -158,14 +161,52 @@ function onDropdownScroll(e: Event) {
       <!-- Autocomplete Dropdown List (außerhalb von .location-search-wrap, damit backdrop-filter nicht durch den Eltern-Backdrop-Root blockiert wird) -->
       <Transition name="dropdown-unfold">
         <ul
-          v-if="isOpen && (results.length > 0 || (!isSearching && modelValue.trim().length >= 2))"
+          v-if="
+            isOpen &&
+            (results.length > 0 ||
+              (!isSearching && (Boolean(searchError) || modelValue.trim().length >= 2)))
+          "
           class="location-dropdown options"
           role="listbox"
           aria-label="Suchergebnisse"
           @scroll="onDropdownScroll"
         >
           <li
-            v-if="!isSearching && results.length === 0"
+            v-if="!isSearching && results.length === 0 && searchError"
+            role="alert"
+            class="location-result-empty location-result-error"
+            data-testid="location-search-error"
+          >
+            <AppIcon
+              :icon="ACTION_ICONS.warning"
+              :size="16"
+              group="actions"
+              aria-hidden="true"
+              class="item-icon item-icon-error"
+            />
+            <div class="location-empty-content">
+              <span class="empty-title">Ortssuche momentan nicht erreichbar</span>
+              <span class="empty-desc">
+                Die Kartendienste antworten derzeit nicht. Du kannst die Details manuell ausfüllen,
+                direkt auf die Karte tippen oder das Problem melden.
+              </span>
+              <div class="location-error-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  type="button"
+                  :icon="ACTION_ICONS.comment"
+                  data-testid="location-search-report-error-btn"
+                  @mousedown.prevent
+                  @click="emit('reportError')"
+                >
+                  Fehler melden
+                </Button>
+              </div>
+            </div>
+          </li>
+          <li
+            v-else-if="!isSearching && results.length === 0"
             role="status"
             class="location-result-empty"
           >
@@ -588,6 +629,15 @@ function onDropdownScroll(e: Event) {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   line-height: var(--line-height-snug);
+}
+
+.item-icon-error {
+  color: var(--color-danger);
+}
+
+.location-error-actions {
+  margin-top: var(--space-1);
+  display: flex;
 }
 
 .location-load-more {
