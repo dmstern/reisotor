@@ -216,7 +216,7 @@ function handleMainClick(e: MouseEvent) {
     </div>
 
     <template #actions>
-      <EditButton size="sm" @click="emit('edit', item)" />
+      <EditButton size="md" shape="squircle" variant="ghost" @click="emit('edit', item)" />
     </template>
   </CheckableListItem>
 </template>
@@ -239,7 +239,7 @@ function handleMainClick(e: MouseEvent) {
   gap: var(--space-2);
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 24px;
+  min-height: var(--control-height-sm, 36px);
   cursor: pointer;
   user-select: none;
 }

@@ -107,7 +107,9 @@ function categoryIcon(row: CategoryBreakdownRow) {
         </div>
         <div class="pot-actions">
           <EditButton
-            small
+            size="md"
+            shape="squircle"
+            variant="ghost"
             :icon="ACTION_ICONS.moneybagEdit"
             aria-label="Budget bearbeiten"
             @click="emit('edit', budget)"

@@ -44,7 +44,9 @@ const store = useBudgetStore();
       </span>
       <div class="row-actions">
         <EditButton
-          small
+          size="md"
+          shape="squircle"
+          variant="ghost"
           :icon="ACTION_ICONS.cashEdit"
           aria-label="Überweisung bearbeiten"
           @click="emit('edit', t)"

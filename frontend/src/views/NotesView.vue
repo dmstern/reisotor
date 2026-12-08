@@ -474,7 +474,7 @@ async function remove(id: number) {
             <DraftBadge v-if="note.is_draft" />
             <PendingSyncBadge v-if="note._pending" />
             <div class="note-actions">
-              <EditButton small @click="startEdit(note)" />
+              <EditButton size="md" shape="squircle" variant="ghost" @click="startEdit(note)" />
             </div>
           </div>
           <RichTextDisplay
@@ -652,7 +652,7 @@ async function remove(id: number) {
 .note-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-sm);
 }
 

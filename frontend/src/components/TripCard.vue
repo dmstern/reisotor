@@ -162,7 +162,7 @@ function onCardClick(event: MouseEvent) {
         <div class="card-header-actions">
           <Badge v-if="active" variant="primary" size="sm">Aktiv</Badge>
           <EditButton
-            size="sm"
+            size="md"
             shape="squircle"
             variant="ghost"
             class="trip-edit-btn"
@@ -335,7 +335,7 @@ function onCardClick(event: MouseEvent) {
 
 .trip-select {
   width: 100%;
-  min-height: 36px;
+  min-height: var(--control-height-md, 46px);
   display: flex;
   align-items: center;
   text-align: left;

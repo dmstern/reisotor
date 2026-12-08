@@ -270,13 +270,13 @@ async function emptyTrash() {
           </Button>
           <Button
             variant="tonal"
-            size="sm"
+            size="md"
             :disabled="restoringKey === keyOf(entry) || deletingKey === keyOf(entry)"
             @click="restore(entry)"
             title="Wiederherstellen"
             aria-label="Wiederherstellen"
           >
-            <AppIcon :icon="ACTION_ICONS.restore" :size="14" group="actions" />
+            <AppIcon :icon="ACTION_ICONS.restore" :size="16" group="actions" />
             <span class="hide-on-mobile">Wiederherstellen</span>
           </Button>
         </div>

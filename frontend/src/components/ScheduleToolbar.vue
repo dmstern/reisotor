@@ -49,7 +49,7 @@ defineEmits<{
         <AppIcon :icon="FORM_FIELD_ICONS.date" :size="14" group="formFields" /> Tippe einen Tag an,
         um „{{ pendingScheduleLabel }}“ einzuplanen
       </span>
-      <Button variant="secondary" size="sm" @click="$emit('cancelPendingSchedule')">
+      <Button variant="secondary" size="md" @click="$emit('cancelPendingSchedule')">
         Abbrechen
       </Button>
     </div>
@@ -62,6 +62,7 @@ defineEmits<{
             <PagerButton
               direction="prev"
               variant="secondary"
+              size="md"
               :disabled="!canGoPrev"
               :aria-label="prevPageLabel"
               :title="prevPageLabel"
@@ -70,6 +71,7 @@ defineEmits<{
             <PagerButton
               direction="next"
               variant="secondary"
+              size="md"
               :disabled="!canGoNext"
               :aria-label="nextPageLabel"
               :title="nextPageLabel"
@@ -79,14 +81,14 @@ defineEmits<{
           <div class="jump-row">
             <Button
               variant="secondary"
-              size="sm"
+              size="md"
               :active="isTodayActive"
               title="Zum heutigen Datum springen"
               @click="$emit('jumpToToday')"
             >
               <AppIcon
                 :icon="ACTION_ICONS.today"
-                :size="14"
+                :size="16"
                 group="actions"
                 :active="isTodayActive"
               />
@@ -94,7 +96,7 @@ defineEmits<{
             </Button>
             <Button
               variant="secondary"
-              size="sm"
+              size="md"
               v-if="hasTripStartDate"
               :active="isTripActive"
               title="Zum Reisezeitraum springen"
@@ -102,7 +104,7 @@ defineEmits<{
             >
               <AppIcon
                 :icon="ACTION_ICONS.vacation"
-                :size="14"
+                :size="16"
                 group="actions"
                 :active="isTripActive"
               />
@@ -173,6 +175,7 @@ defineEmits<{
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-md);
   min-width: 0;
 }

@@ -523,7 +523,7 @@ function handleModalClose(visible: boolean) {
             v-if="isModified"
             type="button"
             variant="overlay"
-            size="sm"
+            :size="variant === 'polaroid' ? 'sm' : 'md'"
             :icon="ACTION_ICONS.restore"
             class="banner-reset-btn"
             title="Änderungen am Bild zurücksetzen"
@@ -535,7 +535,7 @@ function handleModalClose(visible: boolean) {
           <Button
             type="button"
             variant="overlay"
-            size="sm"
+            :size="variant === 'polaroid' ? 'sm' : 'md'"
             :icon="ACTION_ICONS.edit"
             class="banner-edit-btn"
             @click="showModal = true"

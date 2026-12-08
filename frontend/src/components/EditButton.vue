@@ -45,7 +45,7 @@ defineEmits<{ (e: 'click'): void }>();
     class="edit-btn"
     :class="{ small: small || size === 'sm' }"
     :icon="icon"
-    :size="size ?? 'sm'"
+    :size="size ?? (small ? 'sm' : 'md')"
     :title="title ?? 'Bearbeiten'"
     :aria-label="ariaLabel ?? title ?? 'Bearbeiten'"
     @click.stop="$emit('click')"

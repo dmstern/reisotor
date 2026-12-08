@@ -192,7 +192,9 @@ function selectAndClose(id: number) {
           />
           <div class="row-actions">
             <EditButton
-              small
+              size="md"
+              shape="squircle"
+              variant="ghost"
               @click="
                 () => {
                   openEdit(trip);
