@@ -82,32 +82,22 @@ defineEmits<{
             <Button
               variant="secondary"
               size="md"
+              :icon="ACTION_ICONS.today"
               :active="isTodayActive"
               title="Zum heutigen Datum springen"
               @click="$emit('jumpToToday')"
             >
-              <AppIcon
-                :icon="ACTION_ICONS.today"
-                :size="16"
-                group="actions"
-                :active="isTodayActive"
-              />
               Heute
             </Button>
             <Button
               variant="secondary"
               size="md"
               v-if="hasTripStartDate"
+              :icon="ACTION_ICONS.vacation"
               :active="isTripActive"
               title="Zum Reisezeitraum springen"
               @click="$emit('goToTripDates')"
             >
-              <AppIcon
-                :icon="ACTION_ICONS.vacation"
-                :size="16"
-                group="actions"
-                :active="isTripActive"
-              />
               Urlaub
             </Button>
           </div>
