@@ -36,7 +36,7 @@ const store = useBudgetStore();
         </span>
         <Button
           variant="secondary"
-          size="sm"
+          size="md"
           class="settle-btn"
           :icon="ACTION_ICONS.cashMove"
           @click="$emit('use-suggestion', s)"
@@ -155,7 +155,6 @@ const store = useBudgetStore();
 
 .settle-btn {
   flex-shrink: 0;
-  font-size: var(--font-size-xs);
 }
 
 @include container-app-main-down('mobile') {

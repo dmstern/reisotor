@@ -1715,7 +1715,7 @@ onUnmounted(() => {
               >
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   shape="squircle"
                   :icon="ACTION_ICONS.arrowLeft"
                   class="tour-detail-back-btn"
@@ -2128,7 +2128,7 @@ onUnmounted(() => {
                 <div v-if="!isSheetOverlayMode" class="tour-detail-back-bar">
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="md"
                     shape="squircle"
                     :icon="ACTION_ICONS.arrowLeft"
                     class="tour-detail-back-btn"
@@ -2170,7 +2170,7 @@ onUnmounted(() => {
                 <div v-if="!isSheetOverlayMode" class="tour-detail-back-bar">
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="md"
                     shape="squircle"
                     :icon="ACTION_ICONS.arrowLeft"
                     class="tour-detail-back-btn"
@@ -3408,6 +3408,10 @@ onUnmounted(() => {
 .tour-detail-back-btn {
   margin-left: calc(var(--space-2) * -1);
   color: var(--color-text-muted);
+}
+
+.spots-col.collapsed .tour-detail-back-btn {
+  margin-left: 0;
 }
 
 .tour-drill-forward-enter-active,

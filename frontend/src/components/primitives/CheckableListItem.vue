@@ -185,7 +185,7 @@ withDefaults(
 
 .list-item-sparkle {
   align-self: flex-start;
-  height: 24px;
+  height: var(--control-height-sm, 36px);
   display: inline-flex;
   align-items: center;
 }
@@ -198,6 +198,6 @@ withDefaults(
   flex-shrink: 0;
   margin-left: auto;
   align-self: flex-start;
-  height: 24px;
+  height: var(--control-height-sm, 36px);
 }
 </style>

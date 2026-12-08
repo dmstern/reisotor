@@ -42,7 +42,7 @@ const heroStyle = computed(() => {
       <div class="banner-actions">
         <Button
           variant="overlay"
-          size="sm"
+          size="md"
           :icon="ACTION_ICONS.edit"
           class="banner-action-btn"
           title="Urlaub bearbeiten"
@@ -177,10 +177,10 @@ const heroStyle = computed(() => {
   .banner-action-btn {
     padding: 0;
     gap: 0;
-    width: var(--control-height-sm, 36px);
-    height: var(--control-height-sm, 36px);
-    min-width: var(--control-height-sm, 36px);
-    min-height: var(--control-height-sm, 36px);
+    width: var(--control-height-md, 46px);
+    height: var(--control-height-md, 46px);
+    min-width: var(--control-height-md, 46px);
+    min-height: var(--control-height-md, 46px);
   }
 }
 

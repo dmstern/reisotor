@@ -260,23 +260,24 @@ async function emptyTrash() {
         <div class="trash-actions">
           <Button
             variant="ghost"
+            size="md"
+            :icon="ACTION_ICONS.delete"
             class="text-danger"
             :disabled="restoringKey === keyOf(entry) || deletingKey === keyOf(entry)"
             @click="permanentlyDelete(entry)"
             title="Endgültig löschen"
             aria-label="Endgültig löschen"
-          >
-            <AppIcon :icon="ACTION_ICONS.delete" :size="18" group="actions" />
-          </Button>
+          />
           <Button
             variant="tonal"
-            size="sm"
+            size="md"
+            :icon="ACTION_ICONS.restore"
+            class="restore-btn"
             :disabled="restoringKey === keyOf(entry) || deletingKey === keyOf(entry)"
             @click="restore(entry)"
             title="Wiederherstellen"
             aria-label="Wiederherstellen"
           >
-            <AppIcon :icon="ACTION_ICONS.restore" :size="14" group="actions" />
             <span class="hide-on-mobile">Wiederherstellen</span>
           </Button>
         </div>
@@ -370,6 +371,15 @@ async function emptyTrash() {
 @include container-app-main-down('tablet-sm') {
   .hide-on-mobile {
     display: none;
+  }
+
+  .restore-btn {
+    padding: 0;
+    gap: 0;
+    width: var(--control-height-md, 46px);
+    height: var(--control-height-md, 46px);
+    min-width: var(--control-height-md, 46px);
+    min-height: var(--control-height-md, 46px);
   }
 }
 </style>

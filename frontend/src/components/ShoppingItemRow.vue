@@ -75,7 +75,7 @@ const emit = defineEmits<{
         role-label="Käufer:in"
         @select="(userId) => emit('reassign', item, userId)"
       />
-      <EditButton size="sm" @click="emit('edit', item)" />
+      <EditButton size="md" shape="squircle" variant="ghost" @click="emit('edit', item)" />
     </template>
   </CheckableListItem>
 </template>
@@ -95,7 +95,7 @@ const emit = defineEmits<{
   gap: var(--space-sm);
   cursor: pointer;
   min-width: 0;
-  min-height: 24px;
+  min-height: var(--control-height-sm, 36px);
 }
 
 .check :deep(input[type='checkbox']),

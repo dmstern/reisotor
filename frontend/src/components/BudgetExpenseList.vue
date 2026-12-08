@@ -345,7 +345,9 @@ function resetDropdownFilters() {
           </template>
           <template v-else>
             <EditButton
-              small
+              size="md"
+              shape="squircle"
+              variant="ghost"
               :icon="ACTION_ICONS.cashBanknoteEdit"
               :aria-label="item.amount < 0 ? 'Gutschrift bearbeiten' : 'Ausgabe bearbeiten'"
               @click="emit('edit', item)"

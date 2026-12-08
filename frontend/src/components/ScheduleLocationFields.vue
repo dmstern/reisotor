@@ -1201,7 +1201,7 @@ onBeforeUnmount(() => {
               <div class="location-card-actions">
                 <IconButton
                   :icon="ACTION_ICONS.edit"
-                  size="sm"
+                  size="md"
                   variant="ghost"
                   title="Ort ändern"
                   aria-label="Ort ändern"
@@ -1209,7 +1209,7 @@ onBeforeUnmount(() => {
                 />
                 <IconButton
                   :icon="ACTION_ICONS.close"
-                  size="sm"
+                  size="md"
                   variant="ghost"
                   title="Ort entfernen"
                   aria-label="Ort entfernen"
@@ -1246,7 +1246,7 @@ onBeforeUnmount(() => {
 
                 <IconButton
                   :icon="ACTION_ICONS.close"
-                  size="sm"
+                  size="md"
                   variant="ghost"
                   title="Ort entfernen"
                   aria-label="Ort entfernen"

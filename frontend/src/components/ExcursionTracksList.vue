@@ -214,7 +214,7 @@ onMounted(() => {
             <IconButton
               v-if="!track.ended_at"
               variant="danger"
-              size="sm"
+              size="md"
               :icon="ACTION_ICONS.recordStop"
               title="Aufzeichnung beenden"
               aria-label="Aufzeichnung beenden"
@@ -223,7 +223,7 @@ onMounted(() => {
             <IconButton
               variant="ghost"
               shape="squircle"
-              size="sm"
+              size="md"
               :icon="ACTION_ICONS.edit"
               title="Aufzeichnung bearbeiten"
               aria-label="Aufzeichnung bearbeiten"

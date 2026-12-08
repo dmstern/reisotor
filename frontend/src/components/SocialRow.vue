@@ -66,7 +66,7 @@ const hasVisibleReadonlyItems = computed(
         v-if="showCommentsButton"
         type="button"
         variant="ghost"
-        size="sm"
+        size="md"
         class="comment-btn"
         :class="{ 'has-comments': (commentCount ?? 0) > 0, active: active || commentsOpen }"
         :aria-label="commentsOpen || active ? 'Kommentare ausblenden' : 'Kommentare anzeigen'"
@@ -76,7 +76,7 @@ const hasVisibleReadonlyItems = computed(
         <AppIcon
           :icon="ACTION_ICONS.comment"
           :active="commentsOpen || active"
-          :size="15"
+          :size="18"
           group="actions"
         />
         <span v-if="(commentCount ?? 0) > 0" class="social-count">{{ commentCount }}</span>
@@ -84,7 +84,7 @@ const hasVisibleReadonlyItems = computed(
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="md"
         class="like-btn"
         :class="{ liked }"
         :aria-label="liked ? 'Gefällt mir nicht mehr' : 'Gefällt mir'"
@@ -93,7 +93,7 @@ const hasVisibleReadonlyItems = computed(
       >
         <AppIcon
           :icon="liked ? ACTION_ICONS.liked : ACTION_ICONS.unliked"
-          :size="15"
+          :size="18"
           group="actions"
         />
         <span v-if="likeCount > 0" class="social-count">{{ likeCount }}</span>

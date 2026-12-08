@@ -523,19 +523,19 @@ function handleModalClose(visible: boolean) {
             v-if="isModified"
             type="button"
             variant="overlay"
-            size="sm"
+            :size="variant === 'polaroid' ? 'sm' : 'md'"
             :icon="ACTION_ICONS.restore"
             class="banner-reset-btn"
             title="Änderungen am Bild zurücksetzen"
             aria-label="Änderungen am Bild zurücksetzen"
             @click.stop="resetImage"
           >
-            <span v-if="variant !== 'polaroid'">Zurücksetzen</span>
+            <span v-if="variant !== 'polaroid'" class="banner-reset-label">Zurücksetzen</span>
           </Button>
           <Button
             type="button"
             variant="overlay"
-            size="sm"
+            :size="variant === 'polaroid' ? 'sm' : 'md'"
             :icon="ACTION_ICONS.edit"
             class="banner-edit-btn"
             @click="showModal = true"
@@ -698,13 +698,14 @@ function handleModalClose(visible: boolean) {
 
 <style scoped lang="scss">
 .cover-image-picker {
+  container: cover-image-picker / inline-size;
   width: 100%;
 }
 
 .form-image-banner {
   position: relative;
   margin: 0 0 var(--space-2);
-  height: 6rem;
+  height: 6.5rem;
   @include concentric-parent($radius: var(--radius-md), $inset: var(--space-2), $border: 0px);
   background: var(--color-primary-tint) center/cover no-repeat;
   background-origin: border-box;
@@ -732,6 +733,7 @@ function handleModalClose(visible: boolean) {
 }
 
 .form-image-banner--polaroid .banner-actions {
+  left: var(--space-1);
   right: var(--space-1);
   bottom: var(--space-1);
   gap: var(--space-1);
@@ -825,6 +827,7 @@ function handleModalClose(visible: boolean) {
 
 .form-image-banner .banner-actions {
   position: absolute;
+  left: var(--space-2);
   right: var(--space-2);
   bottom: var(--space-2);
   display: flex;
@@ -836,6 +839,21 @@ function handleModalClose(visible: boolean) {
 
 .banner-reset-btn {
   color: var(--color-success);
+}
+
+@include container-down('cover-image-picker', 'mobile-sm') {
+  .form-image-banner--banner .banner-reset-label {
+    display: none;
+  }
+
+  .form-image-banner--banner .banner-reset-btn {
+    padding: 0;
+    gap: 0;
+    width: var(--control-height-md, 46px);
+    height: var(--control-height-md, 46px);
+    min-width: var(--control-height-md, 46px);
+    min-height: var(--control-height-md, 46px);
+  }
 }
 
 .image-submodal {

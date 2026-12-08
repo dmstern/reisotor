@@ -143,7 +143,7 @@ function excursionTooltip(ex: Excursion): string {
       </div>
       <PendingSyncBadge v-if="entry._pending" />
       <div class="entry-actions">
-        <EditButton size="sm" shape="squircle" variant="ghost" @click="emit('edit', entry)" />
+        <EditButton size="md" shape="squircle" variant="ghost" @click="emit('edit', entry)" />
       </div>
     </header>
 
