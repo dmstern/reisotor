@@ -6,6 +6,13 @@ import {
   fetchAccommodationPreview,
   cleanBookingUrl,
 } from '../utils/bookingLink.js';
+import {
+  isExternalPlaceLinkUrl,
+  fetchExternalPlacePreview,
+  type PlaceAttribute,
+  type PlaceLinkProviderId,
+} from '../utils/placeLink.js';
+import { cleanExternalUrl } from '../utils/webMetadata.js';
 import { fetchPlacePhotos } from '../utils/placePhoto.js';
 import { localizeImageUrl } from '../utils/remoteImage.js';
 import { associateUploadWithTrip } from '../uploadRegistry.js';
@@ -401,6 +408,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     let previewEndDate: string | null = null;
     let previewContact: string | null = null;
     let previewSourceUrl: string | null = null;
+    let previewProvider: PlaceLinkProviderId | null = null;
+    let previewAttributes: PlaceAttribute[] = [];
 
     if (maps_link && isBookingLinkUrl(maps_link)) {
       const bookingPreview = await fetchAccommodationPreview(maps_link);
@@ -471,6 +480,56 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
           previewSourceUrl = bookingPreview.sourceUrl;
         }
       }
+    } else if (maps_link && isExternalPlaceLinkUrl(maps_link)) {
+      const placePreview = await fetchExternalPlacePreview(maps_link);
+
+      if (placePreview) {
+        previewProvider = placePreview.provider;
+        previewAttributes = placePreview.attributes;
+
+        if (placePreview.name && !previewName) {
+          previewName = placePreview.name;
+        }
+
+        if (placePreview.imageUrl) {
+          previewImage = placePreview.imageUrl;
+          previewImages.push(placePreview.imageUrl);
+        }
+
+        for (const img of placePreview.images ?? []) {
+          if (!previewImages.includes(img)) {
+            previewImages.push(img);
+          }
+        }
+
+        if (placePreview.category && !previewCategory) {
+          previewCategory = placePreview.category;
+        }
+
+        if (placePreview.address) {
+          previewAddress = placePreview.address;
+        }
+
+        if (placePreview.city && !previewCity) {
+          previewCity = placePreview.city;
+        }
+
+        if (placePreview.lat != null && previewLat == null) {
+          previewLat = placePreview.lat;
+        }
+
+        if (placePreview.lng != null && previewLng == null) {
+          previewLng = placePreview.lng;
+        }
+
+        if (placePreview.contact) {
+          previewContact = placePreview.contact;
+        }
+
+        if (placePreview.sourceUrl) {
+          previewSourceUrl = placePreview.sourceUrl;
+        }
+      }
     } else if (maps_link) {
       const linkPreview = await fetchPlacePreview(maps_link);
 
@@ -525,6 +584,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       endDate: previewEndDate,
       contact: previewContact,
       sourceUrl: previewSourceUrl,
+      provider: previewProvider,
+      attributes: previewAttributes,
     };
   });
 
@@ -554,6 +615,10 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         const accPreview = await fetchAccommodationPreview(maps_link);
         lat = accPreview?.lat ?? undefined;
         lng = accPreview?.lng ?? undefined;
+      } else if (isExternalPlaceLinkUrl(maps_link)) {
+        const placePreview = await fetchExternalPlacePreview(maps_link);
+        lat = placePreview?.lat ?? undefined;
+        lng = placePreview?.lng ?? undefined;
       }
 
       if (lat == null || lng == null) {
@@ -575,8 +640,10 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       body,
     });
     const isHtml = body.note_format === 'html';
-    const rawLink = body.link?.trim() || (isBookingLinkUrl(maps_link) ? maps_link?.trim() : null);
-    const spotLink = rawLink ? cleanBookingUrl(rawLink) : null;
+    const rawLink =
+      body.link?.trim() ||
+      (isBookingLinkUrl(maps_link) || isExternalPlaceLinkUrl(maps_link) ? maps_link?.trim() : null);
+    const spotLink = rawLink ? cleanExternalUrl(rawLink) : null;
     let processedNote: string | null = null;
 
     if (note) {
@@ -679,6 +746,10 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         const accPreview = await fetchAccommodationPreview(maps_link);
         lat = accPreview?.lat ?? undefined;
         lng = accPreview?.lng ?? undefined;
+      } else if (isExternalPlaceLinkUrl(maps_link)) {
+        const placePreview = await fetchExternalPlacePreview(maps_link);
+        lat = placePreview?.lat ?? undefined;
+        lng = placePreview?.lng ?? undefined;
       }
 
       if (lat == null || lng == null) {

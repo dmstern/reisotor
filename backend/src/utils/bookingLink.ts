@@ -1,5 +1,22 @@
 import { isSafeUrl, isGenericPlaceholderImage } from './mapsLink.js';
 import { searchPlaces } from './places.js';
+import {
+  BROWSER_UA,
+  PREVIEW_UA,
+  cleanExternalUrl,
+  decodeHtmlEntities,
+  extractJsonLdBlocks,
+  extractMetaTag,
+  extractMetaTagsAll,
+  extractStandardHtmlCoords,
+  fetchWithFollowRedirects,
+  isBotChallenge,
+  normalizeSchemaType,
+  parsePostalAddress,
+} from './webMetadata.js';
+
+export { extractJsonLdBlocks };
+export const cleanBookingUrl = cleanExternalUrl;
 
 export interface AccommodationPreview {
   name: string | null;
@@ -93,12 +110,7 @@ export function cleanAccommodationTitle(raw: string): string {
   );
 
   // HTML-Entities dekodieren falls vorhanden
-  title = title
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+  title = decodeHtmlEntities(title);
 
   // Booking.com URL-Slug Transliteration für Umlaute (z. B. ma1-4ritz -> müritz, a1-4 -> ü)
   title = title
@@ -108,79 +120,6 @@ export function cleanAccommodationTitle(raw: string): string {
     .replace(/\ba1-4/gi, 'ü');
 
   return title.trim();
-}
-
-const TRACKING_QUERY_PARAMS = new Set([
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_term',
-  'utm_content',
-  'fbclid',
-  'gclid',
-  'msclkid',
-  'ref',
-  'referrer',
-  // Booking.com Tracking & Session-Parameter
-  'aid',
-  'label',
-  'sid',
-  'srepoch',
-  'srpvid',
-  'ucfs',
-  'hapos',
-  'hpos',
-  'matching_block_id',
-  'sb_price_type',
-  'sr_order',
-  'sr_pri_blocks',
-  'type',
-  // Airbnb Tracking-Parameter
-  'source_impression_id',
-  'previous_page_section_name',
-  'federated_search_id',
-  'search_id',
-  'section_id',
-  // Trivago Tracking-Parameter
-  'pceid',
-  'psrid',
-]);
-
-/**
- * Bereinigt eine Buchungs- oder Web-URL von überflüssigen Marketing- und Tracking-Parametern,
- * behält jedoch Reisedaten, Zimmer-IDs und Orts-IDs bei.
- */
-export function cleanBookingUrl(rawUrl: string): string {
-  if (!rawUrl || typeof rawUrl !== 'string') {
-    return '';
-  }
-
-  const trimmed = rawUrl.trim();
-  let normalized = trimmed;
-
-  if (!/^[a-z]+:\/\//i.test(normalized)) {
-    normalized = 'https://' + normalized;
-  }
-
-  try {
-    const url = new URL(normalized);
-    const keysToDelete: string[] = [];
-    url.searchParams.forEach((_, key) => {
-      const lower = key.toLowerCase();
-
-      if (TRACKING_QUERY_PARAMS.has(lower) || lower.startsWith('utm_')) {
-        keysToDelete.push(key);
-      }
-    });
-
-    for (const k of keysToDelete) {
-      url.searchParams.delete(k);
-    }
-
-    return url.toString();
-  } catch {
-    return trimmed;
-  }
 }
 
 /** Extrahiert Datumsangaben im Format YYYY-MM-DD oder YYYYMMDD aus Query-Parametern. */
@@ -256,55 +195,6 @@ function formatTime(val: unknown): string | null {
   return match ? match[1] : val.trim().slice(0, 10);
 }
 
-/** Parst alle JSON-LD Skriptblöcke aus dem HTML und flacht Arrays / @graph-Strukturen ab. */
-export function extractJsonLdBlocks(html: string): Record<string, unknown>[] {
-  const results: Record<string, unknown>[] = [];
-  const scriptRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let match: RegExpExecArray | null;
-
-  while ((match = scriptRegex.exec(html)) !== null) {
-    const rawJson = match[1]?.trim();
-
-    if (!rawJson) {
-      continue;
-    }
-
-    try {
-      const parsed: unknown = JSON.parse(rawJson);
-      collectJsonLdObjects(parsed, results);
-    } catch {
-      // Ignoriere invalides JSON
-    }
-  }
-
-  return results;
-}
-
-function collectJsonLdObjects(obj: unknown, target: Record<string, unknown>[]) {
-  if (!obj) {
-    return;
-  }
-
-  if (Array.isArray(obj)) {
-    for (const item of obj) {
-      collectJsonLdObjects(item, target);
-    }
-
-    return;
-  }
-
-  if (typeof obj !== 'object') {
-    return;
-  }
-
-  const rec = obj as Record<string, unknown>;
-  target.push(rec);
-
-  if (rec['@graph']) {
-    collectJsonLdObjects(rec['@graph'], target);
-  }
-}
-
 const LODGING_TYPES = new Set([
   'hotel',
   'lodgingbusiness',
@@ -321,145 +211,22 @@ const LODGING_TYPES = new Set([
   'localbusiness',
 ]);
 
-function normalizeTypeString(val: string): string {
-  return val
-    .replace(/^https?:\/\/schema\.org\//i, '')
-    .replace(/^schema:/i, '')
-    .toLowerCase();
-}
-
 function isLodgingType(typeVal: unknown): boolean {
   if (!typeVal) {
     return false;
   }
 
   if (typeof typeVal === 'string') {
-    return LODGING_TYPES.has(normalizeTypeString(typeVal));
+    return LODGING_TYPES.has(normalizeSchemaType(typeVal));
   }
 
   if (Array.isArray(typeVal)) {
     return typeVal.some(
-      (typeItem) => typeof typeItem === 'string' && LODGING_TYPES.has(normalizeTypeString(typeItem))
+      (typeItem) => typeof typeItem === 'string' && LODGING_TYPES.has(normalizeSchemaType(typeItem))
     );
   }
 
   return false;
-}
-
-function extractMetaTag(html: string, nameOrProperty: string): string | null {
-  const escaped = nameOrProperty.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regexes = [
-    new RegExp(`<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']+)["']`, 'i'),
-    new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${escaped}["']`, 'i'),
-  ];
-
-  for (const reg of regexes) {
-    const match = reg.exec(html);
-
-    if (match?.[1]) {
-      return match[1].trim();
-    }
-  }
-
-  return null;
-}
-
-function extractMetaTagsAll(html: string, nameOrProperty: string): string[] {
-  const escaped = nameOrProperty.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const results: string[] = [];
-  const regexes = [
-    new RegExp(`<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']+)["']`, 'gi'),
-    new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${escaped}["']`, 'gi'),
-  ];
-
-  for (const reg of regexes) {
-    let match: RegExpExecArray | null;
-
-    while ((match = reg.exec(html)) !== null) {
-      if (match[1]) {
-        results.push(match[1].trim());
-      }
-    }
-  }
-
-  return results;
-}
-
-function parsePostalAddress(addr: Record<string, unknown> | string | undefined): {
-  address: string | null;
-  city: string | null;
-} {
-  if (!addr) {
-    return { address: null, city: null };
-  }
-
-  if (typeof addr === 'string') {
-    return { address: addr.trim(), city: null };
-  }
-
-  if (typeof addr !== 'object') {
-    return { address: null, city: null };
-  }
-
-  let city: string | null = null;
-  let address: string | null = null;
-
-  const street = addr.streetAddress ? String(addr.streetAddress).trim() : '';
-  const postal = addr.postalCode ? String(addr.postalCode).trim() : '';
-  const locality = addr.addressLocality ? String(addr.addressLocality).trim() : '';
-  let country = '';
-
-  if (typeof addr.addressCountry === 'string') {
-    country = addr.addressCountry.trim();
-  } else if (addr.addressCountry) {
-    country = (addr.addressCountry as { name?: string })?.name?.trim() || '';
-  }
-
-  if (locality) {
-    city = locality;
-  }
-
-  if (street) {
-    const zipCityMatch = /\b\d{4,5}\s+([A-Za-zäöüÄÖÜß\s-]+?)(?:,|$)/.exec(street);
-
-    if (zipCityMatch?.[1].trim()) {
-      city = zipCityMatch[1].trim();
-    }
-  }
-
-  if (street && ((postal && street.includes(postal)) || (country && street.includes(country)))) {
-    address = street;
-  } else {
-    const parts: string[] = [];
-
-    if (street) {
-      parts.push(street);
-    }
-
-    const locParts: string[] = [];
-
-    if (postal) {
-      locParts.push(postal);
-    }
-
-    if (locality && (!street || !street.includes(locality))) {
-      locParts.push(locality);
-    }
-
-    if (locParts.length > 0) {
-      parts.push(locParts.join(' '));
-    }
-
-    if (country && (!street || !street.includes(country))) {
-      parts.push(country);
-    }
-
-    if (parts.length > 0) {
-      address = parts.join(', ');
-    }
-  }
-
-  return { address, city };
 }
 
 /** Extrahiert Metadaten aus dem geladenen HTML und der Ziel-URL. */
@@ -620,13 +387,13 @@ export function extractBookingMetadataFromHtml(
   if (!address) {
     const postalObj = jsonLdBlocks.find(
       (obj) =>
-        normalizeTypeString(String(obj['@type'])) === 'postaladdress' ||
+        normalizeSchemaType(String(obj['@type'])) === 'postaladdress' ||
         (obj.address && typeof obj.address === 'object')
     );
 
     if (postalObj) {
       const addrData =
-        normalizeTypeString(String(postalObj['@type'])) === 'postaladdress'
+        normalizeSchemaType(String(postalObj['@type'])) === 'postaladdress'
           ? postalObj
           : (postalObj.address as Record<string, unknown>);
 
@@ -693,55 +460,23 @@ export function extractBookingMetadataFromHtml(
     }
   }
 
-  // Meta-Koordinaten
+  // Standard-HTML-/Meta-Koordinaten
   if (lat == null || lng == null) {
-    const pLat = extractMetaTag(html, 'place:location:latitude');
-    const pLng = extractMetaTag(html, 'place:location:longitude');
-
-    if (pLat && pLng) {
-      const parsedLat = parseFloat(pLat);
-      const parsedLng = parseFloat(pLng);
-
-      if (Number.isFinite(parsedLat) && Number.isFinite(parsedLng)) {
-        lat = parsedLat;
-        lng = parsedLng;
-      }
-    }
+    const stdCoords = extractStandardHtmlCoords(html);
+    lat = stdCoords.lat;
+    lng = stdCoords.lng;
   }
 
-  if (lat == null || lng == null) {
-    const geoPos = extractMetaTag(html, 'geo.position') || extractMetaTag(html, 'ICBM');
-
-    if (geoPos) {
-      const parts = geoPos.split(/[;,]/).map((str) => parseFloat(str.trim()));
-
-      if (parts.length >= 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
-        lat = parts[0];
-        lng = parts[1];
-      }
-    }
-  }
-
-  // HTML Data-Attributes / Regex für Koordinaten (z. B. Booking.com data-atlas-latlng oder "Auf der Karte anzeigen")
+  // Booking-spezifische HTML Data-Attributes / JS-Variablen für Koordinaten
   if (lat == null || lng == null) {
     const bookingCoordsMatch =
       /data-atlas-latlng=["'](-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)["']/i.exec(html) ||
-      /data-lat=["'](-?\d+\.\d+)["'][\s\S]*?data-lng=["'](-?\d+\.\d+)["']/i.exec(html) ||
       /booking\.env\.b_map_center_latitude\s*=\s*['"]?(-?\d+\.\d+)['"]?[\s\S]*?booking\.env\.b_map_center_longitude\s*=\s*['"]?(-?\d+\.\d+)['"]?/i.exec(
         html
       ) ||
       /b_map_center_latitude\s*:\s*['"]?(-?\d+\.\d+)['"]?[\s\S]*?b_map_center_longitude\s*:\s*['"]?(-?\d+\.\d+)['"]?/i.exec(
         html
-      ) ||
-      /"latitude"\s*:\s*(-?\d+\.\d+)\s*,\s*"longitude"\s*:\s*(-?\d+\.\d+)/i.exec(html) ||
-      /"lat"\s*:\s*(-?\d+\.\d+)\s*,\s*"lng"\s*:\s*(-?\d+\.\d+)/i.exec(html) ||
-      /maps\.google\.[a-z.]+(?:\/maps)?\?[^"']*?[?&](?:q|ll|center|markers)=(-?\d+\.\d+),(-?\d+\.\d+)/i.exec(
-        html
-      ) ||
-      /maps\.googleapis\.com\/maps\/api\/staticmap\?[^"']*?[?&](?:center|markers)=(-?\d+\.\d+),(-?\d+\.\d+)/i.exec(
-        html
-      ) ||
-      /openstreetmap\.org[^\s"']*?[?&]mlat=(-?\d+\.\d+)[?&]mlon=(-?\d+\.\d+)/i.exec(html);
+      );
 
     if (bookingCoordsMatch) {
       const parsedLat = parseFloat(bookingCoordsMatch[1]);
@@ -850,85 +585,7 @@ export function extractBookingMetadataFromHtml(
   };
 }
 
-const BROWSER_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
-
-const PREVIEW_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
-
-const MAX_REDIRECT_HOPS = 5;
-const MAX_BOT_CHALLENGE_HTML_LENGTH = 80000;
-const FETCH_TIMEOUT_MS = 6000;
-const HTTP_REDIRECT_MIN = 300;
 const MIN_PRICE_CENTS_DIGITS = 3;
-
-function isBotChallenge(html: string): boolean {
-  if (!html || html.length > MAX_BOT_CHALLENGE_HTML_LENGTH) {
-    return false;
-  }
-
-  return (
-    html.includes('awsWafCookieDomainList') ||
-    html.includes('challenge.js') ||
-    html.includes('cf-browser-verification') ||
-    html.includes('challenge-running') ||
-    html.includes('Just a moment...')
-  );
-}
-
-async function fetchWithFollowRedirects(
-  initialUrl: string,
-  userAgent: string
-): Promise<{ html: string; finalUrl: string } | null> {
-  let current = initialUrl;
-  let finalHtml = '';
-  let finalUrl = initialUrl;
-
-  const headers = {
-    'User-Agent': userAgent,
-    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7',
-  };
-
-  for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
-    if (!isSafeUrl(current)) {
-      return null;
-    }
-
-    let res: Response;
-
-    try {
-      res = await fetch(current, {
-        redirect: 'manual',
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        headers,
-      });
-    } catch {
-      break;
-    }
-
-    const location = res.headers?.get?.('location');
-
-    if (location && (res.status == null || (res.status >= HTTP_REDIRECT_MIN && res.status < 400))) {
-      try {
-        current = new URL(location, current).toString();
-      } catch {
-        break;
-      }
-
-      continue;
-    }
-
-    try {
-      finalHtml = await res.text();
-      finalUrl = res.url || current;
-      break;
-    } catch {
-      break;
-    }
-  }
-
-  return { html: finalHtml, finalUrl };
-}
 
 /** Lädt eine Unterkunfts-URL ab, folgt Redirects sicher und extrahiert strukturierte Metadaten. */
 export async function fetchAccommodationPreview(

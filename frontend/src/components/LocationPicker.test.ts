@@ -354,6 +354,36 @@ describe('LocationPicker', () => {
       cleanUp();
     });
 
+    it('shows HappyCow notice and emits update:mapsLink without calling place search (issue #974)', async () => {
+      const fetchSpy = vi.fn();
+      globalThis.fetch = fetchSpy;
+      const updateMapsLink = vi.fn();
+
+      const { container, cleanUp } = mountPicker(
+        { modelValue: null },
+        { 'onUpdate:mapsLink': updateMapsLink }
+      );
+      await nextTick();
+
+      const input = container.querySelector('input.location-picker-input') as HTMLInputElement;
+      input.value = 'https://www.happycow.net/reviews/vielsinn-wismar-341900';
+      input.dispatchEvent(new Event('input'));
+      await nextTick();
+
+      vi.advanceTimersByTime(500);
+
+      expect(updateMapsLink).toHaveBeenCalledWith(
+        'https://www.happycow.net/reviews/vielsinn-wismar-341900'
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const notice = container.querySelector('.hint.info');
+      expect(notice).toBeTruthy();
+      expect(notice?.textContent).toContain('HappyCow-Link erkannt');
+
+      cleanUp();
+    });
+
     it('does not trigger search for whitespace or single-character input', async () => {
       const fetchSpy = vi.fn();
       globalThis.fetch = fetchSpy;

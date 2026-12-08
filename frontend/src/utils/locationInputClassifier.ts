@@ -1,6 +1,9 @@
 import { parseLatLngFromMapsLink, type LatLng } from './googleMaps';
 
-export type LocationInputType = 'empty' | 'maps_link' | 'booking_link' | 'query';
+/** Unterstützte Ortsportal-Provider (in #977 z. B. um 'wheelmap' erweiterbar). */
+export type PlaceLinkProvider = 'happycow';
+
+export type LocationInputType = 'empty' | 'maps_link' | 'booking_link' | 'place_link' | 'query';
 
 export interface EmptyLocationInput {
   type: 'empty';
@@ -18,13 +21,24 @@ export interface BookingLinkLocationInput {
   url: string;
 }
 
+export interface PlaceLinkLocationInput {
+  type: 'place_link';
+  url: string;
+  provider: PlaceLinkProvider;
+  providerLabel: string;
+}
+
 export interface QueryLocationInput {
   type: 'query';
   query: string;
 }
 
 export type LocationInputClassification =
-  EmptyLocationInput | MapsLinkLocationInput | BookingLinkLocationInput | QueryLocationInput;
+  | EmptyLocationInput
+  | MapsLinkLocationInput
+  | BookingLinkLocationInput
+  | PlaceLinkLocationInput
+  | QueryLocationInput;
 
 const MAPS_SHORTLINK_REGEX =
   /(?:maps\.app\.goo\.gl|goo\.gl\/maps|maps\.apple\.com\/p\/|bit\.ly\/|tinyurl\.com\/)/i;
@@ -39,6 +53,70 @@ const BOOKING_DOMAINS_REGEX =
 
 const ACCOMMODATION_PATH_REGEX =
   /^(?:https?:\/\/)?[^/]+\/(?:hotel|hotels|rooms|room|accommodations|accommodation|unterkunft|ferienwohnung|chalet|resort|hostel|pension)\//i;
+
+interface PlaceLinkProviderDef {
+  id: PlaceLinkProvider;
+  label: string;
+  hostRegex: RegExp;
+}
+
+const PLACE_LINK_PROVIDERS: PlaceLinkProviderDef[] = [
+  {
+    id: 'happycow',
+    label: 'HappyCow',
+    hostRegex: /(?:^|\.)happycow\.net$/i,
+  },
+];
+
+/**
+ * Checks whether an input string represents a known external place portal link
+ * (e.g. HappyCow; extensible for Wheelmap in #977) and returns provider metadata.
+ */
+export function detectPlaceLink(
+  input: string | null | undefined
+): { provider: PlaceLinkProvider; providerLabel: string; url: string } | null {
+  if (!input) {
+    return null;
+  }
+
+  const trimmed = input.trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  let normalized = trimmed;
+
+  if (!/^[a-z]+:\/\//i.test(normalized)) {
+    normalized = 'https://' + normalized;
+  }
+
+  try {
+    const parsed = new URL(normalized);
+    const matchedProvider = PLACE_LINK_PROVIDERS.find((providerDef) =>
+      providerDef.hostRegex.test(parsed.hostname)
+    );
+
+    if (!matchedProvider) {
+      return null;
+    }
+
+    return {
+      provider: matchedProvider.id,
+      providerLabel: matchedProvider.label,
+      url: normalized,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Checks whether an input string represents a known external place portal link.
+ */
+export function isPlaceLink(input: string | null | undefined): boolean {
+  return detectPlaceLink(input) !== null;
+}
 
 /**
  * Checks whether an input string represents a known booking or accommodation website link
@@ -153,7 +231,19 @@ export function classifyLocationInput(
     };
   }
 
-  // 4. Otherwise treat as free-text search query
+  // 4. Check if it's a known external place portal link (e.g. HappyCow)
+  const detectedPlace = detectPlaceLink(trimmed);
+
+  if (detectedPlace) {
+    return {
+      type: 'place_link',
+      url: detectedPlace.url,
+      provider: detectedPlace.provider,
+      providerLabel: detectedPlace.providerLabel,
+    };
+  }
+
+  // 5. Otherwise treat as free-text search query
   return {
     type: 'query',
     query: trimmed,

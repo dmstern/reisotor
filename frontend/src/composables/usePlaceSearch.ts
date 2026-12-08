@@ -1,5 +1,5 @@
 import { getCurrentInstance, onUnmounted, ref, watch, type Ref } from 'vue';
-import { classifyLocationInput } from '../utils/locationInputClassifier';
+import { classifyLocationInput, type PlaceLinkProvider } from '../utils/locationInputClassifier';
 import { createCapturedError, useErrorNotifier, type CapturedError } from './useErrorNotifier';
 
 const HTTP_STATUS_UNAUTHORIZED = 401;
@@ -30,6 +30,7 @@ export interface UsePlaceSearchOptions {
   onMapsLinkResolved?: (coords: { lat: number; lng: number }, url: string) => void;
   onMapsLinkInput?: (url: string) => void;
   onBookingLinkInput?: (url: string) => void;
+  onPlaceLinkInput?: (url: string, provider: PlaceLinkProvider) => void;
 }
 
 export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
@@ -43,6 +44,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   const selectedPlace = ref<PlaceSearchResult | null>(null);
   const shortlinkDetected = ref(false);
   const bookingLinkDetected = ref(false);
+  const detectedPlaceLink = ref<{ provider: PlaceLinkProvider; label: string } | null>(null);
   const searchError = ref<CapturedError | null>(null);
 
   const { notifyError, openErrorFeedback } = useErrorNotifier();
@@ -118,6 +120,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     inputText.value = val;
     shortlinkDetected.value = false;
     bookingLinkDetected.value = false;
+    detectedPlaceLink.value = null;
     searchError.value = null;
 
     cancelDebounceAndInFlight();
@@ -163,6 +166,23 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
       bookingLinkDetected.value = true;
 
       options.onBookingLinkInput?.(classification.url);
+      options.onMapsLinkInput?.(classification.url);
+      return;
+    }
+
+    if (classification.type === 'place_link') {
+      isSearching.value = false;
+      isLoadingMore.value = false;
+      hasMore.value = false;
+      isOpen.value = false;
+      results.value = [];
+      activeIndex.value = -1;
+      detectedPlaceLink.value = {
+        provider: classification.provider,
+        label: classification.providerLabel,
+      };
+
+      options.onPlaceLinkInput?.(classification.url, classification.provider);
       options.onMapsLinkInput?.(classification.url);
       return;
     }
@@ -373,6 +393,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     activeIndex.value = -1;
     shortlinkDetected.value = false;
     bookingLinkDetected.value = false;
+    detectedPlaceLink.value = null;
     searchError.value = null;
     cancelDebounceAndInFlight();
     inputText.value = '';
@@ -451,6 +472,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     selectedPlace,
     shortlinkDetected,
     bookingLinkDetected,
+    detectedPlaceLink,
     searchError,
     handleInput,
     loadMore,

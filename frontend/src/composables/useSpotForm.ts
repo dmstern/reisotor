@@ -20,7 +20,7 @@ import {
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { normalizeWebUrl } from '../utils/linkLabel';
 import { isEmptyRichText } from '../utils/richText';
-import { isBookingLink } from '../utils/locationInputClassifier';
+import { isBookingLink, isPlaceLink } from '../utils/locationInputClassifier';
 import type LocationPicker from '../components/LocationPicker.vue';
 import type { PlaceSearchResult } from '../components/LocationPicker.vue';
 import type { TourItem } from '../components/TourAssignDropdown.vue';
@@ -835,6 +835,8 @@ export function useSpotForm(options: UseSpotFormOptions) {
         endDate?: string | null;
         contact?: string | null;
         sourceUrl?: string | null;
+        provider?: string | null;
+        attributes?: string[];
       }>(`/spots/preview?${params.toString()}`);
 
       if (reqId !== previewRequestId) {
@@ -848,24 +850,25 @@ export function useSpotForm(options: UseSpotFormOptions) {
       }
 
       const isBooking = isBookingLink(mapsLink);
+      const isExternalLink = isBooking || isPlaceLink(mapsLink);
 
-      if (isBooking) {
+      if (isExternalLink) {
         form.value.link = preview.sourceUrl || mapsLink;
       }
 
-      if (preview.name && (!form.value.title.trim() || isBooking)) {
+      if (preview.name && (!form.value.title.trim() || isExternalLink)) {
         form.value.title = preview.name;
       }
 
-      if (preview.imageUrl && (!form.value.image_url.trim() || isBooking)) {
+      if (preview.imageUrl && (!form.value.image_url.trim() || isExternalLink)) {
         form.value.image_url = preview.imageUrl;
       }
 
-      if (preview.category && (!form.value.category?.trim() || isBooking)) {
+      if (preview.category && (!form.value.category?.trim() || isExternalLink)) {
         form.value.category = preview.category;
       }
 
-      if (preview.address && (!form.value.address?.trim() || isBooking)) {
+      if (preview.address && (!form.value.address?.trim() || isExternalLink)) {
         form.value.address = preview.address;
       }
 
@@ -892,7 +895,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
         form.value.end_date = preview.endDate;
       }
 
-      if (preview.contact && !form.value.contact?.trim()) {
+      if (preview.contact && (!form.value.contact?.trim() || isExternalLink)) {
         form.value.contact = preview.contact;
       }
 
@@ -917,13 +920,19 @@ export function useSpotForm(options: UseSpotFormOptions) {
     activeSpotForm.value.maps_link = val;
 
     if (val) {
-      const pin = editingSpot.value !== null ? editSpotManualPin.value : spotManualPin.value;
-      fetchSpotPreview(val, editingSpot.value !== null ? editSpotForm : spotForm, {
-        name: activeSpotForm.value.title.trim() || undefined,
-        lat: pin?.lat,
-        lng: pin?.lng,
-        category: activeSpotForm.value.category || undefined,
-      });
+      const targetForm = editingSpot.value !== null ? editSpotForm : spotForm;
+
+      if (isBookingLink(val) || isPlaceLink(val)) {
+        fetchSpotPreview(val, targetForm);
+      } else {
+        const pin = editingSpot.value !== null ? editSpotManualPin.value : spotManualPin.value;
+        fetchSpotPreview(val, targetForm, {
+          name: activeSpotForm.value.title.trim() || undefined,
+          lat: pin?.lat,
+          lng: pin?.lng,
+          category: activeSpotForm.value.category || undefined,
+        });
+      }
     } else {
       previewRequestId++;
       lastPreviewFetchKey = '';

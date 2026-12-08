@@ -205,6 +205,43 @@ describe('useSpotForm - openSpotForm', () => {
     expect(spotManualPin.value).toEqual({ lat: 48.2014, lng: 16.3712 });
   });
 
+  it('automatically populates title, category, image, address, contact, link and pin from HappyCow link (issue #974)', async () => {
+    const { api } = await import('../api/client');
+    vi.mocked(api.get).mockResolvedValueOnce({
+      name: 'VielSinn',
+      imageUrl: 'https://cdn.happycow.net/photos/vielsinn.jpg',
+      images: ['https://cdn.happycow.net/photos/vielsinn.jpg'],
+      category: 'Restaurant',
+      address: 'Schatterau 16, 23966 Wismar, Deutschland',
+      contact: '+49 3841 123456',
+      sourceUrl: 'https://www.happycow.net/reviews/vielsinn-wismar-341900',
+      provider: 'happycow',
+      attributes: ['vegan'],
+      lat: 53.8905474,
+      lng: 11.4681203,
+    });
+
+    const { spotForm, spotManualPin, onSpotMapsLinkUpdate } = useSpotForm({
+      tripId: 1,
+      users: ref([]),
+      spotScheduledDates: ref(new Map()),
+    });
+
+    onSpotMapsLinkUpdate(
+      'https://www.happycow.net/reviews/vielsinn-wismar-341900?utm_source=share'
+    );
+
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(spotForm.value.title).toBe('VielSinn');
+    expect(spotForm.value.category).toBe('Restaurant');
+    expect(spotForm.value.image_url).toBe('https://cdn.happycow.net/photos/vielsinn.jpg');
+    expect(spotForm.value.address).toBe('Schatterau 16, 23966 Wismar, Deutschland');
+    expect(spotForm.value.contact).toBe('+49 3841 123456');
+    expect(spotForm.value.link).toBe('https://www.happycow.net/reviews/vielsinn-wismar-341900');
+    expect(spotManualPin.value).toEqual({ lat: 53.8905474, lng: 11.4681203 });
+  });
+
   it('updates both spotManualPin and editSpotManualPin when editing an existing spot (issue #607)', async () => {
     const { api } = await import('../api/client');
     vi.mocked(api.get).mockResolvedValueOnce({

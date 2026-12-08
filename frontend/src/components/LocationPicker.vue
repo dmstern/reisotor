@@ -483,6 +483,7 @@ const {
   activeIndex,
   shortlinkDetected,
   bookingLinkDetected,
+  detectedPlaceLink,
   searchError,
   handleInput,
   loadMore,
@@ -709,6 +710,12 @@ defineExpose({
     <p v-if="bookingLinkDetected" class="hint info">
       <AppIcon :icon="FORM_FIELD_ICONS.link" :size="14" group="formFields" />
       Buchungs-Link erkannt. Die Unterkunft-Details werden automatisch abgerufen.
+    </p>
+
+    <!-- Ortsportal-Link-Hinweis -->
+    <p v-if="detectedPlaceLink" class="hint info">
+      <AppIcon :icon="FORM_FIELD_ICONS.link" :size="14" group="formFields" />
+      {{ detectedPlaceLink.label }}-Link erkannt. Die Spot-Details werden automatisch abgerufen.
     </p>
 
     <!-- Standort-Ermittlungsfehler -->
