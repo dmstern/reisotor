@@ -782,8 +782,13 @@ const CATEGORY_KEYWORDS: Record<
   // Ice Cream / Eiscafé
   eiscafé: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
   eiscafe: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  eiscafés: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  eiscafes: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
   eisdiele: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  eisdielen: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  eis: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
   gelateria: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
+  gelato: { tags: [{ key: 'amenity', value: 'ice_cream' }], label: 'Eiscafé' },
 
   // Books & Library
   bibliothek: { tags: [{ key: 'amenity', value: 'library' }], label: 'Bibliothek & Buchhandlung' },
@@ -1429,7 +1434,11 @@ export async function searchPlacesWithMeta(
       limit,
       offset,
       lang,
-      geocodeSearch: (geoOpts) => searchStandardPlacesWithMeta(geoOpts),
+      geocodeSearch: (geoOpts) =>
+        searchStandardPlacesWithMeta({
+          ...geoOpts,
+          onPhotonFallback: options.onPhotonFallback,
+        }),
     });
 
     if (!veganOutcome.error) {

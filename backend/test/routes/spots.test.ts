@@ -759,6 +759,58 @@ describe('spots route coordinate preservation', () => {
       });
       expect(clearRes.statusCode).toBe(200);
       expect(clearRes.json().vegan).toBeNull();
+
+      // PUT with unchanged maps_link preserves vegan=null
+      const keepNullRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'VielSinn Café',
+          category: 'Café',
+        },
+      });
+      expect(keepNullRes.statusCode).toBe(200);
+      expect(keepNullRes.json().vegan).toBeNull();
+
+      // PUT adding a new HappyCow maps_link derives vegan='only'
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: string | URL) => {
+          const urlStr = String(input);
+
+          if (urlStr.includes('happycow.net')) {
+            const html = `<!doctype html><html><head>
+              <script type="application/ld+json">
+                {"@context":"https://schema.org","@type":"Restaurant","name":"VielSinn","servesCuisine":"Vegan","geo":{"latitude":53.8905,"longitude":11.4681}}
+              </script>
+            </head><body></body></html>`;
+            return Promise.resolve({
+              ok: true,
+              status: 200,
+              url: 'https://www.happycow.net/reviews/vielsinn-wismar-341900',
+              text: () => Promise.resolve(html),
+            });
+          }
+
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+        })
+      );
+
+      const deriveOnEditRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'VielSinn Café',
+          category: 'Café',
+          maps_link: 'https://www.happycow.net/reviews/vielsinn-wismar-341900',
+        },
+      });
+      expect(deriveOnEditRes.statusCode).toBe(200);
+      expect(deriveOnEditRes.json().vegan).toBe('only');
     });
   });
 });

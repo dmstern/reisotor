@@ -68,6 +68,10 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
 const SCORE_VEGAN_ONLY_BONUS = 30;
 const SCORE_VEGAN_YES_BONUS = 25;
+const MAX_LATITUDE = 90;
+const MAX_LONGITUDE = 180;
+const MIN_ADMIN_PREFIX_MATCH_LEN = 4;
+const VEGAN_NAME_SIGNAL_REGEX = /\b(?:vegan\w*|plant[- ]?based)\b/i;
 
 const PRIMARY_OSM_KEYS = [
   'amenity',
@@ -163,7 +167,7 @@ function buildCategoryFilterClauses(
   if (!category || category.tags.length === 0) {
     return [
       `nwr["diet:vegan"~"^(only|yes)$"]${nameFilter}`,
-      `nwr["cuisine"~"(^|;)vegan(;|$)",i]${nameFilter}`,
+      `nwr["cuisine"~"(^|;)vegan(;|$)",i]["diet:vegan"!="no"]${nameFilter}`,
     ];
   }
 
@@ -176,7 +180,7 @@ function buildCategoryFilterClauses(
       : `["${safeKey}"]`;
 
     clauses.push(`nwr["diet:vegan"~"^(only|yes)$"]${tagExpr}${nameFilter}`);
-    clauses.push(`nwr["cuisine"~"(^|;)vegan(;|$)",i]${tagExpr}${nameFilter}`);
+    clauses.push(`nwr["cuisine"~"(^|;)vegan(;|$)",i]["diet:vegan"!="no"]${tagExpr}${nameFilter}`);
   }
 
   if (category.label === 'Eiscafé') {
@@ -331,11 +335,33 @@ export async function fetchOverpassVeganPlaces(options: {
     return { ok: false, results: [], reason: 'disabled' };
   }
 
+  if (
+    !Number.isFinite(options.lat) ||
+    !Number.isFinite(options.lng) ||
+    Math.abs(options.lat) > MAX_LATITUDE ||
+    Math.abs(options.lng) > MAX_LONGITUDE
+  ) {
+    return { ok: false, results: [], reason: 'invalid_coords' };
+  }
+
   const baseUrl =
     getEffectiveSetting('overpass_api_url', 'OVERPASS_API_URL', DEFAULT_OVERPASS_URL).trim() ||
     DEFAULT_OVERPASS_URL;
+  let parsedUrl: URL;
 
-  if (isOverpassInCooldown(baseUrl)) {
+  try {
+    parsedUrl = new URL(baseUrl);
+  } catch {
+    return { ok: false, results: [], reason: 'invalid_url' };
+  }
+
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    return { ok: false, results: [], reason: 'invalid_url' };
+  }
+
+  const normalizedUrl = parsedUrl.toString();
+
+  if (isOverpassInCooldown(normalizedUrl)) {
     return { ok: false, results: [], reason: 'cooldown' };
   }
 
@@ -350,7 +376,7 @@ export async function fetchOverpassVeganPlaces(options: {
   });
 
   try {
-    const response = await fetch(baseUrl, {
+    const response = await fetch(normalizedUrl, {
       method: 'POST',
       signal: AbortSignal.timeout(OVERPASS_TIMEOUT_MS),
       headers: {
@@ -363,7 +389,7 @@ export async function fetchOverpassVeganPlaces(options: {
 
     if (!response.ok) {
       if (shouldTripOverpassCooldown(response.status)) {
-        markOverpassUnavailable(baseUrl);
+        markOverpassUnavailable(normalizedUrl);
       }
 
       return { ok: false, results: [], reason: `http_${response.status}` };
@@ -377,7 +403,7 @@ export async function fetchOverpassVeganPlaces(options: {
 
     return { ok: true, results: mapOverpassElements(data.elements) };
   } catch (err: unknown) {
-    markOverpassUnavailable(baseUrl);
+    markOverpassUnavailable(normalizedUrl);
     const isTimeout =
       (err instanceof DOMException && err.name === 'TimeoutError') ||
       (err instanceof Error && err.name === 'TimeoutError');
@@ -404,6 +430,20 @@ function isStreetResult(place: PlaceSearchResult): boolean {
   );
 }
 
+function tokenizePlaceText(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[\s,./()-]+/)
+    .filter(Boolean);
+}
+
+function matchesAdminTokens(tokens: string[], term: string): boolean {
+  return tokens.some(
+    (token) =>
+      token === term || (term.length >= MIN_ADMIN_PREFIX_MATCH_LEN && token.startsWith(term))
+  );
+}
+
 function resolveTargetAreaFromGeocode(
   parsed: ParsedLocationQuery,
   candidates: PlaceSearchResult[],
@@ -420,10 +460,13 @@ function resolveTargetAreaFromGeocode(
     };
   }
 
-  const allTermsMatch = adminHits.find((hit) => {
-    const hitText = `${hit.name} ${hit.city || ''} ${hit.formatted_address}`.toLowerCase();
-    return parsed.cleanedTerms.every((term) => hitText.includes(term));
-  });
+  const allTermsMatch =
+    parsed.cleanedTerms.length > 0
+      ? adminHits.find((hit) => {
+          const hitTokens = tokenizePlaceText(`${hit.name} ${hit.city || ''}`);
+          return parsed.cleanedTerms.every((term) => matchesAdminTokens(hitTokens, term));
+        })
+      : undefined;
 
   if (allTermsMatch) {
     return {
@@ -434,10 +477,8 @@ function resolveTargetAreaFromGeocode(
   }
 
   for (const hit of adminHits) {
-    const hitNameLower = hit.name.toLowerCase();
-    const matchedTerms = parsed.cleanedTerms.filter(
-      (term) => hitNameLower === term || hitNameLower.includes(term)
-    );
+    const nameTokens = tokenizePlaceText(hit.name);
+    const matchedTerms = parsed.cleanedTerms.filter((term) => matchesAdminTokens(nameTokens, term));
 
     if (matchedTerms.length > 0) {
       const remainingTerms = parsed.cleanedTerms.filter((term) => !matchedTerms.includes(term));
@@ -466,8 +507,7 @@ function matchesAnyTerm(place: PlaceSearchResult, terms: string[]): boolean {
 }
 
 function hasVeganNameSignal(place: PlaceSearchResult): boolean {
-  const nameLower = place.name.toLowerCase();
-  return nameLower.includes('vegan') || nameLower.includes('plant');
+  return VEGAN_NAME_SIGNAL_REGEX.test(place.name);
 }
 
 function deduplicateVeganResults(candidates: PlaceSearchResult[]): PlaceSearchResult[] {
@@ -573,18 +613,24 @@ export async function searchVeganPlaces(
   }
 
   let fallbackError: string | undefined;
+  const hasOverpassCandidates = allCandidates.length > 0;
 
-  if (venueTerms.length > 0 || !overpassOutcome.ok || allCandidates.length === 0) {
+  if (venueTerms.length > 0 || !overpassOutcome.ok || !hasOverpassCandidates) {
     const fallbackTerms = options.queryWithoutVegan
       ? `vegan ${options.queryWithoutVegan}`
       : `vegan ${parsed.category?.label || ''}`.trim();
 
     if (fallbackTerms) {
+      const fallbackLimit = hasOverpassCandidates
+        ? FALLBACK_FETCH_LIMIT
+        : Math.max(options.limit, FALLBACK_FETCH_LIMIT);
+      const fallbackOffset = hasOverpassCandidates ? 0 : options.offset;
       const fallbackOutcome = await options.geocodeSearch({
         q: fallbackTerms,
         lat: searchLat,
         lng: searchLng,
-        limit: FALLBACK_FETCH_LIMIT,
+        limit: fallbackLimit,
+        offset: fallbackOffset,
         lang: options.lang,
       });
 
@@ -624,8 +670,9 @@ export async function searchVeganPlaces(
   }));
 
   scored.sort((a, b) => b.score - a.score);
+  const sliceStart = hasOverpassCandidates ? options.offset : 0;
   const pagedResults = scored
-    .slice(options.offset, options.offset + options.limit)
+    .slice(sliceStart, sliceStart + options.limit)
     .map((entry) => entry.place);
 
   return { results: pagedResults };

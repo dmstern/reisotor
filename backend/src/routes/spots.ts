@@ -72,6 +72,7 @@ interface SpotRow {
   trip_id: number;
   lat: number | null;
   lng: number | null;
+  maps_link?: string | null;
   category: string | null;
   budget_expense_id: number | null;
   link?: string | null;
@@ -210,7 +211,7 @@ const selectSpotsByTripStmt = db.prepare(
 );
 const selectSpotByIdStmt = db.prepare('SELECT * FROM spots WHERE id = ?');
 const selectSpotForUpdateStmt = db.prepare(
-  'SELECT id, trip_id, lat, lng, budget_expense_id, link, vegan FROM spots WHERE id = ?'
+  'SELECT id, trip_id, lat, lng, maps_link, budget_expense_id, link, vegan FROM spots WHERE id = ?'
 );
 const selectSpotTripIdStmt = db.prepare('SELECT id, trip_id FROM spots WHERE id = ?');
 const selectSpotForDeleteStmt = db.prepare(
@@ -608,6 +609,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       sourceUrl: previewSourceUrl,
       provider: previewProvider,
       attributes: previewAttributes,
+      vegan: deriveVeganFromAttributes(previewAttributes),
     };
   });
 
@@ -834,10 +836,19 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       processedNote = isHtml ? sanitizeHtml(note) : note;
     }
 
-    const spotVegan =
-      body.vegan !== undefined
-        ? normalizeSpotVegan(body.vegan)
-        : normalizeSpotVegan(existing.vegan);
+    let spotVegan: 'only' | 'yes' | null = normalizeSpotVegan(existing.vegan);
+
+    if (body.vegan !== undefined) {
+      spotVegan = normalizeSpotVegan(body.vegan);
+    } else if (
+      !spotVegan &&
+      maps_link &&
+      maps_link !== existing.maps_link &&
+      isExternalPlaceLinkUrl(maps_link)
+    ) {
+      const placePreview = resolvedExternalPreview ?? (await fetchExternalPlacePreview(maps_link));
+      spotVegan = deriveVeganFromAttributes(placePreview?.attributes);
+    }
 
     db.prepare(
       `UPDATE spots SET title = ?, image_url = ?, category = ?, note = ?, note_format = ?, maps_link = ?, lat = ?, lng = ?, is_home = ?,
