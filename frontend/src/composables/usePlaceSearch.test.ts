@@ -411,4 +411,67 @@ describe('usePlaceSearch', () => {
     expect(search.veganOnly.value).toBe(false);
     expect(search.isVeganSearchActive.value).toBe(false);
   });
+
+  it('closes dropdown cleanly and discards stale loadMore responses after setVeganOnly(false)', async () => {
+    let resolveLoadMore!: (value: unknown) => void;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers(),
+        json: async () => [
+          {
+            id: 'osm:1',
+            name: 'Green Leaf Bistro',
+            formatted_address: 'Hauptstr. 1, Berlin',
+            lat: 52.52,
+            lng: 13.4,
+            vegan: 'only',
+          },
+        ],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveLoadMore = resolve;
+          })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const search = usePlaceSearch({
+      proximityBias: ref({ lat: 52.52, lng: 13.4 }),
+    });
+
+    search.setVeganOnly(true);
+    await vi.advanceTimersByTimeAsync(0);
+    search.activeIndex.value = 0;
+    search.closeDropdown();
+    expect(search.isOpen.value).toBe(false);
+    expect(search.activeIndex.value).toBe(-1);
+
+    search.hasMore.value = true;
+    const loadMorePromise = search.loadMore();
+    expect(search.isLoadingMore.value).toBe(true);
+
+    search.setVeganOnly(false);
+    expect(search.results.value).toEqual([]);
+
+    resolveLoadMore({
+      ok: true,
+      json: async () => [
+        {
+          id: 'osm:2',
+          name: 'Late Place',
+          formatted_address: 'Spätstr. 2, Berlin',
+          lat: 52.53,
+          lng: 13.41,
+          vegan: 'yes',
+        },
+      ],
+    });
+    await loadMorePromise;
+
+    expect(search.results.value).toEqual([]);
+    expect(search.isLoadingMore.value).toBe(false);
+  });
 });

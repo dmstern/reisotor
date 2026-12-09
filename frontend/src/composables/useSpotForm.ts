@@ -425,6 +425,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
   });
 
   let pendingInitialTourTitle: string | null = null;
+  let autoPopulatedVegan: SpotVeganStatus | null = null;
 
   watch(newSpotDraft.restored, (restored) => {
     if (
@@ -443,6 +444,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
   function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
     spotTitleTouched.value = false;
+    autoPopulatedVegan = null;
     pendingInitialTourTitle = initialTourTitle ?? null;
     const category = initialCategory ?? '';
     spotForm.value.category = category;
@@ -944,6 +946,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
       if (previewVegan && (!form.value.vegan || isExternalLink)) {
         form.value.vegan = previewVegan;
+        autoPopulatedVegan = previewVegan;
       }
 
       if (preview.lat != null && preview.lng != null) {
@@ -1078,6 +1081,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
   function closeSpotForm() {
     pendingInitialTourTitle = null;
+    autoPopulatedVegan = null;
     previewRequestId++;
     lastPreviewFetchKey = '';
     isFetchingSpotPreview.value = false;
@@ -1232,6 +1236,10 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
     if (place.vegan) {
       activeSpotForm.value.vegan = place.vegan;
+      autoPopulatedVegan = place.vegan;
+    } else if (autoPopulatedVegan !== null && activeSpotForm.value.vegan === autoPopulatedVegan) {
+      activeSpotForm.value.vegan = editingSpot.value?.vegan ?? null;
+      autoPopulatedVegan = null;
     }
 
     lastPreviewFetchKey = '';
@@ -1278,6 +1286,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
     }
 
     const original = editingSpot.value;
+    autoPopulatedVegan = null;
     const pin =
       original.lat != null && original.lng != null
         ? { lat: original.lat, lng: original.lng }
@@ -1288,11 +1297,13 @@ export function useSpotForm(options: UseSpotFormOptions) {
     activeSpotForm.value.address = original.address ?? '';
     activeSpotForm.value.maps_link = original.maps_link ?? '';
     activeSpotForm.value.category = original.category ?? '';
+    activeSpotForm.value.vegan = original.vegan ?? null;
     editSpotLocationError.value = false;
     spotLocationPickerRef.value?.reset();
   }
 
   function startEditSpot(spot: Spot) {
+    autoPopulatedVegan = null;
     previewRequestId++;
     lastPreviewFetchKey = '';
     isFetchingSpotPreview.value = false;
@@ -1378,6 +1389,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
   }
 
   function closeEditSpotForm() {
+    autoPopulatedVegan = null;
     previewRequestId++;
     lastPreviewFetchKey = '';
     isFetchingSpotPreview.value = false;

@@ -345,6 +345,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     }
 
     isLoadingMore.value = true;
+    const requestId = latestSearchRequestId;
 
     try {
       const bias = options.proximityBias?.value ?? options.center?.value;
@@ -362,12 +363,20 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
       const res = await fetch(url);
 
+      if (requestId !== latestSearchRequestId) {
+        return;
+      }
+
       if (!res.ok) {
         hasMore.value = false;
         return;
       }
 
       const data = (await res.json()) as PlaceSearchResult[];
+
+      if (requestId !== latestSearchRequestId) {
+        return;
+      }
 
       if (!Array.isArray(data) || data.length === 0) {
         hasMore.value = false;
@@ -403,9 +412,13 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
       results.value = [...results.value, ...newItems];
       hasMore.value = data.length >= 10 && results.value.length < MAX_SEARCH_RESULTS;
     } catch {
-      hasMore.value = false;
+      if (requestId === latestSearchRequestId) {
+        hasMore.value = false;
+      }
     } finally {
-      isLoadingMore.value = false;
+      if (requestId === latestSearchRequestId) {
+        isLoadingMore.value = false;
+      }
     }
   }
 
@@ -466,6 +479,12 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
   function toggleVeganOnly() {
     setVeganOnly(!veganOnly.value);
+  }
+
+  function closeDropdown() {
+    clearBlurCloseTimer();
+    isOpen.value = false;
+    activeIndex.value = -1;
   }
 
   function clearSearch() {
@@ -554,6 +573,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     selectPlace,
     resetSearch,
     clearSearch,
+    closeDropdown,
     setVeganOnly,
     toggleVeganOnly,
     reportSearchError,

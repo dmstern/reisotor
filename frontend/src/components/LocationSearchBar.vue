@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import AppIcon from './AppIcon.vue';
@@ -40,8 +40,11 @@ const emit = defineEmits<{
   (e: 'openManualDetails'): void;
   (e: 'loadMore'): void;
   (e: 'reportError'): void;
+  (e: 'close'): void;
 }>();
 
+const rootRef = ref<HTMLElement | null>(null);
+const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
 const isFocused = ref(false);
 
 const phrases = computed(() => props.placeholderPhrases || []);
@@ -69,6 +72,47 @@ function handleBlur(event: FocusEvent) {
   emit('blur', event);
 }
 
+function onToggleVegan() {
+  const nextValue = !props.veganOnly;
+  emit('update:veganOnly', nextValue);
+
+  if (nextValue) {
+    searchInputRef.value?.focus();
+  }
+}
+
+function handleDocumentPointerDown(event: Event) {
+  if (!rootRef.value || !(event.target instanceof Node)) {
+    return;
+  }
+
+  if (!rootRef.value.contains(event.target)) {
+    emit('close');
+  }
+}
+
+watch(
+  () => props.isOpen,
+  (open) => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+
+    document.removeEventListener('pointerdown', handleDocumentPointerDown);
+
+    if (open) {
+      document.addEventListener('pointerdown', handleDocumentPointerDown);
+    }
+  },
+  { immediate: true }
+);
+
+onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('pointerdown', handleDocumentPointerDown);
+  }
+});
+
 const LOAD_MORE_SCROLL_THRESHOLD_PX = 36;
 
 function onDropdownScroll(e: Event) {
@@ -88,6 +132,7 @@ function onDropdownScroll(e: Event) {
 
 <template>
   <div
+    ref="rootRef"
     class="location-search-row location-search-floating"
     :class="{ 'has-details': isDetailsVisible }"
   >
@@ -106,6 +151,7 @@ function onDropdownScroll(e: Event) {
             aria-hidden="true"
           />
           <Input
+            ref="searchInputRef"
             :model-value="modelValue"
             class="location-picker-input"
             type="search"
@@ -316,7 +362,8 @@ function onDropdownScroll(e: Event) {
         data-testid="location-vegan-toggle"
         title="Gezielt nach Orten mit veganem Angebot suchen"
         @mousedown.prevent
-        @click="emit('update:veganOnly', !veganOnly)"
+        @click="onToggleVegan"
+        @keydown.escape.stop.prevent="emit('close')"
       >
         <AppIcon
           :icon="ACTION_ICONS.vegan"
@@ -381,11 +428,11 @@ function onDropdownScroll(e: Event) {
 
 .vegan-filter-switch {
   @include touch-target($expand: true);
+  @include concentric-pill(5px, var(--space-2), $circle-end: true);
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
-  height: 28px;
-  padding: 0 var(--space-1-5) 0 var(--space-2);
+  box-sizing: border-box;
   font-family: inherit;
   font-size: var(--font-size-xs);
   font-weight: 600;
@@ -394,7 +441,6 @@ function onDropdownScroll(e: Event) {
   backdrop-filter: var(--backdrop-blur-md);
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--color-surface-glass-border);
-  border-radius: var(--radius-pill);
   cursor: pointer;
   user-select: none;
   transition: var(--transition-glass);
@@ -474,7 +520,26 @@ function onDropdownScroll(e: Event) {
   }
 }
 
+@media (forced-colors: active) {
+  .vegan-filter-switch {
+    border: 1px solid CanvasText;
+  }
+
+  .vegan-filter-switch.is-active {
+    border-color: Highlight;
+  }
+
+  .vegan-switch-thumb {
+    background-color: CanvasText;
+  }
+
+  .vegan-filter-switch.is-active .vegan-switch-thumb {
+    background-color: Highlight;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .vegan-filter-switch,
   .vegan-switch-track,
   .vegan-switch-thumb {
     transition: none;
@@ -732,11 +797,14 @@ function onDropdownScroll(e: Event) {
 
 .location-item-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
 }
 
 .location-item-name {
+  min-width: 0;
+  max-width: 100%;
   font-weight: 600;
   font-size: var(--font-size-sm);
   color: var(--color-text);

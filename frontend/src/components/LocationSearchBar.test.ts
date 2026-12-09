@@ -267,4 +267,51 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     expect(emittedVegan).toBe(true);
     cleanUp();
   });
+
+  it('focuses search input when enabling vegan switch and emits close on Escape or outside pointerdown', async () => {
+    let closeCount = 0;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        showVeganFilter: true,
+        veganOnly: false,
+        isOpen: true,
+        results: [
+          {
+            id: 'osm:11',
+            name: 'Bistro Grün',
+            formatted_address: 'Grünstr. 1, Berlin',
+            lat: 52.52,
+            lng: 13.4,
+            vegan: 'only',
+          },
+        ],
+      },
+      {
+        onClose: () => {
+          closeCount++;
+        },
+      }
+    );
+
+    const input = container.querySelector(
+      '[data-testid="location-search-input"]'
+    ) as HTMLInputElement;
+    const toggle = container.querySelector(
+      '[data-testid="location-vegan-toggle"]'
+    ) as HTMLButtonElement;
+    expect(document.activeElement).not.toBe(input);
+
+    toggle.click();
+    await nextTick();
+    expect(document.activeElement).toBe(input);
+
+    toggle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(closeCount).toBe(1);
+
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(closeCount).toBe(2);
+
+    cleanUp();
+  });
 });
