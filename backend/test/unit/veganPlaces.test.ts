@@ -191,7 +191,9 @@ describe('Vegan Place Search (#976)', () => {
       String(call[0]).includes('overpass-api.de')
     );
     const bodyStr = decodeURIComponent(String((overpassCall?.[1] as RequestInit)?.body ?? ''));
-    expect(bodyStr).toContain('52.52,13.405');
+    expect(bodyStr).toMatch(/\(52\.4\d+,13\.2\d+,52\.6\d+,13\.5\d+\)/);
+    expect(bodyStr).toContain('->.only;');
+    expect(bodyStr).toContain('->.yes;');
     expect(outcome.results[0]?.name).toBe('Balu Eis');
     expect(outcome.results[0]?.vegan).toBe('only');
   });
@@ -479,5 +481,293 @@ describe('Vegan Place Search (#976)', () => {
     expect(outcome.results.some((item) => item.name === 'Tal Café')).toBe(true);
     const overpassCall = fetchMock.mock.calls.find((call) => String(call[0]).includes('not-a-url'));
     expect(overpassCall).toBeUndefined();
+  });
+
+  it('distinguishes vegan="only" vs vegan="yes" using shared pool cache and detects "rein veganes"', async () => {
+    expect(detectVeganIntent('rein veganes restaurant berlin')).toEqual({
+      hasVeganKeyword: true,
+      impliedMode: 'only',
+      queryWithoutVegan: 'restaurant berlin',
+    });
+
+    const fetchMock = vi.fn((input: string | URL) => {
+      const urlStr = String(input);
+
+      if (urlStr.includes('overpass-api.de')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              elements: [
+                {
+                  type: 'node',
+                  id: 801,
+                  lat: 52.52,
+                  lon: 13.4,
+                  tags: {
+                    name: 'Pure Leaf',
+                    amenity: 'restaurant',
+                    'diet:vegan': 'only',
+                    'addr:street': 'Torstraße',
+                    'addr:city': 'Berlin',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 802,
+                  lat: 52.521,
+                  lon: 13.401,
+                  tags: {
+                    name: 'Mixed Bistro',
+                    amenity: 'restaurant',
+                    'diet:vegan': 'yes',
+                    'addr:street': 'Linienstraße',
+                    'addr:city': 'Berlin',
+                  },
+                },
+              ],
+            }),
+        });
+      }
+
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+      });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const inclusive = await searchPlacesWithMeta({
+      q: 'restaurant',
+      lat: 52.52,
+      lng: 13.4,
+      vegan: 'yes',
+      limit: 10,
+    });
+    expect(inclusive.results.map((item) => item.name)).toEqual(['Pure Leaf', 'Mixed Bistro']);
+
+    const callsAfterFirst = fetchMock.mock.calls.length;
+
+    const strict = await searchPlacesWithMeta({
+      q: 'restaurant',
+      lat: 52.52,
+      lng: 13.4,
+      vegan: 'only',
+      limit: 10,
+    });
+    expect(strict.results.map((item) => item.name)).toEqual(['Pure Leaf']);
+    expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  it('recognizes prefix category "restauran berlin" and matches cuisine tags like "pizza berlin"', async () => {
+    const fetchMock = vi.fn((input: string | URL) => {
+      const urlStr = String(input);
+
+      if (urlStr.includes('photon.komoot.io')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              type: 'FeatureCollection',
+              features: [
+                {
+                  type: 'Feature',
+                  geometry: { type: 'Point', coordinates: [13.405, 52.52] },
+                  properties: {
+                    osm_type: 'R',
+                    osm_id: 62422,
+                    osm_key: 'place',
+                    osm_value: 'city',
+                    name: 'Berlin',
+                    country: 'Deutschland',
+                  },
+                },
+              ],
+            }),
+        });
+      }
+
+      if (urlStr.includes('overpass-api.de')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              elements: [
+                {
+                  type: 'node',
+                  id: 901,
+                  lat: 52.521,
+                  lon: 13.406,
+                  tags: {
+                    name: 'La Stella Verde',
+                    amenity: 'restaurant',
+                    cuisine: 'pizza;italian',
+                    'diet:vegan': 'only',
+                    'addr:city': 'Berlin',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 902,
+                  lat: 52.522,
+                  lon: 13.407,
+                  tags: {
+                    name: 'Kichererbse',
+                    amenity: 'fast_food',
+                    cuisine: 'falafel',
+                    'diet:vegan': 'yes',
+                    'addr:city': 'Berlin',
+                  },
+                },
+              ],
+            }),
+        });
+      }
+
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const prefixOutcome = await searchPlacesWithMeta({
+      q: 'restauran berlin',
+      vegan: 'yes',
+      limit: 10,
+    });
+    expect(prefixOutcome.results.map((item) => item.name)).toEqual([
+      'La Stella Verde',
+      'Kichererbse',
+    ]);
+
+    const cuisineOutcome = await searchPlacesWithMeta({
+      q: 'pizza berlin',
+      vegan: 'yes',
+      limit: 10,
+    });
+    expect(cuisineOutcome.results.map((item) => item.name)).toEqual(['La Stella Verde']);
+  });
+
+  it('fails over from overpass-api.de 502 to overpass.openstreetmap.fr, but respects custom OVERPASS_API_URL', async () => {
+    const defaultFetchMock = vi.fn((input: string | URL) => {
+      const urlStr = String(input);
+
+      if (urlStr.includes('overpass-api.de')) {
+        return Promise.resolve({ ok: false, status: 502, statusText: 'Bad Gateway' });
+      }
+
+      if (urlStr.includes('overpass.openstreetmap.fr')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              elements: [
+                {
+                  type: 'node',
+                  id: 951,
+                  lat: 52.52,
+                  lon: 13.4,
+                  tags: {
+                    name: 'Mirror Bistro',
+                    amenity: 'restaurant',
+                    'diet:vegan': 'only',
+                  },
+                },
+              ],
+            }),
+        });
+      }
+
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    });
+
+    vi.stubGlobal('fetch', defaultFetchMock);
+    const failoverOutcome = await searchPlacesWithMeta({
+      q: 'restaurant',
+      lat: 52.52,
+      lng: 13.4,
+      vegan: 'yes',
+      limit: 10,
+    });
+    expect(failoverOutcome.results.map((item) => item.name)).toEqual(['Mirror Bistro']);
+
+    clearPlacesCache();
+    process.env.OVERPASS_API_URL = 'https://custom-overpass.example/api/interpreter';
+    const customFetchMock = vi.fn(() =>
+      Promise.resolve({ ok: false, status: 502, statusText: 'Bad Gateway' })
+    );
+    vi.stubGlobal('fetch', customFetchMock);
+
+    await searchPlacesWithMeta({
+      q: 'restaurant',
+      lat: 52.52,
+      lng: 13.4,
+      vegan: 'yes',
+      limit: 10,
+    });
+
+    const calledUrls = customFetchMock.mock.calls.map((call) => String(call[0]));
+    const overpassCalls = calledUrls.filter((url) => url.includes('overpass'));
+    expect(overpassCalls).toEqual(['https://custom-overpass.example/api/interpreter']);
+    expect(calledUrls.some((url) => url.includes('overpass.openstreetmap.fr'))).toBe(false);
+  });
+
+  it('maps Nominatim extratags diet:vegan=only|yes and excludes diet:vegan=no', async () => {
+    const fetchMock = vi.fn((input: string | URL) => {
+      const urlStr = String(input);
+
+      if (urlStr.includes('overpass')) {
+        return Promise.resolve({ ok: false, status: 502, statusText: 'Bad Gateway' });
+      }
+
+      if (urlStr.includes('nominatim')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve([
+              {
+                place_id: 1,
+                osm_type: 'node',
+                osm_id: 1001,
+                lat: '52.52',
+                lon: '13.40',
+                category: 'amenity',
+                type: 'restaurant',
+                name: 'True Vegan Spot',
+                display_name: 'True Vegan Spot, Berlin',
+                extratags: { 'diet:vegan': 'only' },
+              },
+              {
+                place_id: 2,
+                osm_type: 'node',
+                osm_id: 1002,
+                lat: '52.521',
+                lon: '13.401',
+                category: 'amenity',
+                type: 'restaurant',
+                name: 'House of Vegan Steak',
+                display_name: 'House of Vegan Steak, Berlin',
+                extratags: { 'diet:vegan': 'no' },
+              },
+            ]),
+        });
+      }
+
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+      });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    const outcome = await searchPlacesWithMeta({
+      q: 'vegan restaurant',
+      lat: 52.52,
+      lng: 13.4,
+      limit: 10,
+    });
+
+    expect(outcome.results.map((item) => item.name)).toEqual(['True Vegan Spot']);
+    expect(outcome.results[0]?.vegan).toBe('only');
   });
 });

@@ -731,7 +731,8 @@ const isFeedbackActive = computed(() =>
                   >)
                 </template>
                 <template v-else>
-                  <em>OpenStreetMap Overpass API</em> (<code>overpass-api.de</code>)
+                  <em>OpenStreetMap Overpass API</em> (<code>overpass-api.de</code>, bei Überlastung
+                  Fallback auf <code>overpass.openstreetmap.fr</code>)
                 </template>
                 rein serverseitig nach passenden OpenStreetMap-Merkmalen (<code>diet:vegan</code>)
                 abgefragt, ohne dass deine Browser-IP übermittelt wird.

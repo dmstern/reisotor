@@ -485,13 +485,15 @@ const {
   bookingLinkDetected,
   detectedPlaceLink,
   searchError,
-  veganOnly,
+  hasSearched,
+  veganFilter,
   isVeganSearchActive,
   handleInput,
   loadMore,
   selectPlace,
   closeDropdown,
-  setVeganOnly,
+  openDropdown,
+  setVeganFilter,
   reportSearchError,
   onKeydown,
   onFocus,
@@ -565,7 +567,6 @@ defineExpose({
       :class="{
         'has-polaroid': isDetailsVisible,
         'has-polaroid-media': isDetailsVisible && Boolean($slots.media),
-        'has-search-subbar': context === 'spot',
         'is-map-expanded': isMobileMapExpanded,
       }"
     >
@@ -582,11 +583,13 @@ defineExpose({
         :placeholder-phrases="computedPlaceholderPhrases"
         :is-details-visible="isDetailsVisible"
         :search-error="searchError"
+        :has-searched="hasSearched"
         :show-vegan-filter="context === 'spot'"
-        :vegan-only="veganOnly"
+        :vegan-filter="veganFilter"
         :is-vegan-active="isVeganSearchActive"
         @update:model-value="handleInput"
-        @update:vegan-only="setVeganOnly"
+        @update:vegan-filter="setVeganFilter"
+        @open-dropdown="openDropdown"
         @select="selectPlace"
         @close="closeDropdown"
         @keydown="onKeydown"
@@ -763,12 +766,6 @@ defineExpose({
   position: relative;
   width: 100%;
   container-type: inline-size;
-}
-
-.map-wrap.has-search-subbar {
-  --location-polaroid-top: 112px;
-  --location-polaroid-map-height: 472px;
-  --location-polaroid-media-map-height: 537px;
 }
 
 .map-wrap:focus-within,

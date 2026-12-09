@@ -1,5 +1,31 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { searchPlacesWithMeta, reverseGeocodeWithMeta } from '../utils/places.js';
+import {
+  searchPlacesWithMeta,
+  reverseGeocodeWithMeta,
+  type VeganFilterMode,
+} from '../utils/places.js';
+
+function parseVeganQueryParam(raw: unknown): VeganFilterMode | undefined {
+  if (raw === true) {
+    return 'yes';
+  }
+
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+
+  const normalized = raw.trim().toLowerCase();
+
+  if (normalized === 'only') {
+    return 'only';
+  }
+
+  if (normalized === 'yes' || normalized === 'true' || normalized === '1') {
+    return 'yes';
+  }
+
+  return undefined;
+}
 
 export const placesRoutes: FastifyPluginAsync = async (app) => {
   app.get<{
@@ -25,7 +51,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
             limit: { type: 'number' },
             offset: { type: 'number' },
             lang: { type: 'string' },
-            vegan: { type: 'boolean' },
+            vegan: { type: 'string' },
           },
         },
       },
@@ -33,13 +59,13 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const rawQ = req.query.q;
       const query = typeof rawQ === 'string' ? rawQ.trim() : '';
-      const vegan = req.query.vegan === true || req.query.vegan === 'true';
+      const veganMode = parseVeganQueryParam(req.query.vegan);
       const rawLat = req.query.lat != null ? Number(req.query.lat) : undefined;
       const rawLng = req.query.lng != null ? Number(req.query.lng) : undefined;
       const lat = rawLat != null && Number.isFinite(rawLat) ? rawLat : undefined;
       const lng = rawLng != null && Number.isFinite(rawLng) ? rawLng : undefined;
 
-      if (!query && !(vegan && lat !== undefined && lng !== undefined)) {
+      if (!query && !(veganMode && lat !== undefined && lng !== undefined)) {
         return reply.code(400).send({ error: 'Suchbegriff erforderlich' });
       }
 
@@ -70,7 +96,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
         limit,
         offset,
         lang: req.query.lang,
-        vegan,
+        vegan: veganMode,
         onPhotonFallback: (reason) => {
           req.log.warn({ reason }, 'Photon place search failed, falling back to Nominatim');
         },

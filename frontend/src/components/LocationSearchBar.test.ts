@@ -227,13 +227,13 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     cleanUp();
   });
 
-  it('renders vegan switch when showVeganFilter is true and displays vegan badge in results', async () => {
-    let emittedVegan: boolean | null = null;
+  it('renders compact vegan trigger in search bar and 3-way SegmentedToggle in dropdown header (outside listbox)', async () => {
+    let emittedVegan: string | null = null;
     const { container, cleanUp } = mountLocationSearchBar(
       {
         ...defaultProps,
         showVeganFilter: true,
-        veganOnly: false,
+        veganFilter: 'all',
         isOpen: true,
         results: [
           {
@@ -248,33 +248,48 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
         ],
       },
       {
-        'onUpdate:veganOnly': (val: boolean) => {
+        'onUpdate:veganFilter': (val: string) => {
           emittedVegan = val;
         },
       }
     );
 
-    const toggle = container.querySelector(
-      '[data-testid="location-vegan-toggle"]'
+    const inner = container.querySelector('.location-search-inner');
+    const trigger = inner?.querySelector(
+      '[data-testid="location-vegan-trigger"]'
     ) as HTMLButtonElement;
-    expect(toggle).not.toBeNull();
-    expect(toggle.getAttribute('role')).toBe('switch');
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(trigger).not.toBeNull();
+
+    const header = container.querySelector('[data-testid="location-vegan-header"]');
+    const segmented = header?.querySelector('[data-testid="location-vegan-segmented"]');
+    const listbox = container.querySelector('ul[role="listbox"]');
+    expect(header).not.toBeNull();
+    expect(segmented).not.toBeNull();
+    expect(listbox?.contains(header)).toBe(false);
     expect(container.textContent).toContain('Vegane Optionen');
 
-    toggle.click();
+    const onlyBtn = Array.from(segmented?.querySelectorAll('button') ?? []).find((btn) =>
+      btn.textContent?.includes('Rein vegan')
+    ) as HTMLButtonElement;
+    expect(onlyBtn).toBeDefined();
+    onlyBtn.click();
     await nextTick();
-    expect(emittedVegan).toBe(true);
+    expect(emittedVegan).toBe('only');
+
+    trigger.click();
+    await nextTick();
+    expect(emittedVegan).toBe('yes');
     cleanUp();
   });
 
-  it('focuses search input when enabling vegan switch and emits close on Escape or outside pointerdown', async () => {
+  it('focuses search input when clicking vegan trigger and emits close on Escape or outside pointerdown', async () => {
     let closeCount = 0;
+    let emittedVegan: string | null = null;
     const { container, cleanUp } = mountLocationSearchBar(
       {
         ...defaultProps,
         showVeganFilter: true,
-        veganOnly: false,
+        veganFilter: 'all',
         isOpen: true,
         results: [
           {
@@ -288,6 +303,9 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
         ],
       },
       {
+        'onUpdate:veganFilter': (val: string) => {
+          emittedVegan = val;
+        },
         onClose: () => {
           closeCount++;
         },
@@ -297,16 +315,17 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     const input = container.querySelector(
       '[data-testid="location-search-input"]'
     ) as HTMLInputElement;
-    const toggle = container.querySelector(
-      '[data-testid="location-vegan-toggle"]'
+    const trigger = container.querySelector(
+      '[data-testid="location-vegan-trigger"]'
     ) as HTMLButtonElement;
     expect(document.activeElement).not.toBe(input);
 
-    toggle.click();
+    trigger.click();
     await nextTick();
+    expect(emittedVegan).toBe('yes');
     expect(document.activeElement).toBe(input);
 
-    toggle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(closeCount).toBe(1);
 
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));

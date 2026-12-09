@@ -357,7 +357,7 @@ describe('usePlaceSearch', () => {
     expect(recentErrors.value).toEqual([]);
   });
 
-  it('appends vegan=true when veganOnly is enabled or query contains vegan keyword and supports empty proximity search', async () => {
+  it('appends vegan=yes / vegan=only when veganFilter is set or vegan=true on keyword and supports empty proximity search', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       headers: new Headers(),
@@ -379,11 +379,11 @@ describe('usePlaceSearch', () => {
       proximityBias: ref({ lat: 52.52, lng: 13.4 }),
     });
 
-    search.setVeganOnly(true);
+    search.setVeganFilter('yes');
     await vi.advanceTimersByTimeAsync(0);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/places/search?q=&limit=10&vegan=true&lat=52.52&lng=13.4',
+      '/api/places/search?q=&limit=10&vegan=yes&lat=52.52&lng=13.4',
       expect.any(Object)
     );
     expect(search.isVeganSearchActive.value).toBe(true);
@@ -392,10 +392,18 @@ describe('usePlaceSearch', () => {
     search.hasMore.value = true;
     await search.loadMore();
     expect(fetchMock).toHaveBeenLastCalledWith(
-      '/api/places/search?q=&limit=10&offset=1&vegan=true&lat=52.52&lng=13.4'
+      '/api/places/search?q=&limit=10&offset=1&vegan=yes&lat=52.52&lng=13.4'
     );
 
-    search.setVeganOnly(false);
+    search.setVeganFilter('only');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.isOpen.value).toBe(true);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=&limit=10&vegan=only&lat=52.52&lng=13.4',
+      expect.any(Object)
+    );
+
+    search.setVeganFilter('all');
     expect(search.results.value).toEqual([]);
     expect(search.isOpen.value).toBe(false);
 
@@ -408,11 +416,20 @@ describe('usePlaceSearch', () => {
     );
 
     search.resetSearch();
-    expect(search.veganOnly.value).toBe(false);
+    expect(search.veganFilter.value).toBe('all');
     expect(search.isVeganSearchActive.value).toBe(false);
   });
 
-  it('closes dropdown cleanly and discards stale loadMore responses after setVeganOnly(false)', async () => {
+  it('keeps dropdown open with prompt when veganFilter is set without query or proximityBias', () => {
+    const search = usePlaceSearch();
+    search.setVeganFilter('yes');
+
+    expect(search.isOpen.value).toBe(true);
+    expect(search.hasSearched.value).toBe(false);
+    expect(search.results.value).toEqual([]);
+  });
+
+  it('closes dropdown cleanly and discards stale loadMore responses after setVeganFilter("all")', async () => {
     let resolveLoadMore!: (value: unknown) => void;
     const fetchMock = vi
       .fn()
@@ -442,7 +459,7 @@ describe('usePlaceSearch', () => {
       proximityBias: ref({ lat: 52.52, lng: 13.4 }),
     });
 
-    search.setVeganOnly(true);
+    search.setVeganFilter('yes');
     await vi.advanceTimersByTimeAsync(0);
     search.activeIndex.value = 0;
     search.closeDropdown();
@@ -453,7 +470,7 @@ describe('usePlaceSearch', () => {
     const loadMorePromise = search.loadMore();
     expect(search.isLoadingMore.value).toBe(true);
 
-    search.setVeganOnly(false);
+    search.setVeganFilter('all');
     expect(search.results.value).toEqual([]);
 
     resolveLoadMore({
