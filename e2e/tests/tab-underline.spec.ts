@@ -11,6 +11,12 @@ const seeded = JSON.parse(
 const tripId = seeded.trip.id;
 
 test.describe('Tab and Category Navigation Underline', () => {
+  test.afterEach(async ({ page }) => {
+    await page.request.put(`/api/trips/${tripId}/preferences`, {
+      data: { spots_group_by: 'none' },
+    });
+  });
+
   test('TabBar underline slides and aligns with active tab on click in ListenView', async ({
     page,
   }) => {

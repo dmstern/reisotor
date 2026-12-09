@@ -1071,6 +1071,13 @@ function focusLastViewedSpotCard() {
     return;
   }
 
+  if (!isTourDetailOpen.value && ensureSpotTabActive(spotId)) {
+    void nextTick(() => {
+      focusLastViewedSpotCard();
+    });
+    return;
+  }
+
   const cardEl = getSpotElement(spotId, selectedExcursionId.value);
 
   if (!cardEl) {
@@ -2298,7 +2305,9 @@ onUnmounted(() => {
                   <TabBar
                     :tabs="categoryTabItems"
                     :active-key="activeCategory ?? spotGroups[0]?.category ?? ''"
-                    fade-bg="surface"
+                    :fade-bg="
+                      isSheetOverlayMode && sheetState !== 'full' ? 'transparent' : 'surface'
+                    "
                     @select="selectCategoryTab"
                   />
                 </div>
