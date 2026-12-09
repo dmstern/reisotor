@@ -180,4 +180,90 @@ describe('ActionInput', () => {
     expect(onSubmit).toHaveBeenCalledTimes(2);
     cleanUp();
   });
+
+  it('collapses after clicking submit button clears modelValue, while staying expanded when input stays focused', async () => {
+    const currentValue = ref('Hallo');
+    const app = createApp({
+      render: () =>
+        h(ActionInput, {
+          modelValue: currentValue.value,
+          submitType: 'button',
+          'onUpdate:modelValue': (val: string) => {
+            currentValue.value = val;
+          },
+          onSubmit: () => {
+            currentValue.value = '';
+          },
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+
+    const root = container.querySelector('.action-input')!;
+    const input = container.querySelector('input') as HTMLInputElement;
+    const btn = container.querySelector('.action-input__btn') as HTMLButtonElement;
+
+    input.focus();
+    input.dispatchEvent(new FocusEvent('focus'));
+    await nextTick();
+    expect(root.classList.contains('action-input--expanded')).toBe(true);
+
+    // Move focus to submit button and click it
+    btn.focus();
+    root.dispatchEvent(new FocusEvent('focusout', { relatedTarget: btn }));
+    btn.click();
+    await nextTick();
+
+    expect(currentValue.value).toBe('');
+    expect(root.classList.contains('action-input--expanded')).toBe(false);
+
+    // Refocus input, type, and submit via Enter -> stays expanded because input retains focus
+    input.focus();
+    input.dispatchEvent(new FocusEvent('focus'));
+    input.value = 'Noch eins';
+    input.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, cancelable: true })
+    );
+    await nextTick();
+
+    expect(currentValue.value).toBe('');
+    expect(root.classList.contains('action-input--expanded')).toBe(true);
+
+    app.unmount();
+  });
+
+  it('resets expanded focus state when disabled becomes true', async () => {
+    const isDisabled = ref(false);
+    const app = createApp({
+      render: () =>
+        h(ActionInput, {
+          modelValue: '',
+          disabled: isDisabled.value,
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+
+    const root = container.querySelector('.action-input')!;
+    const input = container.querySelector('input') as HTMLInputElement;
+
+    input.focus();
+    input.dispatchEvent(new FocusEvent('focus'));
+    await nextTick();
+    expect(root.classList.contains('action-input--expanded')).toBe(true);
+
+    isDisabled.value = true;
+    await nextTick();
+    expect(root.classList.contains('action-input--expanded')).toBe(false);
+
+    input.blur();
+    isDisabled.value = false;
+    await nextTick();
+    expect(root.classList.contains('action-input--expanded')).toBe(false);
+
+    app.unmount();
+  });
 });

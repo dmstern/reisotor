@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Button from './Button.vue';
 import AppIcon from '../AppIcon.vue';
 import { ACTION_ICONS } from '../../utils/actionIcons';
@@ -128,6 +128,27 @@ function clearBlurTimer() {
     blurTimer = null;
   }
 }
+
+watch(
+  canSubmit,
+  (ready, prevReady) => {
+    if (prevReady && !ready && focused.value && document.activeElement !== inputRef.value) {
+      clearBlurTimer();
+      focused.value = false;
+    }
+  },
+  { flush: 'post' }
+);
+
+watch(
+  () => props.disabled,
+  (isDisabled) => {
+    if (isDisabled) {
+      clearBlurTimer();
+      focused.value = false;
+    }
+  }
+);
 
 function onInput(event: Event) {
   const target = event.target as HTMLInputElement;
@@ -331,6 +352,11 @@ defineExpose({
     cursor: not-allowed;
     background-color: var(--color-hover);
     box-shadow: none;
+
+    &:hover {
+      border-color: var(--input-border-color);
+      box-shadow: none;
+    }
   }
 }
 
@@ -341,11 +367,6 @@ defineExpose({
 .action-input--expanded .action-input__field {
   border-start-end-radius: var(--action-input-inner-radius);
   border-end-end-radius: var(--action-input-inner-radius);
-}
-
-.action-input--subtle.action-input--expanded .action-input__field {
-  background: var(--color-input-bg);
-  border-color: var(--input-border-color);
 }
 
 .action-input__leading-icon {
@@ -434,12 +455,15 @@ defineExpose({
   }
 }
 
-.action-input__btn {
+.action-input:not(.action-input--expanded) .action-input__action {
+  overflow: hidden;
+}
+
+.action-input .action-input__action > .action-input__btn {
   width: 100%;
   min-width: 0;
-  height: var(--action-input-height);
+  height: 100%;
   min-height: var(--action-input-height);
-  overflow: hidden;
   border-start-start-radius: var(--action-input-inner-radius);
   border-end-start-radius: var(--action-input-inner-radius);
   border-start-end-radius: var(--action-input-outer-radius);
@@ -447,24 +471,26 @@ defineExpose({
   transition:
     var(--transition-control),
     opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    scale 0.18s cubic-bezier(0.16, 1, 0.3, 1),
     border-radius 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.action-input:not(.action-input--expanded) .action-input__btn {
+.action-input:not(.action-input--expanded) .action-input__action > .action-input__btn {
   opacity: 0;
   border-width: 0;
   pointer-events: none;
   visibility: hidden;
-  transform: scale(0.88);
+  overflow: hidden;
+  scale: 0.88;
 }
 
-.action-input--expanded .action-input__btn {
+.action-input--expanded .action-input__action > .action-input__btn {
   visibility: visible;
-  transform: scale(1);
+  scale: 1;
 }
 
 /* Tonal-Leer-Zustand: ruhig & flach sichtbar ohne hartes Ausgrauen */
-.action-input--expanded .action-input__btn:disabled {
+.action-input--expanded .action-input__action > .action-input__btn:disabled {
   opacity: 0.72;
 }
 
@@ -472,7 +498,7 @@ defineExpose({
   .action-input,
   .action-input__field,
   .action-input__leading-icon,
-  .action-input__btn {
+  .action-input .action-input__action > .action-input__btn {
     transition:
       background-color 0.15s ease,
       border-color 0.15s ease,
@@ -481,8 +507,8 @@ defineExpose({
       opacity 0.15s ease !important;
   }
 
-  .action-input:not(.action-input--expanded) .action-input__btn {
-    transform: none !important;
+  .action-input:not(.action-input--expanded) .action-input__action > .action-input__btn {
+    scale: none !important;
   }
 }
 </style>
