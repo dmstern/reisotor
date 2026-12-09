@@ -9,6 +9,7 @@ import { PERIOD_META } from '../utils/period';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
+import ActionInput from './primitives/ActionInput.vue';
 import Select from './primitives/Select.vue';
 import Combobox from './Combobox.vue';
 import Button from './primitives/Button.vue';
@@ -100,19 +101,15 @@ function discardDraft() {
     <div class="quick-input-row">
       <div class="main-input-wrap">
         <FormField icon="title" label="Artikel" required v-slot="{ id }">
-          <div class="input-inline-action-wrap">
-            <Input :id="id" v-model="newLabel" type="text" placeholder="Neuer Artikel" required />
-            <Button
-              type="submit"
-              class="inline-submit-btn"
-              variant="primary"
-              size="sm"
-              :icon="ACTION_ICONS.check"
-              :disabled="!newLabel.trim()"
-              aria-label="Hinzufügen"
-              title="Hinzufügen"
-            />
-          </div>
+          <ActionInput
+            :id="id"
+            v-model="newLabel"
+            placeholder="Neuer Artikel"
+            required
+            :submit-icon="ACTION_ICONS.check"
+            submit-label="Hinzufügen"
+            enterkeyhint="done"
+          />
         </FormField>
       </div>
 
@@ -193,22 +190,6 @@ function discardDraft() {
 
 .main-input-wrap :deep(.form-field) {
   margin-bottom: 0;
-}
-
-.input-inline-action-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-}
-
-.input-inline-action-wrap :deep(.input) {
-  width: 100%;
-  padding-right: 46px;
-}
-
-.input-inline-action-wrap .inline-submit-btn {
-  @include input-inline-action-btn;
 }
 
 .quick-input-actions {

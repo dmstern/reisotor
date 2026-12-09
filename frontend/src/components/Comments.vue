@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import Button from './primitives/Button.vue';
 import Input from './primitives/Input.vue';
+import ActionInput from './primitives/ActionInput.vue';
 import { ref, nextTick } from 'vue';
 import DeleteButton from './DeleteButton.vue';
 import EditButton from './EditButton.vue';
 import LikeButton from './LikeButton.vue';
-import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { formatDateTime } from '../utils/dateFormat';
 
@@ -139,24 +139,15 @@ function formatCommentDate(dateStr?: string): string {
     </div>
 
     <form class="comment-form" @submit.prevent="submit">
-      <div class="comment-input-wrap">
-        <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
-        <Input
-          v-model="draft"
-          type="text"
-          placeholder="Kommentar schreiben…"
-          class="comment-input"
-        />
-        <Button
-          type="submit"
-          class="send-btn"
-          title="Kommentar senden"
-          aria-label="Kommentar senden"
-          :disabled="!draft.trim()"
-        >
-          <AppIcon :icon="ACTION_ICONS.send" :size="16" group="actions" />
-        </Button>
-      </div>
+      <ActionInput
+        v-model="draft"
+        placeholder="Kommentar schreiben…"
+        aria-label="Kommentar schreiben"
+        :submit-icon="ACTION_ICONS.send"
+        submit-label="Kommentar senden"
+        enterkeyhint="send"
+        class="comment-action-input"
+      />
     </form>
   </div>
 </template>
@@ -250,41 +241,7 @@ function formatCommentDate(dateStr?: string): string {
   width: 100%;
 }
 
-.comment-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
+.comment-action-input {
   width: 100%;
-}
-
-.comment-input {
-  width: 100%;
-  padding-right: 46px;
-  box-sizing: border-box;
-}
-
-.comment-input-wrap .send-btn {
-  @include input-inline-action-btn;
-  box-shadow: none;
-  transition:
-    background 0.15s ease,
-    opacity 0.15s ease,
-    scale 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.comment-input-wrap .send-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.comment-input-wrap .send-btn:hover:not(:disabled) {
-  translate: none;
-  scale: 1.05;
-}
-
-.comment-input-wrap .send-btn:active:not(:disabled) {
-  translate: none;
-  transform: none;
-  scale: 0.95;
 }
 </style>
