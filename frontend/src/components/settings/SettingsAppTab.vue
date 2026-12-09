@@ -96,6 +96,7 @@ const {
         <div class="mobile-nav-panel__header">
           <CheckboxCard
             id="nav-custom-mobile-toggle"
+            class="mobile-nav-panel__toggle"
             :model-value="navConfig.customMobile"
             label="Mobile Navigation separat anpassen"
             description="Reihenfolge und Sichtbarkeit der Menüpunkte für Smartphones und schmale Bildschirme unabhängig von Desktop festlegen."
@@ -200,7 +201,10 @@ const {
 .mobile-nav-panel {
   margin-top: var(--space-xl);
   @include surface-sunken-box;
-  overflow: hidden;
+  --mobile-nav-panel-inner-radius: calc(
+    max(var(--concentric-child-radius, var(--radius-sm)), var(--radius-sm)) *
+      var(--squircle-factor, 1) - 1px
+  );
   transition:
     border-color 0.2s ease,
     background-color 0.2s ease;
@@ -208,20 +212,24 @@ const {
 
 .mobile-nav-panel.is-expanded {
   border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border-divider));
-  overflow: visible;
 }
 
 .mobile-nav-panel__header {
-  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--mobile-nav-panel-inner-radius);
+  corner-shape: squircle;
   transition: background-color 0.2s ease;
 }
 
-.mobile-nav-panel__header :deep(.checkbox-card--row) {
-  padding: 0;
+.mobile-nav-panel__header > .mobile-nav-panel__toggle {
+  padding: var(--space-md) var(--space-lg);
   margin: 0;
+  border-radius: inherit;
+  corner-shape: squircle;
 }
 
 .mobile-nav-panel.is-expanded .mobile-nav-panel__header {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
   background: color-mix(in srgb, var(--color-primary-tint) 38%, transparent);
   @include divider-engraved('bottom');
 }

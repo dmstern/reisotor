@@ -72,6 +72,7 @@ const emit = defineEmits<{
 }>();
 
 const rowTag = computed(() => (props.tag === 'ul' ? 'li' : 'div'));
+const isSortable = computed(() => !props.disabled && props.items.length >= 2);
 
 const listWrapRef = ref<HTMLElement | null>(null);
 const justMovedKey = ref<string | number | null>(null);
@@ -354,12 +355,18 @@ function detachWindowPointerListeners() {
   window.removeEventListener('keydown', onWindowKeyDown);
 }
 
+function releasePointerCaptureSafely(el: HTMLElement, pointerId: number) {
+  if (el.hasPointerCapture?.(pointerId)) {
+    el.releasePointerCapture(pointerId);
+  }
+}
+
 function cancelActivePointerDrag(announceCancellation = false) {
   if (!pointerSession) {
     return;
   }
 
-  pointerSession.rowEl.releasePointerCapture?.(pointerSession.pointerId);
+  releasePointerCaptureSafely(pointerSession.rowEl, pointerSession.pointerId);
   pointerSession = null;
   detachWindowPointerListeners();
   activeDrag.value = null;
@@ -447,7 +454,12 @@ function onWindowPointerMove(event: PointerEvent) {
       return;
     }
 
-    pointerSession.rowEl.setPointerCapture?.(event.pointerId);
+    try {
+      pointerSession.rowEl.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Synthetischer oder bereits beendeter Pointer ohne aktiven Capture-Zustand
+    }
+
     window.getSelection?.()?.removeAllRanges?.();
   }
 
@@ -516,7 +528,7 @@ function onWindowPointerUp(event: PointerEvent) {
   const session = pointerSession;
   pointerSession = null;
   detachWindowPointerListeners();
-  session.rowEl.releasePointerCapture?.(event.pointerId);
+  releasePointerCaptureSafely(session.rowEl, event.pointerId);
 
   if (!activeDrag.value) {
     return;
@@ -691,6 +703,7 @@ defineExpose({
     class="sortable-list-wrap"
     :class="{
       'is-dragging-list': !!activeDrag,
+      'is-sortable': isSortable,
     }"
   >
     <div
@@ -835,7 +848,7 @@ defineExpose({
   border: 1px solid var(--color-border-divider);
   border-radius: var(--radius-sm-squircle);
   corner-shape: squircle;
-  cursor: grab;
+  cursor: default;
   min-width: 0;
   box-sizing: border-box;
   user-select: none;
@@ -845,19 +858,25 @@ defineExpose({
     box-shadow 0.22s ease;
 }
 
+.sortable-list-wrap.is-sortable .sortable-row {
+  cursor: grab;
+}
+
 @include can-hover {
-  .sortable-list-wrap:not(.is-dragging-list) .sortable-row:hover {
+  .sortable-list-wrap.is-sortable:not(.is-dragging-list) .sortable-row:hover {
     border-color: var(--color-border-strong);
     background: var(--color-hover);
   }
 
-  .sortable-list-wrap:not(.is-dragging-list) .sortable-row:hover .drag-handle:not(:disabled) {
+  .sortable-list-wrap.is-sortable:not(.is-dragging-list)
+    .sortable-row:hover
+    .drag-handle:not(:disabled) {
     color: var(--color-primary);
     transform: scale(1.08);
   }
 }
 
-.sortable-row.is-dragging {
+.sortable-list-wrap.is-dragging-list .sortable-row.is-dragging {
   z-index: 20;
   cursor: grabbing;
   border-color: var(--color-primary);
@@ -870,7 +889,7 @@ defineExpose({
   transition:
     box-shadow 0.24s ease,
     border-color 0.24s ease,
-    background-color 0.24s ease !important;
+    background-color 0.24s ease;
 }
 
 .sortable-row.is-shifting {
@@ -928,6 +947,7 @@ defineExpose({
 
 .drag-handle {
   appearance: none;
+  @include touch-target(44px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
