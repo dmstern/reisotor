@@ -547,23 +547,41 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     resetSearch();
   }
 
+  function handleArrowDownKey(e: KeyboardEvent) {
+    if (!isOpen.value) {
+      if (results.value.length > 0) {
+        isOpen.value = true;
+        activeIndex.value = 0;
+      }
+
+      return;
+    }
+
+    if (results.value.length === 0) {
+      return;
+    }
+
+    e.preventDefault();
+    const current =
+      Number.isInteger(activeIndex.value) && activeIndex.value >= 0 ? activeIndex.value : -1;
+    activeIndex.value = (current + 1) % results.value.length;
+  }
+
+  function handleArrowUpKey(e: KeyboardEvent) {
+    if (!isOpen.value || results.value.length === 0) {
+      return;
+    }
+
+    e.preventDefault();
+    const current = Number.isInteger(activeIndex.value) ? activeIndex.value : 0;
+    activeIndex.value = current <= 0 ? results.value.length - 1 : current - 1;
+  }
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') {
-      if (!isOpen.value) {
-        if (results.value.length > 0) {
-          isOpen.value = true;
-          activeIndex.value = 0;
-        }
-      } else {
-        e.preventDefault();
-        activeIndex.value = (activeIndex.value + 1) % results.value.length;
-      }
+      handleArrowDownKey(e);
     } else if (e.key === 'ArrowUp') {
-      if (isOpen.value) {
-        e.preventDefault();
-        activeIndex.value =
-          activeIndex.value <= 0 ? results.value.length - 1 : activeIndex.value - 1;
-      }
+      handleArrowUpKey(e);
     } else if (e.key === 'Enter') {
       if (isOpen.value && activeIndex.value >= 0 && activeIndex.value < results.value.length) {
         e.preventDefault();

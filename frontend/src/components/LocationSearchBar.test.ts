@@ -333,4 +333,40 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
 
     cleanUp();
   });
+
+  it('emits blur on focusout from vegan trigger to outside rootRef, but not when moving focus within rootRef', async () => {
+    let blurCount = 0;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        showVeganFilter: true,
+        veganFilter: 'yes',
+        isOpen: true,
+      },
+      {
+        onBlur: () => {
+          blurCount++;
+        },
+      }
+    );
+
+    const input = container.querySelector(
+      '[data-testid="location-search-input"]'
+    ) as HTMLInputElement;
+    const trigger = container.querySelector(
+      '[data-testid="location-vegan-trigger"]'
+    ) as HTMLButtonElement;
+
+    trigger.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: input }));
+    await nextTick();
+    expect(blurCount).toBe(0);
+
+    trigger.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body })
+    );
+    await nextTick();
+    expect(blurCount).toBe(1);
+
+    cleanUp();
+  });
 });

@@ -119,6 +119,7 @@ const FALLBACK_FETCH_LIMIT = 10;
 const NOMINATIM_VEGAN_LIMIT = 25;
 const NOMINATIM_VIEWBOX_DELTA_DEG = 0.35;
 const MIN_OVERPASS_RESULTS_BEFORE_SUPPLEMENT = 10;
+const MAX_AREA_SUPPLEMENT_DISTANCE_KM = 50;
 const DUPLICATE_COORD_EPSILON_DEG = 0.0005;
 const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY_REQUESTS = 429;
@@ -1119,13 +1120,32 @@ async function appendSupplementCandidates(options: {
     return undefined;
   }
 
+  const isWithinAreaRadius = (candidateLat: number, candidateLng: number): boolean => {
+    if (options.hasVenueTerms || options.searchLat == null || options.searchLng == null) {
+      return true;
+    }
+
+    if (!Number.isFinite(candidateLat) || !Number.isFinite(candidateLng)) {
+      return false;
+    }
+
+    return (
+      haversineDistance(options.searchLat, options.searchLng, candidateLat, candidateLng) <=
+      MAX_AREA_SUPPLEMENT_DISTANCE_KM
+    );
+  };
+
   const nominatimOutcome = await fetchNominatimVeganPlaces({
     query: options.fallbackTerms,
     lat: options.searchLat,
     lng: options.searchLng,
     lang: options.lang,
   });
-  options.allCandidates.push(...nominatimOutcome.candidates);
+  options.allCandidates.push(
+    ...nominatimOutcome.candidates.filter((candidate) =>
+      isWithinAreaRadius(candidate.place.lat, candidate.place.lng)
+    )
+  );
 
   if (options.overpassOk && options.allCandidates.length > 0 && !options.hasVenueTerms) {
     return undefined;
@@ -1146,6 +1166,10 @@ async function appendSupplementCandidates(options: {
     }
 
     if (isAdministrativeResult(item) || isStreetResult(item)) {
+      continue;
+    }
+
+    if (!isWithinAreaRadius(item.lat, item.lng)) {
       continue;
     }
 
@@ -1268,7 +1292,13 @@ export async function searchVeganPlaces(
 
   scored.sort((a, b) => b.score - a.score);
   const fullPool = scored.map((entry) => entry.place);
-  setVeganPoolInCache(poolKey, fullPool, mode !== 'only');
+  const isDegradedOverpass = searchLat != null && searchLng != null && !overpassOutcome.ok;
 
-  return { results: applyModeAndSlice(fullPool, mode, options.offset, options.limit) };
+  if (!isDegradedOverpass) {
+    setVeganPoolInCache(poolKey, fullPool, mode !== 'only');
+  }
+
+  const sliced = applyModeAndSlice(fullPool, mode, options.offset, options.limit);
+
+  return isDegradedOverpass ? { results: sliced, degraded: true } : { results: sliced };
 }

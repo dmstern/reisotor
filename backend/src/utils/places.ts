@@ -73,6 +73,7 @@ export interface SearchPlacesOptions {
 export interface PlaceSearchOutcome {
   results: PlaceSearchResult[];
   error?: string;
+  degraded?: boolean;
 }
 
 export function mapOsmToCategory(osmKey?: string, osmValue?: string): string {
@@ -1547,7 +1548,7 @@ export async function searchPlacesWithMeta(
         }),
     });
 
-    if (!veganOutcome.error) {
+    if (!veganOutcome.error && !veganOutcome.degraded) {
       setCachedPlaces(veganCacheKey, veganOutcome.results);
     }
 

@@ -491,4 +491,54 @@ describe('usePlaceSearch', () => {
     expect(search.results.value).toEqual([]);
     expect(search.isLoadingMore.value).toBe(false);
   });
+
+  it('keeps activeIndex at -1 instead of NaN on ArrowDown/ArrowUp when open with empty results and navigates once results arrive', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      json: async () => [
+        {
+          id: 'osm:10',
+          name: 'Veggie Eis',
+          formatted_address: 'Eisweg 1, Berlin',
+          lat: 52.52,
+          lng: 13.4,
+          vegan: 'yes',
+        },
+        {
+          id: 'osm:11',
+          name: 'Green Bowl',
+          formatted_address: 'Grünstr. 2, Berlin',
+          lat: 52.521,
+          lng: 13.401,
+          vegan: 'only',
+        },
+      ],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const search = usePlaceSearch();
+    search.setVeganFilter('yes');
+    expect(search.isOpen.value).toBe(true);
+    expect(search.results.value).toEqual([]);
+    expect(search.activeIndex.value).toBe(-1);
+
+    search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(search.activeIndex.value).toBe(-1);
+    expect(Number.isNaN(search.activeIndex.value)).toBe(false);
+
+    search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    expect(search.activeIndex.value).toBe(-1);
+    expect(Number.isNaN(search.activeIndex.value)).toBe(false);
+
+    search.handleInput('Berlin', true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.results.value).toHaveLength(2);
+
+    search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(search.activeIndex.value).toBe(0);
+
+    search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    expect(search.activeIndex.value).toBe(1);
+  });
 });

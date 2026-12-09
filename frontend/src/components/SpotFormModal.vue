@@ -580,6 +580,7 @@ function handleOpenScheduledDate(date: string) {
         <SegmentedToggle
           id="spotVeganToggle"
           size="sm"
+          auto-width
           role="group"
           aria-label="Veganes Angebot"
           :model-value="activeSpotForm.vegan ?? ''"

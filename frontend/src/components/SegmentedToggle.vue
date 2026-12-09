@@ -181,6 +181,7 @@ watch(
         :force-variant="option.forceVariant"
         :active="option.value === modelValue"
         :size="size === 'sm' ? 13 : 14"
+        class="segmented-option-icon"
       />
       <span class="segmented-option-label">{{ option.label }}</span>
       <span v-if="option.dot" class="segmented-dot" aria-label="Neue Änderungen" />
@@ -306,6 +307,10 @@ watch(
   outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
   outline-offset: var(--focus-ring-offset, 2px);
   box-shadow: var(--focus-ring-halo);
+}
+
+.segmented-option-icon {
+  flex-shrink: 0;
 }
 
 .segmented-option-label {

@@ -128,7 +128,11 @@ function handleBlur(event: FocusEvent) {
   emit('blur', event);
 }
 
-function onHeaderFocusOut(event: FocusEvent) {
+function onRootFocusOut(event: FocusEvent) {
+  if (event.target instanceof HTMLInputElement) {
+    return;
+  }
+
   if (event.relatedTarget instanceof Node && rootRef.value?.contains(event.relatedTarget)) {
     return;
   }
@@ -217,6 +221,7 @@ function onDropdownScroll(e: Event) {
     ref="rootRef"
     class="location-search-row location-search-floating"
     :class="{ 'has-details': isDetailsVisible }"
+    @focusout="onRootFocusOut"
   >
     <div class="location-search-field">
       <div
@@ -335,7 +340,6 @@ function onDropdownScroll(e: Event) {
             class="location-dropdown-header"
             data-testid="location-vegan-header"
             @mousedown.prevent
-            @focusout="onHeaderFocusOut"
             @keydown.escape.stop.prevent="onEscapeFromHeader"
           >
             <SegmentedToggle
@@ -755,9 +759,14 @@ function onDropdownScroll(e: Event) {
 
   &.is-active {
     padding: 0 var(--space-2);
-    background: var(--color-success-tint);
-    border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+    background: color-mix(in srgb, var(--color-success) 14%, var(--color-surface-glass));
+    border-color: color-mix(in srgb, var(--color-success) 32%, transparent);
     color: var(--color-success-dark, var(--color-success));
+
+    &.is-only {
+      background: var(--color-success-tint);
+      border-color: color-mix(in srgb, var(--color-success) 52%, transparent);
+    }
 
     @include can-hover {
       &:hover {
@@ -771,6 +780,15 @@ function onDropdownScroll(e: Event) {
     outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
     outline-offset: var(--focus-ring-offset, 2px);
     box-shadow: var(--focus-ring-halo);
+  }
+
+  @media (forced-colors: active) {
+    border: 1px solid ButtonText;
+
+    &.is-active {
+      border-color: Highlight;
+      color: Highlight;
+    }
   }
 }
 

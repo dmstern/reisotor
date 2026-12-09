@@ -770,4 +770,126 @@ describe('Vegan Place Search (#976)', () => {
     expect(outcome.results.map((item) => item.name)).toEqual(['True Vegan Spot']);
     expect(outcome.results[0]?.vegan).toBe('only');
   });
+
+  it('does not cache degraded Overpass-504 outcomes for 1h and filters >50km supplement candidates in area searches', async () => {
+    let allowOverpassRecovery = false;
+    let overpassCallCount = 0;
+
+    const fetchMock = vi.fn((input: string | URL) => {
+      const urlStr = String(input);
+
+      if (urlStr.includes('overpass')) {
+        overpassCallCount++;
+
+        if (!allowOverpassRecovery) {
+          return Promise.resolve({ ok: false, status: 504, statusText: 'Gateway Timeout' });
+        }
+
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              elements: [
+                {
+                  type: 'node',
+                  id: 9001,
+                  lat: 52.521,
+                  lon: 13.402,
+                  tags: {
+                    name: 'Recovered Berlin Gelato',
+                    amenity: 'ice_cream',
+                    'diet:vegan': 'only',
+                  },
+                },
+              ],
+            }),
+        });
+      }
+
+      if (urlStr.includes('nominatim')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve([
+              {
+                place_id: 10,
+                osm_type: 'node',
+                osm_id: 9002,
+                lat: '48.1351',
+                lon: '11.5820',
+                category: 'amenity',
+                type: 'ice_cream',
+                name: 'Far Away Munich Ice',
+                display_name: 'Far Away Munich Ice, München',
+                extratags: { 'diet:vegan': 'only' },
+              },
+              {
+                place_id: 11,
+                osm_type: 'node',
+                osm_id: 9003,
+                lat: '52.522',
+                lon: '13.405',
+                category: 'amenity',
+                type: 'ice_cream',
+                name: 'Local Berlin Vegan Ice',
+                display_name: 'Local Berlin Vegan Ice, Berlin',
+                extratags: { 'diet:vegan': 'yes' },
+              },
+            ]),
+        });
+      }
+
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            type: 'FeatureCollection',
+            features: [
+              {
+                type: 'Feature',
+                geometry: { type: 'Point', coordinates: [11.582, 48.1351] },
+                properties: {
+                  osm_type: 'N',
+                  osm_id: 9004,
+                  osm_key: 'amenity',
+                  osm_value: 'ice_cream',
+                  name: 'Photon Munich Ice',
+                  city: 'München',
+                  country: 'Germany',
+                },
+              },
+            ],
+          }),
+      });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const degradedOutcome = await searchPlacesWithMeta({
+      q: 'eisdiele',
+      lat: 52.52,
+      lng: 13.4,
+      vegan: 'yes',
+      limit: 10,
+    });
+
+    expect(degradedOutcome.degraded).toBe(true);
+    expect(degradedOutcome.results.map((item) => item.name)).toEqual(['Local Berlin Vegan Ice']);
+
+    const callsBeforeRecovery = overpassCallCount;
+    allowOverpassRecovery = true;
+    resetOverpassCooldown();
+
+    const recoveredOutcome = await searchPlacesWithMeta({
+      q: 'eisdiele',
+      lat: 52.52,
+      lng: 13.4,
+      vegan: 'yes',
+      limit: 10,
+    });
+
+    expect(overpassCallCount).toBeGreaterThan(callsBeforeRecovery);
+    expect(recoveredOutcome.degraded).toBeUndefined();
+    expect(recoveredOutcome.results.map((item) => item.name)).toContain('Recovered Berlin Gelato');
+  });
 });
