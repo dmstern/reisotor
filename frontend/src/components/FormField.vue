@@ -150,8 +150,7 @@ const id = computed(() => props.id || autoId);
 .form-field.is-modified:not(.has-error) :deep(.select:not(:focus):not(:focus-visible)),
 .form-field.is-modified:not(.has-error) :deep(.textarea:not(:focus):not(:focus-visible)),
 .form-field.is-modified:not(.has-error) :deep(.richtext-editor:not(:focus-within):not(.is-focused)),
-.form-field.is-modified:not(.has-error)
-  :deep(.action-input__field:not(:focus-within):not(.is-focused)),
+.form-field.is-modified:not(.has-error) :deep(.action-input:not(:focus-within)),
 .form-field.is-modified:not(.has-error) :deep(.collapsed-trigger:not(:focus):not(:focus-visible)),
 .form-field.is-modified:not(.has-error) :deep(.segmented-toggle:not(:focus-within)),
 .form-field.is-modified:not(.has-error)

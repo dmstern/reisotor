@@ -222,6 +222,8 @@ defineExpose({
         'action-input--expanded': isExpanded,
         'action-input--subtle': subtle,
         'action-input--disabled': disabled,
+        'is-invalid': invalid,
+        'is-modified': modified,
       },
     ]"
     @focusout="onFocusOut"
@@ -230,7 +232,6 @@ defineExpose({
       class="action-input__field"
       :class="{
         'is-invalid': invalid,
-        'is-modified': modified,
         'is-disabled': disabled,
       }"
     >
@@ -297,12 +298,14 @@ defineExpose({
   );
   --action-input-inner-radius: var(--radius-2xs, 4px);
 
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 0px;
   column-gap: 0;
   align-items: stretch;
   width: 100%;
   min-width: 0;
+  border-radius: var(--action-input-outer-radius);
   transition:
     grid-template-columns 0.22s cubic-bezier(0.16, 1, 0.3, 1),
     column-gap 0.22s cubic-bezier(0.16, 1, 0.3, 1);
@@ -329,6 +332,40 @@ defineExpose({
   column-gap: var(--space-xs);
 }
 
+.action-input:focus-within:not(.action-input--disabled) {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
+}
+
+.action-input.is-invalid:focus-within:not(.action-input--disabled) {
+  outline-color: var(--color-danger);
+}
+
+.action-input.is-modified:not(.is-invalid):not(.action-input--disabled) {
+  @include control-modified-outline;
+
+  .action-input__field {
+    border-color: transparent;
+    box-shadow: var(--shadow-control-inset);
+  }
+
+  &:hover:not(:focus-within) .action-input__field {
+    box-shadow: var(--shadow-control-inset-hover);
+  }
+
+  &:focus-within {
+    outline: var(--focus-ring-width, 3px) solid var(--color-success);
+    outline-offset: var(--focus-ring-offset, 2px);
+    box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
+
+    .action-input__field {
+      border-color: var(--input-border-color);
+      box-shadow: var(--shadow-control-inset);
+    }
+  }
+}
+
 .action-input__field {
   @include control-field-inset($focus-within: true);
   position: relative;
@@ -336,6 +373,7 @@ defineExpose({
   display: flex;
   align-items: center;
   min-width: 0;
+  height: 100%;
   min-height: var(--action-input-height);
   box-sizing: border-box;
   border-radius: var(--action-input-outer-radius);
@@ -343,8 +381,18 @@ defineExpose({
     var(--transition-control),
     border-radius 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 
-  &:focus-within {
+  &:focus-within,
+  &.is-focused {
     z-index: 2;
+    outline: none;
+    box-shadow: var(--shadow-control-inset);
+  }
+
+  &.is-invalid:focus-within,
+  &.is-invalid.is-focused {
+    border-color: var(--input-border-color);
+    outline: none;
+    box-shadow: var(--shadow-control-inset);
   }
 
   &.is-disabled {
@@ -473,6 +521,37 @@ defineExpose({
     opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
     scale 0.18s cubic-bezier(0.16, 1, 0.3, 1),
     border-radius 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.action-input .action-input__action > .action-input__btn.action-input__btn--ready {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+@include can-hover {
+  .action-input .action-input__action > .action-input__btn:hover:not(:disabled):not(.is-disabled) {
+    translate: none;
+  }
+
+  .action-input
+    .action-input__action
+    > .action-input__btn.action-input__btn--ready:hover:not(:disabled):not(.is-disabled) {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      0 1px 3px rgba(0, 0, 0, 0.16);
+  }
+}
+
+.action-input .action-input__action > .action-input__btn:active:not(:disabled):not(.is-disabled) {
+  translate: none;
+  transform: scale(0.97);
+}
+
+.action-input .action-input__action > .action-input__btn:focus-visible {
+  outline: 2px solid var(--color-primary-contrast, #fff);
+  outline-offset: -4px;
+  box-shadow: none;
 }
 
 .action-input:not(.action-input--expanded) .action-input__action > .action-input__btn {
