@@ -488,7 +488,7 @@ defineExpose({
 /* Polaroid Card */
 .polaroid-card {
   position: absolute;
-  top: 80px;
+  top: var(--location-polaroid-top, 80px);
   left: 12px;
   width: 320px;
   max-width: calc(100% - 24px);
@@ -817,12 +817,12 @@ defineExpose({
 @container (min-width: 581px) {
   .polaroid-card {
     position: absolute;
-    top: 80px;
+    top: var(--location-polaroid-top, 80px);
     left: 12px;
     right: auto;
     width: 320px;
     max-width: calc(100% - 24px);
-    max-height: calc(100% - 92px);
+    max-height: calc(100% - var(--location-polaroid-top, 80px) - 12px);
     overflow-y: auto;
   }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import AppIcon from './AppIcon.vue';
@@ -7,8 +7,10 @@ import Button from './primitives/Button.vue';
 import Input from './primitives/Input.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import InfoPopover from './primitives/InfoPopover.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import CategoryChip from './CategoryChip.vue';
-import type { PlaceSearchResult } from '../composables/usePlaceSearch';
+import SpotVeganBadge from './SpotVeganBadge.vue';
+import type { PlaceSearchResult, PlaceVeganFilter } from '../composables/usePlaceSearch';
 import type { CapturedError } from '../composables/useErrorNotifier';
 import { useAnimatedPlaceholder } from '../composables/useAnimatedPlaceholder';
 
@@ -24,10 +26,16 @@ const props = defineProps<{
   hasMore?: boolean;
   isLoadingMore?: boolean;
   searchError?: CapturedError | null;
+  hasSearched?: boolean;
+  showVeganFilter?: boolean;
+  veganFilter?: PlaceVeganFilter;
+  isVeganActive?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
+  (e: 'update:veganFilter', value: PlaceVeganFilter): void;
+  (e: 'openDropdown'): void;
   (e: 'select', place: PlaceSearchResult): void;
   (e: 'keydown', event: KeyboardEvent): void;
   (e: 'focus', event: FocusEvent): void;
@@ -35,9 +43,60 @@ const emit = defineEmits<{
   (e: 'openManualDetails'): void;
   (e: 'loadMore'): void;
   (e: 'reportError'): void;
+  (e: 'close'): void;
 }>();
 
+const VEGAN_FILTER_OPTIONS = [
+  { value: 'all', label: 'Alle' },
+  { value: 'yes', label: 'Vegane Optionen', icon: ACTION_ICONS.vegan },
+  { value: 'only', label: 'Rein vegan', icon: ACTION_ICONS.vegan },
+];
+
+const rootRef = ref<HTMLElement | null>(null);
+const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
 const isFocused = ref(false);
+
+const currentVeganFilter = computed<PlaceVeganFilter>(() => props.veganFilter ?? 'all');
+
+const isDropdownVisible = computed(() => {
+  if (!props.isOpen) {
+    return false;
+  }
+
+  if (props.results.length > 0) {
+    return true;
+  }
+
+  if (props.showVeganFilter && currentVeganFilter.value !== 'all') {
+    return true;
+  }
+
+  return !props.isSearching && (Boolean(props.searchError) || props.modelValue.trim().length >= 2);
+});
+
+const veganTriggerLabel = computed(() => {
+  if (currentVeganFilter.value === 'only') {
+    return 'Rein vegan';
+  }
+
+  if (currentVeganFilter.value === 'yes') {
+    return 'Optionen';
+  }
+
+  return '';
+});
+
+const veganTriggerAriaLabel = computed(() => {
+  if (currentVeganFilter.value === 'only') {
+    return 'Rein vegan – Vegan-Filter zurücksetzen oder anpassen';
+  }
+
+  if (currentVeganFilter.value === 'yes') {
+    return 'Optionen – Vegan-Filter zurücksetzen oder anpassen';
+  }
+
+  return 'Vegan-Filter aktivieren';
+});
 
 const phrases = computed(() => props.placeholderPhrases || []);
 
@@ -61,8 +120,84 @@ function handleFocus(event: FocusEvent) {
 
 function handleBlur(event: FocusEvent) {
   isFocused.value = false;
+
+  if (event.relatedTarget instanceof Node && rootRef.value?.contains(event.relatedTarget)) {
+    return;
+  }
+
   emit('blur', event);
 }
+
+function onRootFocusOut(event: FocusEvent) {
+  if (event.target instanceof HTMLInputElement) {
+    return;
+  }
+
+  if (event.relatedTarget instanceof Node && rootRef.value?.contains(event.relatedTarget)) {
+    return;
+  }
+
+  emit('blur', event);
+}
+
+function onTriggerClick() {
+  if (!isDropdownVisible.value && currentVeganFilter.value !== 'all') {
+    emit('openDropdown');
+    searchInputRef.value?.focus();
+    return;
+  }
+
+  if (currentVeganFilter.value === 'all') {
+    emit('update:veganFilter', 'yes');
+    searchInputRef.value?.focus();
+    return;
+  }
+
+  emit('update:veganFilter', 'all');
+  searchInputRef.value?.focus();
+}
+
+function onSelectVeganFilter(val: string) {
+  const next: PlaceVeganFilter = val === 'only' || val === 'yes' ? val : 'all';
+  emit('update:veganFilter', next);
+}
+
+function onEscapeFromHeader() {
+  emit('close');
+  searchInputRef.value?.focus();
+}
+
+function handleDocumentPointerDown(event: Event) {
+  if (!rootRef.value || !(event.target instanceof Node)) {
+    return;
+  }
+
+  if (!rootRef.value.contains(event.target)) {
+    emit('close');
+  }
+}
+
+watch(
+  () => props.isOpen,
+  (open) => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+
+    document.removeEventListener('pointerdown', handleDocumentPointerDown);
+
+    if (open) {
+      document.addEventListener('pointerdown', handleDocumentPointerDown);
+    }
+  },
+  { immediate: true }
+);
+
+onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('pointerdown', handleDocumentPointerDown);
+  }
+});
 
 const LOAD_MORE_SCROLL_THRESHOLD_PX = 36;
 
@@ -83,8 +218,10 @@ function onDropdownScroll(e: Event) {
 
 <template>
   <div
+    ref="rootRef"
     class="location-search-row location-search-floating"
     :class="{ 'has-details': isDetailsVisible }"
+    @focusout="onRootFocusOut"
   >
     <div class="location-search-field">
       <div
@@ -101,6 +238,7 @@ function onDropdownScroll(e: Event) {
             aria-hidden="true"
           />
           <Input
+            ref="searchInputRef"
             :model-value="modelValue"
             class="location-picker-input"
             type="search"
@@ -118,6 +256,34 @@ function onDropdownScroll(e: Event) {
             <div v-if="isSearching" class="input-spinner-wrap" aria-hidden="true">
               <LoadingSpinner size="sm" decorative class="input-spinner" />
             </div>
+            <button
+              v-if="showVeganFilter"
+              type="button"
+              class="vegan-trigger-btn"
+              :class="{
+                'is-active': currentVeganFilter !== 'all',
+                'is-only': currentVeganFilter === 'only',
+                'is-keyword-active': currentVeganFilter === 'all' && Boolean(isVeganActive),
+              }"
+              :aria-label="veganTriggerAriaLabel"
+              :aria-expanded="isDropdownVisible"
+              data-testid="location-vegan-trigger"
+              title="Nach veganem Angebot filtern"
+              @mousedown.prevent
+              @click="onTriggerClick"
+              @keydown.escape.stop.prevent="emit('close')"
+            >
+              <AppIcon
+                :icon="ACTION_ICONS.vegan"
+                :size="15"
+                group="actions"
+                aria-hidden="true"
+                class="vegan-trigger-icon"
+              />
+              <span v-if="veganTriggerLabel" class="vegan-trigger-label">{{
+                veganTriggerLabel
+              }}</span>
+            </button>
             <InfoPopover
               title="Suchtipps, Maps- & Buchungs-Links"
               aria-label="Suchtipps und Maps-Links anzeigen"
@@ -144,6 +310,10 @@ function onDropdownScroll(e: Event) {
                 <strong>Orts-Links:</strong> Füge z. B. einen HappyCow-Link ein – Name, Adresse,
                 Kategorie und Position werden automatisch übernommen.
               </p>
+              <p v-if="showVeganFilter">
+                <strong>Vegan-Suche:</strong> Tippe auf das Blatt-Symbol oder schreibe „vegan“, um
+                gezielt zwischen „Alle“, „Vegane Optionen“ und „Rein vegan“ zu filtern.
+              </p>
               <p class="popover-tip">
                 <AppIcon
                   :icon="FORM_FIELD_ICONS.location"
@@ -162,132 +332,182 @@ function onDropdownScroll(e: Event) {
         </div>
       </div>
 
-      <!-- Autocomplete Dropdown List (außerhalb von .location-search-wrap, damit backdrop-filter nicht durch den Eltern-Backdrop-Root blockiert wird) -->
+      <!-- Autocomplete Dropdown Overlay (außerhalb von .location-search-wrap, damit backdrop-filter nicht durch den Eltern-Backdrop-Root blockiert wird) -->
       <Transition name="dropdown-unfold">
-        <ul
-          v-if="
-            isOpen &&
-            (results.length > 0 ||
-              (!isSearching && (Boolean(searchError) || modelValue.trim().length >= 2)))
-          "
-          class="location-dropdown options"
-          role="listbox"
-          aria-label="Suchergebnisse"
-          @scroll="onDropdownScroll"
-        >
-          <li
-            v-if="!isSearching && results.length === 0 && searchError"
-            role="alert"
-            class="location-result-empty location-result-error"
-            data-testid="location-search-error"
+        <div v-if="isDropdownVisible" class="location-dropdown">
+          <div
+            v-if="showVeganFilter"
+            class="location-dropdown-header"
+            data-testid="location-vegan-header"
+            @mousedown.prevent
+            @keydown.escape.stop.prevent="onEscapeFromHeader"
           >
-            <AppIcon
-              :icon="ACTION_ICONS.warning"
-              :size="16"
-              group="actions"
-              aria-hidden="true"
-              class="item-icon item-icon-error"
+            <SegmentedToggle
+              :model-value="currentVeganFilter"
+              :options="VEGAN_FILTER_OPTIONS"
+              size="sm"
+              auto-width
+              role="group"
+              aria-label="Nach veganem Angebot filtern"
+              data-testid="location-vegan-segmented"
+              @update:model-value="onSelectVeganFilter"
             />
-            <div class="location-empty-content">
-              <span class="empty-title">Ortssuche momentan nicht erreichbar</span>
-              <span class="empty-desc">
-                Die Kartendienste antworten derzeit nicht. Du kannst die Details manuell ausfüllen,
-                direkt auf die Karte tippen oder das Problem melden.
-              </span>
-              <div class="location-error-actions">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  :icon="ACTION_ICONS.comment"
-                  data-testid="location-search-report-error-btn"
-                  @mousedown.prevent
-                  @click="emit('reportError')"
-                >
-                  Fehler melden
-                </Button>
-              </div>
-            </div>
-          </li>
-          <li
-            v-else-if="!isSearching && results.length === 0"
-            role="status"
-            class="location-result-empty"
+          </div>
+          <ul
+            class="location-dropdown-list options"
+            role="listbox"
+            aria-label="Suchergebnisse"
+            @scroll="onDropdownScroll"
           >
-            <AppIcon :icon="ACTION_ICONS.warning" :size="16" group="actions" class="item-icon" />
-            <div class="location-empty-content">
-              <span class="empty-title">Kein passender Ort gefunden</span>
-              <span class="empty-desc">
-                Du kannst die Details manuell ausfüllen oder direkt auf die Karte tippen.
-              </span>
-            </div>
-          </li>
-          <li
-            v-for="(place, index) in results"
-            :key="place.id || `${place.lat}-${place.lng}-${index}`"
-            role="option"
-            tabindex="-1"
-            class="location-result-item"
-            :class="{ 'is-active': index === activeIndex }"
-            :aria-selected="index === activeIndex"
-            @mousedown.prevent="emit('select', place)"
-            @click="emit('select', place)"
-            @keydown.enter.prevent="emit('select', place)"
-          >
-            <AppIcon
-              :icon="FORM_FIELD_ICONS.location"
-              :size="16"
-              group="formFields"
-              class="item-icon"
-            />
-            <div class="location-item-content">
-              <div class="location-item-title-row">
-                <span class="location-item-name">{{ place.name }}</span>
-                <CategoryChip
-                  v-if="place.category"
-                  :category="place.category"
-                  type="spot"
-                  class="location-category-badge"
-                />
+            <li
+              v-if="isSearching && results.length === 0"
+              role="status"
+              class="location-result-empty location-result-loading"
+            >
+              <LoadingSpinner size="sm" decorative class="item-icon" />
+              <div class="location-empty-content">
+                <span class="empty-title">Passende Orte werden gesucht…</span>
               </div>
-              <span class="location-item-address">{{
-                place.formatted_address || place.address
-              }}</span>
-            </div>
-          </li>
+            </li>
+            <li
+              v-else-if="!isSearching && results.length === 0 && searchError"
+              role="alert"
+              class="location-result-empty location-result-error"
+              data-testid="location-search-error"
+            >
+              <AppIcon
+                :icon="ACTION_ICONS.warning"
+                :size="16"
+                group="actions"
+                aria-hidden="true"
+                class="item-icon item-icon-error"
+              />
+              <div class="location-empty-content">
+                <span class="empty-title">Ortssuche momentan nicht erreichbar</span>
+                <span class="empty-desc">
+                  Die Kartendienste antworten derzeit nicht. Du kannst die Details manuell
+                  ausfüllen, direkt auf die Karte tippen oder das Problem melden.
+                </span>
+                <div class="location-error-actions">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    type="button"
+                    :icon="ACTION_ICONS.comment"
+                    data-testid="location-search-report-error-btn"
+                    @mousedown.prevent
+                    @click="emit('reportError')"
+                  >
+                    Fehler melden
+                  </Button>
+                </div>
+              </div>
+            </li>
+            <li
+              v-else-if="
+                !isSearching && results.length === 0 && modelValue.trim().length < 2 && !hasSearched
+              "
+              role="status"
+              class="location-result-empty"
+            >
+              <AppIcon :icon="ACTION_ICONS.vegan" :size="16" group="actions" class="item-icon" />
+              <div class="location-empty-content">
+                <span class="empty-title">Vegan-Filter aktiv</span>
+                <span class="empty-desc">
+                  Gib einen Ort oder Suchbegriff ein (z. B. „Restaurant Berlin“), um passende vegane
+                  Orte zu finden.
+                </span>
+              </div>
+            </li>
+            <li
+              v-else-if="!isSearching && results.length === 0"
+              role="status"
+              class="location-result-empty"
+            >
+              <AppIcon :icon="ACTION_ICONS.warning" :size="16" group="actions" class="item-icon" />
+              <div class="location-empty-content">
+                <span class="empty-title">Kein passender Ort gefunden</span>
+                <span class="empty-desc">
+                  {{
+                    currentVeganFilter === 'only'
+                      ? 'Versuche „Vegane Optionen“ oder fülle die Details manuell aus.'
+                      : 'Du kannst die Details manuell ausfüllen oder direkt auf die Karte tippen.'
+                  }}
+                </span>
+              </div>
+            </li>
+            <li
+              v-for="(place, index) in results"
+              :key="place.id || `${place.lat}-${place.lng}-${index}`"
+              role="option"
+              tabindex="-1"
+              class="location-result-item"
+              :class="{ 'is-active': index === activeIndex }"
+              :aria-selected="index === activeIndex"
+              @mousedown.prevent="emit('select', place)"
+              @click="emit('select', place)"
+              @keydown.enter.prevent="emit('select', place)"
+            >
+              <AppIcon
+                :icon="FORM_FIELD_ICONS.location"
+                :size="16"
+                group="formFields"
+                class="item-icon"
+              />
+              <div class="location-item-content">
+                <div class="location-item-title-row">
+                  <span class="location-item-name">{{ place.name }}</span>
+                  <CategoryChip
+                    v-if="place.category"
+                    :category="place.category"
+                    type="spot"
+                    class="location-category-badge"
+                  />
+                  <SpotVeganBadge
+                    v-if="place.vegan"
+                    :vegan="place.vegan"
+                    class="location-vegan-badge"
+                  />
+                </div>
+                <span class="location-item-address">{{
+                  place.formatted_address || place.address
+                }}</span>
+              </div>
+            </li>
 
-          <!-- "Weiter suchen" Lazy Loading Meta-Eintrag -->
-          <li
-            v-if="results.length > 0 && (hasMore || isLoadingMore)"
-            role="button"
-            tabindex="0"
-            class="location-load-more"
-            :class="{ 'is-loading': isLoadingMore }"
-            aria-label="Weitere Orte suchen"
-            @mousedown.prevent="emit('loadMore')"
-            @click="emit('loadMore')"
-            @keydown.enter.prevent="emit('loadMore')"
-            @keydown.space.prevent="emit('loadMore')"
-          >
-            <LoadingSpinner v-if="isLoadingMore" size="sm" decorative class="load-more-spinner" />
-            <AppIcon
-              v-else
-              :icon="ACTION_ICONS.search"
-              :size="14"
-              group="actions"
-              class="load-more-icon"
-              aria-hidden="true"
-            />
-            <span class="load-more-text">
-              {{ isLoadingMore ? 'Weitere Orte werden geladen…' : 'Weitere Orte suchen…' }}
-            </span>
-          </li>
-        </ul>
+            <!-- "Weiter suchen" Lazy Loading Meta-Eintrag -->
+            <li
+              v-if="results.length > 0 && (hasMore || isLoadingMore)"
+              role="button"
+              tabindex="0"
+              class="location-load-more"
+              :class="{ 'is-loading': isLoadingMore }"
+              aria-label="Weitere Orte suchen"
+              @mousedown.prevent="emit('loadMore')"
+              @click="emit('loadMore')"
+              @keydown.enter.prevent="emit('loadMore')"
+              @keydown.space.prevent="emit('loadMore')"
+            >
+              <LoadingSpinner v-if="isLoadingMore" size="sm" decorative class="load-more-spinner" />
+              <AppIcon
+                v-else
+                :icon="ACTION_ICONS.search"
+                :size="14"
+                group="actions"
+                class="load-more-icon"
+                aria-hidden="true"
+              />
+              <span class="load-more-text">
+                {{ isLoadingMore ? 'Weitere Orte werden geladen…' : 'Weitere Orte suchen…' }}
+              </span>
+            </li>
+          </ul>
+        </div>
       </Transition>
     </div>
 
-    <!-- "Details manuell ausfüllen" Action Bar (wenn Details initial verborgen) -->
-    <div v-if="!isDetailsVisible" class="manual-details-bar">
+    <!-- Subbar: "Details manuell ausfüllen" -->
+    <div v-if="!isDetailsVisible" class="location-search-subbar">
       <Button
         variant="secondary"
         size="sm"
@@ -326,9 +546,12 @@ function onDropdownScroll(e: Event) {
   z-index: var(--z-popover, 1100);
 }
 
-.manual-details-bar {
+.location-search-subbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-start;
+  gap: var(--space-1-5);
   margin: 0;
 }
 
@@ -463,7 +686,9 @@ function onDropdownScroll(e: Event) {
 }
 
 .location-search-wrap .location-search-inner :deep(.location-picker-input) {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
   box-sizing: border-box;
   min-height: 40px;
   background: transparent !important;
@@ -473,7 +698,7 @@ function onDropdownScroll(e: Event) {
   padding-top: 7px;
   padding-bottom: 7px;
   padding-left: 38px;
-  padding-right: 42px;
+  padding-right: var(--space-2);
   border-radius: var(--radius-pill);
   corner-shape: round;
   color: var(--color-text);
@@ -489,10 +714,6 @@ function onDropdownScroll(e: Event) {
   }
 }
 
-.location-search-wrap.is-loading .location-search-inner :deep(.location-picker-input) {
-  padding-right: 78px;
-}
-
 .location-search-wrap .location-search-inner :deep(.location-picker-input)::placeholder {
   text-overflow: ellipsis;
   overflow: hidden;
@@ -500,14 +721,83 @@ function onDropdownScroll(e: Event) {
 }
 
 .search-right-actions {
-  position: absolute;
-  right: 5px;
-  top: 50%;
-  transform: translateY(-50%);
+  position: static;
+  transform: none;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  padding-right: 5px;
   z-index: 3;
+}
+
+.vegan-trigger-btn {
+  @include touch-target($expand: true);
+  @include control-glass-interactive('embedded');
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: 30px;
+  min-width: 30px;
+  padding: 0 var(--space-1-5);
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-none);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  &.is-keyword-active {
+    color: var(--color-success-dark, var(--color-success));
+    border-color: color-mix(in srgb, var(--color-success) 40%, var(--color-surface-glass-border));
+  }
+
+  &.is-active {
+    padding: 0 var(--space-2);
+    background: color-mix(in srgb, var(--color-success) 14%, var(--color-surface-glass));
+    border-color: color-mix(in srgb, var(--color-success) 32%, transparent);
+    color: var(--color-success-dark, var(--color-success));
+
+    &.is-only {
+      background: var(--color-success-tint);
+      border-color: color-mix(in srgb, var(--color-success) 52%, transparent);
+    }
+
+    @include can-hover {
+      &:hover {
+        background: color-mix(in srgb, var(--color-success) 20%, var(--color-surface-glass));
+        border-color: var(--color-success);
+      }
+    }
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+    outline-offset: var(--focus-ring-offset, 2px);
+    box-shadow: var(--focus-ring-halo);
+  }
+
+  @media (forced-colors: active) {
+    border: 1px solid ButtonText;
+
+    &.is-active {
+      border-color: Highlight;
+      color: Highlight;
+    }
+  }
+}
+
+.vegan-trigger-icon {
+  flex-shrink: 0;
+}
+
+.vegan-trigger-label {
+  line-height: var(--line-height-none);
 }
 
 .search-info-popover :deep(.info-popover-btn:not(.is-active)) {
@@ -534,17 +824,35 @@ function onDropdownScroll(e: Event) {
   left: 0;
   right: 0;
   z-index: var(--z-popover, 1100);
-  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
   backdrop-filter: blur(max(12px, var(--glass-blur, 6px))) saturate(180%);
   border: 1px solid var(--color-surface-glass-border);
   border-radius: var(--radius-md-squircle);
   corner-shape: squircle;
   box-shadow: var(--shadow-floating-island);
+  max-height: 320px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.location-dropdown-header {
+  padding: var(--space-2);
+  flex-shrink: 0;
+  @include divider-engraved('bottom');
+}
+
+.location-dropdown-header :deep(.segmented-option.active) {
+  color: var(--color-success-dark, var(--color-success));
+}
+
+.location-dropdown-list {
   list-style: none;
   padding: var(--space-1) 0;
   margin: 0;
-  max-height: 240px;
   overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .location-result-item {
@@ -583,11 +891,14 @@ function onDropdownScroll(e: Event) {
 
 .location-item-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
 }
 
 .location-item-name {
+  min-width: 0;
+  max-width: 100%;
   font-weight: 600;
   font-size: var(--font-size-sm);
   color: var(--color-text);
@@ -596,7 +907,8 @@ function onDropdownScroll(e: Event) {
   white-space: nowrap;
 }
 
-.location-category-badge {
+.location-category-badge,
+.location-vegan-badge {
   flex-shrink: 0;
 }
 
@@ -762,7 +1074,7 @@ function onDropdownScroll(e: Event) {
     }
 
     .search-right-actions {
-      right: 6px;
+      padding-right: 6px;
     }
   }
 }

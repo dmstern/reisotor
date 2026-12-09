@@ -226,4 +226,147 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     expect(reportCount).toBe(1);
     cleanUp();
   });
+
+  it('renders compact vegan trigger in search bar and 3-way SegmentedToggle in dropdown header (outside listbox)', async () => {
+    let emittedVegan: string | null = null;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        showVeganFilter: true,
+        veganFilter: 'all',
+        isOpen: true,
+        results: [
+          {
+            id: 'osm:10',
+            name: 'Veggie Eis',
+            formatted_address: 'Eisweg 2, Hamburg',
+            lat: 53.55,
+            lng: 9.99,
+            category: 'Café',
+            vegan: 'yes',
+          },
+        ],
+      },
+      {
+        'onUpdate:veganFilter': (val: string) => {
+          emittedVegan = val;
+        },
+      }
+    );
+
+    const inner = container.querySelector('.location-search-inner');
+    const trigger = inner?.querySelector(
+      '[data-testid="location-vegan-trigger"]'
+    ) as HTMLButtonElement;
+    expect(trigger).not.toBeNull();
+
+    const header = container.querySelector('[data-testid="location-vegan-header"]');
+    const segmented = header?.querySelector('[data-testid="location-vegan-segmented"]');
+    const listbox = container.querySelector('ul[role="listbox"]');
+    expect(header).not.toBeNull();
+    expect(segmented).not.toBeNull();
+    expect(listbox?.contains(header)).toBe(false);
+    expect(container.textContent).toContain('Vegane Optionen');
+
+    const onlyBtn = Array.from(segmented?.querySelectorAll('button') ?? []).find((btn) =>
+      btn.textContent?.includes('Rein vegan')
+    ) as HTMLButtonElement;
+    expect(onlyBtn).toBeDefined();
+    onlyBtn.click();
+    await nextTick();
+    expect(emittedVegan).toBe('only');
+
+    trigger.click();
+    await nextTick();
+    expect(emittedVegan).toBe('yes');
+    cleanUp();
+  });
+
+  it('focuses search input when clicking vegan trigger and emits close on Escape or outside pointerdown', async () => {
+    let closeCount = 0;
+    let emittedVegan: string | null = null;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        showVeganFilter: true,
+        veganFilter: 'all',
+        isOpen: true,
+        results: [
+          {
+            id: 'osm:11',
+            name: 'Bistro Grün',
+            formatted_address: 'Grünstr. 1, Berlin',
+            lat: 52.52,
+            lng: 13.4,
+            vegan: 'only',
+          },
+        ],
+      },
+      {
+        'onUpdate:veganFilter': (val: string) => {
+          emittedVegan = val;
+        },
+        onClose: () => {
+          closeCount++;
+        },
+      }
+    );
+
+    const input = container.querySelector(
+      '[data-testid="location-search-input"]'
+    ) as HTMLInputElement;
+    const trigger = container.querySelector(
+      '[data-testid="location-vegan-trigger"]'
+    ) as HTMLButtonElement;
+    expect(document.activeElement).not.toBe(input);
+
+    trigger.click();
+    await nextTick();
+    expect(emittedVegan).toBe('yes');
+    expect(document.activeElement).toBe(input);
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(closeCount).toBe(1);
+
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(closeCount).toBe(2);
+
+    cleanUp();
+  });
+
+  it('emits blur on focusout from vegan trigger to outside rootRef, but not when moving focus within rootRef', async () => {
+    let blurCount = 0;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        showVeganFilter: true,
+        veganFilter: 'yes',
+        isOpen: true,
+      },
+      {
+        onBlur: () => {
+          blurCount++;
+        },
+      }
+    );
+
+    const input = container.querySelector(
+      '[data-testid="location-search-input"]'
+    ) as HTMLInputElement;
+    const trigger = container.querySelector(
+      '[data-testid="location-vegan-trigger"]'
+    ) as HTMLButtonElement;
+
+    trigger.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: input }));
+    await nextTick();
+    expect(blurCount).toBe(0);
+
+    trigger.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body })
+    );
+    await nextTick();
+    expect(blurCount).toBe(1);
+
+    cleanUp();
+  });
 });

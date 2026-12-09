@@ -220,7 +220,7 @@ function getLocationInput(picker: Locator) {
 // Helper: Get autocomplete dropdown list
 function getDropdown(page: Page) {
   return page.locator(
-    '.location-dropdown, .location-autocomplete, [role="listbox"], .location-results'
+    '.location-dropdown, .location-autocomplete, [role="listbox"]:not(.location-dropdown [role="listbox"]), .location-results'
   );
 }
 

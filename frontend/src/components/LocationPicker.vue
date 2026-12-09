@@ -485,9 +485,15 @@ const {
   bookingLinkDetected,
   detectedPlaceLink,
   searchError,
+  hasSearched,
+  veganFilter,
+  isVeganSearchActive,
   handleInput,
   loadMore,
   selectPlace,
+  closeDropdown,
+  openDropdown,
+  setVeganFilter,
   reportSearchError,
   onKeydown,
   onFocus,
@@ -577,8 +583,15 @@ defineExpose({
         :placeholder-phrases="computedPlaceholderPhrases"
         :is-details-visible="isDetailsVisible"
         :search-error="searchError"
+        :has-searched="hasSearched"
+        :show-vegan-filter="context === 'spot'"
+        :vegan-filter="veganFilter"
+        :is-vegan-active="isVeganSearchActive"
         @update:model-value="handleInput"
+        @update:vegan-filter="setVeganFilter"
+        @open-dropdown="openDropdown"
         @select="selectPlace"
+        @close="closeDropdown"
         @keydown="onKeydown"
         @focus="onFocus"
         @blur="onBlur"
@@ -747,6 +760,9 @@ defineExpose({
 
 /* Map wrap & Mini map */
 .map-wrap {
+  --location-polaroid-top: 80px;
+  --location-polaroid-map-height: 440px;
+  --location-polaroid-media-map-height: 505px;
   position: relative;
   width: 100%;
   container-type: inline-size;
@@ -814,13 +830,13 @@ defineExpose({
 }
 
 .has-polaroid .location-picker-map {
-  height: 440px;
-  min-height: 440px;
+  height: var(--location-polaroid-map-height);
+  min-height: var(--location-polaroid-map-height);
 }
 
 .has-polaroid-media .location-picker-map {
-  height: 505px;
-  min-height: 505px;
+  height: var(--location-polaroid-media-map-height);
+  min-height: var(--location-polaroid-media-map-height);
 }
 
 .map-canvas-wrap .mobile-map-expand-btn {

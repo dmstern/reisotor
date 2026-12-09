@@ -610,8 +610,20 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
         const title = itemTitle(item).toLowerCase();
         const category = itemCategory(item).toLowerCase();
         const note = (item.spot.note ?? '').toLowerCase();
+        let veganText = '';
 
-        if (!title.includes(query) && !category.includes(query) && !note.includes(query)) {
+        if (item.spot.vegan === 'only') {
+          veganText = 'rein vegan veganes angebot';
+        } else if (item.spot.vegan === 'yes') {
+          veganText = 'vegane optionen veganes angebot';
+        }
+
+        if (
+          !title.includes(query) &&
+          !category.includes(query) &&
+          !note.includes(query) &&
+          !veganText.includes(query)
+        ) {
           return false;
         }
       }

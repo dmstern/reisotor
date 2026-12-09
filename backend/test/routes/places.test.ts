@@ -336,5 +336,62 @@ describe('GET /api/places/search route', () => {
       expect(data[0].name).toBe('VielSinn');
       expect(data[0].vegan).toBe('only');
     });
+
+    it('accepts vegan=yes and vegan=only string filter modes', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                elements: [
+                  {
+                    type: 'node',
+                    id: 902,
+                    lat: 52.52,
+                    lon: 13.4,
+                    tags: {
+                      name: 'Pure Vegan',
+                      amenity: 'restaurant',
+                      'diet:vegan': 'only',
+                    },
+                  },
+                  {
+                    type: 'node',
+                    id: 903,
+                    lat: 52.521,
+                    lon: 13.401,
+                    tags: {
+                      name: 'Mixed Vegan',
+                      amenity: 'restaurant',
+                      'diet:vegan': 'yes',
+                    },
+                  },
+                ],
+              }),
+          })
+        )
+      );
+
+      const yesRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?vegan=yes&lat=52.52&lng=13.4',
+        headers: { cookie },
+      });
+      expect(yesRes.statusCode).toBe(200);
+      expect(yesRes.json().map((item: { name: string }) => item.name)).toEqual([
+        'Pure Vegan',
+        'Mixed Vegan',
+      ]);
+
+      const onlyRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?vegan=only&lat=52.52&lng=13.4',
+        headers: { cookie },
+      });
+      expect(onlyRes.statusCode).toBe(200);
+      expect(onlyRes.json().map((item: { name: string }) => item.name)).toEqual(['Pure Vegan']);
+    });
   });
 });

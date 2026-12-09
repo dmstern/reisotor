@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import { useSpotForm } from './useSpotForm';
+import { deriveVeganFromPreview, useSpotForm } from './useSpotForm';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -482,5 +482,119 @@ describe('useSpotForm - openSpotForm', () => {
     });
     await new Promise((r) => setTimeout(r, 10));
     expect(showSpotCostSection.value).toBe(true);
+  });
+
+  it('populates vegan from place selection and HappyCow preview attributes and resets stale auto-populated state', async () => {
+    expect(deriveVeganFromPreview({ vegan: 'yes' })).toBe('yes');
+    expect(deriveVeganFromPreview({ attributes: ['vegan'] })).toBe('only');
+    expect(deriveVeganFromPreview({ attributes: ['veg_options'] })).toBe('yes');
+    expect(deriveVeganFromPreview({ attributes: ['vegetarian'] })).toBe('yes');
+    expect(deriveVeganFromPreview({ attributes: [] })).toBeNull();
+
+    const { api } = await import('../api/client');
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url.includes('happycow.net')) {
+        return {
+          name: 'VielSinn',
+          imageUrl: null,
+          category: 'Restaurant',
+          address: 'Schatterau 16, Wismar',
+          attributes: ['vegan'],
+        };
+      }
+
+      return {};
+    });
+    vi.mocked(api.post).mockResolvedValueOnce({
+      id: 200,
+      trip_id: 1,
+      title: 'VielSinn',
+      vegan: 'only',
+    });
+
+    const {
+      openSpotForm,
+      spotForm,
+      onSpotLocationSelect,
+      onSpotMapsLinkUpdate,
+      addSpot,
+      startEditSpot,
+      editSpotForm,
+      resetEditSpotLocation,
+      isEditSpotVeganModified,
+    } = useSpotForm({
+      tripId: 1,
+      users: ref([]),
+      spotScheduledDates: ref(new Map()),
+    });
+
+    openSpotForm();
+    onSpotLocationSelect({
+      name: 'Green Bistro',
+      formatted_address: 'Markt 1',
+      lat: 53.89,
+      lng: 11.46,
+      category: 'Restaurant',
+      vegan: 'yes',
+    });
+    expect(spotForm.value.vegan).toBe('yes');
+
+    // Switching to a non-vegan place resets auto-populated vegan back to null
+    onSpotLocationSelect({
+      name: 'Marktplatz',
+      formatted_address: 'Markt 2',
+      lat: 53.9,
+      lng: 11.47,
+      category: 'Sehenswürdigkeit',
+    });
+    expect(spotForm.value.vegan).toBeNull();
+
+    // HappyCow preview link populates vegan from attributes
+    onSpotMapsLinkUpdate('https://www.happycow.net/reviews/vielsinn-wismar-123');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(spotForm.value.vegan).toBe('only');
+
+    await addSpot();
+    expect(api.post).toHaveBeenCalledWith(
+      '/spots',
+      expect.objectContaining({
+        vegan: 'only',
+      })
+    );
+
+    startEditSpot({
+      id: 201,
+      trip_id: 1,
+      title: 'Test',
+      category: 'Restaurant',
+      is_home: 0,
+      image_url: null,
+      note: null,
+      note_format: 'text',
+      maps_link: null,
+      lat: null,
+      lng: null,
+      created_by: 1,
+      address: null,
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: null,
+      paid_by_user_id: null,
+      budget_expense_id: null,
+      done: 0,
+      vegan: 'yes',
+    });
+    expect(editSpotForm.value.vegan).toBe('yes');
+    expect(isEditSpotVeganModified.value).toBe(false);
+
+    editSpotForm.value.vegan = 'only';
+    expect(isEditSpotVeganModified.value).toBe(true);
+
+    resetEditSpotLocation();
+    expect(editSpotForm.value.vegan).toBe('yes');
+    expect(isEditSpotVeganModified.value).toBe(false);
   });
 });

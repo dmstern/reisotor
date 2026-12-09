@@ -4,9 +4,10 @@ import {
   resetOverpassCooldown,
   searchVeganPlaces,
   type SpotVeganStatus,
+  type VeganFilterMode,
 } from './veganPlaces.js';
 
-export { resetOverpassCooldown, type SpotVeganStatus };
+export { resetOverpassCooldown, type SpotVeganStatus, type VeganFilterMode };
 
 export interface PhotonFeatureProperties {
   osm_type?: string;
@@ -65,13 +66,14 @@ export interface SearchPlacesOptions {
   limit?: number;
   offset?: number;
   lang?: string;
-  vegan?: boolean;
+  vegan?: boolean | VeganFilterMode;
   onPhotonFallback?: (reason: string) => void;
 }
 
 export interface PlaceSearchOutcome {
   results: PlaceSearchResult[];
   error?: string;
+  degraded?: boolean;
 }
 
 export function mapOsmToCategory(osmKey?: string, osmValue?: string): string {
@@ -353,7 +355,7 @@ export interface BuildCacheKeyOptions {
   lng?: number;
   limit?: number;
   lang?: string;
-  vegan?: boolean;
+  vegan?: boolean | VeganFilterMode;
 }
 
 const PHOTON_TIMEOUT_MS = 5000;
@@ -407,7 +409,16 @@ export function buildCacheKey(query: string, options?: BuildCacheKeyOptions): st
   const latStr = lat != null && Number.isFinite(lat) ? lat.toFixed(COORD_KEY_PRECISION) : '';
   const lngStr = lng != null && Number.isFinite(lng) ? lng.toFixed(COORD_KEY_PRECISION) : '';
   const baseKey = `${query.trim().toLowerCase()}|${latStr}|${lngStr}|${limit}|${lang}`;
-  return vegan ? `${baseKey}|vegan:1` : baseKey;
+
+  if (vegan === 'only') {
+    return `${baseKey}|vegan:only`;
+  }
+
+  if (vegan === 'yes' || vegan === true) {
+    return `${baseKey}|vegan:yes`;
+  }
+
+  return baseKey;
 }
 
 export function getCachedPlaces(key: string): PlaceSearchResult[] | null {
@@ -613,12 +624,76 @@ const CATEGORY_KEYWORDS: Record<
   coffeeshop: { tags: [{ key: 'amenity', value: 'cafe' }], label: 'Café' },
 
   // Restaurants & Food
-  restaurant: { tags: [{ key: 'amenity', value: 'restaurant' }], label: 'Restaurant' },
-  restaurants: { tags: [{ key: 'amenity', value: 'restaurant' }], label: 'Restaurant' },
-  gaststätte: { tags: [{ key: 'amenity', value: 'restaurant' }], label: 'Restaurant' },
-  gasthaus: { tags: [{ key: 'amenity', value: 'restaurant' }], label: 'Restaurant' },
-  gasthof: { tags: [{ key: 'amenity', value: 'restaurant' }], label: 'Restaurant' },
-  lokal: { tags: [{ key: 'amenity', value: 'restaurant' }], label: 'Restaurant' },
+  restaurant: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  restaurants: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  gaststätte: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  gasthaus: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  gasthof: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  lokal: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  lokale: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  essen: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  food: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
+  gastronomie: {
+    tags: [
+      { key: 'amenity', value: 'restaurant' },
+      { key: 'amenity', value: 'fast_food' },
+    ],
+    label: 'Restaurant',
+  },
   bistro: {
     tags: [
       { key: 'amenity', value: 'restaurant' },
@@ -854,6 +929,8 @@ const STREET_TERMS = [
   'platz',
 ];
 
+const MIN_CATEGORY_PREFIX_LEN = 5;
+
 export function parseLocationQuery(rawQ: string): ParsedLocationQuery {
   // Klammern (z. B. ]init[ AG) und redundante Zeichen entfernen
   const cleaned = rawQ
@@ -874,6 +951,27 @@ export function parseLocationQuery(rawQ: string): ParsedLocationQuery {
         tags: entry.tags,
       };
       break;
+    }
+  }
+
+  if (!detectedCategory) {
+    const keywordEntries = Object.entries(CATEGORY_KEYWORDS);
+
+    for (const word of words) {
+      if (word.length < MIN_CATEGORY_PREFIX_LEN) {
+        continue;
+      }
+
+      const matches = keywordEntries.filter(([key]) => key.startsWith(word));
+
+      if (matches.length > 0 && matches.every(([, entry]) => entry.label === matches[0][1].label)) {
+        detectedCategory = {
+          keyword: word,
+          label: matches[0][1].label,
+          tags: matches[0][1].tags,
+        };
+        break;
+      }
     }
   }
 
@@ -905,7 +1003,7 @@ export function parseLocationQuery(rawQ: string): ParsedLocationQuery {
   };
 }
 
-function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+export function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const EARTH_RADIUS_KM = 6371; // km
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
@@ -1410,15 +1508,23 @@ export async function searchPlacesWithMeta(
       : 0;
 
   const veganIntent = detectVeganIntent(rawQ);
-  const isVeganMode = Boolean(options.vegan) || veganIntent.hasVeganKeyword;
+  let effectiveVeganMode: VeganFilterMode | undefined;
 
-  if (isVeganMode) {
+  if (options.vegan === 'only') {
+    effectiveVeganMode = 'only';
+  } else if (options.vegan === 'yes') {
+    effectiveVeganMode = 'yes';
+  } else if (options.vegan === true || veganIntent.hasVeganKeyword) {
+    effectiveVeganMode = veganIntent.impliedMode ?? 'yes';
+  }
+
+  if (effectiveVeganMode) {
     const veganCacheKey = buildCacheKey(`${veganIntent.queryWithoutVegan}|off:${offset}`, {
       lat,
       lng,
       limit,
       lang,
-      vegan: true,
+      vegan: effectiveVeganMode,
     });
     const cachedVegan = getCachedPlaces(veganCacheKey);
 
@@ -1434,6 +1540,7 @@ export async function searchPlacesWithMeta(
       limit,
       offset,
       lang,
+      mode: effectiveVeganMode,
       geocodeSearch: (geoOpts) =>
         searchStandardPlacesWithMeta({
           ...geoOpts,
@@ -1441,7 +1548,7 @@ export async function searchPlacesWithMeta(
         }),
     });
 
-    if (!veganOutcome.error) {
+    if (!veganOutcome.error && !veganOutcome.degraded) {
       setCachedPlaces(veganCacheKey, veganOutcome.results);
     }
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { usePlaceSearch, type PlaceSearchResult } from './usePlaceSearch';
 import { useErrorNotifier } from './useErrorNotifier';
@@ -354,5 +355,190 @@ describe('usePlaceSearch', () => {
     expect(search.isOpen.value).toBe(false);
     expect(search.searchError.value).toBeNull();
     expect(recentErrors.value).toEqual([]);
+  });
+
+  it('appends vegan=yes / vegan=only when veganFilter is set or vegan=true on keyword and supports empty proximity search', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      json: async () => [
+        {
+          id: 'osm:1',
+          name: 'Green Leaf Bistro',
+          formatted_address: 'Hauptstr. 1, Berlin',
+          lat: 52.52,
+          lng: 13.4,
+          category: 'Restaurant',
+          vegan: 'only',
+        },
+      ],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const search = usePlaceSearch({
+      proximityBias: ref({ lat: 52.52, lng: 13.4 }),
+    });
+
+    search.setVeganFilter('yes');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/places/search?q=&limit=10&vegan=yes&lat=52.52&lng=13.4',
+      expect.any(Object)
+    );
+    expect(search.isVeganSearchActive.value).toBe(true);
+    expect(search.results.value[0]?.vegan).toBe('only');
+
+    search.hasMore.value = true;
+    await search.loadMore();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=&limit=10&offset=1&vegan=yes&lat=52.52&lng=13.4'
+    );
+
+    search.setVeganFilter('only');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.isOpen.value).toBe(true);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=&limit=10&vegan=only&lat=52.52&lng=13.4',
+      expect.any(Object)
+    );
+
+    search.setVeganFilter('all');
+    expect(search.results.value).toEqual([]);
+    expect(search.isOpen.value).toBe(false);
+
+    search.handleInput('veganes Café', true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.isVeganSearchActive.value).toBe(true);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=veganes%20Caf%C3%A9&limit=10&vegan=true&lat=52.52&lng=13.4',
+      expect.any(Object)
+    );
+
+    search.resetSearch();
+    expect(search.veganFilter.value).toBe('all');
+    expect(search.isVeganSearchActive.value).toBe(false);
+  });
+
+  it('keeps dropdown open with prompt when veganFilter is set without query or proximityBias', () => {
+    const search = usePlaceSearch();
+    search.setVeganFilter('yes');
+
+    expect(search.isOpen.value).toBe(true);
+    expect(search.hasSearched.value).toBe(false);
+    expect(search.results.value).toEqual([]);
+  });
+
+  it('closes dropdown cleanly and discards stale loadMore responses after setVeganFilter("all")', async () => {
+    let resolveLoadMore!: (value: unknown) => void;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers(),
+        json: async () => [
+          {
+            id: 'osm:1',
+            name: 'Green Leaf Bistro',
+            formatted_address: 'Hauptstr. 1, Berlin',
+            lat: 52.52,
+            lng: 13.4,
+            vegan: 'only',
+          },
+        ],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveLoadMore = resolve;
+          })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const search = usePlaceSearch({
+      proximityBias: ref({ lat: 52.52, lng: 13.4 }),
+    });
+
+    search.setVeganFilter('yes');
+    await vi.advanceTimersByTimeAsync(0);
+    search.activeIndex.value = 0;
+    search.closeDropdown();
+    expect(search.isOpen.value).toBe(false);
+    expect(search.activeIndex.value).toBe(-1);
+
+    search.hasMore.value = true;
+    const loadMorePromise = search.loadMore();
+    expect(search.isLoadingMore.value).toBe(true);
+
+    search.setVeganFilter('all');
+    expect(search.results.value).toEqual([]);
+
+    resolveLoadMore({
+      ok: true,
+      json: async () => [
+        {
+          id: 'osm:2',
+          name: 'Late Place',
+          formatted_address: 'Spätstr. 2, Berlin',
+          lat: 52.53,
+          lng: 13.41,
+          vegan: 'yes',
+        },
+      ],
+    });
+    await loadMorePromise;
+
+    expect(search.results.value).toEqual([]);
+    expect(search.isLoadingMore.value).toBe(false);
+  });
+
+  it('keeps activeIndex at -1 instead of NaN on ArrowDown/ArrowUp when open with empty results and navigates once results arrive', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      json: async () => [
+        {
+          id: 'osm:10',
+          name: 'Veggie Eis',
+          formatted_address: 'Eisweg 1, Berlin',
+          lat: 52.52,
+          lng: 13.4,
+          vegan: 'yes',
+        },
+        {
+          id: 'osm:11',
+          name: 'Green Bowl',
+          formatted_address: 'Grünstr. 2, Berlin',
+          lat: 52.521,
+          lng: 13.401,
+          vegan: 'only',
+        },
+      ],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const search = usePlaceSearch();
+    search.setVeganFilter('yes');
+    expect(search.isOpen.value).toBe(true);
+    expect(search.results.value).toEqual([]);
+    expect(search.activeIndex.value).toBe(-1);
+
+    search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(search.activeIndex.value).toBe(-1);
+    expect(Number.isNaN(search.activeIndex.value)).toBe(false);
+
+    search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    expect(search.activeIndex.value).toBe(-1);
+    expect(Number.isNaN(search.activeIndex.value)).toBe(false);
+
+    search.handleInput('Berlin', true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.results.value).toHaveLength(2);
+
+    search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(search.activeIndex.value).toBe(0);
+
+    search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    expect(search.activeIndex.value).toBe(1);
   });
 });
