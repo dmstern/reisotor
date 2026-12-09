@@ -62,7 +62,7 @@ export const CustomContent: Story = {
             <strong>Touren</strong> fassen mehrere Spots zu einer gemeinsamen Route oder einem Tagesausflug zusammen.
           </p>
           <p class="popover-tip">
-            💡 <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route anzuzeigen.
+            <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route anzuzeigen.
           </p>
         </InfoPopover>
       </div>

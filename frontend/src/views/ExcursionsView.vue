@@ -1773,8 +1773,8 @@ onUnmounted(() => {
                     Karte zu visualisieren.
                   </p>
                   <p class="popover-tip">
-                    💡 <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route und Wege
-                    auf der Karte anzuzeigen.
+                    <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route und Wege auf
+                    der Karte anzuzeigen.
                   </p>
                 </template>
                 <template v-else-if="groupMode === 'tracks'">
@@ -1784,8 +1784,8 @@ onUnmounted(() => {
                     zuordnen.
                   </p>
                   <p class="popover-tip">
-                    💡 <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“
-                    oder direkt über den Button auf der Karte.
+                    <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“ oder
+                    direkt über den Button auf der Karte.
                   </p>
                 </template>
                 <template v-else>
@@ -1794,8 +1794,8 @@ onUnmounted(() => {
                     Strände, …) – als Ideensammlung oder zur Reiseplanung.
                   </p>
                   <p class="popover-tip">
-                    💡 <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag
-                    oder eine Tour, um sie einzutakten.
+                    <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag oder
+                    eine Tour, um sie einzutakten.
                   </p>
                 </template>
               </InfoPopover>
@@ -1922,8 +1922,8 @@ onUnmounted(() => {
                     Karte zu visualisieren.
                   </p>
                   <p class="popover-tip">
-                    💡 <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route und Wege
-                    auf der Karte anzuzeigen.
+                    <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route und Wege auf
+                    der Karte anzuzeigen.
                   </p>
                 </template>
                 <template v-else-if="groupMode === 'tracks'">
@@ -1933,8 +1933,8 @@ onUnmounted(() => {
                     zuordnen.
                   </p>
                   <p class="popover-tip">
-                    💡 <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“
-                    oder direkt über den Button auf der Karte.
+                    <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“ oder
+                    direkt über den Button auf der Karte.
                   </p>
                 </template>
                 <template v-else>
@@ -1943,8 +1943,8 @@ onUnmounted(() => {
                     Strände, …) – als Ideensammlung oder zur Reiseplanung.
                   </p>
                   <p class="popover-tip">
-                    💡 <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag
-                    oder eine Tour, um sie einzutakten.
+                    <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag oder
+                    eine Tour, um sie einzutakten.
                   </p>
                 </template>
               </InfoPopover>
