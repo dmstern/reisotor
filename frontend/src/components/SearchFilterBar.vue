@@ -55,7 +55,7 @@ const props = withDefaults(
     searchPlaceholder: 'Spots oder Touren suchen...',
     sortMode: 'date',
     spotViewMode: 'list',
-    spotGroupBy: 'category',
+    spotGroupBy: 'none',
     showSpotDisplayOptions: false,
     categoryFilter: () => [],
     categoryOptions: () => [],
@@ -99,12 +99,10 @@ const isSortActive = computed(() => props.sortMode !== 'date');
 const activeSortShortLabel = computed(() => SORT_SHORT_LABELS[props.sortMode ?? 'date']);
 
 const isGroupByActive = computed(() =>
-  Boolean(props.showSpotDisplayOptions && props.spotGroupBy !== 'category')
+  Boolean(props.showSpotDisplayOptions && props.spotGroupBy !== 'none')
 );
 
-const activeGroupByShortLabel = computed(
-  () => GROUP_BY_SHORT_LABELS[props.spotGroupBy ?? 'category']
-);
+const activeGroupByShortLabel = computed(() => GROUP_BY_SHORT_LABELS[props.spotGroupBy ?? 'none']);
 
 const totalActiveCount = computed(
   () => activeFilterCount.value + (isSortActive.value ? 1 : 0) + (isGroupByActive.value ? 1 : 0)
@@ -295,7 +293,7 @@ function clearFilters() {
   emit('update:sortMode', 'date');
 
   if (props.showSpotDisplayOptions) {
-    emit('update:spotGroupBy', 'category');
+    emit('update:spotGroupBy', 'none');
   }
 }
 </script>

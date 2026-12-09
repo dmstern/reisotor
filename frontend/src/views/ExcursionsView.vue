@@ -49,7 +49,7 @@ import Badge from '../components/primitives/Badge.vue';
 import Accordion from '../components/primitives/Accordion.vue';
 
 // Subkomponenten (Phase 2: UI-Dekomposition & Deduplizierung, #446)
-import ExcursionCategoryNav from '../components/ExcursionCategoryNav.vue';
+import TabBar, { type TabBarItem } from '../components/TabBar.vue';
 import ExcursionTracksList from '../components/ExcursionTracksList.vue';
 import TourSerpentineWrap from '../components/TourSerpentineWrap.vue';
 import SpotFormModal from '../components/SpotFormModal.vue';
@@ -225,7 +225,7 @@ const activeSearchAndFilterCount = computed(() => {
     statusFilter.value.length +
     tourRoleFilter.value.length +
     (sortMode.value !== 'date' ? 1 : 0) +
-    (groupMode.value === 'category' && spotGroupBy.value !== 'category' ? 1 : 0) +
+    (groupMode.value === 'category' && spotGroupBy.value !== 'none' ? 1 : 0) +
     (searchQuery.value.trim() ? 1 : 0)
   );
 });
@@ -282,23 +282,11 @@ const navSpy = useCategoryNavSpy({
 const {
   pageTitleHeight,
   setPageTitleRef,
-  isCategoryNavStuck,
-  setCategoryNavSentinelRef,
   spotsColBodyEl,
   setCategoryRef,
   setTourCardRef,
   setSpotRef,
   activeCategory,
-  underlineLeft,
-  underlineWidth,
-  categoryNavHeight,
-  canScrollNavLeft,
-  canScrollNavRight,
-  updateNavArrows,
-  setCategoryNavRef,
-  setNavItemRef,
-  scrollNavBy,
-  scrollToCategory,
   scrollToExcursion,
   scrollToSpot,
   isCardWellVisibleInBody,
@@ -306,6 +294,51 @@ const {
   getSpotElement,
   cancelProgrammaticScroll,
 } = navSpy;
+
+const categoryTabItems = computed<TabBarItem[]>(() =>
+  spotGroups.value.map((grp) => ({
+    key: grp.category,
+    label: grp.category,
+    icon: grp.iconDef,
+    iconGroup: grp.iconGroup ?? 'categories',
+    iconColor: groupIconColor(grp),
+  }))
+);
+
+const visibleSpotGroups = computed(() => {
+  if (groupMode.value === 'category' && spotGroupBy.value !== 'none') {
+    const active =
+      spotGroups.value.find((grp) => grp.category === activeCategory.value) ?? spotGroups.value[0];
+    return active ? [active] : [];
+  }
+
+  return spotGroups.value;
+});
+
+function selectCategoryTab(category: string) {
+  activeCategory.value = category;
+
+  if (groupMode.value === 'category' && spotGroupBy.value === 'category') {
+    tripMapRef.value?.focusCategory(category);
+  }
+}
+
+function ensureSpotTabActive(spotId: number): boolean {
+  if (groupMode.value !== 'category' || spotGroupBy.value === 'none') {
+    return false;
+  }
+
+  const targetGroup = spotGroups.value.find((grp) =>
+    grp.items.some((item) => item.spot.id === spotId)
+  );
+
+  if (!targetGroup || targetGroup.category === activeCategory.value) {
+    return false;
+  }
+
+  activeCategory.value = targetGroup.category;
+  return true;
+}
 
 // 4. Tour Serpentine Lines & Leg Modal
 const serpentine = useTourSerpentine({
@@ -1038,6 +1071,13 @@ function focusLastViewedSpotCard() {
     return;
   }
 
+  if (!isTourDetailOpen.value && ensureSpotTabActive(spotId)) {
+    void nextTick(() => {
+      focusLastViewedSpotCard();
+    });
+    return;
+  }
+
   const cardEl = getSpotElement(spotId, selectedExcursionId.value);
 
   if (!cardEl) {
@@ -1492,6 +1532,14 @@ watch(
         return;
       }
 
+      if (ensureSpotTabActive(firstSpotId)) {
+        void nextTick(() => {
+          const el = getSpotElement(firstSpotId, selectedExcursionId.value);
+          scrollToSpot(el ?? firstSpotId);
+        });
+        return;
+      }
+
       const el = getSpotElement(firstSpotId, selectedExcursionId.value);
       scrollToSpot(el ?? firstSpotId);
     });
@@ -1866,14 +1914,6 @@ onUnmounted(() => {
         <div
           class="spots-col-body"
           ref="spotsColBodyEl"
-          :style="{
-            '--category-nav-clearance':
-              groupMode === 'category' &&
-              !isDetailOpen &&
-              (!isSheetOverlayMode || sheetState === 'full')
-                ? `${categoryNavHeight}px`
-                : '0px',
-          }"
           @pointerdown="onSheetBodyPointerDown"
           @touchstart.passive="onCancelProgrammaticScroll"
           @wheel.passive="onCancelProgrammaticScroll"
@@ -2257,27 +2297,20 @@ onUnmounted(() => {
               </div>
 
               <div v-else key="list-view" class="tour-list-screen">
-                <!-- Sticky Category Nav Bar (#144, #446) -->
-                <ExcursionCategoryNav
-                  v-if="groupMode === 'category' && spotGroupBy !== 'none'"
-                  :spot-groups="spotGroups"
-                  :active-category="activeCategory"
-                  :is-stuck="isCategoryNavStuck"
-                  :underline-left="underlineLeft"
-                  :underline-width="underlineWidth"
-                  :can-scroll-left="canScrollNavLeft"
-                  :can-scroll-right="canScrollNavRight"
-                  :aria-label="
-                    spotGroupBy === 'status' ? 'Zu Status springen' : 'Zu Kategorie springen'
-                  "
-                  :group-icon-color="groupIconColor"
-                  :set-sentinel-ref="setCategoryNavSentinelRef"
-                  :set-nav-ref="setCategoryNavRef"
-                  :set-nav-item-ref="setNavItemRef"
-                  @select-category="scrollToCategory"
-                  @scroll-nav="scrollNavBy"
-                  @update-nav-arrows="updateNavArrows"
-                />
+                <!-- Klassische Tab-Navigation bei aktiver Spot-Gruppierung -->
+                <div
+                  v-if="groupMode === 'category' && spotGroupBy !== 'none' && spotGroups.length > 1"
+                  class="spots-category-tabs"
+                >
+                  <TabBar
+                    :tabs="categoryTabItems"
+                    :active-key="activeCategory ?? spotGroups[0]?.category ?? ''"
+                    :fade-bg="
+                      isSheetOverlayMode && sheetState !== 'full' ? 'transparent' : 'surface'
+                    "
+                    @select="selectCategoryTab"
+                  />
+                </div>
                 <TransitionGroup
                   tag="div"
                   name="list"
@@ -2291,7 +2324,7 @@ onUnmounted(() => {
                     :class="{
                       'is-tour-group': !!grp.excursion,
                     }"
-                    v-for="grp in spotGroups"
+                    v-for="grp in visibleSpotGroups"
                     :key="grp.category || 'ungrouped'"
                   >
                     <ExcursionCard
@@ -2310,7 +2343,10 @@ onUnmounted(() => {
                     />
                     <template v-else>
                       <h3
-                        v-if="groupMode !== 'category' || spotGroupBy !== 'none'"
+                        v-if="
+                          groupMode !== 'category' ||
+                          (spotGroupBy !== 'none' && spotGroups.length <= 1)
+                        "
                         class="category-heading"
                         :ref="(el) => setCategoryRef(grp.category, el)"
                       >
@@ -2646,22 +2682,8 @@ onUnmounted(() => {
   backdrop-filter: var(--backdrop-blur-md);
 }
 
-/* Kategorie-TabNav auf dem Liquid-Glass-Sheet: im ungescrollten Zustand transparent (ohne eigenen
-   Blur-Block), damit keine doppelte Blur-Kante auf dem Glas entsteht; sobald gescrollter Inhalt
-   darunter liegt (auch beim Zurückstufen von full -> partial mit erhaltenem scrollTop), bleibt
-   der Hintergrund transparent und ein verstärkter backdrop-filter: blur(...) verhindert das
-   Durchscheinen des Contents, ohne eine opake Fläche auf das Glas zu legen. */
-.spots-col.collapsed :deep(.category-nav-wrap),
-.spots-col.partial :deep(.category-nav-wrap) {
-  --category-nav-bg: transparent;
-  background: var(--category-nav-bg);
-  backdrop-filter: none;
-}
-
-.spots-col.partial :deep(.category-nav-wrap.is-stuck) {
-  --category-nav-bg: transparent;
-  background: var(--category-nav-bg);
-  backdrop-filter: blur(max(16px, calc(var(--glass-blur, 6px) * 2))) saturate(180%);
+.spots-category-tabs {
+  margin-bottom: var(--space-lg);
 }
 
 /* Wie bei Apples eingeklapptem Suchleisten-Zustand: eine reine Pille (nur die Anfasser-Zeile ist
@@ -2938,16 +2960,7 @@ onUnmounted(() => {
   overflow-anchor: none;
   --spots-col-pad: var(--space-lg);
   padding: 0 var(--spots-col-pad) var(--spots-col-pad);
-  /* Live gemessene Höhe der sticky .category-nav-Leiste (Icon+Label-Zeile plus Padding/Trennlinie,
-     siehe dortiges CSS), per ResizeObserver im Script (setCategoryNavRef -> categoryNavHeight) als
-     Inline-Style-Var auf dieses Element gebunden - der 44px-Wert hier ist nur ein Fallback für den
-     Moment vor der ersten Messung (z. B. der allererste Sprung direkt nach dem Mounten). War früher
-     ein starrer, ungemessener Schätzwert; wich dieser von der tatsächlich gerenderten Höhe ab, landete
-     scrollToCategory() nicht weit genug gescrollt (#101). Verwendet von .category-heading/
-     .tour-group-card/.spot-card (scroll-margin-top) unten sowie identisch im Script
-     (rebuildCategorySectionObserver()s rootMargin – muss mit diesem Wert übereinstimmen, damit "aktiv"
-     und "per Klick angesprungen" an derselben Stelle greifen). */
-  --category-nav-clearance: 44px;
+  --category-nav-clearance: 0px;
 }
 
 /* Wie bei Apple Maps: nur im "voll"-Zustand ist die Liste selbst scrollbar. In "angeschnitten"/
@@ -3110,16 +3123,6 @@ onUnmounted(() => {
       background: var(--color-surface);
       backdrop-filter: none;
       transition: none;
-    }
-
-    /* .spots-col ist auf Desktop undurchsichtig, Glas-/Blur-Regeln von Mobil-States zurücksetzen. */
-    .spots-col :deep(.category-nav-wrap),
-    .spots-col.collapsed :deep(.category-nav-wrap),
-    .spots-col.partial :deep(.category-nav-wrap),
-    .spots-col.partial :deep(.category-nav-wrap.is-stuck) {
-      --category-nav-bg: var(--color-surface);
-      background: var(--category-nav-bg);
-      backdrop-filter: none;
     }
 
     .sheet-handle-row {
@@ -3379,12 +3382,37 @@ onUnmounted(() => {
   margin-right: calc(var(--spots-col-pad, var(--space-lg)) * -1);
 }
 
-.cards.is-list-mode > :deep(.spot-card.is-list-item:not(.is-map-focused):not(:focus)) {
+.cards.is-list-mode
+  > :deep(.spot-card.is-list-item:not(:last-child):not(.is-map-focused):not(:focus)) {
   @include divider-engraved('bottom');
 }
 
-.cards.is-list-mode > :deep(.spot-card.is-list-item:first-child:not(.is-map-focused):not(:focus)) {
+.cards.is-list-mode
+  > :deep(.spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus)) {
   @include divider-engraved('both');
+}
+
+.cards.is-list-mode
+  > :deep(.spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus)) {
+  @include divider-engraved('top');
+}
+
+/* Wenn oberhalb der Liste die Kategorie-/Status-TabBar sichtbar ist, bringt diese bereits ihre
+   eigene untere Trennlinie mit — das oberste Listenelement braucht dann keine obere Linie. */
+.spots-category-tabs
+  + .tour-groups-list
+  .cards.is-list-mode
+  > :deep(.spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus)) {
+  border-top: none;
+  @include divider-engraved('bottom');
+}
+
+.spots-category-tabs
+  + .tour-groups-list
+  .cards.is-list-mode
+  > :deep(.spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus)) {
+  border-top: none;
+  box-shadow: none;
 }
 
 .tour-detail-screen,

@@ -569,7 +569,7 @@ describe('trips routes', () => {
       expect(initialGet.statusCode).toBe(200);
       expect(initialGet.json()).toEqual({
         spots_view_mode: 'list',
-        spots_group_by: 'category',
+        spots_group_by: 'none',
         spots_sort_mode: 'date',
         spots_category_filter: [],
         spots_status_filter: [],
@@ -627,7 +627,7 @@ describe('trips routes', () => {
       });
       expect(otherTripGet.statusCode).toBe(200);
       expect(otherTripGet.json().spots_view_mode).toBe('list');
-      expect(otherTripGet.json().spots_group_by).toBe('category');
+      expect(otherTripGet.json().spots_group_by).toBe('none');
 
       // Invite second user and verify user isolation
       const regRes = await app.inject({
@@ -667,7 +667,7 @@ describe('trips routes', () => {
       expect(secondUserGet.statusCode).toBe(200);
       expect(secondUserGet.json()).toEqual({
         spots_view_mode: 'list',
-        spots_group_by: 'category',
+        spots_group_by: 'none',
         spots_sort_mode: 'date',
         spots_category_filter: [],
         spots_status_filter: [],

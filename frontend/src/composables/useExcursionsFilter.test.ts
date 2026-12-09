@@ -371,7 +371,7 @@ describe('useExcursionsFilter', () => {
     });
 
     expect(filter.spotViewMode.value).toBe('list');
-    expect(filter.spotGroupBy.value).toBe('category');
+    expect(filter.spotGroupBy.value).toBe('none');
 
     filter.spotGroupBy.value = 'status';
     const groups = filter.spotGroups.value;
@@ -485,7 +485,7 @@ describe('useExcursionsFilter', () => {
 
     await filter.loadPreferences();
     expect(filter.spotViewMode.value).toBe('list');
-    expect(filter.spotGroupBy.value).toBe('category');
+    expect(filter.spotGroupBy.value).toBe('none');
     expect(filter.sortMode.value).toBe('date');
 
     filter.spotViewMode.value = 'cards';

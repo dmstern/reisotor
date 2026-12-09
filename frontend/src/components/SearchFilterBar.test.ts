@@ -141,7 +141,7 @@ describe('SearchFilterBar', () => {
       {
         showSpotDisplayOptions: true,
         spotViewMode: 'list',
-        spotGroupBy: 'category',
+        spotGroupBy: 'none',
         categoryOptions: ['Kultur'],
       },
       {
@@ -210,10 +210,10 @@ describe('SearchFilterBar', () => {
     cleanUp();
   });
 
-  it('counts spotGroupBy none in totalActiveCount when showSpotDisplayOptions is true', () => {
+  it('counts spotGroupBy category in totalActiveCount when showSpotDisplayOptions is true', () => {
     const { container, cleanUp } = mountBar({
       showSpotDisplayOptions: true,
-      spotGroupBy: 'none',
+      spotGroupBy: 'category',
       spotViewMode: 'cards',
     });
 

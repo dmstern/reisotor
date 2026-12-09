@@ -2603,7 +2603,7 @@ db.exec(`
     trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     spots_view_mode TEXT NOT NULL DEFAULT 'list',
-    spots_group_by TEXT NOT NULL DEFAULT 'category',
+    spots_group_by TEXT NOT NULL DEFAULT 'none',
     spots_sort_mode TEXT NOT NULL DEFAULT 'date',
     spots_category_filter TEXT NOT NULL DEFAULT '[]',
     spots_status_filter TEXT NOT NULL DEFAULT '[]',

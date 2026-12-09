@@ -1122,7 +1122,7 @@ describe('todo_items.period Migration & Persistenz', () => {
     };
 
     expect(row.spots_view_mode).toBe('list');
-    expect(row.spots_group_by).toBe('category');
+    expect(row.spots_group_by).toBe('none');
     expect(row.spots_sort_mode).toBe('date');
     expect(row.spots_category_filter).toBe('[]');
     expect(row.spots_status_filter).toBe('[]');
