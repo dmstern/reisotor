@@ -168,4 +168,36 @@ describe('Comments', () => {
     expect(onToggleLike).toHaveBeenCalledWith(5);
     cleanUp();
   });
+
+  it('reveals the send button on focus and submits a new comment', async () => {
+    const onSubmit = vi.fn();
+    const { container, cleanUp } = mountComments({ comments: [] }, { onSubmit });
+
+    const actionInput = container.querySelector('.comment-action-input')!;
+    const actionWrap = container.querySelector('.action-input__action')!;
+    const input = actionInput.querySelector('input') as HTMLInputElement;
+    const form = container.querySelector('.comment-form') as HTMLFormElement;
+
+    // Collapsed by default
+    expect(actionInput.classList.contains('action-input--expanded')).toBe(false);
+    expect(actionWrap.hasAttribute('inert')).toBe(true);
+
+    // Focus reveals the send button
+    input.dispatchEvent(new FocusEvent('focus'));
+    await nextTick();
+    expect(actionInput.classList.contains('action-input--expanded')).toBe(true);
+    expect(actionWrap.hasAttribute('inert')).toBe(false);
+
+    // Type and submit
+    input.value = 'Neuer Kommentar';
+    input.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    form.dispatchEvent(new Event('submit'));
+    await nextTick();
+
+    expect(onSubmit).toHaveBeenCalledWith('Neuer Kommentar');
+    expect(input.value).toBe('');
+    cleanUp();
+  });
 });

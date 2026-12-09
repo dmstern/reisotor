@@ -21,7 +21,7 @@ eine custom Combobox.vue" – beide sind für ihn einfach "ein Dropdown" und mü
 gleich hoch sein und gleich aussehen. Das gilt für jede der unten dokumentierten Kategorien:
 
 - **UI-Primitives & Komponenten**: Wiederkehrende Oberflächen-, Layout- und Interaktionsbausteine
-  (`Button.vue`, `IconButton.vue`, `Card.vue`, `Input.vue`, `PickerMenu.vue`, `DropdownMenuItem.vue`,
+  (`Button.vue`, `IconButton.vue`, `Card.vue`, `Input.vue`, `ActionInput.vue`, `PickerMenu.vue`, `DropdownMenuItem.vue`,
   `Badge.vue`, `DetailRow.vue`, `EmptyState.vue`, etc. unter `components/primitives/`) teilen dieselbe
   visuelle Sprache (Schatten, Padding, Squircle-Rundung, Zustände) und werden zentral über diese Primitives
   konsistent gehalten. (Die architektonische Kapselungsgrenze zu `style.css` ist verbindlich in `AGENTS.md` geregelt.)
@@ -470,12 +470,13 @@ Um CSS-Duplikate, Drift und doppelte Fokusrahmen im Error-/Modified-Zustand zu v
 
 1. **Fachkomponenten nutzen zwingend die UI-Primitives:**
    - Einzeilige Eingabefelder (inklusive Suche & Mengenangaben): `<Input>` (`shape="squircle" | "pill"`, `size="sm" | "md" | "lg"`). Niemals rohe `<input>`-Elemente mit nachgebauten Styles verwenden.
+   - Kombi-Eingabefelder mit gleich hohem Submit-Button („Micro-Gap Twin“, 4px Fuge, Fokus-Reveal): `<ActionInput>` (`size="sm" | "md" | "lg"`, `subtle`, `icon`, `submitIcon`).
    - Mehrzeilige Freitextfelder: `<Textarea>`.
    - Native OS-Auswahlfelder: `<Select>`.
    - Aktions- & Auswahl-Flyouts (inkl. Block-Dropdowns wie `ThemeModeSelect.vue` oder `TrackVisibilitySelect.vue`): `<DropdownMenu>` (`block`, `size`, `ariaLabel`, `ariaHaspopup`) bzw. `<PickerMenu>` + `<DropdownMenuItem>` für Popover-Listen (`TourSpotAssignDropdown.vue`, `TourAssignDropdown.vue`, `TripSwitcher.vue`).
    - Keine `:deep(...)`-Überschreibungen von Rahmen, Schatten, Backgrounds, Hover- oder Fokus-Styles in Fachkomponenten (wie z. B. in `PackingAddRow.vue` oder `Combobox.vue`).
 2. **Zusammengesetzte Spezial-Container nutzen die zentralen SCSS-Mixins:**
-   - Spezial-Container, die technisch kein `<input>`-Tag sein können (`QuickAddRow.vue`s `.input-container`, `RichTextEditor.vue`s `.richtext-editor`), binden ausschließlich `@include control-field-inset($focus-within: true);` aus `src/styles/_controls.scss` ein.
+   - Spezial-Container, die technisch kein `<input>`-Tag sein können (`ActionInput.vue`s `.action-input__field`, `RichTextEditor.vue`s `.richtext-editor`), binden ausschließlich `@include control-field-inset($focus-within: true);` aus `src/styles/_controls.scss` ein.
    - Spezial-Pills und taktile Kacheln (`SpotCard.vue`s `.spot-expand-pill`, `DoneDatesPopover.vue`s `.date-check-item`, `Drawer.vue`s `.drawer-tab`) nutzen `@include control-3d-raised;`.
    - Schwebende Menü-/Popover-Oberflächen (`PickerMenu.vue`, `Combobox.vue`, `NotificationInbox.vue`) nutzen `@include control-menu-surface;`.
    - **Eingefräste Trennlinien & vertikale Listen (`@mixin divider-engraved`, `@mixin divider-engraved-row`)**: `divider-engraved($edge)` erzeugt eine feine Rille mit Glanzkante (`--color-divider-groove` / `--color-divider-highlight`); `divider-engraved-row` wendet sie für einzelne Listenzeilen unten an und entfernt die Linie automatisch beim letzten Element (`:last-child`).

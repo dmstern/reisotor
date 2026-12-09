@@ -10,6 +10,7 @@ import { ACTION_ICONS } from '../utils/actionIcons';
 import { TODO_PRIORITY_META as PRIORITY_META } from '../composables/useTodoGrouping';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
+import ActionInput from './primitives/ActionInput.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
 import Accordion from './primitives/Accordion.vue';
@@ -92,25 +93,15 @@ function discardDraft() {
     <div class="quick-input-row">
       <div class="main-input-wrap">
         <FormField icon="title" label="Aufgabe" required v-slot="{ id }">
-          <div class="input-inline-action-wrap">
-            <Input
-              :id="id"
-              v-model="newForm.title"
-              type="text"
-              placeholder="Neue Aufgabe"
-              required
-            />
-            <Button
-              type="submit"
-              class="inline-submit-btn"
-              variant="primary"
-              size="sm"
-              :icon="ACTION_ICONS.check"
-              :disabled="!newForm.title.trim()"
-              aria-label="Hinzufügen"
-              title="Hinzufügen"
-            />
-          </div>
+          <ActionInput
+            :id="id"
+            v-model="newForm.title"
+            placeholder="Neue Aufgabe"
+            required
+            :submit-icon="ACTION_ICONS.check"
+            submit-label="Hinzufügen"
+            enterkeyhint="done"
+          />
         </FormField>
       </div>
 
@@ -201,22 +192,6 @@ function discardDraft() {
 
 .main-input-wrap :deep(.form-field) {
   margin-bottom: 0;
-}
-
-.input-inline-action-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-}
-
-.input-inline-action-wrap :deep(.input) {
-  width: 100%;
-  padding-right: 46px;
-}
-
-.input-inline-action-wrap .inline-submit-btn {
-  @include input-inline-action-btn;
 }
 
 .quick-input-actions {

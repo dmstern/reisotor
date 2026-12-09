@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import Button from './primitives/Button.vue';
+import ActionInput from './primitives/ActionInput.vue';
 import Accordion from './primitives/Accordion.vue';
-import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import type { IconDef } from '../utils/icon';
 
@@ -44,7 +43,7 @@ const label = computed({
   },
 });
 const focused = ref(false);
-const inputRef = ref<HTMLInputElement | null>(null);
+const actionInputRef = ref<InstanceType<typeof ActionInput> | null>(null);
 const formRef = ref<HTMLFormElement | null>(null);
 
 const expanded = computed(
@@ -60,7 +59,7 @@ function submit() {
 
   emit('submit', trimmed);
   label.value = '';
-  inputRef.value?.focus();
+  actionInputRef.value?.focus();
 }
 
 function onBlur(event: FocusEvent) {
@@ -93,39 +92,21 @@ function onBlur(event: FocusEvent) {
 
 <template>
   <form ref="formRef" class="quick-add-row" :class="{ expanded }" @submit.prevent="submit">
-    <div class="input-container">
-      <AppIcon
-        :icon="props.icon"
-        :size="16"
-        group="actions"
-        class="leading-icon"
-        aria-hidden="true"
-      />
-      <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
-      <input
-        ref="inputRef"
-        v-model="label"
-        type="text"
-        class="label-input"
-        :placeholder="props.placeholder"
-        :disabled="props.disabled"
-        @focus="focused = true"
-        @blur="onBlur"
-      />
-      <Transition name="quick-add-btn">
-        <Button
-          v-if="expanded"
-          type="submit"
-          class="submit-btn"
-          variant="primary"
-          size="sm"
-          :icon="ACTION_ICONS.check"
-          :disabled="!label.trim()"
-          aria-label="Hinzufügen"
-          title="Hinzufügen"
-        />
-      </Transition>
-    </div>
+    <ActionInput
+      ref="actionInputRef"
+      v-model="label"
+      :placeholder="props.placeholder"
+      :disabled="props.disabled"
+      :icon="props.icon"
+      :submit-icon="ACTION_ICONS.check"
+      submit-label="Hinzufügen"
+      enterkeyhint="done"
+      :force-expanded="expanded"
+      subtle
+      input-class="label-input"
+      @focus="focused = true"
+      @blur="onBlur"
+    />
 
     <!-- Eigene Zeile für Zusatzfelder (Kategorie/Shop/Zeitraum/…):
          Bei Fokus sanft eingeblendet, bündig an der linken Fluchtlinie der Eingabekapsel ausgerichtet. -->
@@ -162,122 +143,6 @@ function onBlur(event: FocusEvent) {
   z-index: 5;
 }
 
-.input-container {
-  @include control-field-inset($focus-within: true);
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: var(--input-height, 46px);
-  background: var(--color-hover);
-  box-sizing: border-box;
-}
-
-.quick-add-row.expanded .input-container {
-  background: var(--color-input-bg);
-  border-color: var(--input-border-color);
-  box-shadow: var(--shadow-control-inset);
-
-  &:focus-within {
-    box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface)), var(--shadow-control-inset);
-  }
-}
-
-.leading-icon {
-  margin-left: 10px;
-  margin-right: var(--space-2xs);
-  flex-shrink: 0;
-  color: var(--color-text-muted);
-  opacity: 0.65;
-  transition:
-    color 0.15s ease,
-    opacity 0.15s ease;
-}
-
-.quick-add-row.expanded .leading-icon,
-.input-container:focus-within .leading-icon {
-  color: var(--color-primary);
-  opacity: 1;
-}
-
-.label-input {
-  flex: 1;
-  min-width: 80px;
-  border: none;
-  background: transparent;
-  padding: 9px var(--space-sm);
-  /* Mindestens 16px (1rem, siehe style.css's globale input-Regel) - iOS Safari zoomt beim
-     Fokussieren eines Eingabefelds automatisch rein, sobald dessen font-size darunter liegt. */
-  font-size: var(--font-size-md);
-  line-height: var(--line-height-snug);
-  color: var(--color-text);
-  outline: none;
-  box-shadow: none;
-  min-height: 0;
-  height: 100%;
-  box-sizing: border-box;
-
-  &:focus,
-  &:focus-visible {
-    outline: none;
-    box-shadow: none;
-  }
-}
-
-.label-input::placeholder {
-  color: var(--color-text-muted);
-  opacity: 0.65;
-}
-
-.quick-add-row.expanded .label-input {
-  /* Raum für den integrierten Absenden-Button auf der rechten Seite */
-  padding-right: 46px;
-}
-
-.input-container .submit-btn {
-  @include input-inline-action-btn($inset-from-border: true);
-  box-shadow: none;
-  transition:
-    background 0.15s ease,
-    opacity 0.15s ease,
-    scale 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.submit-btn:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
-  outline-offset: var(--focus-ring-offset, 2px);
-  box-shadow: var(--focus-ring-halo);
-}
-
-.submit-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.submit-btn:hover:not(:disabled) {
-  translate: none;
-  scale: 1.05;
-}
-
-.submit-btn:active:not(:disabled) {
-  translate: none;
-  transform: none;
-  scale: 0.95;
-}
-
-.quick-add-btn-enter-active,
-.quick-add-btn-leave-active {
-  transition:
-    opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    scale 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.quick-add-btn-enter-from,
-.quick-add-btn-leave-to {
-  opacity: 0;
-  scale: 0.85;
-}
-
 .extra-fields-accordion {
   min-width: 0;
   width: 100%;
@@ -309,13 +174,9 @@ function onBlur(event: FocusEvent) {
 
 @media (prefers-reduced-motion: reduce) {
   .quick-add-row,
-  .submit-btn,
-  .quick-add-btn-enter-active,
-  .quick-add-btn-leave-active,
   .extra-fields {
     transition: none !important;
     transform: none !important;
-    scale: 1 !important;
     opacity: 1 !important;
   }
 }
