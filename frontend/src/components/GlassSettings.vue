@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import {
-  useUiSettingsStore,
-  type GlassStyle,
-  computeGlassCssValues,
-  getPresetGlassValues,
-} from '../stores/uiSettings';
+import { useUiSettingsStore, type GlassStyle, computeGlassCssValues } from '../stores/uiSettings';
 import SegmentedToggle from './SegmentedToggle.vue';
 import AppIcon from './AppIcon.vue';
 import Card from './primitives/Card.vue';
@@ -21,59 +16,17 @@ const GLASS_OPTIONS = [
 ];
 
 function selectPreset(val: string) {
-  const style = val as GlassStyle;
-  const preset = getPresetGlassValues(style);
-
-  if (!preset) {
-    return;
-  }
-
-  uiSettings.glassOpacity = preset.opacity;
-  uiSettings.glassBlur = preset.blur;
-  uiSettings.glassStyle = style;
+  uiSettings.glassStyle = val as GlassStyle;
 }
 
-const DEFAULT_GLASS_OPACITY = 42;
-const DEFAULT_GLASS_BLUR = 6;
-const FROSTED_GLASS_OPACITY = 80;
-
-const isDefault = computed(() => {
-  return (
-    uiSettings.glassStyle === 'glass' &&
-    uiSettings.glassOpacity === DEFAULT_GLASS_OPACITY &&
-    uiSettings.glassBlur === DEFAULT_GLASS_BLUR
-  );
-});
+const isDefault = computed(() => uiSettings.glassStyle === 'glass');
 
 function resetGlass() {
   selectPreset('glass');
 }
 
-function onSliderChange() {
-  if (
-    uiSettings.glassOpacity === DEFAULT_GLASS_OPACITY &&
-    uiSettings.glassBlur === DEFAULT_GLASS_BLUR
-  ) {
-    uiSettings.glassStyle = 'glass';
-  } else if (uiSettings.glassOpacity === FROSTED_GLASS_OPACITY && uiSettings.glassBlur === 24) {
-    uiSettings.glassStyle = 'frosted';
-  } else if (uiSettings.glassOpacity === 100 && uiSettings.glassBlur === 0) {
-    uiSettings.glassStyle = 'opaque';
-  } else {
-    uiSettings.glassStyle = 'custom';
-  }
-}
-
-const activePresetToggleValue = computed(() => {
-  return uiSettings.glassStyle === 'custom' ? '' : uiSettings.glassStyle;
-});
-
 const previewStyle = computed(() => {
-  const { opacity, blur } = computeGlassCssValues(
-    uiSettings.glassStyle,
-    uiSettings.glassOpacity,
-    uiSettings.glassBlur
-  );
+  const { opacity, blur } = computeGlassCssValues(uiSettings.glassStyle);
   return {
     '--preview-glass-opacity': String(opacity),
     '--preview-glass-blur': `${blur}px`,
@@ -92,77 +45,25 @@ const previewStyle = computed(() => {
     />
     <p class="hint">
       Passe das Erscheinungsbild der schwebenden Navigationsleiste und Overlays an. Wähle zwischen
-      Klassischem Glas, mattem Milchglas (Frosted), komplett blickdicht (Solide) oder passe die
-      Werte direkt per Schieberegler an.
+      klassischem Glas, mattem Milchglas (Frosted) oder komplett blickdicht (Solide).
     </p>
 
-    <!-- Voreinstellungen (Presets) -->
     <div class="preset-toggle-wrap">
       <SegmentedToggle
-        :model-value="activePresetToggleValue"
+        :model-value="uiSettings.glassStyle"
         :options="GLASS_OPTIONS"
         @update:model-value="selectPreset"
       />
     </div>
 
-    <!-- Schieberegler (immer sichtbar) -->
-    <div class="sliders-wrap">
-      <div class="slider-row">
-        <div class="slider-header">
-          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-          <label for="glass-opacity-slider">Deckkraft (Opazität)</label>
-          <span class="slider-value">{{ uiSettings.glassOpacity }}%</span>
-        </div>
-        <input
-          id="glass-opacity-slider"
-          type="range"
-          min="20"
-          max="100"
-          step="1"
-          v-model.number="uiSettings.glassOpacity"
-          @input="onSliderChange"
-          class="range-input"
-        />
-      </div>
-
-      <div class="slider-row">
-        <div class="slider-header">
-          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-          <label for="glass-blur-slider">Weichzeichner (Blur)</label>
-          <span class="slider-value">{{ uiSettings.glassBlur }}px</span>
-        </div>
-        <input
-          id="glass-blur-slider"
-          type="range"
-          min="0"
-          max="30"
-          step="1"
-          v-model.number="uiSettings.glassBlur"
-          @input="onSliderChange"
-          class="range-input"
-        />
-      </div>
-    </div>
-
-    <!-- Interaktiver Live-Vorschau-Kasten -->
     <div class="preview-stage">
       <div class="preview-bg-content">
-        <!-- 1-2 Zeilen über der Navigationsleiste -->
         <div class="bg-row header-row">
-          <span class="preview-badge">🏖️ Sommerurlaub 2026</span>
-          <span class="preview-tag success">☀️ 28°C Sonnig</span>
+          <span class="preview-badge">Sommerurlaub 2026</span>
+          <span class="preview-tag success">28°C Sonnig</span>
         </div>
-        <div class="bg-row text-row">
-          <span>📍 Strandpromenade • 🍕 Trattoria Bella • 🚲 14:00 E-Bike Tour</span>
-        </div>
-
-        <!-- Bunte Inhalte direkt hinter der schwebenden Leiste zur Visualisierung von Opazität & Blur -->
-        <div class="bg-row text-row underlay-row">
-          <span>🏰 Torre de Belém • 🥐 Pastéis de Nata • 🍷 Vinho Verde</span>
-        </div>
-        <div class="bg-row underlay-sub">
-          <span class="preview-tag warning">📸 Fotospot</span>
-          <span class="text-row">🗺️ Altstadt-Tour • 🎒 4/6 gepackt</span>
+        <div class="bg-row underlay-row">
+          <span>Strandpromenade · Trattoria Bella · Altstadt-Tour</span>
         </div>
       </div>
 
@@ -185,53 +86,10 @@ const previewStyle = computed(() => {
 </template>
 
 <style scoped lang="scss">
-.sliders-wrap {
-  margin-top: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
-  padding: var(--space-lg);
-  @include surface-sunken-box;
-}
-
-.slider-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-
-.slider-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.slider-value {
-  font-family: var(--font-sans);
-  font-weight: 700;
-  color: var(--color-primary);
-}
-
-.range-input {
-  width: 100%;
-  accent-color: var(--color-primary);
-  cursor: pointer;
-  border-radius: var(--radius-pill);
-}
-
-.range-input:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
-  outline-offset: var(--focus-ring-offset, 2px);
-  box-shadow: var(--focus-ring-halo);
-  border-radius: var(--radius-pill);
-}
-
 .preview-stage {
   position: relative;
-  margin-top: var(--space-xl);
-  padding: var(--space-lg) var(--space-lg) var(--space-xl);
+  margin-top: var(--space-lg);
+  padding: var(--space-lg);
   border-radius: var(--radius-md-squircle);
   corner-shape: squircle;
   background: linear-gradient(135deg, #fef3c7 0%, #dbeafe 50%, #fce7f3 100%);
@@ -240,7 +98,7 @@ const previewStyle = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  min-height: 165px;
+  gap: 0;
 }
 
 :root[data-theme='dark'] .preview-stage {
@@ -265,7 +123,6 @@ const previewStyle = computed(() => {
   text-align: center;
   pointer-events: none;
   user-select: none;
-  padding-top: var(--space-2xs);
 }
 
 .bg-row {
@@ -277,19 +134,9 @@ const previewStyle = computed(() => {
   line-height: var(--line-height-snug);
 }
 
-.text-row {
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-}
-
 .underlay-row {
   font-weight: 600;
   color: var(--color-primary-dark);
-  font-size: var(--font-size-sm);
-  margin-top: var(--space-2xs);
-}
-
-.underlay-sub {
   font-size: var(--font-size-sm);
 }
 
@@ -301,11 +148,6 @@ const previewStyle = computed(() => {
   border-radius: var(--radius-pill);
   font-size: var(--font-size-xs);
   font-weight: 700;
-}
-
-.preview-tag.warning {
-  background: #fef3c7;
-  color: #92400e;
 }
 
 .preview-tag.success {
@@ -323,10 +165,9 @@ const previewStyle = computed(() => {
 }
 
 .preview-glass-pill {
-  position: absolute;
-  bottom: var(--space-md);
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
+  z-index: 2;
+  margin-top: -12px;
   display: flex;
   align-items: center;
   gap: var(--space-xl);
@@ -340,7 +181,6 @@ const previewStyle = computed(() => {
     background 0.2s ease,
     border-color 0.2s ease,
     backdrop-filter 0.2s ease;
-  z-index: 2;
   white-space: nowrap;
 }
 

@@ -303,8 +303,8 @@ describe('SpotOrderPicker', () => {
     );
     await nextTick();
 
-    expect(container.querySelector('.planned-drop-indicator')).not.toBeNull();
-    expect(container.querySelector('.planned-origin-footprint')).not.toBeNull();
+    expect(container.querySelector('.sortable-drop-indicator')).not.toBeNull();
+    expect(container.querySelector('.sortable-origin-footprint')).not.toBeNull();
     expect(rows[0].classList.contains('is-dragging')).toBe(true);
     expect(rows[1].style.transform).toContain('translate3d(0px, -12px, 0px)');
     expect(rows[2].style.transform).toContain('translate3d(0px, 12px, 0px)');

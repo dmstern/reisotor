@@ -9,7 +9,7 @@ import { api } from '../api/client';
 // lädt/speichert den gesamten Einstellungs-Zustand immer auf einmal.
 export const ICON_STYLE_OPTIONS = [
   { value: 'emoji', label: 'Emoji' },
-  { value: 'icons', label: 'Symbole (Tabler)' },
+  { value: 'icons', label: 'Symbole' },
 ] as const;
 export type IconStyle = (typeof ICON_STYLE_OPTIONS)[number]['value'];
 
@@ -39,13 +39,16 @@ export type IconGroup = ConfigurableIconGroup | 'formFields' | 'actions';
 // Icon-Stil für die nicht (mehr) konfigurierbaren Bereiche - immer SVG, nie Emoji (#168).
 const FORCED_STYLE: IconStyle = 'icons';
 
-// Neue Standard-Einstellungen (Issue #74): überall Symbole außer bei Kategorien, die per Default
-// bei Emoji bleiben.
-const DEFAULT_GROUPS: Record<ConfigurableIconGroup, IconStyle> = {
+// Standard-Einstellungen: überall Symbole; Navigation und Kategorien standardmäßig monochrom,
+// lediglich Wetter ist standardmäßig farbig.
+export const DEFAULT_ICON_GROUPS: Record<ConfigurableIconGroup, IconStyle> = {
   navigation: 'icons',
-  categories: 'emoji',
+  categories: 'icons',
   weather: 'icons',
 };
+export const DEFAULT_NAV_COLORED = false;
+export const DEFAULT_COLORIZE_WEATHER = true;
+export const DEFAULT_COLORIZE_CATEGORIES = false;
 
 interface StoredIconSettings {
   groups: Record<ConfigurableIconGroup, IconStyle>;
@@ -78,10 +81,10 @@ function sanitizePerGroup<T extends string>(
 }
 
 export const useIconStyleStore = defineStore('iconStyle', () => {
-  const groups = ref<Record<ConfigurableIconGroup, IconStyle>>({ ...DEFAULT_GROUPS });
-  const navColoredRaw = ref(true);
-  const colorizeWeatherRaw = ref(true);
-  const colorizeCategoriesRaw = ref(true);
+  const groups = ref<Record<ConfigurableIconGroup, IconStyle>>({ ...DEFAULT_ICON_GROUPS });
+  const navColoredRaw = ref(DEFAULT_NAV_COLORED);
+  const colorizeWeatherRaw = ref(DEFAULT_COLORIZE_WEATHER);
+  const colorizeCategoriesRaw = ref(DEFAULT_COLORIZE_CATEGORIES);
   const loaded = ref(false);
 
   // Best effort wie notificationPreferences.ts's update(): der lokale Zustand ist schon
@@ -137,7 +140,7 @@ export const useIconStyleStore = defineStore('iconStyle', () => {
 
     try {
       const stored = await api.get<Partial<StoredIconSettings>>('/users/me/icon-settings');
-      groups.value = sanitizePerGroup(stored.groups, ICON_STYLE_OPTIONS, DEFAULT_GROUPS);
+      groups.value = sanitizePerGroup(stored.groups, ICON_STYLE_OPTIONS, DEFAULT_ICON_GROUPS);
 
       if (typeof stored.navColored === 'boolean') {
         navColoredRaw.value = stored.navColored;
@@ -184,11 +187,21 @@ export const useIconStyleStore = defineStore('iconStyle', () => {
     persist();
   }
 
+  const isDefault = computed(
+    () =>
+      groups.value.navigation === DEFAULT_ICON_GROUPS.navigation &&
+      groups.value.categories === DEFAULT_ICON_GROUPS.categories &&
+      groups.value.weather === DEFAULT_ICON_GROUPS.weather &&
+      navColoredRaw.value === DEFAULT_NAV_COLORED &&
+      colorizeWeatherRaw.value === DEFAULT_COLORIZE_WEATHER &&
+      colorizeCategoriesRaw.value === DEFAULT_COLORIZE_CATEGORIES
+  );
+
   function resetToDefaults() {
-    groups.value = { ...DEFAULT_GROUPS };
-    navColoredRaw.value = true;
-    colorizeWeatherRaw.value = true;
-    colorizeCategoriesRaw.value = true;
+    groups.value = { ...DEFAULT_ICON_GROUPS };
+    navColoredRaw.value = DEFAULT_NAV_COLORED;
+    colorizeWeatherRaw.value = DEFAULT_COLORIZE_WEATHER;
+    colorizeCategoriesRaw.value = DEFAULT_COLORIZE_CATEGORIES;
     persist();
   }
 
@@ -198,10 +211,10 @@ export const useIconStyleStore = defineStore('iconStyle', () => {
   // `loaded = false`, damit der nächste Login wieder per load() die Einstellungen der neu
   // angemeldeten Person holt statt der zwischenzeitlich lokal gehaltenen der vorigen.
   function clearOnLogout() {
-    groups.value = { ...DEFAULT_GROUPS };
-    navColoredRaw.value = true;
-    colorizeWeatherRaw.value = true;
-    colorizeCategoriesRaw.value = true;
+    groups.value = { ...DEFAULT_ICON_GROUPS };
+    navColoredRaw.value = DEFAULT_NAV_COLORED;
+    colorizeWeatherRaw.value = DEFAULT_COLORIZE_WEATHER;
+    colorizeCategoriesRaw.value = DEFAULT_COLORIZE_CATEGORIES;
     loaded.value = false;
   }
 
@@ -210,6 +223,7 @@ export const useIconStyleStore = defineStore('iconStyle', () => {
     navColored,
     colorizeWeather,
     colorizeCategories,
+    isDefault,
     loaded,
     load,
     styleForGroup,

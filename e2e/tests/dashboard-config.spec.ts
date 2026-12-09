@@ -30,7 +30,9 @@ test('reordering dashboard tiles in SettingsView changes their order on the Dash
   const firstRowLabel = page.locator('.dashboard-config-row').first().locator('.nav-config-label');
   const initialFirstLabel = await firstRowLabel.textContent();
 
-  await page.locator('.dashboard-config-row').nth(1).getByLabel('Nach oben verschieben').click();
+  const firstHandle = page.locator('.dashboard-config-row').nth(1).locator('.drag-handle');
+  await firstHandle.focus();
+  await firstHandle.press('ArrowUp');
 
   const newFirstLabel = await page
     .locator('.dashboard-config-row')
@@ -47,5 +49,7 @@ test('reordering dashboard tiles in SettingsView changes their order on the Dash
 
   // Aufräumen: wieder zurückverschieben.
   await page.goto('/settings?tab=app');
-  await page.locator('.dashboard-config-row').first().getByLabel('Nach unten verschieben').click();
+  const restoreHandle = page.locator('.dashboard-config-row').first().locator('.drag-handle');
+  await restoreHandle.focus();
+  await restoreHandle.press('ArrowDown');
 });

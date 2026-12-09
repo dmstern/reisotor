@@ -13,7 +13,6 @@ const props = defineProps<{
   departureCountdown?: DepartureCountdown | null;
   vacationPhase?: VacationPhase | null;
   isTripOver?: boolean;
-  showVacationCountdown?: boolean;
 }>();
 
 defineEmits<{
@@ -79,14 +78,13 @@ const heroStyle = computed(() => {
     <p v-else-if="vacationPhase?.phase === 'arrived'" class="countdown">
       Der Urlaub hat begonnen! 🌴
     </p>
-    <p v-else-if="vacationPhase?.phase === 'ongoing' && showVacationCountdown" class="countdown">
-      Noch
+    <p v-else-if="vacationPhase?.phase === 'ongoing'" class="countdown">
+      Genießt euren Urlaub! Noch
       <span class="nobr"
         >{{ vacationPhase.daysLeft }}&nbsp;{{ vacationPhase.daysLeft === 1 ? 'Tag' : 'Tage' }}</span
       >
-      Urlaub 🏖️
+      🏖️
     </p>
-    <p v-else-if="vacationPhase?.phase === 'ongoing'" class="countdown">Genießt euren Urlaub! 🏖️</p>
     <p v-else-if="vacationPhase?.phase === 'lastDay'" class="countdown">Letzter Urlaubstag 🌅</p>
     <p v-else-if="isTripOver" class="countdown">Der Urlaub ist vorbei 👋</p>
   </header>

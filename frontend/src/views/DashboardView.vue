@@ -4,7 +4,6 @@ import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useBudgetStore } from '../stores/budget';
 import { useDrawersStore } from '../stores/drawers';
-import { useUiSettingsStore } from '../stores/uiSettings';
 import { useDashboardConfigStore } from '../stores/dashboardConfig';
 import { WIDGET_COLORS, SECURITY_TILE_COLOR, TRASH_TILE_COLOR } from '../utils/widgetColors';
 import { SCHEDULE_CATEGORY_META } from '../utils/scheduleCategory';
@@ -36,7 +35,6 @@ const auth = useAuthStore();
 const tripStore = useTripStore();
 const budgetStore = useBudgetStore();
 const drawers = useDrawersStore();
-const uiSettings = useUiSettingsStore();
 const dashboardConfig = useDashboardConfigStore();
 
 const visibleTileKeys = computed(() =>
@@ -101,7 +99,6 @@ onMounted(async () => {
       :departure-countdown="departureCountdown"
       :vacation-phase="vacationPhase"
       :is-trip-over="isTripOver"
-      :show-vacation-countdown="uiSettings.showVacationCountdown"
       @edit="jumpToTrip"
     />
 

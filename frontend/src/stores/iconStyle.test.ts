@@ -23,14 +23,15 @@ describe('useIconStyleStore', () => {
     apiPut.mockResolvedValue({});
   });
 
-  it('defaults to icons everywhere except categories (emoji) before load() resolves', () => {
+  it('defaults to icons everywhere with monochrome navigation/categories and colored weather before load() resolves', () => {
     const store = useIconStyleStore();
     expect(store.groups.navigation).toBe('icons');
-    expect(store.groups.categories).toBe('emoji');
+    expect(store.groups.categories).toBe('icons');
     expect(store.groups.weather).toBe('icons');
-    expect(store.navColored).toBe(true);
+    expect(store.navColored).toBe(false);
     expect(store.colorizeWeather).toBe(true);
-    expect(store.colorizeCategories).toBe(true);
+    expect(store.colorizeCategories).toBe(false);
+    expect(store.isDefault).toBe(true);
   });
 
   // #168: 'formFields'/'actions' sind nicht mehr konfigurierbar - styleForGroup
@@ -57,13 +58,14 @@ describe('useIconStyleStore', () => {
   it('applies stored group overrides from the backend on load()', async () => {
     apiGet.mockResolvedValue({
       groups: { navigation: 'emoji' },
-      navColored: false,
+      navColored: true,
     });
     const store = useIconStyleStore();
     await store.load();
     expect(store.groups.navigation).toBe('emoji');
-    expect(store.groups.categories).toBe('emoji');
-    expect(store.navColored).toBe(false);
+    expect(store.groups.categories).toBe('icons');
+    expect(store.navColored).toBe(true);
+    expect(store.isDefault).toBe(false);
   });
 
   it('load() only fetches once, even when called again', async () => {
@@ -98,17 +100,20 @@ describe('useIconStyleStore', () => {
   it('resetToDefaults restores the shipped defaults after changes', () => {
     const store = useIconStyleStore();
     store.setAllGroups('emoji');
-    store.navColored = false;
+    store.navColored = true;
     store.colorizeWeather = false;
-    store.colorizeCategories = false;
+    store.colorizeCategories = true;
+    expect(store.isDefault).toBe(false);
 
     store.resetToDefaults();
 
-    expect(store.groups.categories).toBe('emoji');
+    expect(store.groups.categories).toBe('icons');
     expect(store.groups.navigation).toBe('icons');
-    expect(store.navColored).toBe(true);
+    expect(store.groups.weather).toBe('icons');
+    expect(store.navColored).toBe(false);
     expect(store.colorizeWeather).toBe(true);
-    expect(store.colorizeCategories).toBe(true);
+    expect(store.colorizeCategories).toBe(false);
+    expect(store.isDefault).toBe(true);
   });
 
   it('clearOnLogout resets state and allows the next login to load() again', async () => {

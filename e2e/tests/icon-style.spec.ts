@@ -72,7 +72,7 @@ test.describe('Icon-Stil: Emoji/Symbole', () => {
     await api.dispose();
   });
 
-  test('Default ist überall Symbole außer bei Kategorien (Emoji), Bereichs-Toggle ändert das NavBar-Icon und persistiert', async ({
+  test('Default ist überall Symbole, Bereichs-Toggle ändert das NavBar-Icon und persistiert', async ({
     page,
   }) => {
     await putIconSettings(page, {});
@@ -172,7 +172,7 @@ test.describe('Icon-Stil: Emoji/Symbole', () => {
     expect(await page.locator('.app-header .avatar').locator('svg').count()).toBe(0);
   });
 
-  test('Bereichs-Override lässt Kategorien bei Emoji, während andere Bereiche auf Symbole stehen', async ({
+  test('Bereichs-Defaults setzen überall Symbole, mit Monochrom für Navigation/Kategorien und Farbig für Wetter', async ({
     page,
   }) => {
     await page.goto('/settings?tab=app');
@@ -186,13 +186,26 @@ test.describe('Icon-Stil: Emoji/Symbole', () => {
     await page.reload();
     await expect(iconsCard).toBeVisible();
 
-    const categoriesRow = iconsCard.locator('.group-override-row', { hasText: 'Kategorien' });
-    await expect(categoriesRow.locator('.segmented-option', { hasText: 'Emoji' })).toHaveClass(
-      /active/
-    );
+    const categoriesGroup = iconsCard.locator('.group-item', { hasText: 'Kategorien' });
+    await expect(
+      categoriesGroup.locator('.group-style-row .segmented-option', { hasText: 'Symbole' })
+    ).toHaveClass(/active/);
+    await expect(
+      categoriesGroup.locator('.group-color-row .segmented-option', { hasText: 'Monochrom' })
+    ).toHaveClass(/active/);
 
-    const navRow = iconsCard.locator('.group-override-row', { hasText: 'Navigation & Dashboard' });
-    await expect(navRow.locator('.segmented-option', { hasText: 'Symbole' })).toHaveClass(/active/);
+    const navGroup = iconsCard.locator('.group-item', { hasText: 'Navigation & Dashboard' });
+    await expect(
+      navGroup.locator('.group-style-row .segmented-option', { hasText: 'Symbole' })
+    ).toHaveClass(/active/);
+    await expect(
+      navGroup.locator('.group-color-row .segmented-option', { hasText: 'Monochrom' })
+    ).toHaveClass(/active/);
+
+    const weatherGroup = iconsCard.locator('.group-item', { hasText: 'Wetter' });
+    await expect(
+      weatherGroup.locator('.group-color-row .segmented-option', { hasText: 'Farbig' })
+    ).toHaveClass(/active/);
   });
 
   test('Formularfelder/Aktionen sind nicht mehr konfigurierbar und zeigen immer Symbole (#168)', async ({
@@ -253,8 +266,8 @@ test.describe('Icon-Stil: Emoji/Symbole', () => {
       hasText: 'Farbig',
     });
 
-    await monochromeBtn.click();
-    await expect.poll(async () => (await getIconSettings(page)).navColored).toBe(false);
+    await coloredBtn.click();
+    await expect.poll(async () => (await getIconSettings(page)).navColored).toBe(true);
 
     const getIconSvgColor = (svg: Element) => {
       const fill = svg.getAttribute('fill');
@@ -268,15 +281,15 @@ test.describe('Icon-Stil: Emoji/Symbole', () => {
 
     const dashboardIcon = () => page.locator('.navbar .link').first().locator('svg.icon');
     await page.goto('/');
-    await expect.poll(() => dashboardIcon().evaluate(getIconSvgColor)).toBe('currentColor');
-
-    await page.goto('/settings?tab=app');
-    await coloredBtn.click();
-    await expect.poll(async () => (await getIconSettings(page)).navColored).toBe(true);
-
-    await page.goto('/');
     await expect.poll(() => dashboardIcon().evaluate(getIconSvgColor)).not.toBe('currentColor');
     await expect.poll(() => dashboardIcon().evaluate(getIconSvgColor)).toBeTruthy();
+
+    await page.goto('/settings?tab=app');
+    await monochromeBtn.click();
+    await expect.poll(async () => (await getIconSettings(page)).navColored).toBe(false);
+
+    await page.goto('/');
+    await expect.poll(() => dashboardIcon().evaluate(getIconSvgColor)).toBe('currentColor');
 
     // Wenn Navigation auf Emoji umgestellt wird, ist der Farb-Toggle deaktiviert
     await page.goto('/settings?tab=app');
@@ -300,8 +313,8 @@ test.describe('Icon-Stil: Emoji/Symbole', () => {
     await expect
       .poll(async () => {
         const groups = (await getIconSettings(page)).groups ?? {};
-        return [groups.navigation, groups.categories];
+        return [groups.navigation, groups.categories, groups.weather];
       })
-      .toEqual(['icons', 'emoji']);
+      .toEqual(['icons', 'icons', 'icons']);
   });
 });

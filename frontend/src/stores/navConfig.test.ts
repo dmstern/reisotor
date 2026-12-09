@@ -127,4 +127,18 @@ describe('useNavConfigStore', () => {
     expect(store.mobileEntries.find((e) => e.key === 'travel')?.visible).toBe(false);
     expect(store.mobileEntries.find((e) => e.key === 'listen')?.visible).toBe(true);
   });
+
+  it('supports moveTo for desktop and mobile independently', () => {
+    const store = useNavConfigStore();
+    const initialDesktop = store.entries.map((e) => e.key);
+    const initialMobile = store.mobileEntries.map((e) => e.key);
+
+    store.moveTo(0, 2, 'desktop');
+    expect(store.entries[2].key).toBe(initialDesktop[0]);
+    expect(store.entries[0].key).toBe(initialDesktop[1]);
+    expect(store.mobileEntries.map((e) => e.key)).toEqual(initialMobile);
+
+    store.moveTo(2, 0, 'mobile');
+    expect(store.mobileEntries[0].key).toBe(initialMobile[2]);
+  });
 });

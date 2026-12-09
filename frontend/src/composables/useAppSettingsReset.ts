@@ -9,14 +9,11 @@ import {
   useUiSettingsStore,
   DEFAULT_PRIMARY_COLOR,
   DEFAULT_DIARY_FONT,
-  getPresetGlassValues,
 } from '../stores/uiSettings';
 import { useIconStyleStore } from '../stores/iconStyle';
 import { useHomeCurrencyStore } from '../stores/homeCurrency';
 import { useToast } from './useToast';
 
-const DEFAULT_GLASS_OPACITY = 42;
-const DEFAULT_GLASS_BLUR = 6;
 const DEFAULT_TOAST_TIMEOUT_S = 5;
 
 export function useAppSettingsReset() {
@@ -97,33 +94,15 @@ export function useAppSettingsReset() {
     dashboardConfig.reset();
   }
 
-  const isVacationCountdownDefault = computed(() => !uiSettings.showVacationCountdown);
-
-  function resetVacationCountdown() {
-    uiSettings.showVacationCountdown = false;
-  }
-
   const isAllAppDefault = computed(() => {
-    const styleGroups = iconStyle.groups;
-    const isIconDefault =
-      styleGroups.navigation === 'icons' &&
-      styleGroups.categories === 'emoji' &&
-      styleGroups.weather === 'icons' &&
-      iconStyle.navColored &&
-      iconStyle.colorizeWeather &&
-      iconStyle.colorizeCategories;
-
     return (
       isThemeDefault.value &&
       uiSettings.primaryColor.toLowerCase() === DEFAULT_PRIMARY_COLOR.toLowerCase() &&
       uiSettings.glassStyle === 'glass' &&
-      uiSettings.glassOpacity === DEFAULT_GLASS_OPACITY &&
-      uiSettings.glassBlur === DEFAULT_GLASS_BLUR &&
-      isIconDefault &&
+      iconStyle.isDefault &&
       uiSettings.diaryFont === DEFAULT_DIARY_FONT &&
       isNavDefault.value &&
-      isDashboardDefault.value &&
-      isVacationCountdownDefault.value
+      isDashboardDefault.value
     );
   });
 
@@ -138,19 +117,12 @@ export function useAppSettingsReset() {
 
     theme.reset();
     uiSettings.primaryColor = DEFAULT_PRIMARY_COLOR;
-    const glassPreset = getPresetGlassValues('glass');
-
-    if (glassPreset) {
-      uiSettings.glassOpacity = glassPreset.opacity;
-      uiSettings.glassBlur = glassPreset.blur;
-      uiSettings.glassStyle = 'glass';
-    }
+    uiSettings.glassStyle = 'glass';
 
     iconStyle.resetToDefaults();
     uiSettings.diaryFont = DEFAULT_DIARY_FONT;
     resetNav();
     resetDashboard();
-    resetVacationCountdown();
 
     showToast({
       message: 'Alle App-Einstellungen wurden auf Werkseinstellungen zurückgesetzt.',
@@ -202,8 +174,6 @@ export function useAppSettingsReset() {
     resetNav,
     isDashboardDefault,
     resetDashboard,
-    isVacationCountdownDefault,
-    resetVacationCountdown,
     isAllAppDefault,
     resetAllAppSettings,
     isCalendarDefault,
