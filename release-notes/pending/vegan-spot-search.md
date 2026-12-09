@@ -1,3 +1,0 @@
-### Spots, Touren und Unterkünfte
-
-- 🌱 **Vegan-Filter & Vegan-Badge für Spots**: In der Spot-Ortssuche steht nun ein direkt in die Suchleiste und das Ergebnis-Overlay integrierter Filter („Alle“, „Vegane Optionen“, „Rein vegan“) bereit, um gezielt nach Restaurants, Cafés und weiteren Orten mit veganem Angebot zu suchen – inklusive optimierter Trefferabdeckung und schnellerer Ausfallsicherheit. Gefundene Treffer und gespeicherte Spots zeigen direkt ein entsprechendes Abzeichen für „Rein vegan“ oder „Vegane Optionen“, das sich im Spot-Formular automatisch vorbelegen sowie manuell anpassen und in der Spot-Suche filtern lässt.

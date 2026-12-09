@@ -5,6 +5,20 @@ Format lose an [Keep a Changelog](https://keepachangelog.com/) angelehnt, Versio
 [Semantic Versioning](https://semver.org/). Neue Einträge werden beim Erstellen eines Releases
 (`.github/workflows/release.yml`) oben ergänzt.
 
+## [2.5.0] - 2026-12-09
+
+### Spots, Touren und Unterkünfte
+
+- 📍 **Zuverlässigere Ortssuche**: Die Ortssuche und die automatische Adressermittlung auf der Karte wechseln nun automatisch auf den alternativen Kartendienst, wenn der primäre Suchdienst nicht erreichbar ist. Fallen alle Suchdienste gleichzeitig aus, erscheint statt einer leeren Trefferliste ein klarer Fehlerhinweis mit direkter Möglichkeit zum Melden.
+- 🌿 **HappyCow-Links für Spots**: Beim Anlegen oder Bearbeiten eines Spots können nun auch Links von HappyCow direkt in die Ortssuche eingefügt werden. Name, Adresse, Kategorie, Position und Website-Link werden dabei automatisch über den Server ermittelt und übernommen.
+- 🌱 **Vegane Ortssuche**: In der Ortssuche lassen sich nun gezielt Restaurants, Cafés, Eisdielen und weitere Orte mit gutem oder rein veganem Angebot finden, sobald Suchbegriffe wie vegan oder plant-based eingegeben werden. Die Abfrage erfolgt datenschutzfreundlich über den Server mithilfe von OpenStreetMap-Merkmalen.
+- 🌱 **Vegan-Filter & Vegan-Badge für Spots**: In der Spot-Ortssuche steht nun ein direkt in die Suchleiste und das Ergebnis-Overlay integrierter Filter („Alle“, „Vegane Optionen“, „Rein vegan“) bereit, um gezielt nach Restaurants, Cafés und weiteren Orten mit veganem Angebot zu suchen – inklusive optimierter Trefferabdeckung und schnellerer Ausfallsicherheit. Gefundene Treffer und gespeicherte Spots zeigen direkt ein entsprechendes Abzeichen für „Rein vegan“ oder „Vegane Optionen“, das sich im Spot-Formular automatisch vorbelegen sowie manuell anpassen und in der Spot-Suche filtern lässt.
+
+### Design und Bedienung
+
+- 💡 **Verbesserung**: Bearbeiten-Buttons sowie häufig genutzte Aktionen (wie Likes, Kommentare, Kalender-Navigation, Zurück-Buttons in Detailansichten, Listen-Aktionen und Wiederherstellen im Papierkorb) sind nun einheitlich größer und auf Desktop sowie Mobilgeräten deutlich komfortabler zu treffen.
+- ✨ **Einheitliche Eingabefelder**: Schnelleingabe- und Kommentarfelder nutzen nun ein gemeinsames Split-Design. Der Senden- beziehungsweise Hinzufügen-Button erscheint erst bei Fokus oder Eingabe und sitzt dann in voller Feldhöhe direkt neben dem Eingabefeld.
+
 ## [2.4.1] - 2026-12-05
 
 ### Spots, Touren und Unterkünfte
