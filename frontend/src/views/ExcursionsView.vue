@@ -3387,6 +3387,34 @@ onUnmounted(() => {
   @include divider-engraved('bottom');
 }
 
+.cards.is-list-mode
+  > :deep(.spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus)) {
+  @include divider-engraved('both');
+}
+
+.cards.is-list-mode
+  > :deep(.spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus)) {
+  @include divider-engraved('top');
+}
+
+/* Wenn oberhalb der Liste die Kategorie-/Status-TabBar sichtbar ist, bringt diese bereits ihre
+   eigene untere Trennlinie mit — das oberste Listenelement braucht dann keine obere Linie. */
+.spots-category-tabs
+  + .tour-groups-list
+  .cards.is-list-mode
+  > :deep(.spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus)) {
+  border-top: none;
+  @include divider-engraved('bottom');
+}
+
+.spots-category-tabs
+  + .tour-groups-list
+  .cards.is-list-mode
+  > :deep(.spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus)) {
+  border-top: none;
+  box-shadow: none;
+}
+
 .tour-detail-screen,
 .tour-list-screen,
 .tour-groups-list {
