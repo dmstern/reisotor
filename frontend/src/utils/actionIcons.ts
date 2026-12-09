@@ -154,6 +154,8 @@ import {
   IconTableRow,
   IconLayoutGrid,
   IconLayoutList,
+  IconLeaf,
+  IconLeafFilled,
 } from '@tabler/icons-vue';
 import type { IconDef } from './icon';
 
@@ -290,7 +292,8 @@ export type ActionIconKey =
   | 'externalLink'
   | 'dragHandle'
   | 'viewCards'
-  | 'viewList';
+  | 'viewList'
+  | 'vegan';
 
 export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
   edit: { id: 'pencil', emoji: '✏️', outline: IconPencil, filled: IconPencilFilled },
@@ -628,5 +631,11 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
     id: 'layout-list',
     emoji: '☰',
     outline: IconLayoutList,
+  },
+  vegan: {
+    id: 'leaf',
+    emoji: '🌱',
+    outline: IconLeaf,
+    filled: IconLeafFilled,
   },
 };

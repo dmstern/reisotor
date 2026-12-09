@@ -226,4 +226,45 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     expect(reportCount).toBe(1);
     cleanUp();
   });
+
+  it('renders vegan switch when showVeganFilter is true and displays vegan badge in results', async () => {
+    let emittedVegan: boolean | null = null;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        showVeganFilter: true,
+        veganOnly: false,
+        isOpen: true,
+        results: [
+          {
+            id: 'osm:10',
+            name: 'Veggie Eis',
+            formatted_address: 'Eisweg 2, Hamburg',
+            lat: 53.55,
+            lng: 9.99,
+            category: 'Café',
+            vegan: 'yes',
+          },
+        ],
+      },
+      {
+        'onUpdate:veganOnly': (val: boolean) => {
+          emittedVegan = val;
+        },
+      }
+    );
+
+    const toggle = container.querySelector(
+      '[data-testid="location-vegan-toggle"]'
+    ) as HTMLButtonElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute('role')).toBe('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(container.textContent).toContain('Vegane Optionen');
+
+    toggle.click();
+    await nextTick();
+    expect(emittedVegan).toBe(true);
+    cleanUp();
+  });
 });

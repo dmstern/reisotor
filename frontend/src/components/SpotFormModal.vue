@@ -135,6 +135,7 @@ const {
   isEditSpotAmountModified,
   isEditSpotPaidByModified,
   isEditSpotLinkModified,
+  isEditSpotVeganModified,
 } = spotFormComposable;
 
 const isAccommodation = computed(() => activeSpotForm.value.category === 'Unterkunft');
@@ -205,6 +206,16 @@ const SPOT_REGION_OPTIONS = [
   { value: 'vacation', label: 'Urlaubsregion', icon: ACTION_ICONS.vacation },
   { value: 'home', label: 'Heimat-Seite', icon: ACTION_ICONS.home },
 ];
+
+const SPOT_VEGAN_OPTIONS = [
+  { value: '', label: 'Keine Angabe' },
+  { value: 'yes', label: 'Vegane Optionen', icon: ACTION_ICONS.vegan },
+  { value: 'only', label: 'Rein vegan', icon: ACTION_ICONS.vegan },
+];
+
+function onVeganChange(val: string) {
+  activeSpotForm.value.vegan = val === 'only' || val === 'yes' ? val : null;
+}
 
 function onRegionModeChange(mode: string) {
   activeSpotForm.value.is_home = mode === 'home';
@@ -557,6 +568,24 @@ function handleOpenScheduledDate(date: string) {
           "
           :modified="modified"
           @blur="onLinkBlur"
+        />
+      </FormField>
+
+      <FormField
+        :icon="ACTION_ICONS.vegan"
+        label="Veganes Angebot"
+        :modified="isEditSpotVeganModified"
+        v-slot="{ modified }"
+      >
+        <SegmentedToggle
+          id="spotVeganToggle"
+          size="sm"
+          role="group"
+          aria-label="Veganes Angebot"
+          :model-value="activeSpotForm.vegan ?? ''"
+          :options="SPOT_VEGAN_OPTIONS"
+          :modified="modified"
+          @update:model-value="onVeganChange"
         />
       </FormField>
 

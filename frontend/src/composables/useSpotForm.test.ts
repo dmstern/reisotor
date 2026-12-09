@@ -483,4 +483,85 @@ describe('useSpotForm - openSpotForm', () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(showSpotCostSection.value).toBe(true);
   });
+
+  it('populates vegan from place selection and HappyCow preview attributes and tracks edit modification', async () => {
+    const { api } = await import('../api/client');
+    vi.mocked(api.get).mockResolvedValueOnce({
+      name: 'VielSinn',
+      imageUrl: null,
+      category: 'Restaurant',
+      address: 'Schatterau 16, Wismar',
+      attributes: ['vegan'],
+    });
+    vi.mocked(api.post).mockResolvedValueOnce({
+      id: 200,
+      trip_id: 1,
+      title: 'VielSinn',
+      vegan: 'only',
+    });
+
+    const {
+      openSpotForm,
+      spotForm,
+      onSpotLocationSelect,
+      addSpot,
+      startEditSpot,
+      editSpotForm,
+      isEditSpotVeganModified,
+    } = useSpotForm({
+      tripId: 1,
+      users: ref([]),
+      spotScheduledDates: ref(new Map()),
+    });
+
+    openSpotForm();
+    onSpotLocationSelect({
+      name: 'Green Bistro',
+      formatted_address: 'Markt 1',
+      lat: 53.89,
+      lng: 11.46,
+      category: 'Restaurant',
+      vegan: 'yes',
+    });
+    expect(spotForm.value.vegan).toBe('yes');
+
+    await addSpot();
+    expect(api.post).toHaveBeenCalledWith(
+      '/spots',
+      expect.objectContaining({
+        vegan: 'yes',
+      })
+    );
+
+    startEditSpot({
+      id: 201,
+      trip_id: 1,
+      title: 'Test',
+      category: 'Restaurant',
+      is_home: 0,
+      image_url: null,
+      note: null,
+      note_format: 'text',
+      maps_link: null,
+      lat: null,
+      lng: null,
+      created_by: 1,
+      address: null,
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: null,
+      paid_by_user_id: null,
+      budget_expense_id: null,
+      done: 0,
+      vegan: 'yes',
+    });
+    expect(editSpotForm.value.vegan).toBe('yes');
+    expect(isEditSpotVeganModified.value).toBe(false);
+
+    editSpotForm.value.vegan = 'only';
+    expect(isEditSpotVeganModified.value).toBe(true);
+  });
 });

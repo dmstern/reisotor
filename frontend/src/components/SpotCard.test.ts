@@ -251,4 +251,24 @@ describe('SpotCard', () => {
       cleanup();
     }
   });
+
+  it('renders SpotVeganBadge in both card and list layouts when spot.vegan is set', async () => {
+    const veganOnlyHtml = await mountComponent({
+      spot: { ...mockSpot, vegan: 'only' },
+      likeCount: 0,
+      liked: false,
+      comments: [],
+      layout: 'cards',
+    });
+    expect(veganOnlyHtml).toContain('Rein vegan');
+
+    const veganOptionsListHtml = await mountComponent({
+      spot: { ...mockSpot, vegan: 'yes' },
+      likeCount: 0,
+      liked: false,
+      comments: [],
+      layout: 'list',
+    });
+    expect(veganOptionsListHtml).toContain('Vegane Optionen');
+  });
 });

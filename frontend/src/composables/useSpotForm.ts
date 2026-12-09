@@ -1,6 +1,6 @@
 import { ref, computed, watch, nextTick, type Ref } from 'vue';
 import { api } from '../api/client';
-import type { Spot, User } from '../api/types';
+import type { Spot, SpotVeganStatus, User } from '../api/types';
 import { useSpotsStore } from '../stores/spots';
 import { useTripStore } from '../stores/trip';
 import { useAuthStore } from '../stores/auth';
@@ -47,6 +47,7 @@ export interface SpotFormData {
   scheduledDateDone: Record<string, boolean>;
   scheduledDate?: string;
   diary_ids: number[];
+  vegan: SpotVeganStatus | null;
 }
 
 export const SPOT_SIDE_OPTIONS = [
@@ -87,6 +88,7 @@ export function emptySpotForm(): SpotFormData {
     scheduledDateDone: {} as Record<string, boolean>,
     scheduledDate: '',
     diary_ids: [] as number[],
+    vegan: null,
   };
 }
 
@@ -164,6 +166,31 @@ export function hasPositiveSpotAmount(amount: string | number | null | undefined
 
   const parsed = Number(amount);
   return Number.isFinite(parsed) && parsed > 0;
+}
+
+export function deriveVeganFromPreview(preview: {
+  vegan?: SpotVeganStatus | null;
+  attributes?: string[];
+}): SpotVeganStatus | null {
+  if (preview.vegan === 'only' || preview.vegan === 'yes') {
+    return preview.vegan;
+  }
+
+  const attributes = preview.attributes;
+
+  if (!attributes || attributes.length === 0) {
+    return null;
+  }
+
+  if (attributes.includes('vegan')) {
+    return 'only';
+  }
+
+  if (attributes.includes('veg_options') || attributes.includes('vegetarian')) {
+    return 'yes';
+  }
+
+  return null;
 }
 
 export interface UseSpotFormOptions {
@@ -353,6 +380,14 @@ export function useSpotForm(options: UseSpotFormOptions) {
     return (editSpotForm.value.link || '').trim() !== (editingSpot.value.link || '').trim();
   });
 
+  const isEditSpotVeganModified = computed(() => {
+    if (!editingSpot.value) {
+      return false;
+    }
+
+    return (editSpotForm.value.vegan ?? null) !== (editingSpot.value.vegan ?? null);
+  });
+
   const isEditSpotDirty = computed(
     () => editSpotDraft.isDirty.value || isEditSpotLocationModified.value
   );
@@ -439,6 +474,11 @@ export function useSpotForm(options: UseSpotFormOptions) {
     if (!Array.isArray(spotForm.value.diary_ids)) {
       spotForm.value.diary_ids = [];
     }
+
+    spotForm.value.vegan =
+      spotForm.value.vegan === 'only' || spotForm.value.vegan === 'yes'
+        ? spotForm.value.vegan
+        : null;
 
     showSpotScheduleSection.value =
       spotForm.value.tourTitles.length > 0 || spotForm.value.scheduledDates.length > 0;
@@ -837,6 +877,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
         sourceUrl?: string | null;
         provider?: string | null;
         attributes?: string[];
+        vegan?: SpotVeganStatus | null;
       }>(`/spots/preview?${params.toString()}`);
 
       if (reqId !== previewRequestId) {
@@ -897,6 +938,12 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
       if (preview.contact && (!form.value.contact?.trim() || isExternalLink)) {
         form.value.contact = preview.contact;
+      }
+
+      const previewVegan = deriveVeganFromPreview(preview);
+
+      if (previewVegan && (!form.value.vegan || isExternalLink)) {
+        form.value.vegan = previewVegan;
       }
 
       if (preview.lat != null && preview.lng != null) {
@@ -1025,6 +1072,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
       done: effectiveDone,
       dates: datesPayload,
       diary_ids: Array.isArray(formData.diary_ids) ? formData.diary_ids : [],
+      vegan: formData.vegan ?? null,
     };
   }
 
@@ -1182,6 +1230,10 @@ export function useSpotForm(options: UseSpotFormOptions) {
       activeSpotForm.value.category = place.category;
     }
 
+    if (place.vegan) {
+      activeSpotForm.value.vegan = place.vegan;
+    }
+
     lastPreviewFetchKey = '';
     fetchSpotPreview(
       activeSpotForm.value.maps_link,
@@ -1286,6 +1338,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
       diary_ids: diaryStore.entries
         .filter((entry) => !entry.is_draft && (entry.spot_ids ?? []).includes(latestSpot.id))
         .map((entry) => entry.id),
+      vegan: latestSpot.vegan ?? null,
     };
     const pin =
       latestSpot.lat != null && latestSpot.lng != null
@@ -1467,5 +1520,6 @@ export function useSpotForm(options: UseSpotFormOptions) {
     isEditSpotAmountModified,
     isEditSpotPaidByModified,
     isEditSpotLinkModified,
+    isEditSpotVeganModified,
   };
 }

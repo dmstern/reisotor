@@ -658,4 +658,39 @@ describe('useExcursionsFilter', () => {
       1, 2, 3, 4, 5, 6, 7,
     ]);
   });
+
+  it('findet Spots anhand ihres Vegan-Status über die Textsuche (vegan, rein vegan, vegane optionen)', () => {
+    const spotsStore = useSpotsStore();
+    spotsStore.spots = [
+      createMockSpot({
+        id: 1,
+        trip_id: 1,
+        title: 'Bistro Grün',
+        category: 'Restaurant',
+        vegan: 'only',
+      }),
+      createMockSpot({ id: 2, trip_id: 1, title: 'Eiscafé Nord', category: 'Café', vegan: 'yes' }),
+      createMockSpot({
+        id: 3,
+        trip_id: 1,
+        title: 'Steakhaus',
+        category: 'Restaurant',
+        vegan: null,
+      }),
+    ];
+
+    const filter = useExcursionsFilter({
+      route: mockRoute,
+      router: mockRouter,
+    });
+
+    filter.searchQuery.value = 'vegan';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1, 2]);
+
+    filter.searchQuery.value = 'rein vegan';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1]);
+
+    filter.searchQuery.value = 'vegane optionen';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([2]);
+  });
 });

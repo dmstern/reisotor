@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch, computed } from 'vue';
 import { api } from '../api/client';
-import type { Spot, SpotComment, SpotDateEntry, SpotLike } from '../api/types';
+import type { Spot, SpotComment, SpotDateEntry, SpotLike, SpotVeganStatus } from '../api/types';
 import { useTripStore } from './trip';
 import { useLiveSyncStore } from './liveSync';
 import { useToast } from '../composables/useToast';
@@ -33,6 +33,7 @@ export interface SpotFormData {
   dates?: { date: string; done?: boolean | number }[];
   diary_ids?: number[];
   done?: boolean;
+  vegan?: SpotVeganStatus | null;
 }
 
 // Eigener Store statt lokalem State in ExcursionsView (analog zu stores/excursions.ts): Spots

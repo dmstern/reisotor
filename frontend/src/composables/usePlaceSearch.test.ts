@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { usePlaceSearch, type PlaceSearchResult } from './usePlaceSearch';
 import { useErrorNotifier } from './useErrorNotifier';
@@ -354,5 +355,60 @@ describe('usePlaceSearch', () => {
     expect(search.isOpen.value).toBe(false);
     expect(search.searchError.value).toBeNull();
     expect(recentErrors.value).toEqual([]);
+  });
+
+  it('appends vegan=true when veganOnly is enabled or query contains vegan keyword and supports empty proximity search', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      json: async () => [
+        {
+          id: 'osm:1',
+          name: 'Green Leaf Bistro',
+          formatted_address: 'Hauptstr. 1, Berlin',
+          lat: 52.52,
+          lng: 13.4,
+          category: 'Restaurant',
+          vegan: 'only',
+        },
+      ],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const search = usePlaceSearch({
+      proximityBias: ref({ lat: 52.52, lng: 13.4 }),
+    });
+
+    search.setVeganOnly(true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/places/search?q=&limit=10&vegan=true&lat=52.52&lng=13.4',
+      expect.any(Object)
+    );
+    expect(search.isVeganSearchActive.value).toBe(true);
+    expect(search.results.value[0]?.vegan).toBe('only');
+
+    search.hasMore.value = true;
+    await search.loadMore();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=&limit=10&offset=1&vegan=true&lat=52.52&lng=13.4'
+    );
+
+    search.setVeganOnly(false);
+    expect(search.results.value).toEqual([]);
+    expect(search.isOpen.value).toBe(false);
+
+    search.handleInput('veganes Café', true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.isVeganSearchActive.value).toBe(true);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=veganes%20Caf%C3%A9&limit=10&vegan=true&lat=52.52&lng=13.4',
+      expect.any(Object)
+    );
+
+    search.resetSearch();
+    expect(search.veganOnly.value).toBe(false);
+    expect(search.isVeganSearchActive.value).toBe(false);
   });
 });

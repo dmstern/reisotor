@@ -1,9 +1,15 @@
-import { getCurrentInstance, onUnmounted, ref, watch, type Ref } from 'vue';
+import { computed, getCurrentInstance, onUnmounted, ref, watch, type Ref } from 'vue';
+import type { SpotVeganStatus } from '../api/types';
 import { classifyLocationInput, type PlaceLinkProvider } from '../utils/locationInputClassifier';
 import { createCapturedError, useErrorNotifier, type CapturedError } from './useErrorNotifier';
 
 const HTTP_STATUS_UNAUTHORIZED = 401;
 const HTTP_STATUS_SERVICE_UNAVAILABLE = 503;
+const VEGAN_KEYWORD_REGEX = /\b(?:vegane[rnms]?|vegan|plant-based|plantbased)\b/i;
+
+export function detectVeganQueryKeyword(query: string): boolean {
+  return VEGAN_KEYWORD_REGEX.test(query.trim());
+}
 
 export interface PlaceSearchResult {
   id?: string;
@@ -17,6 +23,7 @@ export interface PlaceSearchResult {
   country?: string;
   countryCode?: string;
   postcode?: string;
+  vegan?: SpotVeganStatus;
 }
 
 export interface UsePlaceSearchOptions {
@@ -46,12 +53,29 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   const bookingLinkDetected = ref(false);
   const detectedPlaceLink = ref<{ provider: PlaceLinkProvider; label: string } | null>(null);
   const searchError = ref<CapturedError | null>(null);
+  const veganOnly = ref(false);
+  const isVeganSearchActive = computed(
+    () => veganOnly.value || detectVeganQueryKeyword(inputText.value)
+  );
 
   const { notifyError, openErrorFeedback } = useErrorNotifier();
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let blurCloseTimer: ReturnType<typeof setTimeout> | null = null;
   let activeAbortController: AbortController | null = null;
   let latestSearchRequestId = 0;
+
+  function hasValidProximityBias(): boolean {
+    const bias = options.proximityBias?.value ?? options.center?.value;
+    return Boolean(bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng));
+  }
+
+  function clearBlurCloseTimer() {
+    if (blurCloseTimer) {
+      clearTimeout(blurCloseTimer);
+      blurCloseTimer = null;
+    }
+  }
 
   function handleSearchFailure(err: unknown, path: string, status?: number) {
     const errorOpts = {
@@ -104,6 +128,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
   function cancelDebounceAndInFlight() {
     latestSearchRequestId++;
+    clearBlurCloseTimer();
 
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -127,7 +152,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
     const classification = classifyLocationInput(val);
 
-    if (classification.type === 'empty') {
+    if (classification.type === 'empty' && !(veganOnly.value && hasValidProximityBias())) {
       isSearching.value = false;
       isLoadingMore.value = false;
       hasMore.value = false;
@@ -187,10 +212,10 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
       return;
     }
 
-    // Free-text search query
-    const trimmed = classification.query.trim();
+    // Free-text search query (or empty vegan proximity search)
+    const trimmed = classification.type === 'query' ? classification.query.trim() : '';
 
-    if (trimmed.length < 2) {
+    if (trimmed.length < 2 && !(veganOnly.value && hasValidProximityBias())) {
       isSearching.value = false;
       isLoadingMore.value = false;
       hasMore.value = false;
@@ -207,7 +232,12 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
     const runSearch = async () => {
       const bias = options.proximityBias?.value ?? options.center?.value;
+      const effectiveVegan = veganOnly.value || detectVeganQueryKeyword(trimmed);
       let url = `/api/places/search?q=${encodeURIComponent(trimmed)}&limit=10`;
+
+      if (effectiveVegan) {
+        url += '&vegan=true';
+      }
 
       if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
         url += `&lat=${bias.lat}&lng=${bias.lng}`;
@@ -301,14 +331,16 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     }
 
     const classification = classifyLocationInput(inputText.value);
+    const canSearchEmptyVegan =
+      classification.type === 'empty' && veganOnly.value && hasValidProximityBias();
 
-    if (classification.type !== 'query') {
+    if (classification.type !== 'query' && !canSearchEmptyVegan) {
       return;
     }
 
-    const trimmed = classification.query.trim();
+    const trimmed = classification.type === 'query' ? classification.query.trim() : '';
 
-    if (trimmed.length < 2) {
+    if (trimmed.length < 2 && !canSearchEmptyVegan) {
       return;
     }
 
@@ -317,7 +349,12 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     try {
       const bias = options.proximityBias?.value ?? options.center?.value;
       const offset = results.value.length;
+      const effectiveVegan = veganOnly.value || detectVeganQueryKeyword(trimmed);
       let url = `/api/places/search?q=${encodeURIComponent(trimmed)}&limit=10&offset=${offset}`;
+
+      if (effectiveVegan) {
+        url += '&vegan=true';
+      }
 
       if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
         url += `&lat=${bias.lat}&lng=${bias.lng}`;
@@ -395,8 +432,40 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     bookingLinkDetected.value = false;
     detectedPlaceLink.value = null;
     searchError.value = null;
+    veganOnly.value = false;
     cancelDebounceAndInFlight();
     inputText.value = '';
+  }
+
+  function setVeganOnly(next: boolean) {
+    veganOnly.value = next;
+    clearBlurCloseTimer();
+    const trimmed = inputText.value.trim();
+
+    if (next) {
+      if (trimmed.length >= 2 || hasValidProximityBias()) {
+        handleInput(inputText.value, true);
+      }
+
+      return;
+    }
+
+    if (trimmed.length >= 2) {
+      handleInput(inputText.value, true);
+    } else {
+      cancelDebounceAndInFlight();
+      isSearching.value = false;
+      isLoadingMore.value = false;
+      hasMore.value = false;
+      isOpen.value = false;
+      results.value = [];
+      activeIndex.value = -1;
+      searchError.value = null;
+    }
+  }
+
+  function toggleVeganOnly() {
+    setVeganOnly(!veganOnly.value);
   }
 
   function clearSearch() {
@@ -434,16 +503,20 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   }
 
   function onBlur(e: FocusEvent, onEmitBlur?: (e: FocusEvent) => void) {
-    window.setTimeout(() => {
+    clearBlurCloseTimer();
+    blurCloseTimer = window.setTimeout(() => {
+      blurCloseTimer = null;
       isOpen.value = false;
     }, 200);
     onEmitBlur?.(e);
   }
 
   function onFocus() {
+    clearBlurCloseTimer();
+
     if (
       (results.value.length > 0 || searchError.value !== null) &&
-      inputText.value.trim().length >= 2
+      (inputText.value.trim().length >= 2 || veganOnly.value)
     ) {
       isOpen.value = true;
     }
@@ -474,11 +547,15 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     bookingLinkDetected,
     detectedPlaceLink,
     searchError,
+    veganOnly,
+    isVeganSearchActive,
     handleInput,
     loadMore,
     selectPlace,
     resetSearch,
     clearSearch,
+    setVeganOnly,
+    toggleVeganOnly,
     reportSearchError,
     onKeydown,
     onBlur,

@@ -485,9 +485,12 @@ const {
   bookingLinkDetected,
   detectedPlaceLink,
   searchError,
+  veganOnly,
+  isVeganSearchActive,
   handleInput,
   loadMore,
   selectPlace,
+  setVeganOnly,
   reportSearchError,
   onKeydown,
   onFocus,
@@ -577,7 +580,11 @@ defineExpose({
         :placeholder-phrases="computedPlaceholderPhrases"
         :is-details-visible="isDetailsVisible"
         :search-error="searchError"
+        :show-vegan-filter="context === 'spot'"
+        :vegan-only="veganOnly"
+        :is-vegan-active="isVeganSearchActive"
         @update:model-value="handleInput"
+        @update:vegan-only="setVeganOnly"
         @select="selectPlace"
         @keydown="onKeydown"
         @focus="onFocus"

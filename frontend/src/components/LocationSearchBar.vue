@@ -8,6 +8,7 @@ import Input from './primitives/Input.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import InfoPopover from './primitives/InfoPopover.vue';
 import CategoryChip from './CategoryChip.vue';
+import SpotVeganBadge from './SpotVeganBadge.vue';
 import type { PlaceSearchResult } from '../composables/usePlaceSearch';
 import type { CapturedError } from '../composables/useErrorNotifier';
 import { useAnimatedPlaceholder } from '../composables/useAnimatedPlaceholder';
@@ -24,10 +25,14 @@ const props = defineProps<{
   hasMore?: boolean;
   isLoadingMore?: boolean;
   searchError?: CapturedError | null;
+  showVeganFilter?: boolean;
+  veganOnly?: boolean;
+  isVeganActive?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
+  (e: 'update:veganOnly', value: boolean): void;
   (e: 'select', place: PlaceSearchResult): void;
   (e: 'keydown', event: KeyboardEvent): void;
   (e: 'focus', event: FocusEvent): void;
@@ -144,6 +149,10 @@ function onDropdownScroll(e: Event) {
                 <strong>Orts-Links:</strong> Füge z. B. einen HappyCow-Link ein – Name, Adresse,
                 Kategorie und Position werden automatisch übernommen.
               </p>
+              <p v-if="showVeganFilter">
+                <strong>Vegan-Suche:</strong> Aktiviere den Vegan-Schalter oder tippe „vegan“ ein,
+                um gezielt Orte mit veganem Angebot zu finden.
+              </p>
               <p class="popover-tip">
                 <AppIcon
                   :icon="FORM_FIELD_ICONS.location"
@@ -168,7 +177,8 @@ function onDropdownScroll(e: Event) {
           v-if="
             isOpen &&
             (results.length > 0 ||
-              (!isSearching && (Boolean(searchError) || modelValue.trim().length >= 2)))
+              (!isSearching &&
+                (Boolean(searchError) || modelValue.trim().length >= 2 || Boolean(veganOnly))))
           "
           class="location-dropdown options"
           role="listbox"
@@ -249,6 +259,11 @@ function onDropdownScroll(e: Event) {
                   type="spot"
                   class="location-category-badge"
                 />
+                <SpotVeganBadge
+                  v-if="place.vegan"
+                  :vegan="place.vegan"
+                  class="location-vegan-badge"
+                />
               </div>
               <span class="location-item-address">{{
                 place.formatted_address || place.address
@@ -286,9 +301,38 @@ function onDropdownScroll(e: Event) {
       </Transition>
     </div>
 
-    <!-- "Details manuell ausfüllen" Action Bar (wenn Details initial verborgen) -->
-    <div v-if="!isDetailsVisible" class="manual-details-bar">
+    <!-- Subbar: Vegan-Filter-Toggle & "Details manuell ausfüllen" -->
+    <div v-if="showVeganFilter || !isDetailsVisible" class="location-search-subbar">
+      <button
+        v-if="showVeganFilter"
+        type="button"
+        role="switch"
+        :aria-checked="Boolean(veganOnly)"
+        class="vegan-filter-switch"
+        :class="{
+          'is-active': Boolean(veganOnly),
+          'is-keyword-active': !veganOnly && Boolean(isVeganActive),
+        }"
+        data-testid="location-vegan-toggle"
+        title="Gezielt nach Orten mit veganem Angebot suchen"
+        @mousedown.prevent
+        @click="emit('update:veganOnly', !veganOnly)"
+      >
+        <AppIcon
+          :icon="ACTION_ICONS.vegan"
+          :size="14"
+          group="actions"
+          aria-hidden="true"
+          class="vegan-filter-icon"
+        />
+        <span class="vegan-filter-label">Vegan</span>
+        <span class="vegan-switch-track" aria-hidden="true">
+          <span class="vegan-switch-thumb" />
+        </span>
+      </button>
+
       <Button
+        v-if="!isDetailsVisible"
         variant="secondary"
         size="sm"
         type="button"
@@ -326,10 +370,115 @@ function onDropdownScroll(e: Event) {
   z-index: var(--z-popover, 1100);
 }
 
-.manual-details-bar {
+.location-search-subbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-start;
+  gap: var(--space-1-5);
   margin: 0;
+}
+
+.vegan-filter-switch {
+  @include touch-target($expand: true);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: 28px;
+  padding: 0 var(--space-1-5) 0 var(--space-2);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-surface-glass);
+  backdrop-filter: var(--backdrop-blur-md);
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--color-surface-glass-border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  user-select: none;
+  transition: var(--transition-glass);
+
+  @include can-hover {
+    &:hover {
+      background: var(--color-surface-glass-hover);
+      border-color: var(--color-surface-glass-hover-border);
+      box-shadow: var(--shadow-md);
+    }
+  }
+
+  &.is-keyword-active {
+    border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-surface-glass-border));
+    color: var(--color-success-dark, var(--color-success));
+  }
+
+  &.is-active {
+    background: var(--color-success-tint);
+    border-color: color-mix(in srgb, var(--color-success) 55%, transparent);
+    color: var(--color-success-dark, var(--color-success));
+    box-shadow: var(--shadow-sm);
+
+    @include can-hover {
+      &:hover {
+        background: color-mix(in srgb, var(--color-success) 20%, var(--color-surface-glass));
+        border-color: var(--color-success);
+      }
+    }
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+    outline-offset: var(--focus-ring-offset, 2px);
+    box-shadow: var(--focus-ring-halo);
+  }
+}
+
+.vegan-filter-icon {
+  flex-shrink: 0;
+  color: var(--color-success-dark, var(--color-success));
+}
+
+.vegan-filter-label {
+  line-height: var(--line-height-none);
+}
+
+.vegan-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 26px;
+  height: 16px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-text-muted) 28%, var(--color-surface));
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+  .vegan-filter-switch.is-active & {
+    background: var(--color-success);
+  }
+}
+
+.vegan-switch-thumb {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+  transform: translateX(0);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+  .vegan-filter-switch.is-active & {
+    transform: translateX(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vegan-switch-track,
+  .vegan-switch-thumb {
+    transition: none;
+  }
 }
 
 .manual-details-btn {
@@ -596,7 +745,8 @@ function onDropdownScroll(e: Event) {
   white-space: nowrap;
 }
 
-.location-category-badge {
+.location-category-badge,
+.location-vegan-badge {
   flex-shrink: 0;
 }
 
@@ -763,6 +913,12 @@ function onDropdownScroll(e: Event) {
 
     .search-right-actions {
       right: 6px;
+    }
+
+    .vegan-filter-switch:not(.is-active) {
+      background: var(--color-surface);
+      backdrop-filter: none;
+      border-color: var(--color-border-strong);
     }
   }
 }

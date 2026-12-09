@@ -12,6 +12,7 @@ import CategoryChip from './CategoryChip.vue';
 import EditButton from './EditButton.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import SpotLocationBadge from './SpotLocationBadge.vue';
+import SpotVeganBadge from './SpotVeganBadge.vue';
 import SpotDoneStatus from './SpotDoneStatus.vue';
 import SocialRow from './SocialRow.vue';
 import Comments, { type CommentItem } from './Comments.vue';
@@ -85,6 +86,7 @@ const linkedDiaryEntries = computed(() =>
               {{ spot.title }}
             </component>
             <CategoryChip :category="spot.category" :icon-only="false" />
+            <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotLocationBadge
               v-if="!hasCoordinates"
               :spot="spot"

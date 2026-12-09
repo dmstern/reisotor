@@ -10,6 +10,7 @@ import type { CommentItem } from './Comments.vue';
 import FileAttachments from './FileAttachments.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import SpotLocationBadge from './SpotLocationBadge.vue';
+import SpotVeganBadge from './SpotVeganBadge.vue';
 import SocialRow from './SocialRow.vue';
 import AppIcon from './AppIcon.vue';
 import Badge from './primitives/Badge.vue';
@@ -190,6 +191,7 @@ function onCardKeydown(event: KeyboardEvent) {
               </button>
             </component>
             <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
+            <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotLocationBadge
               v-if="spot.lat == null || spot.lng == null"
               :spot="spot"
@@ -296,6 +298,7 @@ function onCardKeydown(event: KeyboardEvent) {
               </button>
             </component>
             <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
+            <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotLocationBadge
               v-if="spot.lat == null || spot.lng == null"
               :spot="spot"
