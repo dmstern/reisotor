@@ -165,7 +165,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
 
   const spotGroupBy = usePersistedRef<SpotGroupBy>(
     () => scopedPrefKey('reisotor-excursions-group-by'),
-    'category'
+    'none'
   );
 
   const sortMode = usePersistedRef<SpotSortMode>(

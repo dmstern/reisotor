@@ -4,6 +4,7 @@ import AppIcon from './AppIcon.vue';
 import PagerButton from './primitives/PagerButton.vue';
 import UnseenDot from './primitives/UnseenDot.vue';
 import type { IconDef } from '../utils/icon';
+import type { IconGroup } from '../stores/iconStyle';
 
 // Gemeinsame Tab-Leiste mit gleitender Unterstreichung (JS-gemessene offsetLeft/offsetWidth des
 // aktiven .tab statt eines starren CSS-Grids, da Tab-Label unterschiedlich breit sind) - vorher an
@@ -16,6 +17,8 @@ export interface TabBarItem {
   key: string;
   label: string;
   icon: IconDef;
+  iconGroup?: IconGroup;
+  iconColor?: string;
   // Roter Punkt für "seit dem letzten Besuch geändert" (liveSync.ts) - vom aufrufenden View bereits
   // aufgelöst übergeben, damit diese Komponente selbst keine Kenntnis von liveSync/Domains braucht.
   unseen?: boolean;
@@ -198,8 +201,9 @@ function onTabClick(key: string) {
               class="icon"
               :icon="tab.icon"
               :size="16"
-              group="navigation"
+              :group="tab.iconGroup ?? 'navigation'"
               :active="activeKey === tab.key"
+              :color="tab.iconColor"
             />
             <UnseenDot v-if="tab.unseen" />
           </span>

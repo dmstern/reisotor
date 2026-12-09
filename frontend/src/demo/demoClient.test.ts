@@ -512,7 +512,7 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
 
     expect(initial).toEqual({
       spots_view_mode: 'list',
-      spots_group_by: 'category',
+      spots_group_by: 'none',
       spots_sort_mode: 'date',
       spots_category_filter: [],
       spots_status_filter: [],
