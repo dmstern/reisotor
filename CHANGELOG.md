@@ -5,6 +5,21 @@ Format lose an [Keep a Changelog](https://keepachangelog.com/) angelehnt, Versio
 [Semantic Versioning](https://semver.org/). Neue Einträge werden beim Erstellen eines Releases
 (`.github/workflows/release.yml`) oben ergänzt.
 
+## [2.6.0] - 2026-12-10
+
+### Spots, Touren und Unterkünfte
+
+- 🗂️ **Klassische Tab-Navigation im Spots-Drawer**: Bei aktivierter Gruppierung zeigt ein Klick auf einen Tab jetzt gezielt nur noch die Spots dieser Kategorie oder dieses Status an statt zur Gruppe zu scrollen.
+- 📋 **Alle Spots direkt im Blick**: Die Gruppierung im Spots-Drawer ist standardmäßig ausgeschaltet, sodass alle Spots sofort untereinander erscheinen und bei Bedarf weiterhin nach Kategorie oder Status gruppiert werden können.
+
+### Einstellungen, Benachrichtigungen und Synchronisation
+
+- ✨ **Glas-Effekt-Einstellungen**: Die Auswahl beschränkt sich nun auf die drei Voreinstellungen Glass, Frosted und Solide ohne zusätzliche Schieberegler, begleitet von einer kompakten zweizeiligen Live-Vorschau.
+- 🎨 **Icons & Standardwerte**: Die Icon-Einstellungen verzichten auf technische Bezeichnungen und nutzen standardmäßig überall Symbole – monochrom für Navigation und Kategorien sowie farbig für Wetter.
+- 🖤 **Neue Akzentfarbe Schwarz**: Als zusätzliche Akzentfarbe steht nun ein dunkles Anthrazit mit abgestimmtem Kontrast im hellen und dunklen Erscheinungsbild zur Verfügung.
+- ↕️ **Sortierung per Anfasser**: Navigationseinträge und Dashboard-Kacheln lassen sich direkt über den linken Anfasser per Ziehen oder Tastatur neu anordnen; zudem ist die optionale mobile Navigation optisch klar mit ihrer Liste verknüpft.
+- 🏖️ **Dashboard-Urlaubshinweis**: Die separate Einstellung zum Urlaubs-Hinweis wurde entfernt – im Dashboard-Header erscheinen während eines laufenden Urlaubs nun standardmäßig Grußtext und verbleibende Urlaubstage gemeinsam.
+
 ## [2.5.0] - 2026-12-09
 
 ### Spots, Touren und Unterkünfte
