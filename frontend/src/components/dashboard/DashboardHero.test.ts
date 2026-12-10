@@ -48,15 +48,21 @@ describe('DashboardHero', () => {
     expect(html).toContain('bis zur Abreise');
   });
 
-  it('renders vacationPhase when ongoing', async () => {
+  it('renders both greeting and remaining days when vacationPhase is ongoing', async () => {
     const html = await renderHero({
       trip: sampleTrip,
       vacationPhase: { phase: 'ongoing', daysLeft: 7 },
-      showVacationCountdown: true,
     });
+    expect(html).toContain('Genießt euren Urlaub!');
     expect(html).toContain('Noch');
     expect(html).toContain('7\u00A0Tage');
-    expect(html).toContain('Urlaub');
+
+    const singularHtml = await renderHero({
+      trip: sampleTrip,
+      vacationPhase: { phase: 'ongoing', daysLeft: 1 },
+    });
+    expect(singularHtml).toContain('Genießt euren Urlaub!');
+    expect(singularHtml).toContain('1\u00A0Tag');
   });
 
   it('renders isTripOver message when trip is over', async () => {

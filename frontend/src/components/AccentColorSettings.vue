@@ -96,8 +96,8 @@ function resetColor() {
 }
 
 .color-preset-btn.active {
-  border-color: var(--preset-color);
-  box-shadow: 0 0 0 2px var(--preset-color);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary);
   background: var(--color-primary-tint);
 }
 
@@ -108,6 +108,16 @@ function resetColor() {
   background: var(--preset-color);
   flex-shrink: 0;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+:root[data-theme='dark'] .color-swatch {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .color-swatch {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+  }
 }
 
 .color-name {

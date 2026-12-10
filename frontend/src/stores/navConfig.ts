@@ -139,6 +139,25 @@ export const useNavConfigStore = defineStore('navConfig', () => {
     list.value = copy;
   }
 
+  function moveTo(fromIndex: number, toIndex: number, target: 'desktop' | 'mobile' = 'desktop') {
+    const list = target === 'mobile' ? mobileEntries : entries;
+
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= list.value.length ||
+      toIndex >= list.value.length
+    ) {
+      return;
+    }
+
+    const copy = [...list.value];
+    const [moved] = copy.splice(fromIndex, 1);
+    copy.splice(toIndex, 0, moved);
+    list.value = copy;
+  }
+
   function setVisible(key: string, visible: boolean, target: 'desktop' | 'mobile' = 'desktop') {
     const list = target === 'mobile' ? mobileEntries : entries;
     const entry = list.value.find((e) => e.key === key);
@@ -170,6 +189,7 @@ export const useNavConfigStore = defineStore('navConfig', () => {
     mobileEntries,
     moveUp,
     moveDown,
+    moveTo,
     setVisible,
     reset,
     getEffectiveEntries,

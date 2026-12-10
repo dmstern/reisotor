@@ -866,6 +866,11 @@
     --shadow-island: var(--shadow-floating-island);
     color-scheme: dark;
   }
+
+  :root:not([data-theme='light'])[data-accent='charcoal'] {
+    --color-primary: #d4d0c8;
+    --color-primary-contrast: #181715;
+  }
 }
 
 :root[data-theme='dark'] {
@@ -1063,6 +1068,11 @@
   color-scheme: dark;
 }
 
+:root[data-theme='dark'][data-accent='charcoal'] {
+  --color-primary: #d4d0c8;
+  --color-primary-contrast: #181715;
+}
+
 :root[data-theme='light'] {
   --color-bg: #faf8f5;
   --color-surface: #ffffff;
@@ -1258,6 +1268,12 @@
   --shadow-card-polaroid-active:
     inset 0 1.5px 3px rgba(43, 42, 40, 0.14), 0 2px 6px rgba(43, 42, 40, 0.08);
   color-scheme: light;
+}
+
+:root[data-accent='charcoal'],
+:root[data-theme='light'][data-accent='charcoal'] {
+  --color-primary: #2c2b29;
+  --color-primary-contrast: #ffffff;
 }
 
 * {

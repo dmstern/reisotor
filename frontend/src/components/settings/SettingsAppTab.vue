@@ -3,7 +3,6 @@ import Card from '../primitives/Card.vue';
 import Button from '../primitives/Button.vue';
 import CheckboxCard from '../primitives/CheckboxCard.vue';
 import Accordion from '../primitives/Accordion.vue';
-import Divider from '../primitives/Divider.vue';
 import ThemeModeSelect from '../ThemeModeSelect.vue';
 import AccentColorSettings from '../AccentColorSettings.vue';
 import GlassSettings from '../GlassSettings.vue';
@@ -11,12 +10,11 @@ import IconStyleSettings from '../IconStyleSettings.vue';
 import DiaryFontSettings from '../DiaryFontSettings.vue';
 import AppIcon from '../AppIcon.vue';
 import SettingsCardHeader from './SettingsCardHeader.vue';
-import ReorderableConfigItem from './ReorderableConfigItem.vue';
+import ReorderableConfigList from './ReorderableConfigList.vue';
 import { IconPuzzle } from '@tabler/icons-vue';
 import type { IconDef } from '../../utils/icon';
 import { useNavConfigStore } from '../../stores/navConfig';
 import { useDashboardConfigStore } from '../../stores/dashboardConfig';
-import { useUiSettingsStore } from '../../stores/uiSettings';
 import { useAppSettingsReset } from '../../composables/useAppSettingsReset';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 
@@ -24,7 +22,6 @@ const DASHBOARD_TILES_ICON: IconDef = { id: 'puzzle', emoji: '🧩', outline: Ic
 
 const navConfig = useNavConfigStore();
 const dashboardConfig = useDashboardConfigStore();
-const uiSettings = useUiSettingsStore();
 
 const {
   navLinkLabel,
@@ -37,8 +34,6 @@ const {
   resetNav,
   isDashboardDefault,
   resetDashboard,
-  isVacationCountdownDefault,
-  resetVacationCountdown,
   isAllAppDefault,
   resetAllAppSettings,
 } = useAppSettingsReset();
@@ -85,64 +80,54 @@ const {
         Reihenfolge und Sichtbarkeit der übrigen Einträge ("Übersicht" bleibt immer an erster
         Stelle).
       </p>
-      <ul class="nav-config-list">
-        <ReorderableConfigItem
-          v-for="(entry, index) in navConfig.entries"
-          :key="entry.key"
-          :item-key="entry.key"
-          :label="navLinkLabel(entry.key)"
-          :visible="entry.visible"
-          :icon="navLinkIcon(entry.key)"
-          :index="index"
-          :total="navConfig.entries.length"
-          id-prefix="nav-visible-"
-          row-class="nav-config-row"
-          :checkbox-aria-label="`${navLinkLabel(entry.key)} in der Navigation anzeigen`"
-          @move-up="navConfig.moveUp(entry.key)"
-          @move-down="navConfig.moveDown(entry.key)"
-          @toggle-visible="navConfig.setVisible(entry.key, $event)"
-        />
-      </ul>
+      <ReorderableConfigList
+        :items="navConfig.entries"
+        :label-for="navLinkLabel"
+        :icon-for="navLinkIcon"
+        id-prefix="nav-visible-"
+        list-class="nav-config-list"
+        row-class="nav-config-row"
+        :checkbox-aria-label-for="(key) => `${navLinkLabel(key)} in der Navigation anzeigen`"
+        @reorder="({ fromIndex, toIndex }) => navConfig.moveTo(fromIndex, toIndex, 'desktop')"
+        @toggle-visible="({ key, visible }) => navConfig.setVisible(key, visible, 'desktop')"
+      />
 
-      <div class="mobile-nav-toggle-wrapper">
-        <CheckboxCard
-          id="nav-custom-mobile-toggle"
-          :model-value="navConfig.customMobile"
-          label="Mobile Navigation separat anpassen"
-          description="Reihenfolge und Sichtbarkeit der Menüpunkte für Smartphones und schmale Bildschirme unabhängig von Desktop festlegen."
-          :icon="ACTION_ICONS.deviceMobile"
-          variant="card"
-          @update:model-value="navConfig.setCustomMobile"
-        />
-      </div>
-
-      <Accordion :expanded="navConfig.customMobile">
-        <div class="mobile-nav-config-section">
-          <Divider spacing="lg" />
-          <p class="hint">
-            Reihenfolge und Sichtbarkeit auf Mobilgeräten ("Übersicht" bleibt immer an erster
-            Stelle):
-          </p>
-          <ul class="mobile-nav-config-list">
-            <ReorderableConfigItem
-              v-for="(entry, index) in navConfig.mobileEntries"
-              :key="'mobile-' + entry.key"
-              :item-key="entry.key"
-              :label="navLinkLabel(entry.key)"
-              :visible="entry.visible"
-              :icon="navLinkIcon(entry.key)"
-              :index="index"
-              :total="navConfig.mobileEntries.length"
-              id-prefix="nav-mobile-visible-"
-              row-class="mobile-nav-config-row"
-              :checkbox-aria-label="`${navLinkLabel(entry.key)} in der mobilen Navigation anzeigen`"
-              @move-up="navConfig.moveUp(entry.key, 'mobile')"
-              @move-down="navConfig.moveDown(entry.key, 'mobile')"
-              @toggle-visible="navConfig.setVisible(entry.key, $event, 'mobile')"
-            />
-          </ul>
+      <div class="mobile-nav-panel" :class="{ 'is-expanded': navConfig.customMobile }">
+        <div class="mobile-nav-panel__header">
+          <CheckboxCard
+            id="nav-custom-mobile-toggle"
+            class="mobile-nav-panel__toggle"
+            :model-value="navConfig.customMobile"
+            label="Mobile Navigation separat anpassen"
+            description="Reihenfolge und Sichtbarkeit der Menüpunkte für Smartphones und schmale Bildschirme unabhängig von Desktop festlegen."
+            :icon="ACTION_ICONS.deviceMobile"
+            variant="row"
+            @update:model-value="navConfig.setCustomMobile"
+          />
         </div>
-      </Accordion>
+
+        <Accordion :expanded="navConfig.customMobile">
+          <div class="mobile-nav-config-section">
+            <p class="hint mobile-nav-hint">
+              Reihenfolge und Sichtbarkeit auf Mobilgeräten ("Übersicht" bleibt immer an erster
+              Stelle):
+            </p>
+            <ReorderableConfigList
+              :items="navConfig.mobileEntries"
+              :label-for="navLinkLabel"
+              :icon-for="navLinkIcon"
+              id-prefix="nav-mobile-visible-"
+              list-class="mobile-nav-config-list"
+              row-class="mobile-nav-config-row"
+              :checkbox-aria-label-for="
+                (key) => `${navLinkLabel(key)} in der mobilen Navigation anzeigen`
+              "
+              @reorder="({ fromIndex, toIndex }) => navConfig.moveTo(fromIndex, toIndex, 'mobile')"
+              @toggle-visible="({ key, visible }) => navConfig.setVisible(key, visible, 'mobile')"
+            />
+          </div>
+        </Accordion>
+      </div>
     </Card>
 
     <Card>
@@ -159,47 +144,16 @@ const {
         @reset="resetDashboard"
       />
       <p class="hint">Reihenfolge und Sichtbarkeit der Dashboard-Kacheln.</p>
-      <ul class="dashboard-config-list">
-        <ReorderableConfigItem
-          v-for="(entry, index) in dashboardConfig.entries"
-          :key="entry.key"
-          :item-key="entry.key"
-          :label="dashboardTileLabel(entry.key)"
-          :visible="entry.visible"
-          :icon="dashboardTileIcon(entry.key)"
-          :index="index"
-          :total="dashboardConfig.entries.length"
-          id-prefix="dashboard-tile-visible-"
-          row-class="dashboard-config-row"
-          :checkbox-aria-label="`${dashboardTileLabel(entry.key)} auf dem Dashboard anzeigen`"
-          @move-up="dashboardConfig.moveUp(entry.key)"
-          @move-down="dashboardConfig.moveDown(entry.key)"
-          @toggle-visible="dashboardConfig.setVisible(entry.key, $event)"
-        />
-      </ul>
-    </Card>
-
-    <Card>
-      <SettingsCardHeader
-        title="Urlaubs-Hinweis"
-        :icon="ACTION_ICONS.vacation"
-        show-reset
-        :is-default="isVacationCountdownDefault"
-        :reset-title="
-          isVacationCountdownDefault
-            ? 'Bereits auf Standard-Urlaubs-Hinweis'
-            : 'Auf Standard zurücksetzen'
-        "
-        @reset="resetVacationCountdown"
-      />
-      <p class="hint">
-        Passe das Verhalten des Hinweises im Dashboard-Header während eines laufenden Urlaubs an.
-      </p>
-      <CheckboxCard
-        id="settings-vacation-countdown-toggle"
-        v-model="uiSettings.showVacationCountdown"
-        label="Verbleibende Urlaubstage anzeigen statt festem Hinweis"
-        description="Zählt die verbleibenden Tage im Dashboard-Header herunter (z. B. 'Noch 3 Tage Urlaub!'), anstatt eines statischen Grußtextes."
+      <ReorderableConfigList
+        :items="dashboardConfig.entries"
+        :label-for="dashboardTileLabel"
+        :icon-for="dashboardTileIcon"
+        id-prefix="dashboard-tile-visible-"
+        list-class="dashboard-config-list"
+        row-class="dashboard-config-row"
+        :checkbox-aria-label-for="(key) => `${dashboardTileLabel(key)} auf dem Dashboard anzeigen`"
+        @reorder="({ fromIndex, toIndex }) => dashboardConfig.moveTo(fromIndex, toIndex)"
+        @toggle-visible="({ key, visible }) => dashboardConfig.setVisible(key, visible)"
       />
     </Card>
 
@@ -211,9 +165,8 @@ const {
             <h2>Werkseinstellungen</h2>
           </div>
           <p class="hint factory-reset-hint">
-            Setzt alle persönlichen App-Einstellungen (Darstellung, Farben, Rahmendicke,
-            Glas-Effekt, Icons, Schriftart, Navigation, Dashboard-Kacheln und Urlaubs-Hinweis) auf
-            die Standardwerte zurück.
+            Setzt alle persönlichen App-Einstellungen (Darstellung, Farben, Glas-Effekt, Icons,
+            Schriftart, Navigation und Dashboard-Kacheln) auf die Standardwerte zurück.
           </p>
         </div>
         <div class="factory-reset-action">
@@ -245,19 +198,49 @@ const {
   gap: var(--space-xl);
 }
 
-.nav-config-list,
-.mobile-nav-config-list,
-.dashboard-config-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+.mobile-nav-panel {
+  margin-top: var(--space-xl);
+  @include surface-sunken-box;
+  --mobile-nav-panel-inner-radius: calc(
+    max(var(--concentric-child-radius, var(--radius-sm)), var(--radius-sm)) *
+      var(--squircle-factor, 1) - 1px
+  );
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
-.mobile-nav-toggle-wrapper {
-  margin-top: var(--space-xl);
+.mobile-nav-panel.is-expanded {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border-divider));
+}
+
+.mobile-nav-panel__header {
+  border-radius: var(--mobile-nav-panel-inner-radius);
+  corner-shape: squircle;
+  transition: background-color 0.2s ease;
+}
+
+.mobile-nav-panel__header > .mobile-nav-panel__toggle {
+  padding: var(--space-md) var(--space-lg);
+  margin: 0;
+  border-radius: inherit;
+  corner-shape: squircle;
+}
+
+.mobile-nav-panel.is-expanded .mobile-nav-panel__header {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: color-mix(in srgb, var(--color-primary-tint) 38%, transparent);
+  @include divider-engraved('bottom');
+}
+
+.mobile-nav-config-section {
+  padding: var(--space-lg);
+}
+
+.mobile-nav-hint {
+  margin-top: 0;
+  margin-bottom: var(--space-md);
 }
 
 .factory-reset-card {

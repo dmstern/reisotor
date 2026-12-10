@@ -83,6 +83,23 @@ export const useDashboardConfigStore = defineStore('dashboardConfig', () => {
     entries.value = copy;
   }
 
+  function moveTo(fromIndex: number, toIndex: number) {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= entries.value.length ||
+      toIndex >= entries.value.length
+    ) {
+      return;
+    }
+
+    const copy = [...entries.value];
+    const [moved] = copy.splice(fromIndex, 1);
+    copy.splice(toIndex, 0, moved);
+    entries.value = copy;
+  }
+
   function setVisible(key: string, visible: boolean) {
     const entry = entries.value.find((e) => e.key === key);
 
@@ -95,5 +112,5 @@ export const useDashboardConfigStore = defineStore('dashboardConfig', () => {
     entries.value = defaultEntries();
   }
 
-  return { entries, moveUp, moveDown, setVisible, reset };
+  return { entries, moveUp, moveDown, moveTo, setVisible, reset };
 });

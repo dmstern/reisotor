@@ -38,9 +38,11 @@ test('reordering nav entries in SettingsView changes their order in the NavBar',
   const firstRowLabel = page.locator('.nav-config-row').first().locator('.nav-config-label');
   const initialFirstLabel = await firstRowLabel.textContent();
 
-  await waitForSettingsSave(page, () =>
-    page.locator('.nav-config-row').nth(1).getByLabel('Nach oben verschieben').click()
-  );
+  await waitForSettingsSave(page, async () => {
+    const handle = page.locator('.nav-config-row').nth(1).locator('.drag-handle');
+    await handle.focus();
+    await handle.press('ArrowUp');
+  });
 
   const newFirstLabel = await page
     .locator('.nav-config-row')
@@ -63,9 +65,11 @@ test('reordering nav entries in SettingsView changes their order in the NavBar',
 
   // Aufräumen: wieder zurückverschieben.
   await page.goto('/settings?tab=app');
-  await waitForSettingsSave(page, () =>
-    page.locator('.nav-config-row').first().getByLabel('Nach unten verschieben').click()
-  );
+  await waitForSettingsSave(page, async () => {
+    const handle = page.locator('.nav-config-row').first().locator('.drag-handle');
+    await handle.focus();
+    await handle.press('ArrowDown');
+  });
 });
 
 test('accommodation nav entry in SettingsView and category filter behavior', async ({ page }) => {

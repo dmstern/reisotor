@@ -91,17 +91,7 @@ function setColorized(group: ConfigurableIconGroup, value: string) {
   }
 }
 
-const isDefault = computed(() => {
-  const currentGroups = iconStyle.groups;
-  return (
-    currentGroups.navigation === 'icons' &&
-    currentGroups.categories === 'emoji' &&
-    currentGroups.weather === 'icons' &&
-    iconStyle.navColored &&
-    iconStyle.colorizeWeather &&
-    iconStyle.colorizeCategories
-  );
-});
+const isDefault = computed(() => iconStyle.isDefault);
 </script>
 
 <template>
@@ -145,7 +135,7 @@ const isDefault = computed(() => {
             :size="22"
           />
         </span>
-        <span class="icon-style-preview-label">Symbole (Tabler)</span>
+        <span class="icon-style-preview-label">Symbole</span>
       </div>
     </div>
 
@@ -181,9 +171,7 @@ const isDefault = computed(() => {
             :options="COLOR_OPTIONS"
             :disabled="iconStyle.groups[group.value] === 'emoji'"
             :title="
-              iconStyle.groups[group.value] === 'emoji'
-                ? 'Nur für Symbole (Tabler) verfügbar'
-                : undefined
+              iconStyle.groups[group.value] === 'emoji' ? 'Nur für Symbole verfügbar' : undefined
             "
             @update:model-value="(v) => setColorized(group.value, v)"
           />

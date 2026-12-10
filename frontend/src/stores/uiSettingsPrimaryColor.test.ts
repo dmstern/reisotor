@@ -16,6 +16,7 @@ describe('uiSettings primary color & theme-color meta tag (#668)', () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.style.removeProperty('--color-primary');
+    delete document.documentElement.dataset.accent;
     document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
     setActivePinia(createPinia());
     vi.clearAllMocks();
@@ -109,5 +110,26 @@ describe('uiSettings primary color & theme-color meta tag (#668)', () => {
 
     expect(meta.getAttribute('content')).toBe(DEFAULT_PRIMARY_COLOR);
     expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('');
+  });
+
+  it('sets data-accent="charcoal" for Schwarz (#2c2b29) and clears it when switching away', async () => {
+    const meta = document.createElement('meta');
+    meta.setAttribute('name', 'theme-color');
+    meta.setAttribute('content', DEFAULT_PRIMARY_COLOR);
+    document.head.appendChild(meta);
+
+    const store = useUiSettingsStore();
+    store.primaryColor = '#2c2b29';
+    await nextTick();
+
+    expect(document.documentElement.dataset.accent).toBe('charcoal');
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('');
+    expect(meta.getAttribute('content')).toBe('#2c2b29');
+
+    store.primaryColor = '#2a7f74';
+    await nextTick();
+
+    expect(document.documentElement.dataset.accent).toBeUndefined();
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#2a7f74');
   });
 });

@@ -20,19 +20,16 @@ import { useHomeCurrencyStore, type HomeCurrency, HOME_CURRENCY_OPTIONS } from '
 
 const SHOW_ACTIVITY_TOASTS_KEY = 'reisotor-show-activity-toasts';
 const SHOW_UPDATE_DIALOGS_KEY = 'reisotor-show-update-dialogs';
-const SHOW_VACATION_COUNTDOWN_KEY = 'reisotor-show-vacation-countdown';
 const SHOW_HOME_WEATHER_FULL_TRIP_KEY = 'reisotor-show-home-weather-full-trip';
 const TOAST_TIMEOUT_KEY = 'reisotor-toast-timeout';
 const GLASS_STYLE_KEY = 'reisotor-glass-style';
-const GLASS_OPACITY_KEY = 'reisotor-glass-opacity';
-const GLASS_BLUR_KEY = 'reisotor-glass-blur';
 const PRIMARY_COLOR_KEY = 'reisotor-primary-color';
 const HIDE_COMPLETED_PACKING_KEY = 'reisotor-hide-completed-packing';
 const HIDE_COMPLETED_TODOS_KEY = 'reisotor-hide-completed-todos';
 const HIDE_COMPLETED_SHOPPING_KEY = 'reisotor-hide-completed-shopping';
 const DIARY_FONT_KEY = 'reisotor-diary-font';
 
-export type GlassStyle = 'glass' | 'frosted' | 'opaque' | 'custom';
+export type GlassStyle = 'glass' | 'frosted' | 'opaque';
 
 export type DiaryFont =
   | 'architects-daughter'
@@ -83,7 +80,13 @@ export const DIARY_FONT_OPTIONS: readonly DiaryFontOption[] = [
   },
 ] as const;
 
-export const PRIMARY_COLOR_PRESETS = [
+export interface PrimaryColorPreset {
+  readonly name: string;
+  readonly hex: string;
+  readonly accentId?: string;
+}
+
+export const PRIMARY_COLOR_PRESETS: readonly PrimaryColorPreset[] = [
   { name: 'Rubin', hex: '#e11d48' },
   { name: 'Koralle', hex: '#ea580c' },
   { name: 'Sonnengelb', hex: '#ca8a04' },
@@ -96,7 +99,8 @@ export const PRIMARY_COLOR_PRESETS = [
   { name: 'Violett', hex: '#9141AC' },
   { name: 'Aubergine', hex: '#77216f' },
   { name: 'Pink', hex: '#db2777' },
-] as const;
+  { name: 'Schwarz', hex: '#2c2b29', accentId: 'charcoal' },
+];
 
 export const DEFAULT_PRIMARY_COLOR = '#9141AC';
 export const DEFAULT_TOAST_TIMEOUT = 5; // Sekunden
@@ -110,30 +114,19 @@ export const TOAST_TIMEOUT_OPTIONS = [
   { value: 15, label: '15 Sekunden' },
 ];
 
+const GLASS_PRESET_VALUES: Record<GlassStyle, { opacity: number; blur: number }> = {
+  glass: { opacity: 42, blur: 6 },
+  frosted: { opacity: 80, blur: 24 },
+  opaque: { opacity: 100, blur: 0 },
+};
+
 export function getPresetGlassValues(style: GlassStyle) {
-  if (style === 'glass') {
-    return { opacity: 42, blur: 6 };
-  }
-
-  if (style === 'frosted') {
-    return { opacity: 80, blur: 24 };
-  }
-
-  if (style === 'opaque') {
-    return { opacity: 100, blur: 0 };
-  }
-
-  return null;
+  return GLASS_PRESET_VALUES[style] ?? GLASS_PRESET_VALUES.glass;
 }
 
-export function computeGlassCssValues(style: GlassStyle, opacity: number, blur: number) {
+export function computeGlassCssValues(style: GlassStyle) {
   const preset = getPresetGlassValues(style);
-
-  if (preset) {
-    return { opacity: preset.opacity / 100, blur: preset.blur };
-  }
-
-  return { opacity: opacity / 100, blur };
+  return { opacity: preset.opacity / 100, blur: preset.blur };
 }
 
 function safeLocalStorageGet(key: string): string | null {
@@ -170,19 +163,11 @@ function loadShowUpdateDialogs(): boolean {
   return stored === null ? true : stored === 'true';
 }
 
-function loadShowVacationCountdown(): boolean {
-  return safeLocalStorageGet(SHOW_VACATION_COUNTDOWN_KEY) === 'true';
-}
-
 function loadShowHomeWeatherFullTrip(): boolean {
   return safeLocalStorageGet(SHOW_HOME_WEATHER_FULL_TRIP_KEY) === 'true';
 }
 
 const MAX_TOAST_TIMEOUT_SECONDS = 15;
-const MIN_GLASS_OPACITY = 20;
-const DEFAULT_GLASS_OPACITY = 42;
-const MAX_GLASS_BLUR = 30;
-const DEFAULT_GLASS_BLUR = 6;
 
 function loadToastTimeout(): number {
   const stored = safeLocalStorageGet(TOAST_TIMEOUT_KEY);
@@ -201,59 +186,11 @@ function loadToastTimeout(): number {
 function loadGlassStyle(): GlassStyle {
   const stored = safeLocalStorageGet(GLASS_STYLE_KEY);
 
-  if (stored === 'glass' || stored === 'frosted' || stored === 'opaque' || stored === 'custom') {
-    return stored as GlassStyle;
+  if (stored === 'glass' || stored === 'frosted' || stored === 'opaque') {
+    return stored;
   }
 
   return 'glass';
-}
-
-function loadGlassOpacity(): number {
-  const style = loadGlassStyle();
-
-  if (style !== 'custom') {
-    const preset = getPresetGlassValues(style);
-
-    if (preset) {
-      return preset.opacity;
-    }
-  }
-
-  const stored = safeLocalStorageGet(GLASS_OPACITY_KEY);
-
-  if (stored !== null) {
-    const parsed = parseInt(stored, 10);
-
-    if (!isNaN(parsed) && parsed >= MIN_GLASS_OPACITY && parsed <= 100) {
-      return parsed;
-    }
-  }
-
-  return DEFAULT_GLASS_OPACITY;
-}
-
-function loadGlassBlur(): number {
-  const style = loadGlassStyle();
-
-  if (style !== 'custom') {
-    const preset = getPresetGlassValues(style);
-
-    if (preset) {
-      return preset.blur;
-    }
-  }
-
-  const stored = safeLocalStorageGet(GLASS_BLUR_KEY);
-
-  if (stored !== null) {
-    const parsed = parseInt(stored, 10);
-
-    if (!isNaN(parsed) && parsed >= 0 && parsed <= MAX_GLASS_BLUR) {
-      return parsed;
-    }
-  }
-
-  return DEFAULT_GLASS_BLUR;
 }
 
 function loadPrimaryColor(): string {
@@ -278,14 +215,14 @@ function loadHideCompletedShopping(): boolean {
   return safeLocalStorageGet(HIDE_COMPLETED_SHOPPING_KEY) === 'true';
 }
 
-export function applyGlassStyle(style: GlassStyle, opacity: number, blur: number) {
+export function applyGlassStyle(style: GlassStyle) {
   if (typeof document === 'undefined') {
     return;
   }
 
-  const { opacity: op, blur: bl } = computeGlassCssValues(style, opacity, blur);
-  document.documentElement.style.setProperty('--glass-opacity', op.toFixed(2));
-  document.documentElement.style.setProperty('--glass-blur', `${bl}px`);
+  const { opacity, blur } = computeGlassCssValues(style);
+  document.documentElement.style.setProperty('--glass-opacity', opacity.toFixed(2));
+  document.documentElement.style.setProperty('--glass-blur', `${blur}px`);
 }
 
 export function applyPrimaryColor(colorHex: string) {
@@ -295,14 +232,24 @@ export function applyPrimaryColor(colorHex: string) {
 
   const isValid = /^#[0-9a-fA-F]{6}$/.test(colorHex);
   const effectiveColor = isValid ? colorHex : DEFAULT_PRIMARY_COLOR;
+  const matchedPreset = isValid
+    ? PRIMARY_COLOR_PRESETS.find((preset) => preset.hex.toLowerCase() === colorHex.toLowerCase())
+    : undefined;
 
-  // Wenn die Standard-Farbe verwendet wird, inline --color-primary entfernen, damit
-  // die CSS-Klassen für Light- und Dark-Theme (--color-primary in style.css) greifen
-  // und im Dark Mode die aufgehellte, kontrastreiche Brand-Farbe verwendet wird.
-  if (isValid && colorHex.toLowerCase() !== DEFAULT_PRIMARY_COLOR.toLowerCase()) {
-    document.documentElement.style.setProperty('--color-primary', colorHex);
-  } else {
+  if (matchedPreset?.accentId) {
     document.documentElement.style.removeProperty('--color-primary');
+    document.documentElement.dataset.accent = matchedPreset.accentId;
+  } else {
+    delete document.documentElement.dataset.accent;
+
+    // Wenn die Standard-Farbe verwendet wird, inline --color-primary entfernen, damit
+    // die CSS-Klassen für Light- und Dark-Theme (--color-primary in style.css) greifen
+    // und im Dark Mode die aufgehellte, kontrastreiche Brand-Farbe verwendet wird.
+    if (isValid && colorHex.toLowerCase() !== DEFAULT_PRIMARY_COLOR.toLowerCase()) {
+      document.documentElement.style.setProperty('--color-primary', colorHex);
+    } else {
+      document.documentElement.style.removeProperty('--color-primary');
+    }
   }
 
   // <meta name="theme-color"> aktualisieren, damit auf Android in der PWA Status- und
@@ -342,12 +289,9 @@ export interface StoredAppSettings {
   theme?: ThemeMode;
   showActivityToasts?: boolean;
   showUpdateDialogs?: boolean;
-  showVacationCountdown?: boolean;
   showHomeWeatherFullTrip?: boolean;
   toastTimeout?: number;
   glassStyle?: GlassStyle;
-  glassOpacity?: number;
-  glassBlur?: number;
   primaryColor?: string;
   diaryFont?: DiaryFont;
   navPosition?: {
@@ -374,7 +318,6 @@ export interface StoredAppSettings {
 export const useUiSettingsStore = defineStore('uiSettings', () => {
   const showActivityToasts = ref(loadShowActivityToasts());
   const showUpdateDialogs = ref(loadShowUpdateDialogs());
-  const showVacationCountdown = ref(loadShowVacationCountdown());
   const showHomeWeatherFullTrip = ref(loadShowHomeWeatherFullTrip());
   const toastTimeout = ref<number>(loadToastTimeout());
 
@@ -383,8 +326,6 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
   const hideCompletedShopping = ref(loadHideCompletedShopping());
 
   const glassStyle = ref<GlassStyle>(loadGlassStyle());
-  const glassOpacity = ref<number>(loadGlassOpacity());
-  const glassBlur = ref<number>(loadGlassBlur());
 
   const primaryColor = ref<string>(loadPrimaryColor());
   const diaryFont = ref<DiaryFont>(loadDiaryFont());
@@ -392,7 +333,7 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
   let isInternalSync = false;
 
   function apply() {
-    applyGlassStyle(glassStyle.value, glassOpacity.value, glassBlur.value);
+    applyGlassStyle(glassStyle.value);
     applyPrimaryColor(primaryColor.value);
     applyDiaryFont(diaryFont.value);
   }
@@ -419,12 +360,9 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
           theme: themeStore.mode,
           showActivityToasts: showActivityToasts.value,
           showUpdateDialogs: showUpdateDialogs.value,
-          showVacationCountdown: showVacationCountdown.value,
           showHomeWeatherFullTrip: showHomeWeatherFullTrip.value,
           toastTimeout: toastTimeout.value,
           glassStyle: glassStyle.value,
-          glassOpacity: glassOpacity.value,
-          glassBlur: glassBlur.value,
           primaryColor: primaryColor.value,
           diaryFont: diaryFont.value,
           navPosition: {
@@ -476,10 +414,6 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
         showUpdateDialogs.value = stored.showUpdateDialogs;
       }
 
-      if (typeof stored.showVacationCountdown === 'boolean') {
-        showVacationCountdown.value = stored.showVacationCountdown;
-      }
-
       if (typeof stored.showHomeWeatherFullTrip === 'boolean') {
         showHomeWeatherFullTrip.value = stored.showHomeWeatherFullTrip;
       }
@@ -495,35 +429,11 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
       if (
         stored.glassStyle === 'glass' ||
         stored.glassStyle === 'frosted' ||
-        stored.glassStyle === 'opaque' ||
-        stored.glassStyle === 'custom'
+        stored.glassStyle === 'opaque'
       ) {
         glassStyle.value = stored.glassStyle;
-      }
-
-      if (glassStyle.value !== 'custom') {
-        const preset = getPresetGlassValues(glassStyle.value);
-
-        if (preset) {
-          glassOpacity.value = preset.opacity;
-          glassBlur.value = preset.blur;
-        }
-      } else {
-        if (
-          typeof stored.glassOpacity === 'number' &&
-          stored.glassOpacity >= MIN_GLASS_OPACITY &&
-          stored.glassOpacity <= 100
-        ) {
-          glassOpacity.value = stored.glassOpacity;
-        }
-
-        if (
-          typeof stored.glassBlur === 'number' &&
-          stored.glassBlur >= 0 &&
-          stored.glassBlur <= MAX_GLASS_BLUR
-        ) {
-          glassBlur.value = stored.glassBlur;
-        }
+      } else if (stored.glassStyle !== undefined) {
+        glassStyle.value = 'glass';
       }
 
       if (stored.primaryColor && /^#[0-9a-fA-F]{6}$/.test(stored.primaryColor)) {
@@ -614,10 +524,6 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
     safeLocalStorageSet(SHOW_UPDATE_DIALOGS_KEY, String(v));
     persist();
   });
-  watch(showVacationCountdown, (v) => {
-    safeLocalStorageSet(SHOW_VACATION_COUNTDOWN_KEY, String(v));
-    persist();
-  });
   watch(showHomeWeatherFullTrip, (v) => {
     safeLocalStorageSet(SHOW_HOME_WEATHER_FULL_TRIP_KEY, String(v));
     persist();
@@ -641,16 +547,6 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
 
   watch(glassStyle, (v) => {
     safeLocalStorageSet(GLASS_STYLE_KEY, v);
-    apply();
-    persist();
-  });
-  watch(glassOpacity, (v) => {
-    safeLocalStorageSet(GLASS_OPACITY_KEY, String(v));
-    apply();
-    persist();
-  });
-  watch(glassBlur, (v) => {
-    safeLocalStorageSet(GLASS_BLUR_KEY, String(v));
     apply();
     persist();
   });
@@ -721,15 +617,12 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
   return {
     showActivityToasts,
     showUpdateDialogs,
-    showVacationCountdown,
     showHomeWeatherFullTrip,
     toastTimeout,
     hideCompletedPacking,
     hideCompletedTodos,
     hideCompletedShopping,
     glassStyle,
-    glassOpacity,
-    glassBlur,
     primaryColor,
     diaryFont,
     loaded,
