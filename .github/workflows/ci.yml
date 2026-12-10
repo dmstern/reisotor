@@ -47,9 +47,15 @@ jobs:
             exit 0
           fi
 
-          git fetch origin "${{ github.base_ref }}" --depth=1 || true
+          git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
 
-          NON_DOC_FILES=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -v -E '(\.md$|^docs/|^release-notes/|^\.gitignore$|^\.prettierignore$|^LICENSE$|^\.claude/|^\.agents/|^\.jules/|^\.cursorrules$|^\.claudeignore$)' | grep -v '^$' || true)
+          if ! CHANGED_FILES=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD"); then
+            echo "Could not determine changed files against origin/${{ github.base_ref }} — running full suite."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          NON_DOC_FILES=$(printf '%s\n' "$CHANGED_FILES" | grep -v -E '(\.md$|^docs/|^release-notes/|^\.gitignore$|^\.prettierignore$|^LICENSE$|^\.claude/|^\.agents/|^\.jules/|^\.cursorrules$|^\.claudeignore$)' | grep -v '^$' || true)
 
           if [ -n "$NON_DOC_FILES" ]; then
             echo "Code or workflow changes detected:"
