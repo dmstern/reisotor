@@ -62,8 +62,12 @@ for (const [viewportName, viewport] of Object.entries({
       const sheet = page.locator('.spots-col');
       await expect(sheet).toBeVisible();
 
-      // Titel anklicken öffnet die Spot-Detailansicht, dort "Auf Karte anzeigen" klicken
-      const firstCard = page.locator('.spot-card').first();
+      // Titel anklicken öffnet die Spot-Detailansicht, dort "Auf Karte anzeigen" klicken.
+      // Nur Spots mit Koordinaten wählen (ohne "Standort fehlt"-Badge wie z. B. "Berlin (BER)").
+      const firstCard = page
+        .locator('.spot-card', { hasNot: page.locator('.spot-location-badge') })
+        .first();
+      await expect(firstCard).toBeVisible();
       const spotTitle = (await firstCard.locator('.card-title').innerText()).trim();
       await firstCard.locator('.card-title').click();
       const detail = page.locator('.spot-detail-view');
@@ -238,11 +242,12 @@ for (const [viewportName, viewport] of Object.entries({
       await expect(sheet).toHaveClass(/full/);
       await page.waitForTimeout(400);
 
-      const cards = page.locator('.spot-card');
+      const cards = page.locator('.spot-card', { hasNot: page.locator('.spot-location-badge') });
+      await expect(cards.first()).toBeVisible();
       const count = await cards.count();
       expect(count).toBeGreaterThanOrEqual(3);
 
-      // Einen späteren Spot auswählen
+      // Einen späteren Spot mit Koordinaten auswählen
       const targetCard = cards.nth(Math.min(3, count - 1));
       await targetCard.scrollIntoViewIfNeeded();
       await targetCard.locator('.card-title').click();
