@@ -5,6 +5,10 @@ Format lose an [Keep a Changelog](https://keepachangelog.com/) angelehnt, Versio
 [Semantic Versioning](https://semver.org/). Neue Einträge werden beim Erstellen eines Releases
 (`.github/workflows/release.yml`) oben ergänzt.
 
+## [2.6.1] - 2026-12-10
+
+- 🛠️ **Verbesserungen unter der Haube**.
+
 ## [2.6.0] - 2026-12-10
 
 ### Spots, Touren und Unterkünfte
