@@ -69,7 +69,7 @@ const HAPPYCOW_HOST_REGEX = /(?:^|\.)happycow\.net$/i;
 const HAPPYCOW_REVIEW_PATH_REGEX = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?reviews\/([^/?#]+)/i;
 const HAPPYCOW_TRAILING_ID_REGEX = /-(\d+)$/;
 const WHEELMAP_HOST_REGEX = /(?:^|\.)wheelmap\.org$/i;
-const WHEELMAP_NODE_PATH_REGEX = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?nodes\/(-?\d+)(?:\/|$)/i;
+const WHEELMAP_NODE_PATH_REGEX = /^\/(?:[a-z]{2}(?:[-_][a-z]{2,4})?\/)?nodes\/(-?\d+)(?:\/|$)/i;
 const DEFAULT_NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const NOMINATIM_LOOKUP_TIMEOUT_MS = 4500;
 const NOMINATIM_LOOKUP_USER_AGENT = 'Reisotor/2.6 (https://github.com/dmstern/reisotor)';
@@ -450,6 +450,37 @@ function detectDietAttribute(combined: string): PlaceAttribute {
   return 'veg_options';
 }
 
+const NEGATED_WHEELCHAIR_HTML_REGEX =
+  /\b(?:not|no|never|non|nicht|kein[a-zäöüß]*|kaum|ohne)(?:[-\s]+(?:fully|completely|vollständig|voll|komplett))?[-\s]+(?:wheelchair[-\s]+(?:accessible|friendly|access)|accessible\s+(?:by|for)\s+wheelchairs?|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|barrierefrei\w*|barrierearm\w*|stufenlos\w*)\b/gi;
+
+const LIMITED_WHEELCHAIR_HTML_REGEX =
+  /\b(?:(?:partially|limited)[-\s]+wheelchair[-\s]+(?:accessible|friendly)|(?:teilweise|eingeschränkt|bedingt)\s+(?:rollstuhlgerecht\w*|rollstuhlfreundlich\w*|barrierefrei\w*)|barrierearm\w*)\b/i;
+
+const FULL_WHEELCHAIR_HTML_REGEX =
+  /\b(?:(?:fully\s+)?wheelchair[-\s]+(?:accessible|friendly)|(?:vollständig\s+)?(?:rollstuhlgerecht\w*|rollstuhlfreundlich\w*|barrierefrei\w*)|stufenlos\w*)\b/i;
+
+function detectHtmlWheelchairAttribute(
+  placeObject: Record<string, unknown> | undefined,
+  combinedLower: string
+): 'wheelchair_accessible' | 'wheelchair_limited' | null {
+  if (placeObject?.wheelchairAccessible === false) {
+    return null;
+  }
+
+  NEGATED_WHEELCHAIR_HTML_REGEX.lastIndex = 0;
+  const sanitized = combinedLower.replace(NEGATED_WHEELCHAIR_HTML_REGEX, ' ');
+
+  if (LIMITED_WHEELCHAIR_HTML_REGEX.test(sanitized)) {
+    return 'wheelchair_limited';
+  }
+
+  if (placeObject?.wheelchairAccessible === true || FULL_WHEELCHAIR_HTML_REGEX.test(sanitized)) {
+    return 'wheelchair_accessible';
+  }
+
+  return null;
+}
+
 function extractHappyCowAttributes(
   schemaObj: Record<string, unknown> | undefined,
   metaDescription: string | null,
@@ -464,11 +495,10 @@ function extractHappyCowAttributes(
   const combined = hintParts.join(' ').toLowerCase();
   const attributes: PlaceAttribute[] = [detectDietAttribute(combined)];
 
-  if (
-    schemaObj?.wheelchairAccessible === true ||
-    /\b(?:wheelchair accessible|barrierefrei|rollstuhlgerecht)\b/.test(combined)
-  ) {
-    attributes.push('wheelchair_accessible');
+  const wheelchairAttr = detectHtmlWheelchairAttribute(schemaObj, combined);
+
+  if (wheelchairAttr) {
+    attributes.push(wheelchairAttr);
   }
 
   return attributes;
@@ -762,25 +792,10 @@ function extractWheelmapHtmlAttributes(
   metaDescription: string | null,
   rawTitle: string | null
 ): PlaceAttribute[] {
-  const attributes: PlaceAttribute[] = [];
   const combined = `${rawTitle || ''} ${metaDescription || ''}`.toLowerCase();
+  const wheelchairAttr = detectHtmlWheelchairAttribute(placeObject, combined);
 
-  if (
-    /\b(?:partially wheelchair accessible|teilweise rollstuhlgerecht|teilweise barrierefrei|eingeschränkt rollstuhlgerecht|eingeschränkt barrierefrei)\b/.test(
-      combined
-    )
-  ) {
-    attributes.push('wheelchair_limited');
-  } else if (
-    placeObject?.wheelchairAccessible === true ||
-    /\b(?:fully wheelchair accessible|wheelchair accessible|vollständig rollstuhlgerecht|rollstuhlgerecht|barrierefrei)\b/.test(
-      combined
-    )
-  ) {
-    attributes.push('wheelchair_accessible');
-  }
-
-  return attributes;
+  return wheelchairAttr ? [wheelchairAttr] : [];
 }
 
 /** Extrahiert strukturierte Orts-Metadaten aus Wheelmap-HTML als Fallback. */

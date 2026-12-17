@@ -106,6 +106,7 @@ const OVERPASS_USER_AGENT = 'Reisotor/2.6 (https://github.com/dmstern/reisotor)'
 const NOMINATIM_USER_AGENT = 'Reisotor/2.6 (https://github.com/dmstern/reisotor)';
 const DEFAULT_BBOX_RADIUS_METERS = 12000;
 const BROAD_BBOX_RADIUS_METERS = 9000;
+const BROAD_WHEELCHAIR_BBOX_RADIUS_METERS = 4000;
 const METERS_PER_DEGREE_LAT = 111_320;
 const MIN_COS_LAT = 0.1;
 const BBOX_COORD_PRECISION = 5;
@@ -148,6 +149,53 @@ const PRIMARY_OSM_KEYS = [
   'historic',
   'office',
   'healthcare',
+  'natural',
+  'aeroway',
+  'railway',
+] as const;
+
+const NON_SPOT_AMENITY_VALUES = new Set([
+  'toilets',
+  'bench',
+  'waste_basket',
+  'waste_disposal',
+  'recycling',
+  'vending_machine',
+  'parcel_locker',
+  'post_box',
+  'telephone',
+  'bicycle_parking',
+  'bicycle_rental',
+  'motorcycle_parking',
+  'parking',
+  'parking_space',
+  'parking_entrance',
+  'atm',
+  'drinking_water',
+  'shelter',
+  'fountain',
+  'clock',
+  'grit_bin',
+  'hunting_stand',
+  'give_box',
+  'loading_dock',
+  'smoking_area',
+  'trolley_bay',
+  'sanitary_dump_station',
+]);
+
+const SPOT_RAILWAY_VALUES = new Set(['station', 'halt']);
+const SPOT_AEROWAY_VALUES = new Set(['aerodrome', 'terminal', 'gate']);
+
+const BROAD_WHEELCHAIR_POI_TAG_EXPRS = [
+  '["amenity"]["amenity"!~"^(toilets|bench|waste_basket|waste_disposal|recycling|vending_machine|parcel_locker|post_box|telephone|bicycle_parking|bicycle_rental|motorcycle_parking|parking|parking_space|parking_entrance|atm|drinking_water|shelter|fountain|clock|grit_bin|hunting_stand|give_box|loading_dock|smoking_area|trolley_bay|sanitary_dump_station)$"]',
+  '["tourism"]["tourism"!="information"]',
+  '["leisure"]["leisure"!~"^(pitch|track|slipway|swimming_area|outdoor_seating)$"]',
+  '["shop"]',
+  '["historic"]["historic"!~"^(boundary_stone|milestone|wayside_cross|wayside_shrine)$"]',
+  '["craft"]',
+  '["healthcare"]',
+  '["natural"="beach"]',
 ] as const;
 
 const ADMIN_PLACE_VALUES = new Set([
@@ -329,20 +377,18 @@ function buildWheelchairClauses(options: {
 }): string[] {
   const { tier, bbox, category, requireName } = options;
   const nameFilter = requireName ? '["name"]' : '';
-  const nonHighwayFilter = !category || category.tags.length === 0 ? '[!"highway"]' : '';
-  const tagExprs = buildCategoryTagExpressions(category);
+  const hasCategory = Boolean(category && category.tags.length > 0);
+  const tagExprs = hasCategory
+    ? buildCategoryTagExpressions(category)
+    : [...BROAD_WHEELCHAIR_POI_TAG_EXPRS];
   const clauses: string[] = [];
 
   for (const tagExpr of tagExprs) {
     if (tier === 'yes') {
-      clauses.push(`  nw["wheelchair"="yes"]${tagExpr}${nonHighwayFilter}${nameFilter}(${bbox});`);
-      clauses.push(
-        `  nw["wheelchair"="designated"]${tagExpr}${nonHighwayFilter}${nameFilter}(${bbox});`
-      );
+      clauses.push(`  nw["wheelchair"="yes"]${tagExpr}${nameFilter}(${bbox});`);
+      clauses.push(`  nw["wheelchair"="designated"]${tagExpr}${nameFilter}(${bbox});`);
     } else {
-      clauses.push(
-        `  nw["wheelchair"="limited"]${tagExpr}${nonHighwayFilter}${nameFilter}(${bbox});`
-      );
+      clauses.push(`  nw["wheelchair"="limited"]${tagExpr}${nameFilter}(${bbox});`);
     }
   }
 
@@ -456,14 +502,62 @@ function resolveElementOsmTag(tags: Record<string, string | undefined>): {
   osmValue?: string;
 } {
   for (const key of PRIMARY_OSM_KEYS) {
-    const value = tags[key];
+    const value = tags[key]?.trim();
 
-    if (value && value.trim()) {
-      return { osmKey: key, osmValue: value.trim() };
+    if (value) {
+      return { osmKey: key, osmValue: value };
     }
   }
 
+  if (tags.highway?.trim() === 'bus_stop') {
+    return { osmKey: 'highway', osmValue: 'bus_stop' };
+  }
+
   return {};
+}
+
+function isSearchInfrastructureNoise(options: {
+  tags: Record<string, string | undefined>;
+  osmKey?: string;
+  osmValue?: string;
+  requestedCategory?: ParsedCategory;
+}): boolean {
+  const { tags, osmKey, osmValue, requestedCategory } = options;
+
+  if (!osmKey) {
+    return !tags.cuisine?.trim();
+  }
+
+  if (
+    requestedCategory &&
+    requestedCategory.tags.some(
+      (tag) => tag.key === osmKey && (!tag.value || tag.value === osmValue)
+    )
+  ) {
+    return false;
+  }
+
+  if (osmKey === 'amenity' && osmValue && NON_SPOT_AMENITY_VALUES.has(osmValue)) {
+    return true;
+  }
+
+  if (osmKey === 'railway') {
+    return !osmValue || !SPOT_RAILWAY_VALUES.has(osmValue);
+  }
+
+  if (osmKey === 'aeroway') {
+    return !osmValue || !SPOT_AEROWAY_VALUES.has(osmValue);
+  }
+
+  if (osmKey === 'tourism' && osmValue === 'information') {
+    return true;
+  }
+
+  if (osmKey === 'highway') {
+    return true;
+  }
+
+  return false;
 }
 
 function deriveElementCategory(
@@ -493,7 +587,10 @@ function deriveElementCategory(
   return undefined;
 }
 
-export function mapOverpassElements(elements: OverpassElement[]): TaggedPlaceCandidate[] {
+export function mapOverpassElements(
+  elements: OverpassElement[],
+  options?: { excludeInfrastructureNoise?: boolean; requestedCategory?: ParsedCategory }
+): TaggedPlaceCandidate[] {
   const results: TaggedPlaceCandidate[] = [];
 
   for (const element of elements) {
@@ -518,6 +615,18 @@ export function mapOverpassElements(elements: OverpassElement[]): TaggedPlaceCan
     const { osmKey, osmValue } = resolveElementOsmTag(tags);
 
     if (!osmKey && tags.highway && tags.highway !== 'bus_stop') {
+      continue;
+    }
+
+    if (
+      options?.excludeInfrastructureNoise &&
+      isSearchInfrastructureNoise({
+        tags,
+        osmKey,
+        osmValue,
+        requestedCategory: options.requestedCategory,
+      })
+    ) {
       continue;
     }
 
@@ -818,12 +927,21 @@ export async function fetchOverpassTaggedPlaces(options: {
 
   const orderedEndpoints = orderActiveEndpoints(endpoints);
   const isBroadSearch = !options.category && !options.hasVenueTerms;
+  let radiusMeters = DEFAULT_BBOX_RADIUS_METERS;
+
+  if (isBroadSearch) {
+    radiusMeters =
+      options.wheelchair && !options.vegan
+        ? BROAD_WHEELCHAIR_BBOX_RADIUS_METERS
+        : BROAD_BBOX_RADIUS_METERS;
+  }
+
   const overpassQuery = buildOverpassQuery({
     lat: options.lat,
     lng: options.lng,
     category: options.category,
     requireName: isBroadSearch,
-    radiusMeters: isBroadSearch ? BROAD_BBOX_RADIUS_METERS : DEFAULT_BBOX_RADIUS_METERS,
+    radiusMeters,
     vegan: options.vegan,
     wheelchair: options.wheelchair,
   });
@@ -834,7 +952,13 @@ export async function fetchOverpassTaggedPlaces(options: {
     return { ok: false, results: [], reason: rawOutcome.reason };
   }
 
-  return { ok: true, results: mapOverpassElements(rawOutcome.elements) };
+  return {
+    ok: true,
+    results: mapOverpassElements(rawOutcome.elements, {
+      excludeInfrastructureNoise: true,
+      requestedCategory: options.category,
+    }),
+  };
 }
 
 function isAdministrativeResult(place: PlaceSearchResult): boolean {

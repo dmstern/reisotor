@@ -30,11 +30,11 @@ export interface SearchWheelchairPlacesOptions {
 }
 
 const WHEELCHAIR_KEYWORD_REGEX =
-  /\b(?:barrierefrei\w*|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|stufenlos\w*|wheelchair[- ]?accessible|wheelchair[- ]?friendly|step[- ]?free)\b/i;
+  /\b(?:barrierefrei\w*|barrierearm\w*|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|stufenlos\w*|wheelchair[- ]?accessible|wheelchair[- ]?friendly|step[- ]?free)\b/i;
 const LIMITED_WHEELCHAIR_REGEX =
-  /\b(?:teilweise|eingeschränkt|bedingt|partially|limited)\s+(?:barrierefrei\w*|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|wheelchair[- ]?accessible|wheelchair[- ]?friendly)\b/i;
+  /\b(?:barrierearm\w*|(?:teilweise|eingeschränkt|bedingt|partially|limited)\s+(?:barrierefrei\w*|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|stufenlos\w*|wheelchair[- ]?accessible|wheelchair[- ]?friendly|step[- ]?free))\b/i;
 const WHEELCHAIR_STRIP_REGEX =
-  /\b(?:(?:teilweise|eingeschränkt|bedingt|vollständig|voll|komplett|partially|limited|fully)\s+)?(?:barrierefrei\w*|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|stufenlos\w*|wheelchair[- ]?accessible|wheelchair[- ]?friendly|step[- ]?free)\b/gi;
+  /\b(?:(?:teilweise|eingeschränkt|bedingt|vollständig|voll|komplett|partially|limited|fully)\s+)?(?:barrierefrei\w*|barrierearm\w*|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|stufenlos\w*|wheelchair[- ]?accessible|wheelchair[- ]?friendly|step[- ]?free)\b/gi;
 
 export function clearWheelchairPoolCache(): void {
   clearTaggedPoolCache();

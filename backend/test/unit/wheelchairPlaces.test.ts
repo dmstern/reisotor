@@ -78,6 +78,12 @@ describe('Wheelchair Place Search (#977)', () => {
         impliedMode: 'limited',
         queryWithoutWheelchair: 'museum',
       });
+
+      expect(detectWheelchairIntent('barrierearmes Hotel Hamburg')).toEqual({
+        hasWheelchairKeyword: true,
+        impliedMode: 'limited',
+        queryWithoutWheelchair: 'Hotel Hamburg',
+      });
     });
 
     it('leaves unrelated queries untouched', () => {
@@ -458,5 +464,190 @@ describe('Wheelchair Place Search (#977)', () => {
     expect(outcome.results).toHaveLength(1);
     expect(outcome.results[0]?.name).toBe('Mirror Accessible Museum');
     expect(outcome.results[0]?.wheelchair).toBe('yes');
+  });
+
+  it('scopes category-less wheelchair Overpass queries to Spot POIs and filters non-Spot OSM infrastructure', async () => {
+    const fetchMock = vi.fn((input: string | URL) => {
+      const urlStr = String(input);
+
+      if (urlStr.includes('overpass-api.de')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              elements: [
+                {
+                  type: 'node',
+                  id: 601,
+                  lat: 52.52,
+                  lon: 13.4,
+                  tags: {
+                    name: 'Technikmuseum',
+                    tourism: 'museum',
+                    wheelchair: 'yes',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 602,
+                  lat: 52.5205,
+                  lon: 13.4005,
+                  tags: {
+                    name: 'Strandbad',
+                    natural: 'beach',
+                    wheelchair: 'yes',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 603,
+                  lat: 52.521,
+                  lon: 13.401,
+                  tags: {
+                    name: 'Gleis 4',
+                    public_transport: 'platform',
+                    railway: 'platform',
+                    wheelchair: 'yes',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 604,
+                  lat: 52.5215,
+                  lon: 13.4015,
+                  tags: {
+                    name: 'Haupteingang',
+                    entrance: 'main',
+                    wheelchair: 'yes',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 605,
+                  lat: 52.522,
+                  lon: 13.402,
+                  tags: {
+                    name: 'Öffentliche Toilette',
+                    amenity: 'toilets',
+                    wheelchair: 'yes',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 606,
+                  lat: 52.5225,
+                  lon: 13.4025,
+                  tags: {
+                    name: 'Fahrkartenautomat',
+                    amenity: 'vending_machine',
+                    wheelchair: 'yes',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 607,
+                  lat: 52.523,
+                  lon: 13.403,
+                  tags: {
+                    name: 'Infotafel Altstadt',
+                    tourism: 'information',
+                    wheelchair: 'yes',
+                  },
+                },
+              ],
+            }),
+        });
+      }
+
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const outcome = await searchPlacesWithMeta({
+      q: '',
+      lat: 52.52,
+      lng: 13.4,
+      wheelchair: 'yes',
+      limit: 10,
+    });
+
+    const overpassCall = fetchMock.mock.calls.find((call) =>
+      String(call[0]).includes('overpass-api.de')
+    );
+    const bodyStr = decodeURIComponent(String((overpassCall?.[1] as RequestInit)?.body ?? ''));
+    expect(bodyStr).toContain('["tourism"]["tourism"!="information"]');
+    expect(bodyStr).toContain('["amenity"]["amenity"!~');
+    expect(bodyStr).not.toContain('[!"highway"]');
+
+    expect(outcome.results.map((item) => item.name)).toEqual(['Technikmuseum', 'Strandbad']);
+  });
+
+  it('resolves railway=station and natural=beach categories in wheelchair searches', async () => {
+    const fetchMock = vi.fn((input: string | URL) => {
+      const urlStr = String(input);
+
+      if (urlStr.includes('overpass-api.de')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              elements: [
+                {
+                  type: 'node',
+                  id: 701,
+                  lat: 52.525,
+                  lon: 13.369,
+                  tags: {
+                    name: 'Berlin Hauptbahnhof',
+                    railway: 'station',
+                    wheelchair: 'yes',
+                  },
+                },
+                {
+                  type: 'node',
+                  id: 702,
+                  lat: 54.178,
+                  lon: 12.081,
+                  tags: {
+                    name: 'Strand Warnemünde',
+                    natural: 'beach',
+                    wheelchair: 'yes',
+                  },
+                },
+              ],
+            }),
+        });
+      }
+
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+      });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const stationOutcome = await searchPlacesWithMeta({
+      q: 'barrierefreier bahnhof',
+      lat: 52.52,
+      lng: 13.4,
+      limit: 10,
+    });
+    const station = stationOutcome.results.find((item) => item.name === 'Berlin Hauptbahnhof');
+    expect(station?.osmKey).toBe('railway');
+    expect(station?.category).toBe('Bahnhof');
+
+    clearPlacesCache();
+
+    const beachOutcome = await searchPlacesWithMeta({
+      q: 'barrierefreier strand',
+      lat: 54.17,
+      lng: 12.08,
+      limit: 10,
+    });
+    const beach = beachOutcome.results.find((item) => item.name === 'Strand Warnemünde');
+    expect(beach?.osmKey).toBe('natural');
+    expect(beach?.category).toBe('Strand');
   });
 });

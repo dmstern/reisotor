@@ -498,6 +498,16 @@ describe('placeLink', () => {
         osmId: '987654',
         rawNodeId: '-987654',
       });
+      expect(parseWheelmapNodeUrl('https://wheelmap.org/de_DE/nodes/123456')).toEqual({
+        osmType: 'N',
+        osmId: '123456',
+        rawNodeId: '123456',
+      });
+      expect(parseWheelmapNodeUrl('https://wheelmap.org/en_US/nodes/-654321')).toEqual({
+        osmType: 'W',
+        osmId: '654321',
+        rawNodeId: '-654321',
+      });
       expect(parseWheelmapNodeUrl('https://wheelmap.org/en-us/nodes/0')).toBeNull();
       expect(parseWheelmapNodeUrl('https://wheelmap.org/search?q=berlin')).toBeNull();
 
@@ -661,6 +671,52 @@ describe('placeLink', () => {
         lng: 9.9937,
         attributes: ['wheelchair_limited'],
       });
+    });
+
+    it('does not misclassify negated accessibility statements in Wheelmap and HappyCow HTML fallbacks', async () => {
+      const negatedWheelmapHtml = `
+        <html>
+          <head>
+            <title>Kellerbar | Wheelmap.org</title>
+            <meta property="og:description" content="Not wheelchair accessible. Nicht rollstuhlgerecht, kein barrierefreier Zugang." />
+          </head>
+        </html>
+      `;
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: string | URL) => {
+          const urlStr = String(input);
+
+          if (urlStr.includes('nominatim') || urlStr.includes('overpass')) {
+            return Promise.resolve({ ok: false, status: 503 });
+          }
+
+          return Promise.resolve({
+            status: 200,
+            url: 'https://wheelmap.org/nodes/88888',
+            headers: new Headers(),
+            text: () => Promise.resolve(negatedWheelmapHtml),
+          });
+        })
+      );
+
+      const wheelmapPreview = await fetchExternalPlacePreview('https://wheelmap.org/nodes/88888');
+      expect(wheelmapPreview?.attributes).toEqual([]);
+
+      const negatedHappyCowHtml = `
+        <html>
+          <head>
+            <title>Green Stairs | HappyCow</title>
+            <meta property="og:description" content="Vegan bistro, not wheelchair accessible." />
+          </head>
+        </html>
+      `;
+      const happyCowMeta = extractHappyCowMetadataFromHtml(
+        negatedHappyCowHtml,
+        'https://www.happycow.net/reviews/green-stairs-123'
+      );
+      expect(happyCowMeta.attributes).toEqual(['vegan']);
     });
   });
 });
