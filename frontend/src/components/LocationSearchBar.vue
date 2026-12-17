@@ -733,7 +733,6 @@ function onDropdownScroll(e: Event) {
 .location-search-field {
   position: relative;
   width: 100%;
-  container-type: inline-size;
 }
 
 .location-search-wrap {
@@ -916,15 +915,6 @@ function onDropdownScroll(e: Event) {
     --attr-accent: var(--color-success);
     --attr-accent-dark: var(--color-success-dark, var(--color-success));
     --attr-accent-tint: var(--color-success-tint);
-  }
-
-  &.attribute-trigger-btn--wheelchair {
-    --attr-accent: var(--color-primary);
-    --attr-accent-dark: var(--color-primary-dark, var(--color-primary));
-    --attr-accent-tint: var(
-      --color-primary-tint,
-      color-mix(in srgb, var(--color-primary) 18%, var(--color-surface-glass))
-    );
   }
 
   &.is-keyword-active {
