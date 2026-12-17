@@ -267,7 +267,8 @@ CREATE TABLE IF NOT EXISTS spots (
   lng REAL,
   created_by INTEGER REFERENCES users(id),
   link TEXT,
-  vegan TEXT
+  vegan TEXT,
+  wheelchair TEXT
 );
 
 -- Verknüpfung Tour<->Spot: welche Spots gehören zu welcher Tour, in welcher Reihenfolge (Batch 13:
@@ -2263,6 +2264,9 @@ ensureColumn('spots', 'link', 'TEXT');
 
 // Veganes Angebot eines Spots (#976): 'only' (rein vegan), 'yes' (gutes veganes Angebot) oder NULL.
 ensureColumn('spots', 'vegan', 'TEXT');
+
+// Barrierefreiheit eines Spots (#977): 'yes' (barrierefrei), 'limited' (teilweise barrierefrei) oder NULL.
+ensureColumn('spots', 'wheelchair', 'TEXT');
 
 // Direkte Kalender-Projektion (Issue #800):
 // 1. Touren (ideas) tragen ihr Datum direkt als Spalte ideas.date statt über Schatten-Termine.

@@ -813,4 +813,163 @@ describe('spots route coordinate preservation', () => {
       expect(deriveOnEditRes.json().vegan).toBe('only');
     });
   });
+
+  describe('spots wheelchair field persistence & Wheelmap preview (#977)', () => {
+    it('resolves Wheelmap link preview with wheelchair status and attributes', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: string | URL) => {
+          const urlStr = String(input);
+
+          if (urlStr.includes('nominatim.openstreetmap.org/lookup')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve([
+                  {
+                    lat: '52.5208',
+                    lon: '13.4094',
+                    category: 'amenity',
+                    type: 'cafe',
+                    name: 'Café Stufenlos',
+                    display_name: 'Café Stufenlos, Torstraße 5, 10119 Berlin, Deutschland',
+                    address: {
+                      road: 'Torstraße',
+                      house_number: '5',
+                      postcode: '10119',
+                      city: 'Berlin',
+                      country: 'Deutschland',
+                    },
+                    extratags: {
+                      wheelchair: 'yes',
+                    },
+                  },
+                ]),
+            });
+          }
+
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+        })
+      );
+
+      const testLink = 'https://wheelmap.org/de/nodes/123456?utm_source=test';
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/spots/preview?maps_link=${encodeURIComponent(testLink)}`,
+        headers: { cookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const data = res.json();
+      expect(data.provider).toBe('wheelmap');
+      expect(data.name).toBe('Café Stufenlos');
+      expect(data.category).toBe('Café');
+      expect(data.attributes).toEqual(['wheelchair_accessible']);
+      expect(data.wheelchair).toBe('yes');
+      expect(data.sourceUrl).toBe('https://wheelmap.org/de/nodes/123456');
+    });
+
+    it('persists wheelchair status on create and preserves, updates, clears or derives it on edit', async () => {
+      const createRes = await app.inject({
+        method: 'POST',
+        url: '/api/spots',
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Barrierefreies Museum',
+          category: 'Museum',
+          wheelchair: 'yes',
+        },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const created = createRes.json();
+      expect(created.wheelchair).toBe('yes');
+
+      // PUT without wheelchair preserves existing value
+      const keepRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Barrierefreies Museum Neu',
+          category: 'Museum',
+        },
+      });
+      expect(keepRes.statusCode).toBe(200);
+      expect(keepRes.json().wheelchair).toBe('yes');
+
+      // PUT with wheelchair='limited' updates it
+      const updateRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Barrierefreies Museum Neu',
+          category: 'Museum',
+          wheelchair: 'limited',
+        },
+      });
+      expect(updateRes.statusCode).toBe(200);
+      expect(updateRes.json().wheelchair).toBe('limited');
+
+      // PUT with wheelchair=null clears it
+      const clearRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Barrierefreies Museum Neu',
+          category: 'Museum',
+          wheelchair: null,
+        },
+      });
+      expect(clearRes.statusCode).toBe(200);
+      expect(clearRes.json().wheelchair).toBeNull();
+
+      // PUT adding a new Wheelmap maps_link derives wheelchair='limited'
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: string | URL) => {
+          const urlStr = String(input);
+
+          if (urlStr.includes('nominatim.openstreetmap.org/lookup')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve([
+                  {
+                    lat: '52.5208',
+                    lon: '13.4094',
+                    category: 'tourism',
+                    type: 'museum',
+                    name: 'Museum Altstadt',
+                    display_name: 'Museum Altstadt, Berlin',
+                    extratags: { wheelchair: 'limited' },
+                  },
+                ]),
+            });
+          }
+
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+        })
+      );
+
+      const deriveOnEditRes = await app.inject({
+        method: 'PUT',
+        url: `/api/spots/${created.id}`,
+        headers: { cookie },
+        payload: {
+          trip_id: tripId,
+          title: 'Barrierefreies Museum Neu',
+          category: 'Museum',
+          maps_link: 'https://wheelmap.org/de/nodes/555111',
+        },
+      });
+      expect(deriveOnEditRes.statusCode).toBe(200);
+      expect(deriveOnEditRes.json().wheelchair).toBe('limited');
+    });
+  });
 });

@@ -3,6 +3,7 @@ import {
   searchPlacesWithMeta,
   reverseGeocodeWithMeta,
   type VeganFilterMode,
+  type WheelchairFilterMode,
 } from '../utils/places.js';
 
 function parseVeganQueryParam(raw: unknown): VeganFilterMode | undefined {
@@ -27,6 +28,28 @@ function parseVeganQueryParam(raw: unknown): VeganFilterMode | undefined {
   return undefined;
 }
 
+function parseWheelchairQueryParam(raw: unknown): WheelchairFilterMode | undefined {
+  if (raw === true) {
+    return 'yes';
+  }
+
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+
+  const normalized = raw.trim().toLowerCase();
+
+  if (normalized === 'limited') {
+    return 'limited';
+  }
+
+  if (normalized === 'yes' || normalized === 'true' || normalized === '1') {
+    return 'yes';
+  }
+
+  return undefined;
+}
+
 export const placesRoutes: FastifyPluginAsync = async (app) => {
   app.get<{
     Querystring: {
@@ -37,6 +60,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
       offset?: string | number;
       lang?: string;
       vegan?: boolean | string;
+      wheelchair?: boolean | string;
     };
   }>(
     '/places/search',
@@ -52,6 +76,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
             offset: { type: 'number' },
             lang: { type: 'string' },
             vegan: { type: 'string' },
+            wheelchair: { type: 'string' },
           },
         },
       },
@@ -60,12 +85,13 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
       const rawQ = req.query.q;
       const query = typeof rawQ === 'string' ? rawQ.trim() : '';
       const veganMode = parseVeganQueryParam(req.query.vegan);
+      const wheelchairMode = parseWheelchairQueryParam(req.query.wheelchair);
       const rawLat = req.query.lat != null ? Number(req.query.lat) : undefined;
       const rawLng = req.query.lng != null ? Number(req.query.lng) : undefined;
       const lat = rawLat != null && Number.isFinite(rawLat) ? rawLat : undefined;
       const lng = rawLng != null && Number.isFinite(rawLng) ? rawLng : undefined;
 
-      if (!query && !(veganMode && lat !== undefined && lng !== undefined)) {
+      if (!query && !((veganMode || wheelchairMode) && lat !== undefined && lng !== undefined)) {
         return reply.code(400).send({ error: 'Suchbegriff erforderlich' });
       }
 
@@ -97,6 +123,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
         offset,
         lang: req.query.lang,
         vegan: veganMode,
+        wheelchair: wheelchairMode,
         onPhotonFallback: (reason) => {
           req.log.warn({ reason }, 'Photon place search failed, falling back to Nominatim');
         },

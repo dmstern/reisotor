@@ -540,6 +540,7 @@ export interface SpotDateEntry {
 }
 
 export type SpotVeganStatus = 'only' | 'yes';
+export type SpotWheelchairStatus = 'yes' | 'limited';
 
 export interface Spot {
   id: number;
@@ -572,6 +573,8 @@ export interface Spot {
   link?: string | null;
   /** Veganes Angebot (#976): 'only' = Rein vegan, 'yes' = Vegane Optionen, null = keine Angabe. */
   vegan?: SpotVeganStatus | null;
+  /** Barrierefreiheit (#977): 'yes' = Barrierefrei, 'limited' = Teilweise barrierefrei, null = keine Angabe. */
+  wheelchair?: SpotWheelchairStatus | null;
   /** Direkte Besuchstage des Spots (#800: Tabelle spot_dates). */
   dates?: SpotDateEntry[];
   /** Unabhängig von Besuchstagen: explizit als tatsächlich besucht markiert (#800). */

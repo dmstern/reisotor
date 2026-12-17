@@ -394,4 +394,125 @@ describe('GET /api/places/search route', () => {
       expect(onlyRes.json().map((item: { name: string }) => item.name)).toEqual(['Pure Vegan']);
     });
   });
+
+  describe('GET /api/places/search?wheelchair=... (#977)', () => {
+    it('allows empty q when wheelchair=yes and coordinates are given, but rejects without coordinates', async () => {
+      const missingCoordsRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?wheelchair=yes',
+        headers: { cookie },
+      });
+      expect(missingCoordsRes.statusCode).toBe(400);
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                elements: [
+                  {
+                    type: 'node',
+                    id: 1901,
+                    lat: 53.891,
+                    lon: 11.462,
+                    tags: {
+                      name: 'Stufenlos Café',
+                      amenity: 'cafe',
+                      wheelchair: 'yes',
+                    },
+                  },
+                ],
+              }),
+          })
+        )
+      );
+
+      const okRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?wheelchair=yes&lat=53.89&lng=11.46',
+        headers: { cookie },
+      });
+      expect(okRes.statusCode).toBe(200);
+      const data = okRes.json();
+      expect(data).toHaveLength(1);
+      expect(data[0].name).toBe('Stufenlos Café');
+      expect(data[0].wheelchair).toBe('yes');
+    });
+
+    it('accepts wheelchair=limited, wheelchair=yes and combined vegan+wheelchair filters', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                elements: [
+                  {
+                    type: 'node',
+                    id: 1902,
+                    lat: 52.52,
+                    lon: 13.4,
+                    tags: {
+                      name: 'Voll Barrierefrei Vegan',
+                      amenity: 'restaurant',
+                      'diet:vegan': 'only',
+                      wheelchair: 'yes',
+                    },
+                  },
+                  {
+                    type: 'node',
+                    id: 1903,
+                    lat: 52.521,
+                    lon: 13.401,
+                    tags: {
+                      name: 'Teilweise Barrierefrei',
+                      amenity: 'restaurant',
+                      'diet:vegan': 'yes',
+                      wheelchair: 'limited',
+                    },
+                  },
+                ],
+              }),
+          })
+        )
+      );
+
+      const limitedRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?wheelchair=limited&lat=52.52&lng=13.4',
+        headers: { cookie },
+      });
+      expect(limitedRes.statusCode).toBe(200);
+      expect(limitedRes.json().map((item: { name: string }) => item.name)).toEqual([
+        'Voll Barrierefrei Vegan',
+        'Teilweise Barrierefrei',
+      ]);
+
+      const strictRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?wheelchair=yes&lat=52.52&lng=13.4',
+        headers: { cookie },
+      });
+      expect(strictRes.statusCode).toBe(200);
+      expect(strictRes.json().map((item: { name: string }) => item.name)).toEqual([
+        'Voll Barrierefrei Vegan',
+      ]);
+
+      const combinedRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?vegan=yes&wheelchair=yes&lat=52.52&lng=13.4',
+        headers: { cookie },
+      });
+      expect(combinedRes.statusCode).toBe(200);
+      expect(combinedRes.json()).toHaveLength(1);
+      expect(combinedRes.json()[0]).toMatchObject({
+        name: 'Voll Barrierefrei Vegan',
+        vegan: 'only',
+        wheelchair: 'yes',
+      });
+    });
+  });
 });
