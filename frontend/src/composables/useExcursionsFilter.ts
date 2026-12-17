@@ -97,6 +97,24 @@ function isValidPreferencesPayload(raw: unknown): raw is TripUserPreferences {
   );
 }
 
+export function buildSpotAttributeSearchText(spot: Pick<Spot, 'vegan' | 'wheelchair'>): string {
+  const parts: string[] = [];
+
+  if (spot.vegan === 'only') {
+    parts.push('rein vegan veganes angebot');
+  } else if (spot.vegan === 'yes') {
+    parts.push('vegane optionen veganes angebot');
+  }
+
+  if (spot.wheelchair === 'yes') {
+    parts.push('barrierefrei voll barrierefrei rollstuhlgerecht rollstuhlfreundlich stufenlos');
+  } else if (spot.wheelchair === 'limited') {
+    parts.push('teilweise barrierefrei eingeschränkt barrierefrei barrierearm rollstuhlgerecht');
+  }
+
+  return parts.join(' ');
+}
+
 export interface UseExcursionsFilterOptions {
   route: RouteLocationNormalizedLoaded;
   router: Router;
@@ -610,19 +628,13 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
         const title = itemTitle(item).toLowerCase();
         const category = itemCategory(item).toLowerCase();
         const note = (item.spot.note ?? '').toLowerCase();
-        let veganText = '';
-
-        if (item.spot.vegan === 'only') {
-          veganText = 'rein vegan veganes angebot';
-        } else if (item.spot.vegan === 'yes') {
-          veganText = 'vegane optionen veganes angebot';
-        }
+        const attributeText = buildSpotAttributeSearchText(item.spot);
 
         if (
           !title.includes(query) &&
           !category.includes(query) &&
           !note.includes(query) &&
-          !veganText.includes(query)
+          !attributeText.includes(query)
         ) {
           return false;
         }

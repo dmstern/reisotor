@@ -1,0 +1,3 @@
+### Spots, Touren und Unterkünfte
+
+- ♿ **Barrierefreie Spots suchen und auszeichnen**: In der Ortssuche steht neben dem Vegan-Filter jetzt auch ein Barrierefrei-Filter zur Verfügung, der zwischen allen Orten, teilweise barrierefreien und vollständig barrierefreien Orten unterscheidet und sich direkt mit dem Vegan-Filter kombinieren lässt. Außerdem werden Wheelmap-Links beim Einfügen automatisch erkannt und als Spot übernommen. Spots lassen sich im Formular als teilweise oder vollständig barrierefrei markieren, zeigen ein entsprechendes Badge auf Karten, in der Liste und in der Detailansicht und können in der Spot-Liste über Begriffe wie barrierefrei, rollstuhlgerecht oder stufenlos gesucht werden.

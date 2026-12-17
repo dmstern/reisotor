@@ -1,16 +1,23 @@
 import { computed, getCurrentInstance, onUnmounted, ref, watch, type Ref } from 'vue';
-import type { SpotVeganStatus } from '../api/types';
+import type { SpotVeganStatus, SpotWheelchairStatus } from '../api/types';
 import { classifyLocationInput, type PlaceLinkProvider } from '../utils/locationInputClassifier';
 import { createCapturedError, useErrorNotifier, type CapturedError } from './useErrorNotifier';
 
 export type PlaceVeganFilter = 'all' | 'yes' | 'only';
+export type PlaceWheelchairFilter = 'all' | 'limited' | 'yes';
 
 const HTTP_STATUS_UNAUTHORIZED = 401;
 const HTTP_STATUS_SERVICE_UNAVAILABLE = 503;
 const VEGAN_KEYWORD_REGEX = /\b(?:vegane[rnms]?|vegan|plant-based|plantbased)\b/i;
+const WHEELCHAIR_KEYWORD_REGEX =
+  /\b(?:barrierefrei\w*|barrierearm\w*|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|stufenlos\w*|wheelchair[- ]?accessible|wheelchair[- ]?friendly|step[- ]?free)\b/i;
 
 export function detectVeganQueryKeyword(query: string): boolean {
   return VEGAN_KEYWORD_REGEX.test(query.trim());
+}
+
+export function detectWheelchairQueryKeyword(query: string): boolean {
+  return WHEELCHAIR_KEYWORD_REGEX.test(query.trim());
 }
 
 export interface PlaceSearchResult {
@@ -26,6 +33,7 @@ export interface PlaceSearchResult {
   countryCode?: string;
   postcode?: string;
   vegan?: SpotVeganStatus;
+  wheelchair?: SpotWheelchairStatus;
 }
 
 export interface UsePlaceSearchOptions {
@@ -62,6 +70,15 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   const isVeganSearchActive = computed(
     () => isVeganFilterActive.value || isKeywordVeganActive.value
   );
+  const wheelchairFilter = ref<PlaceWheelchairFilter>('all');
+  const isWheelchairFilterActive = computed(() => wheelchairFilter.value !== 'all');
+  const isKeywordWheelchairActive = computed(() => detectWheelchairQueryKeyword(inputText.value));
+  const isWheelchairSearchActive = computed(
+    () => isWheelchairFilterActive.value || isKeywordWheelchairActive.value
+  );
+  const isAnyAttributeFilterActive = computed(
+    () => isVeganFilterActive.value || isWheelchairFilterActive.value
+  );
 
   const { notifyError, openErrorFeedback } = useErrorNotifier();
 
@@ -89,6 +106,47 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     }
 
     return null;
+  }
+
+  function resolveWheelchairQueryParam(trimmedQuery: string): string | null {
+    if (wheelchairFilter.value === 'yes') {
+      return 'yes';
+    }
+
+    if (wheelchairFilter.value === 'limited') {
+      return 'limited';
+    }
+
+    if (detectWheelchairQueryKeyword(trimmedQuery)) {
+      return 'true';
+    }
+
+    return null;
+  }
+
+  function buildPlaceSearchUrl(trimmedQuery: string, offset?: number): string {
+    const bias = options.proximityBias?.value ?? options.center?.value;
+    const veganParam = resolveVeganQueryParam(trimmedQuery);
+    const wheelchairParam = resolveWheelchairQueryParam(trimmedQuery);
+    let url = `/api/places/search?q=${encodeURIComponent(trimmedQuery)}&limit=10`;
+
+    if (offset !== undefined) {
+      url += `&offset=${offset}`;
+    }
+
+    if (veganParam) {
+      url += `&vegan=${veganParam}`;
+    }
+
+    if (wheelchairParam) {
+      url += `&wheelchair=${wheelchairParam}`;
+    }
+
+    if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
+      url += `&lat=${bias.lat}&lng=${bias.lng}`;
+    }
+
+    return url;
   }
 
   function clearBlurCloseTimer() {
@@ -175,12 +233,12 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
     if (
       classification.type === 'empty' &&
-      !(isVeganFilterActive.value && hasValidProximityBias())
+      !(isAnyAttributeFilterActive.value && hasValidProximityBias())
     ) {
       isSearching.value = false;
       isLoadingMore.value = false;
       hasMore.value = false;
-      isOpen.value = isVeganFilterActive.value;
+      isOpen.value = isAnyAttributeFilterActive.value;
       results.value = [];
       activeIndex.value = -1;
       hasSearched.value = false;
@@ -237,14 +295,14 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
       return;
     }
 
-    // Free-text search query (or empty vegan proximity search)
+    // Free-text search query (or empty attribute proximity search)
     const trimmed = classification.type === 'query' ? classification.query.trim() : '';
 
-    if (trimmed.length < 2 && !(isVeganFilterActive.value && hasValidProximityBias())) {
+    if (trimmed.length < 2 && !(isAnyAttributeFilterActive.value && hasValidProximityBias())) {
       isSearching.value = false;
       isLoadingMore.value = false;
       hasMore.value = false;
-      isOpen.value = isVeganFilterActive.value;
+      isOpen.value = isAnyAttributeFilterActive.value;
       results.value = [];
       activeIndex.value = -1;
       hasSearched.value = false;
@@ -255,24 +313,14 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     hasMore.value = false;
     activeIndex.value = -1;
 
-    if (isVeganFilterActive.value) {
+    if (isAnyAttributeFilterActive.value) {
       isOpen.value = true;
     }
 
     const requestId = latestSearchRequestId;
 
     const runSearch = async () => {
-      const bias = options.proximityBias?.value ?? options.center?.value;
-      const veganParam = resolveVeganQueryParam(trimmed);
-      let url = `/api/places/search?q=${encodeURIComponent(trimmed)}&limit=10`;
-
-      if (veganParam) {
-        url += `&vegan=${veganParam}`;
-      }
-
-      if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
-        url += `&lat=${bias.lat}&lng=${bias.lng}`;
-      }
+      const url = buildPlaceSearchUrl(trimmed);
 
       try {
         const controller = new AbortController();
@@ -363,16 +411,18 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     }
 
     const classification = classifyLocationInput(inputText.value);
-    const canSearchEmptyVegan =
-      classification.type === 'empty' && isVeganFilterActive.value && hasValidProximityBias();
+    const canSearchEmptyAttribute =
+      classification.type === 'empty' &&
+      isAnyAttributeFilterActive.value &&
+      hasValidProximityBias();
 
-    if (classification.type !== 'query' && !canSearchEmptyVegan) {
+    if (classification.type !== 'query' && !canSearchEmptyAttribute) {
       return;
     }
 
     const trimmed = classification.type === 'query' ? classification.query.trim() : '';
 
-    if (trimmed.length < 2 && !canSearchEmptyVegan) {
+    if (trimmed.length < 2 && !canSearchEmptyAttribute) {
       return;
     }
 
@@ -380,18 +430,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     const requestId = latestSearchRequestId;
 
     try {
-      const bias = options.proximityBias?.value ?? options.center?.value;
-      const offset = results.value.length;
-      const veganParam = resolveVeganQueryParam(trimmed);
-      let url = `/api/places/search?q=${encodeURIComponent(trimmed)}&limit=10&offset=${offset}`;
-
-      if (veganParam) {
-        url += `&vegan=${veganParam}`;
-      }
-
-      if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
-        url += `&lat=${bias.lat}&lng=${bias.lng}`;
-      }
+      const url = buildPlaceSearchUrl(trimmed, results.value.length);
 
       const res = await fetch(url);
 
@@ -479,16 +518,16 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     searchError.value = null;
     hasSearched.value = false;
     veganFilter.value = 'all';
+    wheelchairFilter.value = 'all';
     cancelDebounceAndInFlight();
     inputText.value = '';
   }
 
-  function setVeganFilter(next: PlaceVeganFilter) {
-    veganFilter.value = next;
+  function applyAttributeFilterChange() {
     clearBlurCloseTimer();
     const trimmed = inputText.value.trim();
 
-    if (next !== 'all') {
+    if (isAnyAttributeFilterActive.value) {
       isOpen.value = true;
 
       if (trimmed.length >= 2 || hasValidProximityBias()) {
@@ -524,6 +563,16 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     hasSearched.value = false;
   }
 
+  function setVeganFilter(next: PlaceVeganFilter) {
+    veganFilter.value = next;
+    applyAttributeFilterChange();
+  }
+
+  function setWheelchairFilter(next: PlaceWheelchairFilter) {
+    wheelchairFilter.value = next;
+    applyAttributeFilterChange();
+  }
+
   function openDropdown() {
     clearBlurCloseTimer();
     isOpen.value = true;
@@ -531,7 +580,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
     if (
       results.value.length === 0 &&
-      (trimmed.length >= 2 || (isVeganFilterActive.value && hasValidProximityBias()))
+      (trimmed.length >= 2 || (isAnyAttributeFilterActive.value && hasValidProximityBias()))
     ) {
       handleInput(inputText.value, true);
     }
@@ -609,8 +658,8 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
 
     if (
       ((results.value.length > 0 || searchError.value !== null) &&
-        (inputText.value.trim().length >= 2 || isVeganFilterActive.value)) ||
-      isVeganFilterActive.value
+        (inputText.value.trim().length >= 2 || isAnyAttributeFilterActive.value)) ||
+      isAnyAttributeFilterActive.value
     ) {
       isOpen.value = true;
     }
@@ -646,6 +695,10 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     isVeganFilterActive,
     isKeywordVeganActive,
     isVeganSearchActive,
+    wheelchairFilter,
+    isWheelchairFilterActive,
+    isKeywordWheelchairActive,
+    isWheelchairSearchActive,
     handleInput,
     loadMore,
     selectPlace,
@@ -654,6 +707,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     closeDropdown,
     openDropdown,
     setVeganFilter,
+    setWheelchairFilter,
     reportSearchError,
     onKeydown,
     onBlur,

@@ -5,6 +5,7 @@ export const DEFAULT_SPOT_PLACEHOLDER_PHRASES = [
   'Adresse eingeben...',
   'Google Maps- oder Apple Maps-Link einfügen...',
   'HappyCow-Link einfügen...',
+  'Wheelmap-Link einfügen...',
   'Booking.com-Link einfügen...',
   'Airbnb-Link einfügen...',
   'Trivago-Link einfügen...',

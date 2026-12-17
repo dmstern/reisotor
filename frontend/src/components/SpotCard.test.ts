@@ -271,4 +271,26 @@ describe('SpotCard', () => {
     });
     expect(veganOptionsListHtml).toContain('Vegane Optionen');
   });
+
+  it('renders SpotWheelchairBadge in both card and list layouts when spot.wheelchair is set', async () => {
+    const accessibleCardHtml = await mountComponent({
+      spot: { ...mockSpot, wheelchair: 'yes' },
+      likeCount: 0,
+      liked: false,
+      comments: [],
+      layout: 'cards',
+    });
+    expect(accessibleCardHtml).toContain('spot-wheelchair-badge');
+    expect(accessibleCardHtml).toContain('Barrierefrei');
+
+    const limitedListHtml = await mountComponent({
+      spot: { ...mockSpot, wheelchair: 'limited' },
+      likeCount: 0,
+      liked: false,
+      comments: [],
+      layout: 'list',
+    });
+    expect(limitedListHtml).toContain('spot-wheelchair-badge');
+    expect(limitedListHtml).toContain('Teilweise barrierefrei');
+  });
 });

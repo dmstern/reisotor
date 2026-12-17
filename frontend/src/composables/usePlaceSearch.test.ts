@@ -2,7 +2,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import { usePlaceSearch, type PlaceSearchResult } from './usePlaceSearch';
+import {
+  detectWheelchairQueryKeyword,
+  usePlaceSearch,
+  type PlaceSearchResult,
+} from './usePlaceSearch';
 import { useErrorNotifier } from './useErrorNotifier';
 
 describe('usePlaceSearch', () => {
@@ -540,5 +544,64 @@ describe('usePlaceSearch', () => {
 
     search.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
     expect(search.activeIndex.value).toBe(1);
+  });
+
+  it('detects wheelchair keywords and supports combined vegan + wheelchair filters with proximity search', async () => {
+    expect(detectWheelchairQueryKeyword('barrierefreies Café Berlin')).toBe(true);
+    expect(detectWheelchairQueryKeyword('rollstuhlgerecht Museum')).toBe(true);
+    expect(detectWheelchairQueryKeyword('stufenlos Eingang')).toBe(true);
+    expect(detectWheelchairQueryKeyword('wheelchair-accessible')).toBe(true);
+    expect(detectWheelchairQueryKeyword('Café Berlin')).toBe(false);
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      json: async () => [
+        {
+          id: 'osm:20',
+          name: 'Barrierefreies Bistro',
+          formatted_address: 'Allee 5, Berlin',
+          lat: 52.52,
+          lng: 13.4,
+          vegan: 'only',
+          wheelchair: 'yes',
+        },
+      ],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const proximityBias = ref<{ lat: number; lng: number } | null>({ lat: 52.52, lng: 13.4 });
+    const search = usePlaceSearch({ proximityBias });
+
+    search.setWheelchairFilter('limited');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.isOpen.value).toBe(true);
+    expect(search.isWheelchairSearchActive.value).toBe(true);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=&limit=10&wheelchair=limited&lat=52.52&lng=13.4',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+
+    search.setVeganFilter('only');
+    search.setWheelchairFilter('yes');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=&limit=10&vegan=only&wheelchair=yes&lat=52.52&lng=13.4',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+
+    // Clearing vegan keeps dropdown open and re-searches with wheelchair filter still active
+    search.setVeganFilter('all');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.isOpen.value).toBe(true);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/places/search?q=&limit=10&wheelchair=yes&lat=52.52&lng=13.4',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+
+    search.resetSearch();
+    expect(search.wheelchairFilter.value).toBe('all');
+    expect(search.isWheelchairSearchActive.value).toBe(false);
+    expect(search.isOpen.value).toBe(false);
   });
 });

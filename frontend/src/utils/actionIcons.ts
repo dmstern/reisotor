@@ -156,6 +156,8 @@ import {
   IconLayoutList,
   IconLeaf,
   IconLeafFilled,
+  IconAccessible,
+  IconAccessibleFilled,
 } from '@tabler/icons-vue';
 import type { IconDef } from './icon';
 
@@ -293,7 +295,8 @@ export type ActionIconKey =
   | 'dragHandle'
   | 'viewCards'
   | 'viewList'
-  | 'vegan';
+  | 'vegan'
+  | 'wheelchair';
 
 export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
   edit: { id: 'pencil', emoji: '✏️', outline: IconPencil, filled: IconPencilFilled },
@@ -637,5 +640,11 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
     emoji: '🌱',
     outline: IconLeaf,
     filled: IconLeafFilled,
+  },
+  wheelchair: {
+    id: 'accessible',
+    emoji: '♿',
+    outline: IconAccessible,
+    filled: IconAccessibleFilled,
   },
 };
