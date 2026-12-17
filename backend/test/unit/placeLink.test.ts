@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanHappyCowTitle,
+  cleanWheelmapTitle,
   detectPlaceLinkProvider,
   extractHappyCowMetadataFromHtml,
   fetchExternalPlacePreview,
   isExternalPlaceLinkUrl,
   isHappyCowUrl,
+  isWheelmapUrl,
   parseHappyCowReviewSlug,
+  parseWheelmapNodeUrl,
 } from '../../src/utils/placeLink.js';
 import * as placesModule from '../../src/utils/places.js';
 
@@ -474,6 +477,190 @@ describe('placeLink', () => {
       await expect(
         fetchExternalPlacePreview('http://127.0.0.1/reviews/vielsinn-wismar-341900')
       ).resolves.toBeNull();
+    });
+  });
+
+  describe('Wheelmap provider (#977)', () => {
+    it('detects Wheelmap URLs and parses positive (node) and negative (way) IDs', () => {
+      expect(isWheelmapUrl('https://wheelmap.org/nodes/123456')).toBe(true);
+      expect(isWheelmapUrl('https://www.wheelmap.org/de/nodes/-987654')).toBe(true);
+      expect(isWheelmapUrl('https://notwheelmap.org/nodes/123')).toBe(false);
+      expect(isExternalPlaceLinkUrl('https://wheelmap.org/nodes/123456')).toBe(true);
+      expect(detectPlaceLinkProvider('https://wheelmap.org/nodes/123456')?.id).toBe('wheelmap');
+
+      expect(parseWheelmapNodeUrl('https://wheelmap.org/nodes/123456')).toEqual({
+        osmType: 'N',
+        osmId: '123456',
+        rawNodeId: '123456',
+      });
+      expect(parseWheelmapNodeUrl('https://www.wheelmap.org/de/nodes/-987654/')).toEqual({
+        osmType: 'W',
+        osmId: '987654',
+        rawNodeId: '-987654',
+      });
+      expect(parseWheelmapNodeUrl('https://wheelmap.org/en-us/nodes/0')).toBeNull();
+      expect(parseWheelmapNodeUrl('https://wheelmap.org/search?q=berlin')).toBeNull();
+
+      expect(cleanWheelmapTitle('Café Barrierefrei | Wheelmap.org')).toEqual({
+        name: 'Café Barrierefrei',
+        cityHint: null,
+      });
+      expect(cleanWheelmapTitle('Wheelmap')).toEqual({
+        name: '',
+        cityHint: null,
+      });
+    });
+
+    it('resolves Wheelmap node URL via Nominatim lookup with wheelchair_accessible and vegan tags', async () => {
+      const fetchMock = vi.fn((input: string | URL) => {
+        const urlStr = String(input);
+
+        if (urlStr.includes('nominatim.openstreetmap.org/lookup')) {
+          expect(urlStr).toContain('osm_ids=N123456');
+          expect(urlStr).toContain('extratags=1');
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve([
+                {
+                  lat: '52.5208',
+                  lon: '13.4094',
+                  category: 'amenity',
+                  type: 'cafe',
+                  name: 'Café Zugänglich',
+                  display_name: 'Café Zugänglich, Torstraße 5, 10119 Berlin, Deutschland',
+                  address: {
+                    road: 'Torstraße',
+                    house_number: '5',
+                    postcode: '10119',
+                    city: 'Berlin',
+                    country: 'Deutschland',
+                  },
+                  extratags: {
+                    wheelchair: 'yes',
+                    'diet:vegan': 'only',
+                    phone: '+49 30 555123',
+                  },
+                },
+              ]),
+          });
+        }
+
+        return Promise.reject(new Error(`Unexpected fetch: ${urlStr}`));
+      });
+
+      vi.stubGlobal('fetch', fetchMock);
+
+      const preview = await fetchExternalPlacePreview(
+        'https://wheelmap.org/de/nodes/123456?utm_source=share'
+      );
+
+      expect(preview).toMatchObject({
+        provider: 'wheelmap',
+        providerLabel: 'Wheelmap',
+        name: 'Café Zugänglich',
+        category: 'Café',
+        address: 'Torstraße 5, 10119 Berlin, Deutschland',
+        city: 'Berlin',
+        lat: 52.5208,
+        lng: 13.4094,
+        contact: '+49 30 555123',
+        sourceUrl: 'https://wheelmap.org/de/nodes/123456',
+        attributes: ['wheelchair_accessible', 'vegan'],
+      });
+    });
+
+    it('falls back to Overpass for negative Wheelmap way IDs and maps wheelchair=limited', async () => {
+      const fetchMock = vi.fn((input: string | URL) => {
+        const urlStr = String(input);
+
+        if (urlStr.includes('nominatim.openstreetmap.org/lookup')) {
+          expect(urlStr).toContain('osm_ids=W987654');
+          return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+        }
+
+        if (urlStr.includes('overpass-api.de')) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                elements: [
+                  {
+                    type: 'way',
+                    id: 987654,
+                    center: { lat: 48.2082, lon: 16.3738 },
+                    tags: {
+                      name: 'Museum Altstadt',
+                      tourism: 'museum',
+                      wheelchair: 'limited',
+                      'addr:street': 'Ringstraße',
+                      'addr:housenumber': '1',
+                      'addr:city': 'Wien',
+                    },
+                  },
+                ],
+              }),
+          });
+        }
+
+        return Promise.resolve({ ok: false, status: 404, text: () => Promise.resolve('') });
+      });
+
+      vi.stubGlobal('fetch', fetchMock);
+
+      const preview = await fetchExternalPlacePreview('https://www.wheelmap.org/de/nodes/-987654');
+
+      expect(preview).toMatchObject({
+        provider: 'wheelmap',
+        providerLabel: 'Wheelmap',
+        name: 'Museum Altstadt',
+        category: 'Museum',
+        city: 'Wien',
+        lat: 48.2082,
+        lng: 16.3738,
+        attributes: ['wheelchair_limited'],
+      });
+    });
+
+    it('falls back to Wheelmap HTML metadata when OSM lookups return nothing', async () => {
+      const mockHtml = `
+        <html>
+          <head>
+            <title>Bistro Rampe | Wheelmap.org</title>
+            <meta property="og:description" content="Teilweise barrierefrei in Hamburg." />
+            <meta property="place:location:latitude" content="53.5511" />
+            <meta property="place:location:longitude" content="9.9937" />
+          </head>
+        </html>
+      `;
+
+      const fetchMock = vi.fn((input: string | URL) => {
+        const urlStr = String(input);
+
+        if (urlStr.includes('nominatim') || urlStr.includes('overpass')) {
+          return Promise.resolve({ ok: false, status: 503 });
+        }
+
+        return Promise.resolve({
+          status: 200,
+          url: 'https://wheelmap.org/nodes/77777',
+          headers: new Headers(),
+          text: () => Promise.resolve(mockHtml),
+        });
+      });
+
+      vi.stubGlobal('fetch', fetchMock);
+
+      const preview = await fetchExternalPlacePreview('https://wheelmap.org/nodes/77777');
+
+      expect(preview).toMatchObject({
+        provider: 'wheelmap',
+        providerLabel: 'Wheelmap',
+        name: 'Bistro Rampe',
+        lat: 53.5511,
+        lng: 9.9937,
+        attributes: ['wheelchair_limited'],
+      });
     });
   });
 });

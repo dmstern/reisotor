@@ -1,13 +1,22 @@
 import { getEffectiveSetting } from '../instanceSettings.js';
 import {
-  detectVeganIntent,
   resetOverpassCooldown,
-  searchVeganPlaces,
+  searchOsmTaggedPlaces,
   type SpotVeganStatus,
+  type SpotWheelchairStatus,
   type VeganFilterMode,
-} from './veganPlaces.js';
+  type WheelchairFilterMode,
+} from './osmTaggedPlaces.js';
+import { detectVeganIntent } from './veganPlaces.js';
+import { detectWheelchairIntent } from './wheelchairPlaces.js';
 
-export { resetOverpassCooldown, type SpotVeganStatus, type VeganFilterMode };
+export {
+  resetOverpassCooldown,
+  type SpotVeganStatus,
+  type SpotWheelchairStatus,
+  type VeganFilterMode,
+  type WheelchairFilterMode,
+};
 
 export interface PhotonFeatureProperties {
   osm_type?: string;
@@ -57,6 +66,7 @@ export interface PlaceSearchResult {
   countryCode?: string;
   postcode?: string;
   vegan?: SpotVeganStatus;
+  wheelchair?: SpotWheelchairStatus;
 }
 
 export interface SearchPlacesOptions {
@@ -67,6 +77,7 @@ export interface SearchPlacesOptions {
   offset?: number;
   lang?: string;
   vegan?: boolean | VeganFilterMode;
+  wheelchair?: boolean | WheelchairFilterMode;
   onPhotonFallback?: (reason: string) => void;
 }
 
@@ -356,6 +367,7 @@ export interface BuildCacheKeyOptions {
   limit?: number;
   lang?: string;
   vegan?: boolean | VeganFilterMode;
+  wheelchair?: boolean | WheelchairFilterMode;
 }
 
 const PHOTON_TIMEOUT_MS = 5000;
@@ -405,20 +417,24 @@ export function resetPhotonCooldown(): void {
 
 export function buildCacheKey(query: string, options?: BuildCacheKeyOptions): string {
   const COORD_KEY_PRECISION = 3;
-  const { lat, lng, limit = 5, lang = 'de', vegan } = options ?? {};
+  const { lat, lng, limit = 5, lang = 'de', vegan, wheelchair } = options ?? {};
   const latStr = lat != null && Number.isFinite(lat) ? lat.toFixed(COORD_KEY_PRECISION) : '';
   const lngStr = lng != null && Number.isFinite(lng) ? lng.toFixed(COORD_KEY_PRECISION) : '';
-  const baseKey = `${query.trim().toLowerCase()}|${latStr}|${lngStr}|${limit}|${lang}`;
+  let key = `${query.trim().toLowerCase()}|${latStr}|${lngStr}|${limit}|${lang}`;
 
   if (vegan === 'only') {
-    return `${baseKey}|vegan:only`;
+    key += '|vegan:only';
+  } else if (vegan === 'yes' || vegan === true) {
+    key += '|vegan:yes';
   }
 
-  if (vegan === 'yes' || vegan === true) {
-    return `${baseKey}|vegan:yes`;
+  if (wheelchair === 'limited') {
+    key += '|wheelchair:limited';
+  } else if (wheelchair === 'yes' || wheelchair === true) {
+    key += '|wheelchair:yes';
   }
 
-  return baseKey;
+  return key;
 }
 
 export function getCachedPlaces(key: string): PlaceSearchResult[] | null {
@@ -1508,6 +1524,9 @@ export async function searchPlacesWithMeta(
       : 0;
 
   const veganIntent = detectVeganIntent(rawQ);
+  const wheelchairIntent = detectWheelchairIntent(veganIntent.queryWithoutVegan);
+  const cleanedTaggedQuery = wheelchairIntent.queryWithoutWheelchair;
+
   let effectiveVeganMode: VeganFilterMode | undefined;
 
   if (options.vegan === 'only') {
@@ -1518,29 +1537,41 @@ export async function searchPlacesWithMeta(
     effectiveVeganMode = veganIntent.impliedMode ?? 'yes';
   }
 
-  if (effectiveVeganMode) {
-    const veganCacheKey = buildCacheKey(`${veganIntent.queryWithoutVegan}|off:${offset}`, {
+  let effectiveWheelchairMode: WheelchairFilterMode | undefined;
+
+  if (options.wheelchair === 'limited') {
+    effectiveWheelchairMode = 'limited';
+  } else if (options.wheelchair === 'yes') {
+    effectiveWheelchairMode = 'yes';
+  } else if (options.wheelchair === true || wheelchairIntent.hasWheelchairKeyword) {
+    effectiveWheelchairMode = wheelchairIntent.impliedMode ?? 'yes';
+  }
+
+  if (effectiveVeganMode || effectiveWheelchairMode) {
+    const taggedCacheKey = buildCacheKey(`${cleanedTaggedQuery}|off:${offset}`, {
       lat,
       lng,
       limit,
       lang,
       vegan: effectiveVeganMode,
+      wheelchair: effectiveWheelchairMode,
     });
-    const cachedVegan = getCachedPlaces(veganCacheKey);
+    const cachedTagged = getCachedPlaces(taggedCacheKey);
 
-    if (cachedVegan) {
-      return { results: cachedVegan };
+    if (cachedTagged) {
+      return { results: cachedTagged };
     }
 
-    const veganOutcome = await searchVeganPlaces({
+    const taggedOutcome = await searchOsmTaggedPlaces({
       rawQuery: rawQ,
-      queryWithoutVegan: veganIntent.queryWithoutVegan,
+      cleanedQuery: cleanedTaggedQuery,
       lat,
       lng,
       limit,
       offset,
       lang,
-      mode: effectiveVeganMode,
+      vegan: effectiveVeganMode,
+      wheelchair: effectiveWheelchairMode,
       geocodeSearch: (geoOpts) =>
         searchStandardPlacesWithMeta({
           ...geoOpts,
@@ -1548,11 +1579,11 @@ export async function searchPlacesWithMeta(
         }),
     });
 
-    if (!veganOutcome.error && !veganOutcome.degraded) {
-      setCachedPlaces(veganCacheKey, veganOutcome.results);
+    if (!taggedOutcome.error && !taggedOutcome.degraded) {
+      setCachedPlaces(taggedCacheKey, taggedOutcome.results);
     }
 
-    return veganOutcome;
+    return taggedOutcome;
   }
 
   return searchStandardPlacesWithMeta(options);

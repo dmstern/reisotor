@@ -290,5 +290,33 @@ describe('locationInputClassifier', () => {
         providerLabel: 'HappyCow',
       });
     });
+
+    it('classifies Wheelmap links as place_link across locales, subdomains and schemeless inputs (#977)', () => {
+      const nodeUrl = 'https://wheelmap.org/nodes/123456';
+      expect(classifyLocationInput(nodeUrl)).toEqual({
+        type: 'place_link',
+        url: nodeUrl,
+        provider: 'wheelmap',
+        providerLabel: 'Wheelmap',
+      });
+
+      const wayUrl = 'https://www.wheelmap.org/de/nodes/-987654';
+      expect(classifyLocationInput(wayUrl)).toEqual({
+        type: 'place_link',
+        url: wayUrl,
+        provider: 'wheelmap',
+        providerLabel: 'Wheelmap',
+      });
+
+      expect(classifyLocationInput('wheelmap.org/nodes/123456')).toEqual({
+        type: 'place_link',
+        url: 'https://wheelmap.org/nodes/123456',
+        provider: 'wheelmap',
+        providerLabel: 'Wheelmap',
+      });
+
+      expect(isPlaceLink('https://wheelmap.org/nodes/123456')).toBe(true);
+      expect(isPlaceLink('https://notwheelmap.org/nodes/123456')).toBe(false);
+    });
   });
 });

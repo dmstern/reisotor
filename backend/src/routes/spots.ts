@@ -62,6 +62,7 @@ interface SpotBody {
   paid_by_user_id?: number | null;
   link?: string | null;
   vegan?: 'only' | 'yes' | null;
+  wheelchair?: 'yes' | 'limited' | null;
   dates?: SpotDateInput[];
   diary_ids?: number[];
   done?: boolean | number;
@@ -77,6 +78,7 @@ interface SpotRow {
   budget_expense_id: number | null;
   link?: string | null;
   vegan?: string | null;
+  wheelchair?: string | null;
 }
 
 function normalizeSpotVegan(value: unknown): 'only' | 'yes' | null {
@@ -87,20 +89,39 @@ function normalizeSpotVegan(value: unknown): 'only' | 'yes' | null {
   return null;
 }
 
-function deriveVeganFromAttributes(attributes?: PlaceAttribute[]): 'only' | 'yes' | null {
-  if (!attributes || attributes.length === 0) {
-    return null;
-  }
-
-  if (attributes.includes('vegan')) {
-    return 'only';
-  }
-
-  if (attributes.includes('veg_options') || attributes.includes('vegetarian')) {
-    return 'yes';
+function normalizeSpotWheelchair(value: unknown): 'yes' | 'limited' | null {
+  if (value === 'yes' || value === 'limited') {
+    return value;
   }
 
   return null;
+}
+
+function deriveSpotAttributesFromPreview(attributes?: PlaceAttribute[]): {
+  vegan: 'only' | 'yes' | null;
+  wheelchair: 'yes' | 'limited' | null;
+} {
+  if (!attributes || attributes.length === 0) {
+    return { vegan: null, wheelchair: null };
+  }
+
+  let vegan: 'only' | 'yes' | null = null;
+
+  if (attributes.includes('vegan')) {
+    vegan = 'only';
+  } else if (attributes.includes('veg_options') || attributes.includes('vegetarian')) {
+    vegan = 'yes';
+  }
+
+  let wheelchair: 'yes' | 'limited' | null = null;
+
+  if (attributes.includes('wheelchair_accessible')) {
+    wheelchair = 'yes';
+  } else if (attributes.includes('wheelchair_limited')) {
+    wheelchair = 'limited';
+  }
+
+  return { vegan, wheelchair };
 }
 
 interface CommentBody {
@@ -211,7 +232,7 @@ const selectSpotsByTripStmt = db.prepare(
 );
 const selectSpotByIdStmt = db.prepare('SELECT * FROM spots WHERE id = ?');
 const selectSpotForUpdateStmt = db.prepare(
-  'SELECT id, trip_id, lat, lng, maps_link, budget_expense_id, link, vegan FROM spots WHERE id = ?'
+  'SELECT id, trip_id, lat, lng, maps_link, budget_expense_id, link, vegan, wheelchair FROM spots WHERE id = ?'
 );
 const selectSpotTripIdStmt = db.prepare('SELECT id, trip_id FROM spots WHERE id = ?');
 const selectSpotForDeleteStmt = db.prepare(
@@ -590,6 +611,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       }
     }
 
+    const derivedAttributes = deriveSpotAttributesFromPreview(previewAttributes);
+
     return {
       name: previewName,
       imageUrl: previewImage,
@@ -609,7 +632,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       sourceUrl: previewSourceUrl,
       provider: previewProvider,
       attributes: previewAttributes,
-      vegan: deriveVeganFromAttributes(previewAttributes),
+      vegan: derivedAttributes.vegan,
+      wheelchair: derivedAttributes.wheelchair,
     };
   });
 
@@ -676,13 +700,26 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       processedNote = isHtml ? sanitizeHtml(note) : note;
     }
 
-    let spotVegan: 'only' | 'yes' | null = null;
+    let spotVegan: 'only' | 'yes' | null =
+      body.vegan !== undefined ? normalizeSpotVegan(body.vegan) : null;
+    let spotWheelchair: 'yes' | 'limited' | null =
+      body.wheelchair !== undefined ? normalizeSpotWheelchair(body.wheelchair) : null;
 
-    if (body.vegan !== undefined) {
-      spotVegan = normalizeSpotVegan(body.vegan);
-    } else if (maps_link && isExternalPlaceLinkUrl(maps_link)) {
+    if (
+      (body.vegan === undefined || body.wheelchair === undefined) &&
+      maps_link &&
+      isExternalPlaceLinkUrl(maps_link)
+    ) {
       const placePreview = resolvedExternalPreview ?? (await fetchExternalPlacePreview(maps_link));
-      spotVegan = deriveVeganFromAttributes(placePreview?.attributes);
+      const derived = deriveSpotAttributesFromPreview(placePreview?.attributes);
+
+      if (body.vegan === undefined) {
+        spotVegan = derived.vegan;
+      }
+
+      if (body.wheelchair === undefined) {
+        spotWheelchair = derived.wheelchair;
+      }
     }
 
     const result = db
@@ -690,9 +727,9 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         `INSERT INTO spots (
            trip_id, title, image_url, category, note, note_format, maps_link, lat, lng, created_by, is_home,
            address, start_date, end_date, checkin, checkout, contact, amount, paid_by_user_id, budget_expense_id,
-           link, vegan
+           link, vegan, wheelchair
          )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         trip_id,
@@ -716,7 +753,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         body.paid_by_user_id ?? null,
         budgetExpenseId,
         spotLink,
-        spotVegan
+        spotVegan,
+        spotWheelchair
       );
     const createdSpotId = result.lastInsertRowid as number;
 
@@ -836,24 +874,40 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       processedNote = isHtml ? sanitizeHtml(note) : note;
     }
 
-    let spotVegan: 'only' | 'yes' | null = normalizeSpotVegan(existing.vegan);
+    let spotVegan: 'only' | 'yes' | null =
+      body.vegan !== undefined
+        ? normalizeSpotVegan(body.vegan)
+        : normalizeSpotVegan(existing.vegan);
+    let spotWheelchair: 'yes' | 'limited' | null =
+      body.wheelchair !== undefined
+        ? normalizeSpotWheelchair(body.wheelchair)
+        : normalizeSpotWheelchair(existing.wheelchair);
 
-    if (body.vegan !== undefined) {
-      spotVegan = normalizeSpotVegan(body.vegan);
-    } else if (
-      !spotVegan &&
+    const shouldDeriveVegan = body.vegan === undefined && !spotVegan;
+    const shouldDeriveWheelchair = body.wheelchair === undefined && !spotWheelchair;
+
+    if (
+      (shouldDeriveVegan || shouldDeriveWheelchair) &&
       maps_link &&
       maps_link !== existing.maps_link &&
       isExternalPlaceLinkUrl(maps_link)
     ) {
       const placePreview = resolvedExternalPreview ?? (await fetchExternalPlacePreview(maps_link));
-      spotVegan = deriveVeganFromAttributes(placePreview?.attributes);
+      const derived = deriveSpotAttributesFromPreview(placePreview?.attributes);
+
+      if (shouldDeriveVegan) {
+        spotVegan = derived.vegan;
+      }
+
+      if (shouldDeriveWheelchair) {
+        spotWheelchair = derived.wheelchair;
+      }
     }
 
     db.prepare(
       `UPDATE spots SET title = ?, image_url = ?, category = ?, note = ?, note_format = ?, maps_link = ?, lat = ?, lng = ?, is_home = ?,
          address = ?, start_date = ?, end_date = ?, checkin = ?, checkout = ?, contact = ?, amount = ?,
-         paid_by_user_id = ?, budget_expense_id = ?, link = ?, vegan = ?
+         paid_by_user_id = ?, budget_expense_id = ?, link = ?, vegan = ?, wheelchair = ?
        WHERE id = ?`
     ).run(
       title,
@@ -876,6 +930,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       budgetExpenseId,
       spotLink,
       spotVegan,
+      spotWheelchair,
       req.params.id
     );
 

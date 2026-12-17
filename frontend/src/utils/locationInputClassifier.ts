@@ -1,7 +1,7 @@
 import { parseLatLngFromMapsLink, type LatLng } from './googleMaps';
 
-/** Unterstützte Ortsportal-Provider (in #977 z. B. um 'wheelmap' erweiterbar). */
-export type PlaceLinkProvider = 'happycow';
+/** Unterstützte Ortsportal-Provider (#974 HappyCow, #977 Wheelmap). */
+export type PlaceLinkProvider = 'happycow' | 'wheelmap';
 
 export type LocationInputType = 'empty' | 'maps_link' | 'booking_link' | 'place_link' | 'query';
 
@@ -65,6 +65,11 @@ const PLACE_LINK_PROVIDERS: PlaceLinkProviderDef[] = [
     id: 'happycow',
     label: 'HappyCow',
     hostRegex: /(?:^|\.)happycow\.net$/i,
+  },
+  {
+    id: 'wheelmap',
+    label: 'Wheelmap',
+    hostRegex: /(?:^|\.)wheelmap\.org$/i,
   },
 ];
 
