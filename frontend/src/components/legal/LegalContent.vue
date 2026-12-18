@@ -725,7 +725,8 @@ const isFeedbackActive = computed(() =>
                 als Fallback abgefragt.
               </template>
               <template v-if="services.overpassEnabled !== false">
-                Bei einer expliziten Suche nach Orten mit veganem Angebot wird ergänzend die
+                Bei einer expliziten Suche nach Orten mit veganem Angebot oder Barrierefreiheit wird
+                ergänzend die
                 <template v-if="services.isCustomOverpass">
                   eigene Overpass-Instanz (<code>{{ services.overpassUrl }}</code
                   >)
@@ -734,8 +735,8 @@ const isFeedbackActive = computed(() =>
                   <em>OpenStreetMap Overpass API</em> (<code>overpass-api.de</code>, bei Überlastung
                   Fallback auf <code>overpass.openstreetmap.fr</code>)
                 </template>
-                rein serverseitig nach passenden OpenStreetMap-Merkmalen (<code>diet:vegan</code>)
-                abgefragt, ohne dass deine Browser-IP übermittelt wird.
+                rein serverseitig nach passenden OpenStreetMap-Merkmalen (<code>diet:vegan</code>,
+                <code>wheelchair</code>) abgefragt, ohne dass deine Browser-IP übermittelt wird.
               </template>
             </li>
             <li>
@@ -832,8 +833,8 @@ const isFeedbackActive = computed(() =>
             Reisotor sendet im regulären Betrieb <strong>keinerlei Daten</strong> an kommerzielle
             Karten- oder Buchungsdienste. Ausschließlich dann, wenn du selbst gezielt einen Link
             eingibst oder einfügst (z. B. Google Maps, Apple Maps, OpenStreetMap, Booking.com,
-            Airbnb, Trivago, Fewo-direkt, Hotels.com, HappyCow etc.), ruft unser Server die
-            entsprechende öffentliche Webseite ab, um Koordinaten, Unterkunftsnamen, Reisedaten,
+            Airbnb, Trivago, Fewo-direkt, Hotels.com, HappyCow, Wheelmap etc.), ruft unser Server
+            die entsprechende öffentliche Webseite ab, um Koordinaten, Unterkunftsnamen, Reisedaten,
             Preise und Vorschaubilder für dich auszulesen:
           </p>
           <ul>

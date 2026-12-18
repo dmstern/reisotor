@@ -2,7 +2,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import { deriveVeganFromPreview, useSpotForm } from './useSpotForm';
+import {
+  deriveAttributesFromPreview,
+  deriveVeganFromPreview,
+  deriveWheelchairFromPreview,
+  useSpotForm,
+} from './useSpotForm';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -596,5 +601,129 @@ describe('useSpotForm - openSpotForm', () => {
     resetEditSpotLocation();
     expect(editSpotForm.value.vegan).toBe('yes');
     expect(isEditSpotVeganModified.value).toBe(false);
+  });
+
+  it('populates wheelchair from place selection and Wheelmap preview attributes and resets stale auto-populated state', async () => {
+    expect(deriveWheelchairFromPreview({ wheelchair: 'yes' })).toBe('yes');
+    expect(deriveWheelchairFromPreview({ attributes: ['wheelchair_accessible'] })).toBe('yes');
+    expect(deriveWheelchairFromPreview({ attributes: ['wheelchair_limited'] })).toBe('limited');
+    expect(deriveWheelchairFromPreview({ attributes: [] })).toBeNull();
+    expect(
+      deriveAttributesFromPreview({
+        attributes: ['vegan', 'wheelchair_limited'],
+      })
+    ).toEqual({ vegan: 'only', wheelchair: 'limited' });
+
+    const { api } = await import('../api/client');
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url.includes('wheelmap.org')) {
+        return {
+          name: 'Barrierefreies Museum',
+          imageUrl: null,
+          address: 'Museumsweg 1, Berlin',
+          category: 'Museum',
+          sourceUrl: 'https://wheelmap.org/nodes/12345',
+          attributes: ['wheelchair_accessible'],
+          wheelchair: 'yes',
+        };
+      }
+
+      return { name: null, imageUrl: null };
+    });
+
+    vi.mocked(api.post).mockResolvedValueOnce({
+      id: 202,
+      trip_id: 1,
+      title: 'Barrierefreies Museum',
+      category: 'Museum',
+      lat: null,
+      lng: null,
+      wheelchair: 'yes',
+    });
+
+    const {
+      spotForm,
+      editSpotForm,
+      openSpotForm,
+      onSpotLocationSelect,
+      onSpotMapsLinkUpdate,
+      addSpot,
+      startEditSpot,
+      resetEditSpotLocation,
+      isEditSpotWheelchairModified,
+    } = useSpotForm({
+      tripId: 1,
+      users: ref([]),
+      spotScheduledDates: ref(new Map()),
+    });
+
+    openSpotForm();
+    onSpotLocationSelect({
+      name: 'Stufenloses Café',
+      formatted_address: 'Allee 1',
+      lat: 52.52,
+      lng: 13.4,
+      category: 'Café',
+      wheelchair: 'limited',
+    });
+    expect(spotForm.value.wheelchair).toBe('limited');
+
+    // Switching to a place without wheelchair resets auto-populated wheelchair back to null
+    onSpotLocationSelect({
+      name: 'Alter Turm',
+      formatted_address: 'Markt 2',
+      lat: 52.53,
+      lng: 13.41,
+      category: 'Sehenswürdigkeit',
+    });
+    expect(spotForm.value.wheelchair).toBeNull();
+
+    // Wheelmap preview link populates wheelchair from preview
+    onSpotMapsLinkUpdate('https://wheelmap.org/nodes/12345');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(spotForm.value.wheelchair).toBe('yes');
+
+    await addSpot();
+    expect(api.post).toHaveBeenCalledWith(
+      '/spots',
+      expect.objectContaining({
+        wheelchair: 'yes',
+      })
+    );
+
+    startEditSpot({
+      id: 203,
+      trip_id: 1,
+      title: 'Test',
+      category: 'Museum',
+      is_home: 0,
+      image_url: null,
+      note: null,
+      note_format: 'text',
+      maps_link: null,
+      lat: null,
+      lng: null,
+      created_by: 1,
+      address: null,
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: null,
+      paid_by_user_id: null,
+      budget_expense_id: null,
+      done: 0,
+      wheelchair: 'limited',
+    });
+    expect(editSpotForm.value.wheelchair).toBe('limited');
+    expect(isEditSpotWheelchairModified.value).toBe(false);
+
+    editSpotForm.value.wheelchair = 'yes';
+    expect(isEditSpotWheelchairModified.value).toBe(true);
+
+    resetEditSpotLocation();
+    expect(editSpotForm.value.wheelchair).toBe('limited');
+    expect(isEditSpotWheelchairModified.value).toBe(false);
   });
 });

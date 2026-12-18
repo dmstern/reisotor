@@ -136,6 +136,7 @@ const {
   isEditSpotPaidByModified,
   isEditSpotLinkModified,
   isEditSpotVeganModified,
+  isEditSpotWheelchairModified,
 } = spotFormComposable;
 
 const isAccommodation = computed(() => activeSpotForm.value.category === 'Unterkunft');
@@ -213,8 +214,18 @@ const SPOT_VEGAN_OPTIONS = [
   { value: 'only', label: 'Rein vegan', icon: ACTION_ICONS.vegan },
 ];
 
+const SPOT_WHEELCHAIR_OPTIONS = [
+  { value: '', label: 'Keine Angabe' },
+  { value: 'limited', label: 'Teilweise barrierefrei', icon: ACTION_ICONS.wheelchair },
+  { value: 'yes', label: 'Barrierefrei', icon: ACTION_ICONS.wheelchair },
+];
+
 function onVeganChange(val: string) {
   activeSpotForm.value.vegan = val === 'only' || val === 'yes' ? val : null;
+}
+
+function onWheelchairChange(val: string) {
+  activeSpotForm.value.wheelchair = val === 'yes' || val === 'limited' ? val : null;
 }
 
 function onRegionModeChange(mode: string) {
@@ -587,6 +598,25 @@ function handleOpenScheduledDate(date: string) {
           :options="SPOT_VEGAN_OPTIONS"
           :modified="modified"
           @update:model-value="onVeganChange"
+        />
+      </FormField>
+
+      <FormField
+        :icon="ACTION_ICONS.wheelchair"
+        label="Barrierefreiheit"
+        :modified="isEditSpotWheelchairModified"
+        v-slot="{ modified }"
+      >
+        <SegmentedToggle
+          id="spotWheelchairToggle"
+          size="sm"
+          auto-width
+          role="group"
+          aria-label="Barrierefreiheit"
+          :model-value="activeSpotForm.wheelchair ?? ''"
+          :options="SPOT_WHEELCHAIR_OPTIONS"
+          :modified="modified"
+          @update:model-value="onWheelchairChange"
         />
       </FormField>
 

@@ -693,4 +693,48 @@ describe('useExcursionsFilter', () => {
     filter.searchQuery.value = 'vegane optionen';
     expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([2]);
   });
+
+  it('findet Spots anhand ihres Barrierefreiheits-Status über die Textsuche (barrierefrei, rollstuhlgerecht, stufenlos, teilweise)', () => {
+    const spotsStore = useSpotsStore();
+    spotsStore.spots = [
+      createMockSpot({
+        id: 1,
+        trip_id: 1,
+        title: 'Museum Nord',
+        category: 'Museum',
+        wheelchair: 'yes',
+      }),
+      createMockSpot({
+        id: 2,
+        trip_id: 1,
+        title: 'Café Süd',
+        category: 'Café',
+        wheelchair: 'limited',
+      }),
+      createMockSpot({
+        id: 3,
+        trip_id: 1,
+        title: 'Aussichtsturm',
+        category: 'Sehenswürdigkeit',
+        wheelchair: null,
+      }),
+    ];
+
+    const filter = useExcursionsFilter({
+      route: mockRoute,
+      router: mockRouter,
+    });
+
+    filter.searchQuery.value = 'barrierefrei';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1, 2]);
+
+    filter.searchQuery.value = 'stufenlos';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1]);
+
+    filter.searchQuery.value = 'teilweise barrierefrei';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([2]);
+
+    filter.searchQuery.value = 'rollstuhlgerecht';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1, 2]);
+  });
 });

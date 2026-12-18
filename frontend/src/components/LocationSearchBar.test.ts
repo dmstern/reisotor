@@ -369,4 +369,73 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
 
     cleanUp();
   });
+
+  it('renders wheelchair trigger, 3-way SegmentedToggle, SpotWheelchairBadge and compact mode when both filters are active', async () => {
+    let emittedWheelchair: string | null = null;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        showVeganFilter: true,
+        veganFilter: 'yes',
+        showWheelchairFilter: true,
+        wheelchairFilter: 'all',
+        isOpen: true,
+        results: [
+          {
+            id: 'osm:99',
+            name: 'Barrierefreies Café',
+            formatted_address: 'Hauptstraße 1, Berlin',
+            lat: 52.52,
+            lng: 13.405,
+            category: 'Café',
+            wheelchair: 'yes',
+          },
+        ],
+      },
+      {
+        'onUpdate:wheelchairFilter': (val: string) => {
+          emittedWheelchair = val;
+        },
+      }
+    );
+
+    const trigger = container.querySelector(
+      '[data-testid="location-wheelchair-trigger"]'
+    ) as HTMLButtonElement | null;
+    expect(trigger).not.toBeNull();
+    expect(container.querySelector('[data-testid="spot-wheelchair-badge"]')).not.toBeNull();
+    expect(container.textContent).toContain('Barrierefrei');
+
+    const segmented = container.querySelector('[data-testid="location-wheelchair-segmented"]');
+    expect(segmented).not.toBeNull();
+
+    const strictBtn = Array.from(segmented!.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('Barrierefrei')
+    ) as HTMLButtonElement | undefined;
+    expect(strictBtn).toBeDefined();
+    strictBtn!.click();
+    await nextTick();
+    expect(emittedWheelchair).toBe('yes');
+
+    trigger!.click();
+    await nextTick();
+    expect(emittedWheelchair).toBe('limited');
+
+    cleanUp();
+
+    const combined = mountLocationSearchBar({
+      ...defaultProps,
+      showVeganFilter: true,
+      veganFilter: 'yes',
+      showWheelchairFilter: true,
+      wheelchairFilter: 'yes',
+      isOpen: true,
+      results: [],
+    });
+    expect(
+      combined.container.querySelector('.search-right-actions.is-compact-triggers')
+    ).not.toBeNull();
+    expect(combined.container.textContent).toContain('Vegan- & Barrierefrei-Filter aktiv');
+    combined.cleanUp();
+  });
 });

@@ -1,6 +1,6 @@
 import { ref, computed, watch, nextTick, type Ref } from 'vue';
 import { api } from '../api/client';
-import type { Spot, SpotVeganStatus, User } from '../api/types';
+import type { Spot, SpotVeganStatus, SpotWheelchairStatus, User } from '../api/types';
 import { useSpotsStore } from '../stores/spots';
 import { useTripStore } from '../stores/trip';
 import { useAuthStore } from '../stores/auth';
@@ -48,6 +48,7 @@ export interface SpotFormData {
   scheduledDate?: string;
   diary_ids: number[];
   vegan: SpotVeganStatus | null;
+  wheelchair: SpotWheelchairStatus | null;
 }
 
 export const SPOT_SIDE_OPTIONS = [
@@ -89,6 +90,7 @@ export function emptySpotForm(): SpotFormData {
     scheduledDate: '',
     diary_ids: [] as number[],
     vegan: null,
+    wheelchair: null,
   };
 }
 
@@ -191,6 +193,42 @@ export function deriveVeganFromPreview(preview: {
   }
 
   return null;
+}
+
+export function deriveWheelchairFromPreview(preview: {
+  wheelchair?: SpotWheelchairStatus | null;
+  attributes?: string[];
+}): SpotWheelchairStatus | null {
+  if (preview.wheelchair === 'yes' || preview.wheelchair === 'limited') {
+    return preview.wheelchair;
+  }
+
+  const attributes = preview.attributes;
+
+  if (!attributes || attributes.length === 0) {
+    return null;
+  }
+
+  if (attributes.includes('wheelchair_accessible')) {
+    return 'yes';
+  }
+
+  if (attributes.includes('wheelchair_limited')) {
+    return 'limited';
+  }
+
+  return null;
+}
+
+export function deriveAttributesFromPreview(preview: {
+  vegan?: SpotVeganStatus | null;
+  wheelchair?: SpotWheelchairStatus | null;
+  attributes?: string[];
+}): { vegan: SpotVeganStatus | null; wheelchair: SpotWheelchairStatus | null } {
+  return {
+    vegan: deriveVeganFromPreview(preview),
+    wheelchair: deriveWheelchairFromPreview(preview),
+  };
 }
 
 export interface UseSpotFormOptions {
@@ -388,6 +426,14 @@ export function useSpotForm(options: UseSpotFormOptions) {
     return (editSpotForm.value.vegan ?? null) !== (editingSpot.value.vegan ?? null);
   });
 
+  const isEditSpotWheelchairModified = computed(() => {
+    if (!editingSpot.value) {
+      return false;
+    }
+
+    return (editSpotForm.value.wheelchair ?? null) !== (editingSpot.value.wheelchair ?? null);
+  });
+
   const isEditSpotDirty = computed(
     () => editSpotDraft.isDirty.value || isEditSpotLocationModified.value
   );
@@ -425,7 +471,17 @@ export function useSpotForm(options: UseSpotFormOptions) {
   });
 
   let pendingInitialTourTitle: string | null = null;
-  let autoPopulatedVegan: SpotVeganStatus | null = null;
+  let autoPopulatedAttributes: {
+    vegan: SpotVeganStatus | null;
+    wheelchair: SpotWheelchairStatus | null;
+  } = {
+    vegan: null,
+    wheelchair: null,
+  };
+
+  function resetAutoPopulatedAttributes() {
+    autoPopulatedAttributes = { vegan: null, wheelchair: null };
+  }
 
   watch(newSpotDraft.restored, (restored) => {
     if (
@@ -444,7 +500,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
   function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
     spotTitleTouched.value = false;
-    autoPopulatedVegan = null;
+    resetAutoPopulatedAttributes();
     pendingInitialTourTitle = initialTourTitle ?? null;
     const category = initialCategory ?? '';
     spotForm.value.category = category;
@@ -480,6 +536,10 @@ export function useSpotForm(options: UseSpotFormOptions) {
     spotForm.value.vegan =
       spotForm.value.vegan === 'only' || spotForm.value.vegan === 'yes'
         ? spotForm.value.vegan
+        : null;
+    spotForm.value.wheelchair =
+      spotForm.value.wheelchair === 'yes' || spotForm.value.wheelchair === 'limited'
+        ? spotForm.value.wheelchair
         : null;
 
     showSpotScheduleSection.value =
@@ -880,6 +940,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
         provider?: string | null;
         attributes?: string[];
         vegan?: SpotVeganStatus | null;
+        wheelchair?: SpotWheelchairStatus | null;
       }>(`/spots/preview?${params.toString()}`);
 
       if (reqId !== previewRequestId) {
@@ -942,11 +1003,16 @@ export function useSpotForm(options: UseSpotFormOptions) {
         form.value.contact = preview.contact;
       }
 
-      const previewVegan = deriveVeganFromPreview(preview);
+      const previewAttributes = deriveAttributesFromPreview(preview);
 
-      if (previewVegan && (!form.value.vegan || isExternalLink)) {
-        form.value.vegan = previewVegan;
-        autoPopulatedVegan = previewVegan;
+      if (previewAttributes.vegan && (!form.value.vegan || isExternalLink)) {
+        form.value.vegan = previewAttributes.vegan;
+        autoPopulatedAttributes.vegan = previewAttributes.vegan;
+      }
+
+      if (previewAttributes.wheelchair && (!form.value.wheelchair || isExternalLink)) {
+        form.value.wheelchair = previewAttributes.wheelchair;
+        autoPopulatedAttributes.wheelchair = previewAttributes.wheelchair;
       }
 
       if (preview.lat != null && preview.lng != null) {
@@ -1076,12 +1142,13 @@ export function useSpotForm(options: UseSpotFormOptions) {
       dates: datesPayload,
       diary_ids: Array.isArray(formData.diary_ids) ? formData.diary_ids : [],
       vegan: formData.vegan ?? null,
+      wheelchair: formData.wheelchair ?? null,
     };
   }
 
   function closeSpotForm() {
     pendingInitialTourTitle = null;
-    autoPopulatedVegan = null;
+    resetAutoPopulatedAttributes();
     previewRequestId++;
     lastPreviewFetchKey = '';
     isFetchingSpotPreview.value = false;
@@ -1104,6 +1171,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
   function discardNewSpotDraft() {
     pendingInitialTourTitle = null;
+    resetAutoPopulatedAttributes();
     previewRequestId++;
     lastPreviewFetchKey = '';
     isFetchingSpotPreview.value = false;
@@ -1236,10 +1304,24 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
     if (place.vegan) {
       activeSpotForm.value.vegan = place.vegan;
-      autoPopulatedVegan = place.vegan;
-    } else if (autoPopulatedVegan !== null && activeSpotForm.value.vegan === autoPopulatedVegan) {
+      autoPopulatedAttributes.vegan = place.vegan;
+    } else if (
+      autoPopulatedAttributes.vegan !== null &&
+      activeSpotForm.value.vegan === autoPopulatedAttributes.vegan
+    ) {
       activeSpotForm.value.vegan = editingSpot.value?.vegan ?? null;
-      autoPopulatedVegan = null;
+      autoPopulatedAttributes.vegan = null;
+    }
+
+    if (place.wheelchair) {
+      activeSpotForm.value.wheelchair = place.wheelchair;
+      autoPopulatedAttributes.wheelchair = place.wheelchair;
+    } else if (
+      autoPopulatedAttributes.wheelchair !== null &&
+      activeSpotForm.value.wheelchair === autoPopulatedAttributes.wheelchair
+    ) {
+      activeSpotForm.value.wheelchair = editingSpot.value?.wheelchair ?? null;
+      autoPopulatedAttributes.wheelchair = null;
     }
 
     lastPreviewFetchKey = '';
@@ -1286,7 +1368,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
     }
 
     const original = editingSpot.value;
-    autoPopulatedVegan = null;
+    resetAutoPopulatedAttributes();
     const pin =
       original.lat != null && original.lng != null
         ? { lat: original.lat, lng: original.lng }
@@ -1298,12 +1380,13 @@ export function useSpotForm(options: UseSpotFormOptions) {
     activeSpotForm.value.maps_link = original.maps_link ?? '';
     activeSpotForm.value.category = original.category ?? '';
     activeSpotForm.value.vegan = original.vegan ?? null;
+    activeSpotForm.value.wheelchair = original.wheelchair ?? null;
     editSpotLocationError.value = false;
     spotLocationPickerRef.value?.reset();
   }
 
   function startEditSpot(spot: Spot) {
-    autoPopulatedVegan = null;
+    resetAutoPopulatedAttributes();
     previewRequestId++;
     lastPreviewFetchKey = '';
     isFetchingSpotPreview.value = false;
@@ -1350,6 +1433,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
         .filter((entry) => !entry.is_draft && (entry.spot_ids ?? []).includes(latestSpot.id))
         .map((entry) => entry.id),
       vegan: latestSpot.vegan ?? null,
+      wheelchair: latestSpot.wheelchair ?? null,
     };
     const pin =
       latestSpot.lat != null && latestSpot.lng != null
@@ -1389,7 +1473,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
   }
 
   function closeEditSpotForm() {
-    autoPopulatedVegan = null;
+    resetAutoPopulatedAttributes();
     previewRequestId++;
     lastPreviewFetchKey = '';
     isFetchingSpotPreview.value = false;
@@ -1533,5 +1617,6 @@ export function useSpotForm(options: UseSpotFormOptions) {
     isEditSpotPaidByModified,
     isEditSpotLinkModified,
     isEditSpotVeganModified,
+    isEditSpotWheelchairModified,
   };
 }

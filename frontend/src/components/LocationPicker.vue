@@ -488,12 +488,15 @@ const {
   hasSearched,
   veganFilter,
   isVeganSearchActive,
+  wheelchairFilter,
+  isWheelchairSearchActive,
   handleInput,
   loadMore,
   selectPlace,
   closeDropdown,
   openDropdown,
   setVeganFilter,
+  setWheelchairFilter,
   reportSearchError,
   onKeydown,
   onFocus,
@@ -587,8 +590,12 @@ defineExpose({
         :show-vegan-filter="context === 'spot'"
         :vegan-filter="veganFilter"
         :is-vegan-active="isVeganSearchActive"
+        :show-wheelchair-filter="context === 'spot'"
+        :wheelchair-filter="wheelchairFilter"
+        :is-wheelchair-active="isWheelchairSearchActive"
         @update:model-value="handleInput"
         @update:vegan-filter="setVeganFilter"
+        @update:wheelchair-filter="setWheelchairFilter"
         @open-dropdown="openDropdown"
         @select="selectPlace"
         @close="closeDropdown"

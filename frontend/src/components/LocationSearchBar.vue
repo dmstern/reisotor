@@ -10,7 +10,12 @@ import InfoPopover from './primitives/InfoPopover.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
 import CategoryChip from './CategoryChip.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
-import type { PlaceSearchResult, PlaceVeganFilter } from '../composables/usePlaceSearch';
+import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
+import type {
+  PlaceSearchResult,
+  PlaceVeganFilter,
+  PlaceWheelchairFilter,
+} from '../composables/usePlaceSearch';
 import type { CapturedError } from '../composables/useErrorNotifier';
 import { useAnimatedPlaceholder } from '../composables/useAnimatedPlaceholder';
 
@@ -30,11 +35,15 @@ const props = defineProps<{
   showVeganFilter?: boolean;
   veganFilter?: PlaceVeganFilter;
   isVeganActive?: boolean;
+  showWheelchairFilter?: boolean;
+  wheelchairFilter?: PlaceWheelchairFilter;
+  isWheelchairActive?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
   (e: 'update:veganFilter', value: PlaceVeganFilter): void;
+  (e: 'update:wheelchairFilter', value: PlaceWheelchairFilter): void;
   (e: 'openDropdown'): void;
   (e: 'select', place: PlaceSearchResult): void;
   (e: 'keydown', event: KeyboardEvent): void;
@@ -52,11 +61,32 @@ const VEGAN_FILTER_OPTIONS = [
   { value: 'only', label: 'Rein vegan', icon: ACTION_ICONS.vegan },
 ];
 
+const WHEELCHAIR_FILTER_OPTIONS = [
+  { value: 'all', label: 'Alle' },
+  { value: 'limited', label: 'Teilweise', icon: ACTION_ICONS.wheelchair },
+  { value: 'yes', label: 'Barrierefrei', icon: ACTION_ICONS.wheelchair },
+];
+
 const rootRef = ref<HTMLElement | null>(null);
 const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
 const isFocused = ref(false);
 
 const currentVeganFilter = computed<PlaceVeganFilter>(() => props.veganFilter ?? 'all');
+const currentWheelchairFilter = computed<PlaceWheelchairFilter>(
+  () => props.wheelchairFilter ?? 'all'
+);
+const hasActiveVeganFilter = computed(() =>
+  Boolean(props.showVeganFilter && currentVeganFilter.value !== 'all')
+);
+const hasActiveWheelchairFilter = computed(() =>
+  Boolean(props.showWheelchairFilter && currentWheelchairFilter.value !== 'all')
+);
+const hasAnyFilterHeader = computed(() =>
+  Boolean(props.showVeganFilter || props.showWheelchairFilter)
+);
+const areBothAttributeFiltersActive = computed(
+  () => hasActiveVeganFilter.value && hasActiveWheelchairFilter.value
+);
 
 const isDropdownVisible = computed(() => {
   if (!props.isOpen) {
@@ -67,35 +97,117 @@ const isDropdownVisible = computed(() => {
     return true;
   }
 
-  if (props.showVeganFilter && currentVeganFilter.value !== 'all') {
+  if (hasActiveVeganFilter.value || hasActiveWheelchairFilter.value) {
     return true;
   }
 
   return !props.isSearching && (Boolean(props.searchError) || props.modelValue.trim().length >= 2);
 });
 
-const veganTriggerLabel = computed(() => {
-  if (currentVeganFilter.value === 'only') {
-    return 'Rein vegan';
+const attributeTriggers = computed(() => {
+  const triggers: {
+    key: 'vegan' | 'wheelchair';
+    testId: string;
+    icon: typeof ACTION_ICONS.vegan;
+    title: string;
+    label: string;
+    ariaLabel: string;
+    isActive: boolean;
+    isStrict: boolean;
+    isKeywordActive: boolean;
+  }[] = [];
+
+  if (props.showVeganFilter) {
+    let label = '';
+    let ariaLabel = 'Vegan-Filter aktivieren';
+
+    if (currentVeganFilter.value === 'only') {
+      label = 'Rein vegan';
+      ariaLabel = 'Rein vegan – Vegan-Filter zurücksetzen oder anpassen';
+    } else if (currentVeganFilter.value === 'yes') {
+      label = 'Optionen';
+      ariaLabel = 'Optionen – Vegan-Filter zurücksetzen oder anpassen';
+    }
+
+    triggers.push({
+      key: 'vegan',
+      testId: 'location-vegan-trigger',
+      icon: ACTION_ICONS.vegan,
+      title: 'Nach veganem Angebot filtern',
+      label,
+      ariaLabel,
+      isActive: currentVeganFilter.value !== 'all',
+      isStrict: currentVeganFilter.value === 'only',
+      isKeywordActive: currentVeganFilter.value === 'all' && Boolean(props.isVeganActive),
+    });
   }
 
-  if (currentVeganFilter.value === 'yes') {
-    return 'Optionen';
+  if (props.showWheelchairFilter) {
+    let label = '';
+    let ariaLabel = 'Barrierefrei-Filter aktivieren';
+
+    if (currentWheelchairFilter.value === 'yes') {
+      label = 'Barrierefrei';
+      ariaLabel = 'Barrierefrei – Barrierefrei-Filter zurücksetzen oder anpassen';
+    } else if (currentWheelchairFilter.value === 'limited') {
+      label = 'Teilweise';
+      ariaLabel = 'Teilweise – Barrierefrei-Filter zurücksetzen oder anpassen';
+    }
+
+    triggers.push({
+      key: 'wheelchair',
+      testId: 'location-wheelchair-trigger',
+      icon: ACTION_ICONS.wheelchair,
+      title: 'Nach Barrierefreiheit filtern',
+      label,
+      ariaLabel,
+      isActive: currentWheelchairFilter.value !== 'all',
+      isStrict: currentWheelchairFilter.value === 'yes',
+      isKeywordActive: currentWheelchairFilter.value === 'all' && Boolean(props.isWheelchairActive),
+    });
   }
 
-  return '';
+  return triggers;
 });
 
-const veganTriggerAriaLabel = computed(() => {
+const activeFilterEmptyState = computed(() => {
+  if (hasActiveVeganFilter.value && hasActiveWheelchairFilter.value) {
+    return {
+      icon: ACTION_ICONS.filter,
+      title: 'Vegan- & Barrierefrei-Filter aktiv',
+      desc: 'Gib einen Ort oder Suchbegriff ein (z. B. „Café Berlin“), um passende vegane und barrierefreie Orte zu finden.',
+    };
+  }
+
+  if (hasActiveWheelchairFilter.value) {
+    return {
+      icon: ACTION_ICONS.wheelchair,
+      title: 'Barrierefrei-Filter aktiv',
+      desc: 'Gib einen Ort oder Suchbegriff ein (z. B. „Café Berlin“), um passende barrierefreie Orte zu finden.',
+    };
+  }
+
+  return {
+    icon: ACTION_ICONS.vegan,
+    title: 'Vegan-Filter aktiv',
+    desc: 'Gib einen Ort oder Suchbegriff ein (z. B. „Restaurant Berlin“), um passende vegane Orte zu finden.',
+  };
+});
+
+const noResultsHint = computed(() => {
+  if (currentVeganFilter.value === 'only' && currentWheelchairFilter.value === 'yes') {
+    return 'Versuche „Vegane Optionen“ oder „Teilweise“ oder fülle die Details manuell aus.';
+  }
+
   if (currentVeganFilter.value === 'only') {
-    return 'Rein vegan – Vegan-Filter zurücksetzen oder anpassen';
+    return 'Versuche „Vegane Optionen“ oder fülle die Details manuell aus.';
   }
 
-  if (currentVeganFilter.value === 'yes') {
-    return 'Optionen – Vegan-Filter zurücksetzen oder anpassen';
+  if (currentWheelchairFilter.value === 'yes') {
+    return 'Versuche „Teilweise“ oder fülle die Details manuell aus.';
   }
 
-  return 'Vegan-Filter aktivieren';
+  return 'Du kannst die Details manuell ausfüllen oder direkt auf die Karte tippen.';
 });
 
 const phrases = computed(() => props.placeholderPhrases || []);
@@ -140,26 +252,34 @@ function onRootFocusOut(event: FocusEvent) {
   emit('blur', event);
 }
 
-function onTriggerClick() {
-  if (!isDropdownVisible.value && currentVeganFilter.value !== 'all') {
+function onAttributeTriggerClick(key: 'vegan' | 'wheelchair') {
+  if (key === 'vegan') {
+    if (!isDropdownVisible.value && currentVeganFilter.value !== 'all') {
+      emit('openDropdown');
+    } else if (currentVeganFilter.value === 'all') {
+      emit('update:veganFilter', 'yes');
+    } else {
+      emit('update:veganFilter', 'all');
+    }
+  } else if (!isDropdownVisible.value && currentWheelchairFilter.value !== 'all') {
     emit('openDropdown');
-    searchInputRef.value?.focus();
-    return;
+  } else if (currentWheelchairFilter.value === 'all') {
+    emit('update:wheelchairFilter', 'limited');
+  } else {
+    emit('update:wheelchairFilter', 'all');
   }
 
-  if (currentVeganFilter.value === 'all') {
-    emit('update:veganFilter', 'yes');
-    searchInputRef.value?.focus();
-    return;
-  }
-
-  emit('update:veganFilter', 'all');
   searchInputRef.value?.focus();
 }
 
 function onSelectVeganFilter(val: string) {
   const next: PlaceVeganFilter = val === 'only' || val === 'yes' ? val : 'all';
   emit('update:veganFilter', next);
+}
+
+function onSelectWheelchairFilter(val: string) {
+  const next: PlaceWheelchairFilter = val === 'yes' || val === 'limited' ? val : 'all';
+  emit('update:wheelchairFilter', next);
 }
 
 function onEscapeFromHeader() {
@@ -252,37 +372,42 @@ function onDropdownScroll(e: Event) {
             @focus="handleFocus"
             @blur="handleBlur"
           />
-          <div class="search-right-actions">
+          <div
+            class="search-right-actions"
+            :class="{ 'is-compact-triggers': areBothAttributeFiltersActive }"
+          >
             <div v-if="isSearching" class="input-spinner-wrap" aria-hidden="true">
               <LoadingSpinner size="sm" decorative class="input-spinner" />
             </div>
             <button
-              v-if="showVeganFilter"
+              v-for="trigger in attributeTriggers"
+              :key="trigger.key"
               type="button"
-              class="vegan-trigger-btn"
-              :class="{
-                'is-active': currentVeganFilter !== 'all',
-                'is-only': currentVeganFilter === 'only',
-                'is-keyword-active': currentVeganFilter === 'all' && Boolean(isVeganActive),
-              }"
-              :aria-label="veganTriggerAriaLabel"
+              class="attribute-trigger-btn"
+              :class="[
+                `attribute-trigger-btn--${trigger.key}`,
+                {
+                  'is-active': trigger.isActive,
+                  'is-strict': trigger.isStrict,
+                  'is-keyword-active': trigger.isKeywordActive,
+                },
+              ]"
+              :aria-label="trigger.ariaLabel"
               :aria-expanded="isDropdownVisible"
-              data-testid="location-vegan-trigger"
-              title="Nach veganem Angebot filtern"
+              :data-testid="trigger.testId"
+              :title="trigger.title"
               @mousedown.prevent
-              @click="onTriggerClick"
+              @click="onAttributeTriggerClick(trigger.key)"
               @keydown.escape.stop.prevent="emit('close')"
             >
               <AppIcon
-                :icon="ACTION_ICONS.vegan"
+                :icon="trigger.icon"
                 :size="15"
                 group="actions"
                 aria-hidden="true"
-                class="vegan-trigger-icon"
+                class="attribute-trigger-icon"
               />
-              <span v-if="veganTriggerLabel" class="vegan-trigger-label">{{
-                veganTriggerLabel
-              }}</span>
+              <span v-if="trigger.label" class="attribute-trigger-label">{{ trigger.label }}</span>
             </button>
             <InfoPopover
               title="Suchtipps, Maps- & Buchungs-Links"
@@ -307,12 +432,17 @@ function onDropdownScroll(e: Event) {
                 übernommen.
               </p>
               <p>
-                <strong>Orts-Links:</strong> Füge z. B. einen HappyCow-Link ein – Name, Adresse,
-                Kategorie und Position werden automatisch übernommen.
+                <strong>Orts-Links:</strong> Füge z. B. einen HappyCow- oder Wheelmap-Link ein –
+                Name, Adresse, Kategorie und Position werden automatisch übernommen.
               </p>
               <p v-if="showVeganFilter">
                 <strong>Vegan-Suche:</strong> Tippe auf das Blatt-Symbol oder schreibe „vegan“, um
                 gezielt zwischen „Alle“, „Vegane Optionen“ und „Rein vegan“ zu filtern.
+              </p>
+              <p v-if="showWheelchairFilter">
+                <strong>Barrierefrei-Suche:</strong> Tippe auf das Rollstuhl-Symbol oder schreibe
+                „barrierefrei“, um gezielt zwischen „Alle“, „Teilweise“ und „Barrierefrei“ zu
+                filtern.
               </p>
               <p class="popover-tip">
                 <AppIcon
@@ -336,22 +466,39 @@ function onDropdownScroll(e: Event) {
       <Transition name="dropdown-unfold">
         <div v-if="isDropdownVisible" class="location-dropdown">
           <div
-            v-if="showVeganFilter"
+            v-if="hasAnyFilterHeader"
             class="location-dropdown-header"
             data-testid="location-vegan-header"
             @mousedown.prevent
             @keydown.escape.stop.prevent="onEscapeFromHeader"
           >
-            <SegmentedToggle
-              :model-value="currentVeganFilter"
-              :options="VEGAN_FILTER_OPTIONS"
-              size="sm"
-              auto-width
-              role="group"
-              aria-label="Nach veganem Angebot filtern"
-              data-testid="location-vegan-segmented"
-              @update:model-value="onSelectVeganFilter"
-            />
+            <div v-if="showVeganFilter" class="location-filter-row location-filter-row--vegan">
+              <SegmentedToggle
+                :model-value="currentVeganFilter"
+                :options="VEGAN_FILTER_OPTIONS"
+                size="sm"
+                auto-width
+                role="group"
+                aria-label="Nach veganem Angebot filtern"
+                data-testid="location-vegan-segmented"
+                @update:model-value="onSelectVeganFilter"
+              />
+            </div>
+            <div
+              v-if="showWheelchairFilter"
+              class="location-filter-row location-filter-row--wheelchair"
+            >
+              <SegmentedToggle
+                :model-value="currentWheelchairFilter"
+                :options="WHEELCHAIR_FILTER_OPTIONS"
+                size="sm"
+                auto-width
+                role="group"
+                aria-label="Nach Barrierefreiheit filtern"
+                data-testid="location-wheelchair-segmented"
+                @update:model-value="onSelectWheelchairFilter"
+              />
+            </div>
           </div>
           <ul
             class="location-dropdown-list options"
@@ -410,12 +557,16 @@ function onDropdownScroll(e: Event) {
               role="status"
               class="location-result-empty"
             >
-              <AppIcon :icon="ACTION_ICONS.vegan" :size="16" group="actions" class="item-icon" />
+              <AppIcon
+                :icon="activeFilterEmptyState.icon"
+                :size="16"
+                group="actions"
+                class="item-icon"
+              />
               <div class="location-empty-content">
-                <span class="empty-title">Vegan-Filter aktiv</span>
+                <span class="empty-title">{{ activeFilterEmptyState.title }}</span>
                 <span class="empty-desc">
-                  Gib einen Ort oder Suchbegriff ein (z. B. „Restaurant Berlin“), um passende vegane
-                  Orte zu finden.
+                  {{ activeFilterEmptyState.desc }}
                 </span>
               </div>
             </li>
@@ -428,11 +579,7 @@ function onDropdownScroll(e: Event) {
               <div class="location-empty-content">
                 <span class="empty-title">Kein passender Ort gefunden</span>
                 <span class="empty-desc">
-                  {{
-                    currentVeganFilter === 'only'
-                      ? 'Versuche „Vegane Optionen“ oder fülle die Details manuell aus.'
-                      : 'Du kannst die Details manuell ausfüllen oder direkt auf die Karte tippen.'
-                  }}
+                  {{ noResultsHint }}
                 </span>
               </div>
             </li>
@@ -467,6 +614,11 @@ function onDropdownScroll(e: Event) {
                     v-if="place.vegan"
                     :vegan="place.vegan"
                     class="location-vegan-badge"
+                  />
+                  <SpotWheelchairBadge
+                    v-if="place.wheelchair"
+                    :wheelchair="place.wheelchair"
+                    class="location-wheelchair-badge"
                   />
                 </div>
                 <span class="location-item-address">{{
@@ -731,9 +883,16 @@ function onDropdownScroll(e: Event) {
   z-index: 3;
 }
 
-.vegan-trigger-btn {
+.attribute-trigger-btn {
   @include touch-target($expand: true);
   @include control-glass-interactive('embedded');
+  --attr-accent: var(--color-primary);
+  --attr-accent-dark: var(--color-primary-dark, var(--color-primary));
+  --attr-accent-tint: var(
+    --color-primary-tint,
+    color-mix(in srgb, var(--color-primary) 18%, var(--color-surface-glass))
+  );
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -752,26 +911,32 @@ function onDropdownScroll(e: Event) {
   white-space: nowrap;
   flex-shrink: 0;
 
+  &.attribute-trigger-btn--vegan {
+    --attr-accent: var(--color-success);
+    --attr-accent-dark: var(--color-success-dark, var(--color-success));
+    --attr-accent-tint: var(--color-success-tint);
+  }
+
   &.is-keyword-active {
-    color: var(--color-success-dark, var(--color-success));
-    border-color: color-mix(in srgb, var(--color-success) 40%, var(--color-surface-glass-border));
+    color: var(--attr-accent-dark);
+    border-color: color-mix(in srgb, var(--attr-accent) 40%, var(--color-surface-glass-border));
   }
 
   &.is-active {
     padding: 0 var(--space-2);
-    background: color-mix(in srgb, var(--color-success) 14%, var(--color-surface-glass));
-    border-color: color-mix(in srgb, var(--color-success) 32%, transparent);
-    color: var(--color-success-dark, var(--color-success));
+    background: color-mix(in srgb, var(--attr-accent) 14%, var(--color-surface-glass));
+    border-color: color-mix(in srgb, var(--attr-accent) 32%, transparent);
+    color: var(--attr-accent-dark);
 
-    &.is-only {
-      background: var(--color-success-tint);
-      border-color: color-mix(in srgb, var(--color-success) 52%, transparent);
+    &.is-strict {
+      background: var(--attr-accent-tint);
+      border-color: color-mix(in srgb, var(--attr-accent) 52%, transparent);
     }
 
     @include can-hover {
       &:hover {
-        background: color-mix(in srgb, var(--color-success) 20%, var(--color-surface-glass));
-        border-color: var(--color-success);
+        background: color-mix(in srgb, var(--attr-accent) 20%, var(--color-surface-glass));
+        border-color: var(--attr-accent);
       }
     }
   }
@@ -792,12 +957,32 @@ function onDropdownScroll(e: Event) {
   }
 }
 
-.vegan-trigger-icon {
+.attribute-trigger-icon {
   flex-shrink: 0;
 }
 
-.vegan-trigger-label {
+.attribute-trigger-label {
   line-height: var(--line-height-none);
+}
+
+.search-right-actions.is-compact-triggers {
+  .attribute-trigger-btn.is-active {
+    padding: 0 var(--space-1-5);
+  }
+
+  .attribute-trigger-label {
+    display: none;
+  }
+}
+
+@include container-down('mobile') {
+  .attribute-trigger-btn.is-active {
+    padding: 0 var(--space-1-5);
+  }
+
+  .attribute-trigger-label {
+    display: none;
+  }
 }
 
 .search-info-popover :deep(.info-popover-btn:not(.is-active)) {
@@ -839,11 +1024,18 @@ function onDropdownScroll(e: Event) {
 .location-dropdown-header {
   padding: var(--space-2);
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
   @include divider-engraved('bottom');
 }
 
-.location-dropdown-header :deep(.segmented-option.active) {
+.location-filter-row--vegan :deep(.segmented-option.active) {
   color: var(--color-success-dark, var(--color-success));
+}
+
+.location-filter-row--wheelchair :deep(.segmented-option.active) {
+  color: var(--color-primary-dark, var(--color-primary));
 }
 
 .location-dropdown-list {
@@ -908,7 +1100,8 @@ function onDropdownScroll(e: Event) {
 }
 
 .location-category-badge,
-.location-vegan-badge {
+.location-vegan-badge,
+.location-wheelchair-badge {
   flex-shrink: 0;
 }
 
