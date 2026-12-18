@@ -1,10 +1,37 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  MAX_SEARCH_LIMIT,
+  normalizeSearchBounds,
   searchPlacesWithMeta,
   reverseGeocodeWithMeta,
+  type BoundingBox,
   type VeganFilterMode,
   type WheelchairFilterMode,
 } from '../utils/places.js';
+
+const DEFAULT_ROUTE_LIMIT = 10;
+const MAX_ROUTE_OFFSET = 100;
+const BBOX_PART_COUNT = 4;
+
+function parseBoundingBoxQueryParam(raw: unknown): BoundingBox | undefined {
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+
+  const rawParts = raw.split(',').map((part) => part.trim());
+
+  if (rawParts.length !== BBOX_PART_COUNT || rawParts.some((part) => part.length === 0)) {
+    return undefined;
+  }
+
+  const parts = rawParts.map(Number);
+
+  if (parts.some((val) => !Number.isFinite(val))) {
+    return undefined;
+  }
+
+  return [parts[0], parts[1], parts[2], parts[3]];
+}
 
 function parseVeganQueryParam(raw: unknown): VeganFilterMode | undefined {
   if (raw === true) {
@@ -56,6 +83,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
       q?: string;
       lat?: string | number;
       lng?: string | number;
+      bbox?: string;
       limit?: string | number;
       offset?: string | number;
       lang?: string;
@@ -72,6 +100,7 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
             q: { type: 'string' },
             lat: { type: 'number' },
             lng: { type: 'number' },
+            bbox: { type: 'string' },
             limit: { type: 'number' },
             offset: { type: 'number' },
             lang: { type: 'string' },
@@ -88,21 +117,25 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
       const wheelchairMode = parseWheelchairQueryParam(req.query.wheelchair);
       const rawLat = req.query.lat != null ? Number(req.query.lat) : undefined;
       const rawLng = req.query.lng != null ? Number(req.query.lng) : undefined;
-      const lat = rawLat != null && Number.isFinite(rawLat) ? rawLat : undefined;
-      const lng = rawLng != null && Number.isFinite(rawLng) ? rawLng : undefined;
+      const rawBbox = parseBoundingBoxQueryParam(req.query.bbox);
+      const { bbox, lat, lng } = normalizeSearchBounds({
+        lat: rawLat,
+        lng: rawLng,
+        bbox: rawBbox,
+      });
 
       if (!query && !((veganMode || wheelchairMode) && lat !== undefined && lng !== undefined)) {
         return reply.code(400).send({ error: 'Suchbegriff erforderlich' });
       }
 
-      let limit = req.query.limit != null ? Number(req.query.limit) : 10;
+      let limit = req.query.limit != null ? Number(req.query.limit) : DEFAULT_ROUTE_LIMIT;
 
       if (!Number.isFinite(limit) || limit < 1) {
-        limit = 10;
+        limit = DEFAULT_ROUTE_LIMIT;
       }
 
-      if (limit > 10) {
-        limit = 10;
+      if (limit > MAX_SEARCH_LIMIT) {
+        limit = MAX_SEARCH_LIMIT;
       }
 
       let offset = req.query.offset != null ? Number(req.query.offset) : 0;
@@ -111,14 +144,15 @@ export const placesRoutes: FastifyPluginAsync = async (app) => {
         offset = 0;
       }
 
-      if (offset > 100) {
-        offset = 100;
+      if (offset > MAX_ROUTE_OFFSET) {
+        offset = MAX_ROUTE_OFFSET;
       }
 
       const outcome = await searchPlacesWithMeta({
         q: query,
         lat,
         lng,
+        bbox,
         limit,
         offset,
         lang: req.query.lang,

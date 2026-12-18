@@ -69,10 +69,19 @@ export interface PlaceSearchResult {
   wheelchair?: SpotWheelchairStatus;
 }
 
+export type BoundingBox = [number, number, number, number];
+
+export interface NormalizedSearchBounds {
+  bbox?: BoundingBox;
+  lat?: number;
+  lng?: number;
+}
+
 export interface SearchPlacesOptions {
   q: string;
   lat?: number;
   lng?: number;
+  bbox?: BoundingBox;
   limit?: number;
   offset?: number;
   lang?: string;
@@ -364,6 +373,7 @@ const placesCache = new Map<string, CacheEntry>();
 export interface BuildCacheKeyOptions {
   lat?: number;
   lng?: number;
+  bbox?: BoundingBox;
   limit?: number;
   lang?: string;
   vegan?: boolean | VeganFilterMode;
@@ -374,7 +384,14 @@ const PHOTON_TIMEOUT_MS = 5000;
 const PHOTON_COOLDOWN_MS = 2 * 60 * 1000;
 const NOMINATIM_TIMEOUT_MS = 4000;
 const DEFAULT_SEARCH_LIMIT = 5;
+export const MAX_SEARCH_LIMIT = 20;
 const MAX_FETCH_LIMIT = 30;
+const MAX_BBOX_SPAN_KM = 50;
+const BBOX_COORD_COUNT = 4;
+const EARTH_RADIUS_KM = 6371;
+const DEG_TO_RAD = Math.PI / 180;
+const KM_PER_DEGREE_LAT = (Math.PI * EARTH_RADIUS_KM) / 180;
+const MIN_BBOX_COS_LAT = 0.1;
 const DUPLICATE_COORD_EPSILON_DEG = 0.0005;
 const REVERSE_CACHE_KEY_PRECISION = 4;
 const HTTP_STATUS_FORBIDDEN = 403;
@@ -415,12 +432,72 @@ export function resetPhotonCooldown(): void {
   photonCooldownUrl = '';
 }
 
+export function normalizeSearchBounds(options: {
+  lat?: number;
+  lng?: number;
+  bbox?: BoundingBox;
+}): NormalizedSearchBounds {
+  let lat =
+    options.lat != null && Number.isFinite(options.lat) && Math.abs(options.lat) <= MAX_LATITUDE
+      ? options.lat
+      : undefined;
+  let lng =
+    options.lng != null && Number.isFinite(options.lng) && Math.abs(options.lng) <= MAX_LONGITUDE
+      ? options.lng
+      : undefined;
+  let bbox: BoundingBox | undefined;
+
+  if (Array.isArray(options.bbox) && options.bbox.length === BBOX_COORD_COUNT) {
+    const [south, west, north, east] = options.bbox;
+    const allFinite = options.bbox.every((coord) => Number.isFinite(coord));
+    const validOrder =
+      allFinite &&
+      south >= -MAX_LATITUDE &&
+      north <= MAX_LATITUDE &&
+      south < north &&
+      west >= -MAX_LONGITUDE &&
+      east <= MAX_LONGITUDE &&
+      west < east;
+
+    if (validOrder) {
+      const centerLat = (south + north) / 2;
+      const centerLng = (west + east) / 2;
+      const latSpanKm = (north - south) * KM_PER_DEGREE_LAT;
+      const widestAbsLat =
+        south <= 0 && north >= 0 ? 0 : Math.min(Math.abs(south), Math.abs(north));
+      const lngSpanKm =
+        (east - west) *
+        KM_PER_DEGREE_LAT *
+        Math.max(Math.cos(widestAbsLat * DEG_TO_RAD), MIN_BBOX_COS_LAT);
+
+      if (latSpanKm <= MAX_BBOX_SPAN_KM && lngSpanKm <= MAX_BBOX_SPAN_KM) {
+        bbox = [south, west, north, east];
+        lat = centerLat;
+        lng = centerLng;
+      } else if (lat === undefined || lng === undefined) {
+        lat = centerLat;
+        lng = centerLng;
+      }
+    }
+  }
+
+  return { bbox, lat, lng };
+}
+
 export function buildCacheKey(query: string, options?: BuildCacheKeyOptions): string {
   const COORD_KEY_PRECISION = 3;
-  const { lat, lng, limit = 5, lang = 'de', vegan, wheelchair } = options ?? {};
+  const { lat, lng, bbox, limit = 5, lang = 'de', vegan, wheelchair } = options ?? {};
   const latStr = lat != null && Number.isFinite(lat) ? lat.toFixed(COORD_KEY_PRECISION) : '';
   const lngStr = lng != null && Number.isFinite(lng) ? lng.toFixed(COORD_KEY_PRECISION) : '';
   let key = `${query.trim().toLowerCase()}|${latStr}|${lngStr}|${limit}|${lang}`;
+
+  if (
+    Array.isArray(bbox) &&
+    bbox.length === BBOX_COORD_COUNT &&
+    bbox.every((coord) => Number.isFinite(coord))
+  ) {
+    key += `|bbox:${bbox.map((coord) => coord.toFixed(COORD_KEY_PRECISION)).join(',')}`;
+  }
 
   if (vegan === 'only') {
     key += '|vegan:only';
@@ -1020,7 +1097,6 @@ export function parseLocationQuery(rawQ: string): ParsedLocationQuery {
 }
 
 export function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const EARTH_RADIUS_KM = 6371; // km
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const a =
@@ -1334,6 +1410,8 @@ async function fetchNominatimPlaces(
   options: {
     lat?: number;
     lng?: number;
+    bbox?: BoundingBox;
+    bounded?: boolean;
     limit?: number;
     lang?: string;
     signal?: AbortSignal;
@@ -1366,7 +1444,14 @@ async function fetchNominatimPlaces(
     url.searchParams.set('accept-language', options.lang);
   }
 
-  if (
+  if (options.bbox) {
+    const [south, west, north, east] = options.bbox;
+    url.searchParams.set('viewbox', `${west},${north},${east},${south}`);
+
+    if (options.bounded) {
+      url.searchParams.set('bounded', '1');
+    }
+  } else if (
     options.lat != null &&
     options.lng != null &&
     Number.isFinite(options.lat) &&
@@ -1492,7 +1577,14 @@ async function fetchPrimaryPhoton(primaryUrl: URL): Promise<PrimaryPhotonAttempt
 async function runNominatimSearchFallback(
   rawQ: string,
   parsed: ParsedLocationQuery,
-  options: { lat?: number; lng?: number; limit: number; lang: string }
+  options: {
+    lat?: number;
+    lng?: number;
+    bbox?: BoundingBox;
+    bounded?: boolean;
+    limit: number;
+    lang: string;
+  }
 ): Promise<NominatimSearchResponse> {
   if (parsed.category && parsed.strippedQuery) {
     const rawAttempt = await fetchNominatimPlaces(rawQ, options);
@@ -1513,11 +1605,14 @@ export async function searchPlacesWithMeta(
   const rawQ = options.q?.trim() ?? '';
   const limit =
     options.limit != null && Number.isFinite(options.limit)
-      ? Math.min(Math.max(Math.floor(options.limit), 1), 10)
+      ? Math.min(Math.max(Math.floor(options.limit), 1), MAX_SEARCH_LIMIT)
       : DEFAULT_SEARCH_LIMIT;
   const lang = options.lang?.trim() || 'de';
-  const lat = options.lat != null && Number.isFinite(options.lat) ? options.lat : undefined;
-  const lng = options.lng != null && Number.isFinite(options.lng) ? options.lng : undefined;
+  const { bbox, lat, lng } = normalizeSearchBounds({
+    lat: options.lat,
+    lng: options.lng,
+    bbox: options.bbox,
+  });
   const offset =
     options.offset != null && Number.isFinite(options.offset)
       ? Math.max(Math.floor(options.offset), 0)
@@ -1547,10 +1642,19 @@ export async function searchPlacesWithMeta(
     effectiveWheelchairMode = wheelchairIntent.impliedMode ?? 'yes';
   }
 
-  if (effectiveVeganMode || effectiveWheelchairMode) {
+  const parsed = parseLocationQuery(cleanedTaggedQuery);
+  const hasTaggedFilter = Boolean(effectiveVeganMode || effectiveWheelchairMode);
+  const hasLocationContext = Boolean(bbox || (lat !== undefined && lng !== undefined));
+  const isPureCategoryNearbySearch =
+    !hasTaggedFilter &&
+    hasLocationContext &&
+    Boolean(parsed.category && parsed.category.tags.length > 0 && !parsed.strippedQuery);
+
+  if (hasTaggedFilter || isPureCategoryNearbySearch) {
     const taggedCacheKey = buildCacheKey(`${cleanedTaggedQuery}|off:${offset}`, {
       lat,
       lng,
+      bbox,
       limit,
       lang,
       vegan: effectiveVeganMode,
@@ -1567,6 +1671,7 @@ export async function searchPlacesWithMeta(
       cleanedQuery: cleanedTaggedQuery,
       lat,
       lng,
+      bbox,
       limit,
       offset,
       lang,
@@ -1586,7 +1691,12 @@ export async function searchPlacesWithMeta(
     return taggedOutcome;
   }
 
-  return searchStandardPlacesWithMeta(options);
+  return searchStandardPlacesWithMeta({
+    ...options,
+    lat,
+    lng,
+    bbox,
+  });
 }
 
 async function searchStandardPlacesWithMeta(
@@ -1600,18 +1710,21 @@ async function searchStandardPlacesWithMeta(
 
   const limit =
     options.limit != null && Number.isFinite(options.limit)
-      ? Math.min(Math.max(Math.floor(options.limit), 1), 10)
+      ? Math.min(Math.max(Math.floor(options.limit), 1), MAX_SEARCH_LIMIT)
       : DEFAULT_SEARCH_LIMIT;
   const lang = options.lang?.trim() || 'de';
-  const lat = options.lat != null && Number.isFinite(options.lat) ? options.lat : undefined;
-  const lng = options.lng != null && Number.isFinite(options.lng) ? options.lng : undefined;
+  const { bbox, lat, lng } = normalizeSearchBounds({
+    lat: options.lat,
+    lng: options.lng,
+    bbox: options.bbox,
+  });
 
   const offset =
     options.offset != null && Number.isFinite(options.offset)
       ? Math.max(Math.floor(options.offset), 0)
       : 0;
 
-  const cacheKey = buildCacheKey(`${rawQ}|off:${offset}`, { lat, lng, limit, lang });
+  const cacheKey = buildCacheKey(`${rawQ}|off:${offset}`, { lat, lng, bbox, limit, lang });
   const cached = getCachedPlaces(cacheKey);
 
   if (cached) {
@@ -1676,11 +1789,15 @@ async function searchStandardPlacesWithMeta(
       return tagMatch && nameMatch;
     });
 
+  const shouldBoundNominatim = Boolean(bbox && parsed.category && !parsed.strippedQuery);
+
   // 2. Fallback bei Photon-Ausfall oder sekundäre Strategien (Tag-Filterung & Nominatim-Bereicherung)
   if (photonFailed) {
     const fallback = await runNominatimSearchFallback(rawQ, parsed, {
       lat,
       lng,
+      bbox,
+      bounded: shouldBoundNominatim,
       limit: fetchLimit,
       lang,
     });
@@ -1700,14 +1817,11 @@ async function searchStandardPlacesWithMeta(
 
       nominatimReason = fallback.reason ?? 'unknown';
     }
-  } else if (
-    parsed.category &&
-    parsed.strippedQuery &&
-    (!hasExactCategoryInPrimary || offset > 0)
-  ) {
+  } else if (parsed.category && (!hasExactCategoryInPrimary || offset > 0)) {
+    const photonTagQuery = parsed.strippedQuery || parsed.cleaned;
     const photonTagTask =
-      parsed.category.tags.length > 0
-        ? fetchPhotonPlaces(baseUrl, parsed.strippedQuery, {
+      parsed.category.tags.length > 0 && photonTagQuery
+        ? fetchPhotonPlaces(baseUrl, photonTagQuery, {
             lat,
             lng,
             limit: fetchLimit,
@@ -1715,10 +1829,17 @@ async function searchStandardPlacesWithMeta(
             tags: parsed.category.tags,
           })
         : Promise.resolve([]);
-    const nomRawTask = fetchNominatimPlaces(rawQ, { lat, lng, limit: fetchLimit, lang });
+    const nomRawTask = fetchNominatimPlaces(rawQ, {
+      lat,
+      lng,
+      bbox,
+      bounded: shouldBoundNominatim,
+      limit: fetchLimit,
+      lang,
+    });
     const nomStrippedTask =
-      parsed.strippedQuery !== rawQ
-        ? fetchNominatimPlaces(parsed.strippedQuery, { lat, lng, limit: fetchLimit, lang })
+      parsed.strippedQuery && parsed.strippedQuery !== rawQ
+        ? fetchNominatimPlaces(parsed.strippedQuery, { lat, lng, bbox, limit: fetchLimit, lang })
         : Promise.resolve<NominatimSearchResponse>({ ok: false, results: [] });
 
     const [photonTagRes, nomRawRes, nomStrippedRes] = await Promise.allSettled([
@@ -1749,6 +1870,7 @@ async function searchStandardPlacesWithMeta(
     const nomFallback = await fetchNominatimPlaces(parsed.cleaned, {
       lat,
       lng,
+      bbox,
       limit: fetchLimit,
       lang,
     });
