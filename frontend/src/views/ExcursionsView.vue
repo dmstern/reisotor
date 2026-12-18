@@ -3383,17 +3383,29 @@ onUnmounted(() => {
 }
 
 .cards.is-list-mode
-  > :deep(.spot-card.is-list-item:not(:last-child):not(.is-map-focused):not(:focus)) {
+  > :deep(
+    .spot-card.is-list-item:not(:last-child):not(.is-map-focused):not(:focus):not(
+        :has(.spot-card-title-btn:focus-visible)
+      )
+  ) {
   @include divider-engraved('bottom');
 }
 
 .cards.is-list-mode
-  > :deep(.spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus)) {
+  > :deep(
+    .spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus):not(
+        :has(.spot-card-title-btn:focus-visible)
+      )
+  ) {
   @include divider-engraved('both');
 }
 
 .cards.is-list-mode
-  > :deep(.spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus)) {
+  > :deep(
+    .spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus):not(
+        :has(.spot-card-title-btn:focus-visible)
+      )
+  ) {
   @include divider-engraved('top');
 }
 
@@ -3402,7 +3414,11 @@ onUnmounted(() => {
 .spots-category-tabs
   + .tour-groups-list
   .cards.is-list-mode
-  > :deep(.spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus)) {
+  > :deep(
+    .spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus):not(
+        :has(.spot-card-title-btn:focus-visible)
+      )
+  ) {
   border-top: none;
   @include divider-engraved('bottom');
 }
@@ -3410,7 +3426,11 @@ onUnmounted(() => {
 .spots-category-tabs
   + .tour-groups-list
   .cards.is-list-mode
-  > :deep(.spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus)) {
+  > :deep(
+    .spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus):not(
+        :has(.spot-card-title-btn:focus-visible)
+      )
+  ) {
   border-top: none;
   box-shadow: none;
 }

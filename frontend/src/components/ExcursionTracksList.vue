@@ -144,6 +144,7 @@ onMounted(() => {
           :ref="(el) => setRowRef(track.id, el)"
           tag="li"
           interactive
+          :button-role="false"
           :map-focused="Number(activeTrackId) === Number(track.id)"
           class="track-row"
           :class="{ active: Number(activeTrackId) === Number(track.id) }"

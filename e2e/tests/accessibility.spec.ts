@@ -118,5 +118,105 @@ test.describe('Accessibility (a11y)', () => {
       const results = await scanPageA11y(page);
       expect(results.violations, formatViolations(results.violations)).toEqual([]);
     });
+
+    test('calendar drawer tab order moves focus into drawer panel on desktop', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/');
+      await expect(page.locator('.tile-btn', { hasText: 'Kalender' })).toBeVisible();
+
+      const closeBtn = page.locator('.close-drawer-btn[aria-label*="Kalender"]');
+
+      if (await closeBtn.isVisible()) {
+        await closeBtn.click();
+      }
+
+      const drawerTab = page.locator('.drawer-tab[aria-label*="Kalender"]');
+      await expect(drawerTab).toBeVisible();
+
+      await drawerTab.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.drawer.left.open')).toBeVisible();
+
+      const focusedImmediatelyInDrawer = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('.drawer-panel'))
+      );
+      expect(focusedImmediatelyInDrawer).toBe(true);
+
+      await page.keyboard.press('Tab');
+      const activeInsideDrawerAfterTab = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('.drawer-panel'))
+      );
+      expect(activeInsideDrawerAfterTab).toBe(true);
+    });
+
+    test('calendar grid uses roving tabindex and arrow key navigation', async ({ page }) => {
+      await page.goto('/calendar');
+      const tab = page.locator('.drawer-tab[aria-label*="Kalender"]');
+
+      if ((await tab.count()) > 0 && (await tab.getAttribute('aria-expanded')) === 'false') {
+        await tab.click();
+      }
+
+      const tabbableDays = page.locator('.calendar-weeks-viewport .day[tabindex="0"]');
+      await expect(tabbableDays).toHaveCount(1);
+
+      const startDate = await tabbableDays.first().getAttribute('data-date');
+      expect(startDate).toBeTruthy();
+
+      await tabbableDays.first().focus();
+      await page.keyboard.press('ArrowRight');
+
+      const nextDate = await page.evaluate(() => document.activeElement?.getAttribute('data-date'));
+      expect(nextDate).toBeTruthy();
+      expect(nextDate).not.toBe(startDate);
+
+      await page.keyboard.press('ArrowDown');
+      const nextWeekDate = await page.evaluate(() =>
+        document.activeElement?.getAttribute('data-date')
+      );
+      expect(nextWeekDate).toBeTruthy();
+      expect(nextWeekDate).not.toBe(nextDate);
+
+      await page.keyboard.press('Enter');
+      await expect(
+        page.locator(`.calendar-weeks-viewport .day[data-date="${nextWeekDate}"]`)
+      ).toHaveClass(/active/);
+
+      await page.keyboard.press('PageDown');
+      const pagedDate = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement | null;
+
+        if (!active?.classList.contains('day') || !active.closest('.calendar-weeks-viewport')) {
+          return null;
+        }
+
+        return active.getAttribute('data-date');
+      });
+      expect(pagedDate).toBeTruthy();
+      expect(pagedDate).not.toBe(nextWeekDate);
+      await expect(
+        page
+          .locator('.calendar-weeks-viewport .calendar-weeks-page')
+          .last()
+          .locator('.day[tabindex="0"]')
+      ).toHaveCount(1);
+    });
+
+    test('spot list items are focusable and open detail on Enter', async ({ page }) => {
+      await page.goto('/trip/1/excursions');
+      const firstSpotBtn = page.locator('.spot-card .spot-card-title-btn').first();
+      await expect(firstSpotBtn).toBeVisible({ timeout: 15_000 });
+
+      await firstSpotBtn.focus();
+      const isFocused = await page.evaluate(
+        () => document.activeElement?.classList.contains('spot-card-title-btn') ?? false
+      );
+      expect(isFocused).toBe(true);
+
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.spot-detail-screen')).toBeVisible({
+        timeout: 10_000,
+      });
+    });
   });
 });

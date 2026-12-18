@@ -33,9 +33,56 @@ const emit = defineEmits<{
 
 const drawers = useDrawersStore();
 const panelEl = ref<HTMLDivElement | null>(null);
+const tabBtnEl = ref<HTMLButtonElement | null>(null);
 
-function toggle() {
-  emit('update:open', !props.open);
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+function findFirstVisibleFocusable(root: HTMLElement | null): HTMLElement | null {
+  if (!root) {
+    return null;
+  }
+
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+
+  for (const candidate of candidates) {
+    if (candidate.closest('[inert]')) {
+      continue;
+    }
+
+    const style = window.getComputedStyle(candidate);
+
+    if (style.display === 'none' || style.visibility === 'hidden') {
+      continue;
+    }
+
+    if (candidate.getClientRects().length > 0) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+async function toggle() {
+  const nextOpen = !props.open;
+  const wasTabFocused = document.activeElement === tabBtnEl.value;
+  emit('update:open', nextOpen);
+
+  if (nextOpen && wasTabFocused) {
+    await nextTick();
+    findFirstVisibleFocusable(panelEl.value)?.focus();
+  }
+}
+
+async function closeDrawer() {
+  const wasInsidePanel = Boolean(panelEl.value?.contains(document.activeElement));
+  emit('update:open', false);
+
+  if (wasInsidePanel) {
+    await nextTick();
+    tabBtnEl.value?.focus();
+  }
 }
 
 // Maximieren nur auf Desktop nutzbar (siehe .maximize-btn CSS) – Mobil verhält sich ohnehin
@@ -209,16 +256,29 @@ onBeforeUnmount(() => {
     :class="[side, { open, maximized, resizing }]"
     :style="{ '--drawer-width': `${effectiveWidth}px` }"
   >
+    <button
+      v-if="!hideTab"
+      ref="tabBtnEl"
+      type="button"
+      class="drawer-tab"
+      :aria-expanded="open"
+      :aria-label="(open ? 'Schließen: ' : 'Öffnen: ') + label"
+      :disabled="tabDisabled"
+      @click="toggle"
+    >
+      <span class="tab-icon-wrap">
+        <AppIcon class="tab-icon" :size="18" :icon="icon" group="navigation" :active="open" />
+        <UnseenDot v-if="hasUnseen" />
+      </span>
+      <span class="tab-label">{{ label }}</span>
+    </button>
     <div
-      class="drawer-backdrop"
       v-if="open"
-      role="button"
-      tabindex="0"
+      class="drawer-backdrop"
+      aria-hidden="true"
       @click="emit('update:open', false)"
-      @keydown.enter.prevent="emit('update:open', false)"
-      @keydown.space.prevent="emit('update:open', false)"
     ></div>
-    <div ref="panelEl" class="drawer-panel">
+    <div ref="panelEl" class="drawer-panel" :inert="!open">
       <div v-if="open" class="drawer-header-actions">
         <IconButton
           class="maximize-btn"
@@ -249,7 +309,7 @@ onBeforeUnmount(() => {
           :icon="ACTION_ICONS.close"
           :aria-label="'Schließen: ' + label"
           title="Schließen"
-          @click="emit('update:open', false)"
+          @click="closeDrawer"
         />
       </div>
       <div class="drawer-content"><slot /></div>
@@ -267,21 +327,6 @@ onBeforeUnmount(() => {
       :is-resizing="resizing"
       @pointerdown="onResizeStart"
     />
-    <button
-      v-if="!hideTab"
-      type="button"
-      class="drawer-tab"
-      :aria-expanded="open"
-      :aria-label="(open ? 'Schließen: ' : 'Öffnen: ') + label"
-      :disabled="tabDisabled"
-      @click="toggle"
-    >
-      <span class="tab-icon-wrap">
-        <AppIcon class="tab-icon" :size="18" :icon="icon" group="navigation" :active="open" />
-        <UnseenDot v-if="hasUnseen" />
-      </span>
-      <span class="tab-label">{{ label }}</span>
-    </button>
   </div>
 </template>
 

@@ -210,6 +210,11 @@ export default tseslint.config(
         },
       ],
       ...a11yWarnRules,
+      // Tastatur-kritische A11y-Regeln (0 Bestandsverstöße) als harte Regression-Guards
+      'vuejs-accessibility/tabindex-no-positive': 'error',
+      'vuejs-accessibility/no-autofocus': 'error',
+      'vuejs-accessibility/interactive-supports-focus': 'error',
+      'vuejs-accessibility/click-events-have-key-events': 'error',
       'vuejs-accessibility/label-has-for': [
         'warn',
         {
