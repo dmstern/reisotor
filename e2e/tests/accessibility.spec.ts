@@ -181,6 +181,25 @@ test.describe('Accessibility (a11y)', () => {
       await expect(
         page.locator(`.calendar-weeks-viewport .day[data-date="${nextWeekDate}"]`)
       ).toHaveClass(/active/);
+
+      await page.keyboard.press('PageDown');
+      const pagedDate = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement | null;
+
+        if (!active?.classList.contains('day') || !active.closest('.calendar-weeks-viewport')) {
+          return null;
+        }
+
+        return active.getAttribute('data-date');
+      });
+      expect(pagedDate).toBeTruthy();
+      expect(pagedDate).not.toBe(nextWeekDate);
+      await expect(
+        page
+          .locator('.calendar-weeks-viewport .calendar-weeks-page')
+          .last()
+          .locator('.day[tabindex="0"]')
+      ).toHaveCount(1);
     });
 
     test('spot list items are focusable and open detail on Enter', async ({ page }) => {

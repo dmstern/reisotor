@@ -69,6 +69,7 @@ const {
   goToDate,
   jumpToDate,
   weekdayHeaders,
+  slideDirection,
   calendarTransitionName,
   calendarPageKey,
   visibleWeeks,
@@ -112,6 +113,12 @@ const tabbableDate = computed<string | null>(() => {
 
   const firstCurrentMonth = days.find((day) => !day.otherMonth);
   return firstCurrentMonth?.date ?? days[0]?.date ?? null;
+});
+
+watch(selectedDate, (next) => {
+  if (next) {
+    focusedDate.value = next;
+  }
 });
 
 function addDaysLocal(isoDate: string, deltaDays: number): string {
@@ -173,12 +180,17 @@ async function handleDayNavigate(payload: { date: string; key: CalendarNavigateK
   }
 
   if (!visibleDays.value.some((day) => day.date === targetIso)) {
+    slideDirection.value = targetIso > date ? 'next' : 'prev';
     goToDate(targetIso);
   }
 
   focusedDate.value = targetIso;
   await nextTick();
-  weeksViewportRef.value?.querySelector<HTMLElement>(`.day[data-date="${targetIso}"]`)?.focus();
+  weeksViewportRef.value
+    ?.querySelector<HTMLElement>(
+      `.calendar-weeks-page[data-page-key="${calendarPageKey.value}"] .day[data-date="${targetIso}"]`
+    )
+    ?.focus();
 }
 
 function handleDaySelect(date: string) {
@@ -336,7 +348,7 @@ onMounted(async () => {
       </div>
       <div ref="weeksViewportRef" class="calendar-weeks-viewport">
         <Transition :name="calendarTransitionName">
-          <div :key="calendarPageKey" class="calendar-weeks-page">
+          <div :key="calendarPageKey" :data-page-key="calendarPageKey" class="calendar-weeks-page">
             <CalendarWeek
               v-for="week in visibleWeeks"
               :key="week[0]?.date"

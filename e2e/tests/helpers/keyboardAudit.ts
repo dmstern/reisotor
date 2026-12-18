@@ -238,12 +238,19 @@ async function findUnreachableInteractiveElements(
         selector;
 
       const tabindexAttr = el.getAttribute('tabindex');
-      const reason =
-        tabindexAttr === '-1'
-          ? 'tabindex="-1"'
-          : tag === 'div' || tag === 'span' || tag === 'li'
-            ? 'cursor:pointer ohne Fokusziel'
-            : 'per Tab nicht erreicht';
+      let reason = 'per Tab nicht erreicht';
+
+      if (tabindexAttr === '-1') {
+        reason = 'tabindex="-1"';
+      } else if (
+        tag === 'div' ||
+        tag === 'span' ||
+        tag === 'li' ||
+        tag === 'article' ||
+        tag === 'section'
+      ) {
+        reason = 'cursor:pointer ohne Fokusziel';
+      }
 
       results.push({ selector, label, reason });
     }

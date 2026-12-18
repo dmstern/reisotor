@@ -38,6 +38,32 @@ const tabBtnEl = ref<HTMLButtonElement | null>(null);
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+function findFirstVisibleFocusable(root: HTMLElement | null): HTMLElement | null {
+  if (!root) {
+    return null;
+  }
+
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+
+  for (const candidate of candidates) {
+    if (candidate.closest('[inert]')) {
+      continue;
+    }
+
+    const style = window.getComputedStyle(candidate);
+
+    if (style.display === 'none' || style.visibility === 'hidden') {
+      continue;
+    }
+
+    if (candidate.getClientRects().length > 0) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
 async function toggle() {
   const nextOpen = !props.open;
   const wasTabFocused = document.activeElement === tabBtnEl.value;
@@ -45,7 +71,7 @@ async function toggle() {
 
   if (nextOpen && wasTabFocused) {
     await nextTick();
-    panelEl.value?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
+    findFirstVisibleFocusable(panelEl.value)?.focus();
   }
 }
 
