@@ -208,14 +208,14 @@ describe('places utility (unit)', () => {
       );
 
       await searchPlaces({
-        q: 'Café',
+        q: 'Stephansdom',
         lat: 48.208,
         lng: 16.373,
         limit: 8,
       });
 
       const parsedUrl = new URL(requestedUrl);
-      expect(parsedUrl.searchParams.get('q')).toBe('Café');
+      expect(parsedUrl.searchParams.get('q')).toBe('Stephansdom');
       expect(parsedUrl.searchParams.get('lat')).toBe('48.208');
       expect(parsedUrl.searchParams.get('lon')).toBe('16.373');
       expect(parsedUrl.searchParams.get('limit')).toBe('8');
@@ -560,6 +560,263 @@ describe('places utility (unit)', () => {
       expect(third).toHaveLength(1);
       expect(third[0].name).toBe('Rostock');
       expect(requestedUrls.some((u) => u.includes('photon.komoot.io'))).toBe(true);
+    });
+
+    it('includes rounded bbox in buildCacheKey', () => {
+      const key = buildCacheKey('bars', {
+        lat: 52.51234,
+        lng: 13.41234,
+        bbox: [52.49123, 13.38123, 52.53456, 13.45678],
+        limit: 10,
+        lang: 'de',
+      });
+      expect(key).toBe('bars|52.512|13.412|10|de|bbox:52.491,13.381,52.535,13.457');
+    });
+
+    it('routes pure category search with bbox to Overpass using the viewport bbox and extracts vegan/wheelchair badges', async () => {
+      const requestedUrls: string[] = [];
+      let overpassBody = '';
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) => {
+          requestedUrls.push(url);
+
+          if (url.includes('overpass')) {
+            overpassBody = decodeURIComponent(String(init?.body || ''));
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  elements: [
+                    {
+                      type: 'node',
+                      id: 99801,
+                      lat: 52.51,
+                      lon: 13.42,
+                      tags: {
+                        name: 'Kiez Bar',
+                        amenity: 'bar',
+                        'addr:street': 'Oranienstraße',
+                        'addr:housenumber': '10',
+                        'addr:city': 'Berlin',
+                        'diet:vegan': 'yes',
+                        wheelchair: 'limited',
+                      },
+                    },
+                  ],
+                }),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+          });
+        })
+      );
+
+      const results = await searchPlaces({
+        q: 'bars',
+        bbox: [52.49, 13.38, 52.53, 13.45],
+        limit: 15,
+      });
+
+      expect(requestedUrls.some((u) => u.includes('overpass'))).toBe(true);
+      expect(overpassBody).toContain('52.49000,13.38000,52.53000,13.45000');
+      expect(overpassBody).toContain('["amenity"="bar"]["name"]');
+      expect(overpassBody).toContain('["amenity"="pub"]["name"]');
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({
+        id: 'N99801',
+        name: 'Kiez Bar',
+        category: 'Bar',
+        vegan: 'yes',
+        wheelchair: 'limited',
+      });
+    });
+
+    it('routes pure category search with lat/lng (without bbox) to Overpass using radius', async () => {
+      let overpassBody = '';
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) => {
+          if (url.includes('overpass')) {
+            overpassBody = decodeURIComponent(String(init?.body || ''));
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  elements: [
+                    {
+                      type: 'node',
+                      id: 99802,
+                      lat: 52.52,
+                      lon: 13.405,
+                      tags: {
+                        name: 'Eckkneipe',
+                        amenity: 'pub',
+                      },
+                    },
+                  ],
+                }),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+          });
+        })
+      );
+
+      const results = await searchPlaces({
+        q: 'bars',
+        lat: 52.52,
+        lng: 13.405,
+      });
+
+      expect(overpassBody).toContain('["amenity"="bar"]["name"]');
+      expect(overpassBody).not.toContain('52.49000,13.38000,52.53000,13.45000');
+      expect(results).toHaveLength(1);
+      expect(results[0].name).toBe('Eckkneipe');
+    });
+
+    it('falls back to Photon osm_tag and Nominatim bounded viewbox when Overpass fails', async () => {
+      const requestedUrls: string[] = [];
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          requestedUrls.push(url);
+
+          if (url.includes('overpass')) {
+            return Promise.resolve({ ok: false, status: 503, statusText: 'Service Unavailable' });
+          }
+
+          if (url.includes('nominatim')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve([
+                  {
+                    place_id: 99803,
+                    osm_type: 'node',
+                    osm_id: 99803,
+                    lat: '52.515',
+                    lon: '13.41',
+                    category: 'amenity',
+                    type: 'bar',
+                    name: 'Fallback Bar',
+                    display_name: 'Fallback Bar, Berlin',
+                  },
+                ]),
+            });
+          }
+
+          if (url.includes('photon') && url.includes('osm_tag=')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  type: 'FeatureCollection',
+                  features: [
+                    {
+                      type: 'Feature',
+                      geometry: { type: 'Point', coordinates: [13.415, 52.518] },
+                      properties: {
+                        osm_type: 'N',
+                        osm_id: 99804,
+                        osm_key: 'amenity',
+                        osm_value: 'bar',
+                        name: 'Photon Tag Bar',
+                        city: 'Berlin',
+                      },
+                    },
+                  ],
+                }),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+          });
+        })
+      );
+
+      const results = await searchPlaces({
+        q: 'bars',
+        bbox: [52.49, 13.38, 52.53, 13.45],
+      });
+
+      const nominatimUrl = requestedUrls.find((u) => u.includes('nominatim'));
+      expect(nominatimUrl).toBeDefined();
+      const parsedNom = new URL(nominatimUrl!);
+      expect(parsedNom.searchParams.get('viewbox')).toBe('13.38,52.53,13.45,52.49');
+      expect(parsedNom.searchParams.get('bounded')).toBe('1');
+      expect(
+        requestedUrls.some((u) => u.includes('photon') && u.includes('osm_tag=amenity%3Abar'))
+      ).toBe(true);
+      expect(results.map((r) => r.name)).toContain('Fallback Bar');
+      expect(results.map((r) => r.name)).toContain('Photon Tag Bar');
+    });
+
+    it('falls back safely to lat/lng radius when bbox is invalid or oversized (> 50 km)', async () => {
+      let overpassBody = '';
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) => {
+          if (url.includes('overpass')) {
+            overpassBody = decodeURIComponent(String(init?.body || ''));
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  elements: [
+                    {
+                      type: 'node',
+                      id: 99805,
+                      lat: 52.52,
+                      lon: 13.4,
+                      tags: { name: 'Berlin Bar', amenity: 'bar' },
+                    },
+                  ],
+                }),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+          });
+        })
+      );
+
+      const oversizedResults = await searchPlaces({
+        q: 'bars',
+        lat: 52.52,
+        lng: 13.4,
+        bbox: [51.0, 11.0, 54.0, 15.0],
+      });
+
+      expect(oversizedResults).toHaveLength(1);
+      expect(overpassBody).not.toContain('51.00000,11.00000,54.00000,15.00000');
+
+      clearPlacesCache();
+      overpassBody = '';
+
+      const invalidResults = await searchPlaces({
+        q: 'bars',
+        lat: 52.52,
+        lng: 13.4,
+        bbox: [53.0, 13.4, 52.0, 13.3],
+      });
+
+      expect(invalidResults).toHaveLength(1);
+      expect(overpassBody).not.toContain('53.00000');
     });
   });
 

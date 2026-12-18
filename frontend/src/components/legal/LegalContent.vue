@@ -725,8 +725,9 @@ const isFeedbackActive = computed(() =>
                 als Fallback abgefragt.
               </template>
               <template v-if="services.overpassEnabled !== false">
-                Bei einer expliziten Suche nach Orten mit veganem Angebot oder Barrierefreiheit wird
-                ergänzend die
+                Bei kategoriebasierten Umgebungssuchen im Kartenausschnitt oder Zielumkreis (z. B.
+                Bars, Cafés, Supermärkte oder Apotheken) sowie bei einer Suche nach Orten mit
+                veganem Angebot oder Barrierefreiheit wird ergänzend die
                 <template v-if="services.isCustomOverpass">
                   eigene Overpass-Instanz (<code>{{ services.overpassUrl }}</code
                   >)
@@ -735,7 +736,8 @@ const isFeedbackActive = computed(() =>
                   <em>OpenStreetMap Overpass API</em> (<code>overpass-api.de</code>, bei Überlastung
                   Fallback auf <code>overpass.openstreetmap.fr</code>)
                 </template>
-                rein serverseitig nach passenden OpenStreetMap-Merkmalen (<code>diet:vegan</code>,
+                rein serverseitig nach passenden OpenStreetMap-Kategorien und Merkmalen (z. B.
+                <code>amenity</code>, <code>shop</code>, <code>diet:vegan</code>,
                 <code>wheelchair</code>) abgefragt, ohne dass deine Browser-IP übermittelt wird.
               </template>
             </li>

@@ -186,12 +186,12 @@ describe('GET /api/places/search route', () => {
     expect(fallbackRes.json()[0].name).toBe('Wismar');
   });
 
-  it('clamps limit to maximum of 10', async () => {
-    let requestedUrl = '';
+  it('clamps limit to maximum of 20 and defaults to 10', async () => {
+    const requestedUrls: string[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
-        requestedUrl = url;
+        requestedUrls.push(url);
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
@@ -199,15 +199,23 @@ describe('GET /api/places/search route', () => {
       })
     );
 
-    const res = await app.inject({
+    const resMax = await app.inject({
       method: 'GET',
       url: '/api/places/search?q=Wien&limit=50',
       headers: { cookie },
     });
 
-    expect(res.statusCode).toBe(200);
-    const parsed = new URL(requestedUrl);
-    expect(parsed.searchParams.get('limit')).toBe('10');
+    expect(resMax.statusCode).toBe(200);
+    expect(new URL(requestedUrls[0]).searchParams.get('limit')).toBe('20');
+
+    const resDefault = await app.inject({
+      method: 'GET',
+      url: '/api/places/search?q=Berlin',
+      headers: { cookie },
+    });
+
+    expect(resDefault.statusCode).toBe(200);
+    expect(new URL(requestedUrls[1]).searchParams.get('limit')).toBe('10');
   });
 
   describe('GET /api/places/reverse', () => {
@@ -513,6 +521,110 @@ describe('GET /api/places/search route', () => {
         vegan: 'only',
         wheelchair: 'yes',
       });
+    });
+  });
+
+  describe('GET /api/places/search?bbox=... (#998)', () => {
+    it('routes pure category search with valid bbox to Overpass', async () => {
+      let overpassBody = '';
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) => {
+          if (url.includes('overpass')) {
+            overpassBody = decodeURIComponent(String(init?.body || ''));
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  elements: [
+                    {
+                      type: 'node',
+                      id: 99810,
+                      lat: 52.51,
+                      lon: 13.42,
+                      tags: {
+                        name: 'Viewport Bar',
+                        amenity: 'bar',
+                        'diet:vegan': 'yes',
+                      },
+                    },
+                  ],
+                }),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+          });
+        })
+      );
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?q=bars&bbox=52.49,13.38,52.53,13.45&limit=20',
+        headers: { cookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(overpassBody).toContain('52.49000,13.38000,52.53000,13.45000');
+      expect(res.json()).toHaveLength(1);
+      expect(res.json()[0]).toMatchObject({
+        name: 'Viewport Bar',
+        vegan: 'yes',
+      });
+    });
+
+    it('handles invalid and oversized bbox gracefully without errors', async () => {
+      let overpassBody = '';
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) => {
+          if (url.includes('overpass')) {
+            overpassBody = decodeURIComponent(String(init?.body || ''));
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  elements: [
+                    {
+                      type: 'node',
+                      id: 99811,
+                      lat: 52.52,
+                      lon: 13.4,
+                      tags: { name: 'Radius Bar', amenity: 'bar' },
+                    },
+                  ],
+                }),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+          });
+        })
+      );
+
+      const oversizedRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?q=bars&lat=52.52&lng=13.4&bbox=50.0,10.0,55.0,16.0',
+        headers: { cookie },
+      });
+
+      expect(oversizedRes.statusCode).toBe(200);
+      expect(oversizedRes.json()).toHaveLength(1);
+      expect(overpassBody).not.toContain('50.00000,10.00000,55.00000,16.00000');
+
+      const invalidRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?q=bars&lat=52.52&lng=13.4&bbox=not,a,valid,bbox',
+        headers: { cookie },
+      });
+
+      expect(invalidRes.statusCode).toBe(200);
     });
   });
 });

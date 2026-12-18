@@ -5,6 +5,7 @@ import {
   mapOsmToCategory,
   parseLocationQuery,
   scorePlace,
+  type BoundingBox,
   type ParsedCategory,
   type ParsedLocationQuery,
   type PlaceSearchOutcome,
@@ -22,6 +23,7 @@ export interface SearchOsmTaggedPlacesOptions {
   cleanedQuery: string;
   lat?: number;
   lng?: number;
+  bbox?: BoundingBox;
   limit: number;
   offset: number;
   lang: string;
@@ -325,6 +327,16 @@ function computeOverpassBbox(lat: number, lng: number, radiusMeters: number): st
   return `${south},${west},${north},${east}`;
 }
 
+function formatOverpassBbox(bbox: BoundingBox): string {
+  const [south, west, north, east] = bbox;
+  return [
+    south.toFixed(BBOX_COORD_PRECISION),
+    west.toFixed(BBOX_COORD_PRECISION),
+    north.toFixed(BBOX_COORD_PRECISION),
+    east.toFixed(BBOX_COORD_PRECISION),
+  ].join(',');
+}
+
 function buildCategoryTagExpressions(category?: ParsedCategory): string[] {
   if (!category || category.tags.length === 0) {
     return [''];
@@ -404,17 +416,46 @@ function buildWheelchairClauses(options: {
   return clauses;
 }
 
+function buildCategoryClauses(options: {
+  bbox: string;
+  category?: ParsedCategory;
+  requireName: boolean;
+}): string[] {
+  const { bbox, category, requireName } = options;
+  const nameFilter = requireName ? '["name"]' : '';
+  const tagExprs = buildCategoryTagExpressions(category);
+  const clauses = tagExprs.map((tagExpr) => `  nw${tagExpr}${nameFilter}(${bbox});`);
+
+  if (category?.label === 'Eiscafé') {
+    clauses.push(`  nw["cuisine"="ice_cream"]${nameFilter}(${bbox});`);
+  }
+
+  return clauses;
+}
+
 export function buildOverpassQuery(options: {
   lat: number;
   lng: number;
+  bbox?: BoundingBox;
   category?: ParsedCategory;
   requireName: boolean;
   radiusMeters: number;
   vegan?: VeganFilterMode;
   wheelchair?: WheelchairFilterMode;
 }): string {
-  const { lat, lng, category, requireName, radiusMeters, vegan, wheelchair } = options;
-  const bbox = computeOverpassBbox(lat, lng, radiusMeters);
+  const {
+    lat,
+    lng,
+    bbox: customBbox,
+    category,
+    requireName,
+    radiusMeters,
+    vegan,
+    wheelchair,
+  } = options;
+  const bbox = customBbox
+    ? formatOverpassBbox(customBbox)
+    : computeOverpassBbox(lat, lng, radiusMeters);
 
   if (vegan) {
     let wheelchairExpr = '';
@@ -454,31 +495,40 @@ export function buildOverpassQuery(options: {
     ].join('\n');
   }
 
-  const yesClauses = buildWheelchairClauses({
-    tier: 'yes',
-    bbox,
-    category,
-    requireName,
-  });
+  if (wheelchair) {
+    const yesClauses = buildWheelchairClauses({
+      tier: 'yes',
+      bbox,
+      category,
+      requireName,
+    });
 
-  if (wheelchair !== 'limited') {
-    return `[out:json][timeout:${OVERPASS_QUERY_TIMEOUT_SECONDS}];\n(\n${yesClauses.join('\n')}\n);\nout center tags ${OVERPASS_SOLO_LIMIT};`;
+    if (wheelchair !== 'limited') {
+      return `[out:json][timeout:${OVERPASS_QUERY_TIMEOUT_SECONDS}];\n(\n${yesClauses.join('\n')}\n);\nout center tags ${OVERPASS_SOLO_LIMIT};`;
+    }
+
+    const limitedClauses = buildWheelchairClauses({
+      tier: 'limited',
+      bbox,
+      category,
+      requireName,
+    });
+
+    return [
+      `[out:json][timeout:${OVERPASS_QUERY_TIMEOUT_SECONDS}];`,
+      `(\n${yesClauses.join('\n')}\n)->.yes;`,
+      `.yes out center tags ${OVERPASS_PRIMARY_LIMIT};`,
+      `(\n${limitedClauses.join('\n')}\n)->.limited;`,
+      `.limited out center tags ${OVERPASS_SECONDARY_LIMIT};`,
+    ].join('\n');
   }
 
-  const limitedClauses = buildWheelchairClauses({
-    tier: 'limited',
+  const categoryClauses = buildCategoryClauses({
     bbox,
     category,
     requireName,
   });
-
-  return [
-    `[out:json][timeout:${OVERPASS_QUERY_TIMEOUT_SECONDS}];`,
-    `(\n${yesClauses.join('\n')}\n)->.yes;`,
-    `.yes out center tags ${OVERPASS_PRIMARY_LIMIT};`,
-    `(\n${limitedClauses.join('\n')}\n)->.limited;`,
-    `.limited out center tags ${OVERPASS_SECONDARY_LIMIT};`,
-  ].join('\n');
+  return `[out:json][timeout:${OVERPASS_QUERY_TIMEOUT_SECONDS}];\n(\n${categoryClauses.join('\n')}\n);\nout center tags ${OVERPASS_SOLO_LIMIT};`;
 }
 
 function resolveElementCoords(element: OverpassElement): { lat: number; lng: number } | null {
@@ -901,6 +951,7 @@ export async function fetchOverpassElementByOsmId(
 export async function fetchOverpassTaggedPlaces(options: {
   lat: number;
   lng: number;
+  bbox?: BoundingBox;
   category?: ParsedCategory;
   hasVenueTerms: boolean;
   vegan?: VeganFilterMode;
@@ -939,8 +990,9 @@ export async function fetchOverpassTaggedPlaces(options: {
   const overpassQuery = buildOverpassQuery({
     lat: options.lat,
     lng: options.lng,
+    bbox: options.bbox,
     category: options.category,
-    requireName: isBroadSearch,
+    requireName: isBroadSearch || (!options.vegan && !options.wheelchair),
     radiusMeters,
     vegan: options.vegan,
     wheelchair: options.wheelchair,
@@ -1098,6 +1150,7 @@ async function fetchNominatimTaggedPlaces(options: {
   query: string;
   lat?: number;
   lng?: number;
+  bbox?: BoundingBox;
   lang: string;
   vegan?: VeganFilterMode;
   wheelchair?: WheelchairFilterMode;
@@ -1129,7 +1182,11 @@ async function fetchNominatimTaggedPlaces(options: {
     url.searchParams.set('accept-language', options.lang);
   }
 
-  if (
+  if (options.bbox) {
+    const [south, west, north, east] = options.bbox;
+    url.searchParams.set('viewbox', `${west},${north},${east},${south}`);
+    url.searchParams.set('bounded', '1');
+  } else if (
     options.lat != null &&
     options.lng != null &&
     Number.isFinite(options.lat) &&
@@ -1419,6 +1476,7 @@ function buildTaggedPoolCacheKey(options: {
   cleanedQuery: string;
   lat?: number;
   lng?: number;
+  bbox?: BoundingBox;
   lang: string;
   vegan?: VeganFilterMode;
   wheelchair?: WheelchairFilterMode;
@@ -1433,7 +1491,7 @@ function buildTaggedPoolCacheKey(options: {
     familyParts.push('w');
   }
 
-  const family = familyParts.join('');
+  const family = familyParts.join('') || 'c';
   const latStr =
     options.lat != null && Number.isFinite(options.lat)
       ? options.lat.toFixed(POOL_COORD_PRECISION)
@@ -1442,7 +1500,10 @@ function buildTaggedPoolCacheKey(options: {
     options.lng != null && Number.isFinite(options.lng)
       ? options.lng.toFixed(POOL_COORD_PRECISION)
       : '';
-  return `${family}|${options.cleanedQuery.toLowerCase()}|${latStr}|${lngStr}|${options.lang}`;
+  const bboxStr = options.bbox
+    ? options.bbox.map((coord) => coord.toFixed(POOL_COORD_PRECISION)).join(',')
+    : '';
+  return `${family}|${options.cleanedQuery.toLowerCase()}|${latStr}|${lngStr}|${bboxStr}|${options.lang}`;
 }
 
 function getTaggedPoolFromCache(
@@ -1550,6 +1611,7 @@ async function appendSupplementCandidates(options: {
   fallbackTerms: string;
   searchLat?: number;
   searchLng?: number;
+  bbox?: BoundingBox;
   lang: string;
   limit: number;
   overpassOk: boolean;
@@ -1582,6 +1644,7 @@ async function appendSupplementCandidates(options: {
     query: options.fallbackTerms,
     lat: options.searchLat,
     lng: options.searchLng,
+    bbox: options.bbox,
     lang: options.lang,
     vegan: options.vegan,
     wheelchair: options.wheelchair,
@@ -1600,6 +1663,7 @@ async function appendSupplementCandidates(options: {
     q: options.fallbackTerms,
     lat: options.searchLat,
     lng: options.searchLng,
+    bbox: options.bbox,
     limit: Math.max(options.limit, FALLBACK_FETCH_LIMIT),
     offset: 0,
     lang: options.lang,
@@ -1648,16 +1712,18 @@ export async function searchOsmTaggedPlaces(
   options: SearchOsmTaggedPlacesOptions
 ): Promise<PlaceSearchOutcome> {
   const { vegan, wheelchair } = options;
+  const parsed = parseLocationQuery(options.cleanedQuery);
+  const hasCategoryTags = Boolean(parsed.category && parsed.category.tags.length > 0);
 
-  if (!vegan && !wheelchair) {
+  if (!vegan && !wheelchair && !hasCategoryTags) {
     return { results: [] };
   }
 
-  const parsed = parseLocationQuery(options.cleanedQuery);
   const poolKey = buildTaggedPoolCacheKey({
     cleanedQuery: parsed.cleaned,
     lat: options.lat,
     lng: options.lng,
+    bbox: options.bbox,
     lang: options.lang,
     vegan,
     wheelchair,
@@ -1701,6 +1767,11 @@ export async function searchOsmTaggedPlaces(
     venueTerms = resolved.venueTerms;
   }
 
+  const activeBbox =
+    !parsed.strippedQuery || (searchLat === options.lat && searchLng === options.lng)
+      ? options.bbox
+      : undefined;
+
   const allCandidates: TaggedPlaceCandidate[] = [];
   let overpassOutcome: OverpassFetchOutcome = { ok: false, results: [], reason: 'no_coords' };
 
@@ -1708,6 +1779,7 @@ export async function searchOsmTaggedPlaces(
     overpassOutcome = await fetchOverpassTaggedPlaces({
       lat: searchLat,
       lng: searchLng,
+      bbox: activeBbox,
       category: parsed.category,
       hasVenueTerms: venueTerms.length > 0,
       vegan,
@@ -1724,10 +1796,12 @@ export async function searchOsmTaggedPlaces(
   }
 
   let fallbackError: string | undefined;
-  const needsSupplement =
-    venueTerms.length > 0 ||
-    !overpassOutcome.ok ||
-    allCandidates.length < MIN_OVERPASS_RESULTS_BEFORE_SUPPLEMENT;
+  const isPureCategorySearch = !vegan && !wheelchair;
+  const needsSupplement = isPureCategorySearch
+    ? !overpassOutcome.ok || allCandidates.length === 0
+    : venueTerms.length > 0 ||
+      !overpassOutcome.ok ||
+      allCandidates.length < MIN_OVERPASS_RESULTS_BEFORE_SUPPLEMENT;
 
   if (needsSupplement) {
     const fallbackTerms = buildFallbackTerms({
@@ -1740,6 +1814,7 @@ export async function searchOsmTaggedPlaces(
       fallbackTerms,
       searchLat,
       searchLng,
+      bbox: activeBbox,
       lang: options.lang,
       limit: options.limit,
       overpassOk: overpassOutcome.ok,
