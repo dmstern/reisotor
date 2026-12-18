@@ -133,6 +133,105 @@ const readabilityPlugin = {
   },
 };
 
+const motionPlugin = {
+  rules: {
+    'prefer-animated-list': {
+      meta: {
+        type: 'suggestion',
+        docs: {
+          description:
+            'Prefer <AnimatedList> primitive over raw <TransitionGroup name="list"> so leaving items and container heights animate smoothly.',
+        },
+        messages: {
+          preferAnimatedList:
+            'Prefer <AnimatedList> (components/primitives/AnimatedList.vue) over raw <TransitionGroup name="list"> to animate container height smoothly.',
+        },
+      },
+      create(context) {
+        const filename = context.filename ?? '';
+
+        if (
+          filename.endsWith('/AnimatedList.vue') ||
+          filename.endsWith('\\AnimatedList.vue') ||
+          filename.endsWith('/SortableList.vue') ||
+          filename.endsWith('\\SortableList.vue')
+        ) {
+          return {};
+        }
+
+        const parserServices = context.sourceCode.parserServices;
+
+        if (!parserServices?.defineTemplateBodyVisitor) {
+          return {};
+        }
+
+        return parserServices.defineTemplateBodyVisitor({
+          VElement(node) {
+            if (node.rawName !== 'TransitionGroup' && node.rawName !== 'transition-group') {
+              return;
+            }
+
+            const hasListNameAttr = node.startTag.attributes.some((attr) => {
+              if (attr.directive) {
+                return false;
+              }
+
+              return attr.key?.name === 'name' && attr.value?.value === 'list';
+            });
+
+            if (hasListNameAttr) {
+              context.report({
+                node: node.startTag,
+                messageId: 'preferAnimatedList',
+              });
+            }
+          },
+        });
+      },
+    },
+    'no-max-height-transition': {
+      meta: {
+        type: 'suggestion',
+        docs: {
+          description:
+            'Disallow animating max-height in Vue <style> blocks; use <Accordion> or <CollapseTransition> instead.',
+        },
+        messages: {
+          noMaxHeight:
+            'Avoid transitioning max-height; use <Accordion> or <CollapseTransition> (components/primitives/) instead.',
+        },
+      },
+      create(context) {
+        return {
+          Program() {
+            const text = context.sourceCode.getText();
+            const styleRegex = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+            let styleMatch;
+
+            while ((styleMatch = styleRegex.exec(text)) !== null) {
+              const styleContent = styleMatch[1];
+              const styleStartIndex = styleMatch.index + styleMatch[0].indexOf('>') + 1;
+              const transitionRegex = /\btransition(?:-property)?\s*:[^;{}]*\bmax-height\b/gi;
+              let match;
+
+              while ((match = transitionRegex.exec(styleContent)) !== null) {
+                const startLoc = context.sourceCode.getLocFromIndex(styleStartIndex + match.index);
+                const endLoc = context.sourceCode.getLocFromIndex(
+                  styleStartIndex + match.index + match[0].length
+                );
+                context.report({
+                  loc: { start: startLoc, end: endLoc },
+                  messageId: 'noMaxHeight',
+                });
+              }
+            }
+          },
+        };
+      },
+    },
+  },
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -158,6 +257,7 @@ export default tseslint.config(
     files: ['**/*.vue'],
     plugins: {
       'css-prefix': cssPrefixPlugin,
+      motion: motionPlugin,
     },
     languageOptions: {
       parserOptions: {
@@ -166,6 +266,8 @@ export default tseslint.config(
     },
     rules: {
       'css-prefix/no-manual-webkit-prefix': 'error',
+      'motion/prefer-animated-list': 'warn',
+      'motion/no-max-height-transition': 'warn',
     },
   },
   {
@@ -310,4 +412,4 @@ export default tseslint.config(
   }
 );
 
-export { readabilityPlugin };
+export { motionPlugin, readabilityPlugin };

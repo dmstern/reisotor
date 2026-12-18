@@ -30,11 +30,12 @@ gleich hoch sein und gleich aussehen. Das gilt für jede der unten dokumentierte
 - **Formen/Eckenrundung**: Kreisbogen vs. Squircle konsequent nach Elementtyp, nie gemischt
   innerhalb desselben Elementtyps (Abschnitt "Eckenrundung: Squircle-Prinzip").
 - **Schatten**: nur `--shadow-sm`/`--shadow-md`, kein eigener `box-shadow` (Abschnitt "Schatten").
-- **Animationen**: Timing/Easing nach Bewegungsgröße gestuft (0.15s Mikro-Interaktion / 0.2s Ein-
-  Ausblenden & Listen / 0.25–0.3s große Bewegung), immer `ease`/`ease-in-out`, globale
-  `list`/`fade`-Transition-Klassen statt lokaler Neuerfindung (Abschnitt "Animationen"). Für
-  Zieh-Interaktionen (Anfasser/Sheets) zusätzlich die eigene Faustregel im Unterabschnitt
-  "Zieh-Interaktionen" beachten – dort _bewusst_ eine eigene, weichere Einrast-Kurve statt `ease`.
+- **Animationen**: Timing/Easing über zentrale Motion-Tokens (`--duration-*`, `--ease-*`,
+  `--transition-*` in `frontend/src/style.css`) und einheitliche Primitives (`AnimatedList`,
+  `Accordion`, `CollapsibleFieldset`, `CollapseTransition`, `PickerMenu`, `dropdown-unfold*`, `fade`)
+  statt lokaler Eigenbauten (Abschnitt "Animationen"). Für Zieh-Interaktionen (Anfasser/Sheets)
+  zusätzlich die eigene Faustregel im Unterabschnitt "Zieh-Interaktionen" beachten – dort _bewusst_
+  eine eigene, weichere Einrast-Kurve (`--ease-sheet`) statt `ease`.
 - **Typografie**: eine Schriftfamilie, Größen/Gewichte an bestehenden Textrollen orientieren
   (Abschnitt "Typografie").
 - **Icons**: Emoji aus den bestehenden Registries (`sectionIcons.ts`, `spotCategory.ts`,
@@ -490,29 +491,42 @@ Um CSS-Duplikate, Drift und doppelte Fokusrahmen im Error-/Modified-Zustand zu v
 - **Alle Laufzeit-Style-Änderungen müssen animiert sein (Grundregel)**:
   Jede optische Zustandsänderung zur Laufzeit – egal ob durch direkte Nutzerinteraktion (Hover, Fokus, Klick, Texteingabe, Drag/Resize) oder durch System-/Daten-Änderungen (Daten geladen, Validierungs-/Modified-Zustand, Asynchron-Status) – muss über weiche CSS-Transitions oder Keyframes animiert werden und darf niemals abrupt umspringen. Für Steuerelemente bündelt `--transition-control` alle relevanten Properties (`box-shadow`, `border-color`, `background-color`, `transform`, `translate` sowie Farbverläufe via `@property --control-grad-top` und `--control-grad-bottom`).
 
-Kein zentrales `--transition-*`-Token bisher, aber ein klarer de-facto Standard über drei
-Größenordnungen hinweg – neue Übergänge an einer dieser drei orientieren, nicht frei erfinden:
+Zentrale Motion-Tokens in `frontend/src/style.css` (`:root`) – neue Übergänge immer über diese Tokens
+und Primitives aufbauen, keine neuen Magic-Number-Timings oder `max-height`-Transitions erfinden:
 
-- **Mikro-Interaktionen** (Hover/Focus/Press an Buttons, Links, Chips): `0.15s ease`, meist auf
-  `background`/`color`/`border-color`/`transform` (siehe `style.css`s `button`-Grundregel).
-- **Ein-/Ausblenden & Listen-Umsortieren**: `0.2s ease-in-out`, zentral als wiederverwendbare
-  Vue-Transition-Klassen in `style.css` definiert – `<TransitionGroup name="list">` für
-  CRUD-/Sortier-Interaktionen in Listen (Ein-/Ausblenden + sanftes Gleiten an die neue Position,
-  inkl. `translateY(-6px) scale(0.98)` beim Ein-/Ausblenden) und `<Transition name="fade">` für
-  einfaches Ein-/Ausblenden ohne Liste. `Modal.vue`s `modal-fade` folgt demselben `0.2s
-ease-in-out`, ergänzt um ein leichtes Scale/Translate am `.modal` selbst. Diese globalen Klassen
-  verwenden statt einer lokalen, komponenteneigenen Transition – neue Listen/Modals/Ein-Ausblend-
-  Stellen binden sich an `name="list"`/`name="fade"` an, statt eigene Timings zu erfinden.
-- **Dropdowns & Popovers (Auffalten per `scaleY`)**: `0.22s cubic-bezier(0.16, 1, 0.3, 1)` beim Öffnen,
-  `0.15s ease-in` beim Schließen. Zentral in `frontend/src/style.css` als `.dropdown-unfold` bzw.
-  `.dropdown-unfold-center` (für horizontal zentriert ausgerichtete Menüs wie `TripSwitcher.vue`) sowie
-  in `PickerMenu.vue` (`popover-unfold` mit `origin`-Prop) hinterlegt. Startet gestaucht und leicht
-  angehoben (`scaleY(0.68) scaleX(0.94) translateY(-6px)` bzw. invertiert für Menüs, die nach oben
-  aufgehen) bei `opacity: 0` und faltet sich sanft aus dem Anker-Ursprung (`transform-origin`). Alle
-  Dropdowns und Popovers (`PickerMenu`, `NotificationInbox`, `TripSwitcher`, `Combobox`) folgen diesem
-  einheitlichen Muster.
-- **Größere Bewegungen** (Drawer/Schublade rein-/rausfahren): `0.25s`–`0.3s ease` – etwas länger als
-  die anderen Stufen, weil die zurückgelegte Strecke selbst größer ist.
+| Token                                             | Wert                               | Einsatz                                                               |
+| ------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
+| `--duration-instant`                              | `0.1s`                             | Reduced-Motion-Fade-Fallback                                          |
+| `--duration-fast`                                 | `0.15s`                            | Mikro-Interaktionen (Hover, Focus, Dropdown-Close)                    |
+| `--duration-base`                                 | `0.22s`                            | Standard-Ein-/Ausblenden (`fade`, `dropdown-unfold`, Listen-Opazität) |
+| `--duration-list`                                 | `0.28s`                            | Listen-Transform & Container-Höhen-Transition (`AnimatedList`)        |
+| `--duration-slow`                                 | `0.3s`                             | Größere Bewegungen (Drawers, Sheets)                                  |
+| `--duration-accordion-open` / `-close`            | `0.35s` / `0.26s`                  | Akkordeons & Collapsibles (`Accordion`, `CollapseTransition`)         |
+| `--ease-standard` / `--ease-in` / `--ease-in-out` | `ease` / `ease-in` / `ease-in-out` | Standard-CSS-Transitions                                              |
+| `--ease-out`                                      | `cubic-bezier(0.22, 1, 0.36, 1)`   | Listen-Bewegung, `fade`, Container-Höhe                               |
+| `--ease-out-expo`                                 | `cubic-bezier(0.16, 1, 0.3, 1)`    | Dropdown-/Popover-Auffalten, Glass-Bewegung, Stagger                  |
+| `--ease-sheet`                                    | `cubic-bezier(0.32, 0.72, 0, 1)`   | Akkordeons, `CollapseTransition`, Drag-Snap (`Drawer`, Bottom-Sheet)  |
+| `--ease-caret`                                    | `cubic-bezier(0.34, 1.4, 0.64, 1)` | Caret-/Chevron-Drehung                                                |
+| `--transition-fast` / `--transition-base`         | `0.15s ease` / `0.22s ease`        | Schnelle & mittlere Standard-Transitions                              |
+| `--transition-list` / `--transition-list-height`  | Listen-Item & Container-Höhe       | `AnimatedList` & globale `.list-*`-Klassen                            |
+| `--transition-fade`                               | Opazität + leichtes Scale          | Globale `.fade-*`-Transition                                          |
+| `--transition-accordion-open` / `-close`          | `grid-template-rows` + Opazität    | `Accordion` & `CollapsibleFieldset`                                   |
+
+### Welche Primitive für welche Animation?
+
+| Anwendungsfall                               | Verbindliche Primitive / Klasse                                                                             | Hinweise                                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Dynamische Listen (Filter, Sort, Add/Remove) | `<AnimatedList>` (`components/primitives/AnimatedList.vue`)                                                 | Pinnt ausblendende Items + animiert Container-Höhe weich mit (kein rohes `<TransitionGroup name="list">`) |
+| Auf-/Zuklappen eines bestehenden Containers  | `<Accordion :expanded="...">` oder `<CollapsibleFieldset>`                                                  | Nutzt `grid-template-rows: 0fr → 1fr` + `inert` im geschlossenen Zustand                                  |
+| Ein-/Ausklappen mit `v-if` / `v-show`        | `<CollapseTransition>` (`components/primitives/CollapseTransition.vue`)                                     | Animiert `height: 0 ↔ scrollHeight` + optional Opazität (kein `transition: max-height`)                   |
+| Dropdowns & Popover-Menüs                    | `<PickerMenu>` oder `<Transition name="dropdown-unfold">` / `dropdown-unfold-up` / `dropdown-unfold-center` | Organisches Auffalten per `scaleY`                                                                        |
+| Einfaches Ein-/Ausblenden ohne Höhenänderung | `<Transition name="fade">`                                                                                  | Nutzt `--transition-fade`                                                                                 |
+| Dialoge & Schubladen                         | `<Modal>` / `<Drawer>`                                                                                      | Einheitliches Overlay-/Sheet-Verhalten                                                                    |
+
+- **Mikro-Interaktionen** (Hover/Focus/Press an Buttons, Links, Chips): `var(--transition-fast)` (`0.15s ease`), meist auf `background`/`color`/`border-color`/`transform` (siehe `style.css`s `button`-Grundregel).
+- **Ein-/Ausblenden & Listen-Umsortieren**: `<AnimatedList>` für Listen (Ein-/Ausblenden + sanftes Gleiten + weiche Container-Höhe, inkl. `translateY(-6px) scale(0.98)` beim Ein-/Ausblenden) und `<Transition name="fade">` für einfaches Ein-/Ausblenden ohne Liste. `Modal.vue`s `modal-fade` folgt demselben Muster, ergänzt um ein leichtes Scale/Translate am `.modal` selbst.
+- **Dropdowns & Popovers (Auffalten per `scaleY`)**: `var(--duration-base) var(--ease-out-expo)` beim Öffnen, `var(--duration-fast) var(--ease-in)` beim Schließen. Zentral in `frontend/src/style.css` als `.dropdown-unfold`, `.dropdown-unfold-up` bzw. `.dropdown-unfold-center` (für horizontal zentriert ausgerichtete Menüs wie `TripSwitcher.vue`) sowie in `PickerMenu.vue` (`popover-unfold` mit `origin`-Prop) hinterlegt. Startet gestaucht und leicht angehoben (`scaleY(0.68) scaleX(0.94) translateY(-6px)` bzw. invertiert für Menüs, die nach oben aufgehen) bei `opacity: 0` und faltet sich sanft aus dem Anker-Ursprung (`transform-origin`).
+- **Größere Bewegungen** (Drawer/Schublade rein-/rausfahren): `0.25s`–`var(--duration-slow)` (`0.3s`) – etwas länger als die anderen Stufen, weil die zurückgelegte Strecke selbst größer ist.
 
 Durchgehend `ease`/`ease-in-out` bzw. saubere Bezier-Kurven (`cubic-bezier(0.16, 1, 0.3, 1)`), nie eine
 "bouncy"/Spring-artige Easing-Funktion – passt zum insgesamt eher zurückhaltenden, nativen App-Gefühl
