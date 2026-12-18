@@ -251,4 +251,25 @@ describe('createListHeightController', () => {
     expect(container.classList.contains('animated-list--height-transitioning')).toBe(false);
     expect(container.style.height).toBe('');
   });
+
+  it('disposes cleanly when unmounted before queued microtask commits', async () => {
+    vi.useFakeTimers();
+    mockReducedMotion(false);
+    const container = document.createElement('div');
+    const heights = { current: 200 };
+    mockContainerRect(container, heights);
+
+    const controller = createListHeightController();
+    controller.prepareTransition(container);
+    expect(container.style.height).toBe('200px');
+
+    controller.dispose();
+    heights.current = 120;
+    await Promise.resolve();
+    vi.advanceTimersByTime(500);
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(false);
+    expect(container.style.height).toBe('');
+    expect(container.style.transition).toBe('');
+  });
 });

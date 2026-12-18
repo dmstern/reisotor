@@ -59,6 +59,14 @@ ruleTester.run('motion/no-max-height-transition', motionPlugin.rules['no-max-hei
       filename: 'frontend/src/components/DemoCard.vue',
       code: `<template><div class="box" /></template><style scoped>.box { max-height: 200px; }</style>`,
     },
+    {
+      filename: 'frontend/src/components/DemoCard.vue',
+      code: `<template><div class="box" /></template><style scoped>/* transition: max-height 0.25s ease; */ .box { opacity: 1; }</style>`,
+    },
+    {
+      filename: 'frontend/src/components/DemoCard.vue',
+      code: `<template><div class="box" /></template><style scoped lang="scss">\n// transition: max-height 0.25s ease\n.box { opacity: 1; }</style>`,
+    },
   ],
   invalid: [
     {

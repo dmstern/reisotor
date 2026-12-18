@@ -124,6 +124,8 @@ export interface ListHeightController {
 export function createListHeightController(): ListHeightController {
   let beforeUpdateHeight: number | null = null;
   let batchPending = false;
+  let disposed = false;
+  let pendingContainer: HTMLElement | null = null;
   let activeCleanup: ((resetStyles: boolean) => void) | null = null;
 
   function cleanupActiveTransition(resetStyles: boolean): void {
@@ -137,8 +139,13 @@ export function createListHeightController(): ListHeightController {
   }
 
   function commitTargetHeight(container: HTMLElement, fromHeight: number): void {
+    pendingContainer = null;
     batchPending = false;
     beforeUpdateHeight = null;
+
+    if (disposed) {
+      return;
+    }
 
     container.style.height = 'auto';
     const toHeight = container.getBoundingClientRect().height;
@@ -168,6 +175,7 @@ export function createListHeightController(): ListHeightController {
       if (resetStyles) {
         container.classList.remove(HEIGHT_TRANSITION_CLASS);
         container.style.height = '';
+        container.style.transition = '';
       }
 
       if (activeCleanup === finish) {
@@ -187,7 +195,7 @@ export function createListHeightController(): ListHeightController {
   }
 
   function captureBeforeUpdate(container: HTMLElement | null): void {
-    if (!container || prefersReducedMotion() || batchPending) {
+    if (disposed || !container || prefersReducedMotion() || batchPending) {
       return;
     }
 
@@ -200,7 +208,7 @@ export function createListHeightController(): ListHeightController {
   }
 
   function prepareTransition(container: HTMLElement | null): void {
-    if (!container || prefersReducedMotion() || batchPending) {
+    if (disposed || !container || prefersReducedMotion() || batchPending) {
       return;
     }
 
@@ -210,6 +218,7 @@ export function createListHeightController(): ListHeightController {
     container.style.transition = 'none';
     container.style.height = `${fromHeight}px`;
     batchPending = true;
+    pendingContainer = container;
 
     queueMicrotask(() => {
       commitTargetHeight(container, fromHeight);
@@ -217,6 +226,15 @@ export function createListHeightController(): ListHeightController {
   }
 
   function dispose(): void {
+    disposed = true;
+
+    if (pendingContainer) {
+      pendingContainer.classList.remove(HEIGHT_TRANSITION_CLASS);
+      pendingContainer.style.height = '';
+      pendingContainer.style.transition = '';
+      pendingContainer = null;
+    }
+
     cleanupActiveTransition(true);
     beforeUpdateHeight = null;
     batchPending = false;

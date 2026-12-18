@@ -77,10 +77,7 @@ describe('CollapseTransition primitive', () => {
     const app = createApp(Comp);
     app.mount(root);
 
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-      configurable: true,
-      get: () => 128,
-    });
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(128);
 
     visible.value = true;
     await nextTick();
@@ -126,6 +123,105 @@ describe('CollapseTransition primitive', () => {
     expect(box).not.toBeNull();
     expect(box.style.height).toBe('');
     expect(box.style.opacity).toBe('');
+
+    app.unmount();
+    root.remove();
+  });
+
+  it('animates height to 0px on leave and cleans up after transitionend', async () => {
+    mockReducedMotion(false);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      () =>
+        ({
+          transitionDelay: '0s',
+          transitionDuration: '0.26s',
+          transitionProperty: 'height',
+          animationDelay: '0s',
+          animationDuration: '0s',
+          boxSizing: 'border-box',
+          borderTopWidth: '0px',
+          borderBottomWidth: '0px',
+        }) as CSSStyleDeclaration
+    );
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(128);
+
+    const visible = ref(true);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+
+    const Comp = defineComponent({
+      setup() {
+        return () =>
+          h(CollapseTransition, null, {
+            default: () =>
+              visible.value ? h('div', { class: 'collapsible-box' }, 'Expandable body') : null,
+          });
+      },
+    });
+
+    const app = createApp(Comp);
+    app.mount(root);
+
+    visible.value = false;
+    await nextTick();
+
+    const box = root.querySelector('.collapsible-box') as HTMLElement;
+    expect(box).not.toBeNull();
+    expect(box.style.height).toBe('0px');
+    expect(box.style.opacity).toBe('0');
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    box.dispatchEvent(new Event('transitionend'));
+    await nextTick();
+
+    expect(root.querySelector('.collapsible-box')).toBeNull();
+    expect(box.style.height).toBe('');
+    expect(box.style.opacity).toBe('');
+
+    app.unmount();
+    root.remove();
+  });
+
+  it('adds vertical border widths when box-sizing is border-box', async () => {
+    mockReducedMotion(false);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      () =>
+        ({
+          transitionDelay: '0s',
+          transitionDuration: '0.35s',
+          transitionProperty: 'height',
+          animationDelay: '0s',
+          animationDuration: '0s',
+          boxSizing: 'border-box',
+          borderTopWidth: '1px',
+          borderBottomWidth: '1px',
+        }) as CSSStyleDeclaration
+    );
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(128);
+
+    const visible = ref(false);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+
+    const Comp = defineComponent({
+      setup() {
+        return () =>
+          h(CollapseTransition, null, {
+            default: () =>
+              visible.value ? h('div', { class: 'bordered-box' }, 'Bordered body') : null,
+          });
+      },
+    });
+
+    const app = createApp(Comp);
+    app.mount(root);
+
+    visible.value = true;
+    await nextTick();
+
+    const box = root.querySelector('.bordered-box') as HTMLElement;
+    expect(box).not.toBeNull();
+    expect(box.style.height).toBe('130px');
 
     app.unmount();
     root.remove();

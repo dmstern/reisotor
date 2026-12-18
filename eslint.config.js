@@ -150,12 +150,7 @@ const motionPlugin = {
       create(context) {
         const filename = context.filename ?? '';
 
-        if (
-          filename.endsWith('/AnimatedList.vue') ||
-          filename.endsWith('\\AnimatedList.vue') ||
-          filename.endsWith('/SortableList.vue') ||
-          filename.endsWith('\\SortableList.vue')
-        ) {
+        if (/(?:^|[/\\])(AnimatedList|SortableList)\.vue$/.test(filename)) {
           return {};
         }
 
@@ -210,11 +205,14 @@ const motionPlugin = {
 
             while ((styleMatch = styleRegex.exec(text)) !== null) {
               const styleContent = styleMatch[1];
+              const maskedStyleContent = styleContent
+                .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
+                .replace(/\/\/[^\n]*/g, (comment) => ' '.repeat(comment.length));
               const styleStartIndex = styleMatch.index + styleMatch[0].indexOf('>') + 1;
               const transitionRegex = /\btransition(?:-property)?\s*:[^;{}]*\bmax-height\b/gi;
               let match;
 
-              while ((match = transitionRegex.exec(styleContent)) !== null) {
+              while ((match = transitionRegex.exec(maskedStyleContent)) !== null) {
                 const startLoc = context.sourceCode.getLocFromIndex(styleStartIndex + match.index);
                 const endLoc = context.sourceCode.getLocFromIndex(
                   styleStartIndex + match.index + match[0].length
