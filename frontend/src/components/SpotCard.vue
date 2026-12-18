@@ -497,12 +497,6 @@ function onCardKeydown(event: KeyboardEvent) {
   transition: color 0.2s ease;
 }
 
-.spot-card:has(.spot-card-title-btn:focus-visible) {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: -2px;
-  box-shadow: var(--focus-ring-halo);
-}
-
 .spot-card-title-btn {
   all: unset;
   display: block;
@@ -729,19 +723,24 @@ function onCardKeydown(event: KeyboardEvent) {
   z-index: 0;
 }
 
-.spot-card.is-list-item:not(.is-map-focused):not(:focus) {
+.spot-card.is-list-item:not(.is-map-focused):not(:focus):not(
+    :has(.spot-card-title-btn:focus-visible)
+  ) {
   border-radius: 0 !important;
   corner-shape: auto !important;
   box-shadow: none;
 }
 
 .card.spot-card:focus,
-.spot-card:focus {
+.spot-card:focus,
+.card.spot-card:has(.spot-card-title-btn:focus-visible),
+.spot-card:has(.spot-card-title-btn:focus-visible) {
   outline: none;
   @include card-focus-ring;
 }
 
 .spot-card.is-list-item:focus,
+.spot-card.is-list-item:has(.spot-card-title-btn:focus-visible),
 .spot-card.is-list-item.is-map-focused {
   --card-padding: var(--space-lg);
   margin-inline: var(--space-sm);
@@ -749,6 +748,7 @@ function onCardKeydown(event: KeyboardEvent) {
 }
 
 .spot-card.is-list-item:focus .spot-list-row,
+.spot-card.is-list-item:has(.spot-card-title-btn:focus-visible) .spot-list-row,
 .spot-card.is-list-item.is-map-focused .spot-list-row {
   padding-inline: calc(var(--spots-col-pad, var(--space-lg)) - var(--space-sm));
 }
@@ -777,7 +777,9 @@ function onCardKeydown(event: KeyboardEvent) {
     background: var(--color-hover) !important;
   }
 
-  .spot-card.is-list-item:not(.is-map-focused):not(:focus):hover::before {
+  .spot-card.is-list-item:not(.is-map-focused):not(:focus):not(
+      :has(.spot-card-title-btn:focus-visible)
+    ):hover::before {
     opacity: 1;
     transform: scaleY(1);
   }
@@ -878,6 +880,7 @@ function onCardKeydown(event: KeyboardEvent) {
 
 @include container-down('spots-col', 'mobile-compact') {
   .spot-card.is-list-item:focus,
+  .spot-card.is-list-item:has(.spot-card-title-btn:focus-visible),
   .spot-card.is-list-item.is-map-focused {
     --card-padding: var(--space-md);
   }
