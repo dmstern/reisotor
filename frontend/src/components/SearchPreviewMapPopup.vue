@@ -1,0 +1,138 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import {
+  shouldOpenAccommodationDialog,
+  type DrawerNearbyPlace,
+} from '../composables/useDrawerNearbySearch';
+import { ACTION_ICONS } from '../utils/actionIcons';
+import AppIcon from './AppIcon.vue';
+import CategoryChip from './CategoryChip.vue';
+import SpotVeganBadge from './SpotVeganBadge.vue';
+import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
+import Badge from './primitives/Badge.vue';
+import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
+import Card from './primitives/Card.vue';
+
+const props = defineProps<{
+  place: DrawerNearbyPlace;
+  saved: boolean;
+  saving: boolean;
+}>();
+
+const emit = defineEmits<{
+  (e: 'save'): void;
+  (e: 'customize'): void;
+}>();
+
+const subtitle = computed(() => props.place.formatted_address || '');
+
+const hasBadges = computed(() =>
+  Boolean(props.place.category || props.place.vegan || props.place.wheelchair)
+);
+
+const requiresDialogAction = computed(
+  () =>
+    shouldOpenAccommodationDialog(props.place) ||
+    !Number.isFinite(props.place.lat) ||
+    !Number.isFinite(props.place.lng)
+);
+</script>
+
+<template>
+  <Card variant="elevated" class="search-preview-popup-card" data-testid="search-preview-popup">
+    <div class="search-preview-popup-title">{{ place.name }}</div>
+    <div v-if="subtitle" class="search-preview-popup-sub">{{ subtitle }}</div>
+
+    <div v-if="hasBadges" class="search-preview-popup-badges">
+      <CategoryChip v-if="place.category" :category="place.category" :size="11" translucent />
+      <SpotVeganBadge v-if="place.vegan" :vegan="place.vegan" size="sm" />
+      <SpotWheelchairBadge v-if="place.wheelchair" :wheelchair="place.wheelchair" size="sm" />
+    </div>
+
+    <div v-if="saved" class="search-preview-popup-actions">
+      <Badge variant="success" size="sm" data-testid="preview-popup-saved-badge">
+        <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" aria-hidden="true" />
+        <span>Gespeichert</span>
+      </Badge>
+    </div>
+
+    <ButtonGroup
+      v-else-if="requiresDialogAction"
+      align="start"
+      no-margin
+      class="search-preview-popup-actions"
+    >
+      <Button
+        variant="primary"
+        size="sm"
+        :icon="ACTION_ICONS.edit"
+        data-testid="preview-popup-customize-btn"
+        @click.stop="emit('customize')"
+      >
+        Übernehmen…
+      </Button>
+    </ButtonGroup>
+
+    <ButtonGroup v-else align="start" no-margin class="search-preview-popup-actions">
+      <Button
+        variant="primary"
+        size="sm"
+        :icon="ACTION_ICONS.add"
+        :loading="saving"
+        data-testid="preview-popup-save-btn"
+        @click.stop="emit('save')"
+      >
+        Speichern
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        :icon="ACTION_ICONS.edit"
+        data-testid="preview-popup-customize-btn"
+        @click.stop="emit('customize')"
+      >
+        Anpassen…
+      </Button>
+    </ButtonGroup>
+  </Card>
+</template>
+
+<style scoped>
+.search-preview-popup-card {
+  --card-padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 220px;
+  max-width: 290px;
+}
+
+.search-preview-popup-title {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--color-text);
+  line-height: var(--line-height-snug);
+}
+
+.search-preview-popup-sub {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  line-height: var(--line-height-snug);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.search-preview-popup-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.search-preview-popup-actions {
+  margin-top: var(--space-1);
+}
+</style>

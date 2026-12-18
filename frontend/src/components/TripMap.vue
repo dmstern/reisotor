@@ -29,6 +29,7 @@ import TripMapStatusPills from './TripMapStatusPills.vue';
 import TripMapDockTeleport from './TripMapDockTeleport.vue';
 import TravelDetailDialog from './TravelDetailDialog.vue';
 import TrackPlayback from './TrackPlayback.vue';
+import SearchPreviewMapPopup from './SearchPreviewMapPopup.vue';
 
 const props = defineProps<{
   categoryFilter?: string[];
@@ -270,12 +271,9 @@ const leafletTripMap = useLeafletTripMap({
   searchPreviewPlaces: toRef(props, 'searchPreviewPlaces'),
   activePreviewPlaceKey: toRef(props, 'activePreviewPlaceKey'),
   savedPreviewPlaceKeys: toRef(props, 'savedPreviewPlaceKeys'),
-  savingPreviewPlaceKeys: toRef(props, 'savingPreviewPlaceKeys'),
   onPointClick: handlePointClick,
   onSelectExcursionTrack: selectExcursionTrack,
   onSelectPreviewPlace: (placeKey) => emit('select-preview-place', placeKey),
-  onSavePreviewPlace: (place) => emit('save-preview-place', place),
-  onCustomizePreviewPlace: (place) => emit('customize-preview-place', place),
   onViewportChange: (bounds) => emit('viewport-change', bounds),
 });
 
@@ -612,14 +610,32 @@ watch(
 watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
 
 watch(
+  () => [props.searchPreviewPlaces, props.activePreviewPlaceKey, props.savedPreviewPlaceKeys],
+  () => leafletTripMap.renderSearchPreviewMarkers(),
+  { deep: true }
+);
+
+const openPreviewPopupPlace = computed(() => {
+  const key = leafletTripMap.openPreviewPopup.value?.placeKey;
+
+  if (!key) {
+    return null;
+  }
+
+  return props.searchPreviewPlaces?.find((place) => place.key === key) ?? null;
+});
+
+watch(
   () => [
-    props.searchPreviewPlaces,
-    props.activePreviewPlaceKey,
+    leafletTripMap.openPreviewPopup.value?.hostEl,
+    openPreviewPopupPlace.value,
     props.savedPreviewPlaceKeys,
     props.savingPreviewPlaceKeys,
   ],
-  () => leafletTripMap.renderSearchPreviewMarkers(),
-  { deep: true }
+  () => {
+    void nextTick(() => leafletTripMap.updateOpenPreviewPopup());
+  },
+  { flush: 'post', deep: true }
 );
 </script>
 
@@ -767,6 +783,19 @@ watch(
       Noch keine Orte mit Koordinaten hinterlegt. Füge bei Unterkunft, Reise-Einträgen oder Spots
       einen Maps-Link (Google/Apple) hinzu, damit sie hier erscheinen.
     </EmptyState>
+
+    <Teleport
+      v-if="leafletTripMap.openPreviewPopup.value?.hostEl && openPreviewPopupPlace"
+      :to="leafletTripMap.openPreviewPopup.value.hostEl"
+    >
+      <SearchPreviewMapPopup
+        :place="openPreviewPopupPlace"
+        :saved="savedPreviewPlaceKeys?.has(openPreviewPopupPlace.key) ?? false"
+        :saving="savingPreviewPlaceKeys?.has(openPreviewPopupPlace.key) ?? false"
+        @save="emit('save-preview-place', openPreviewPopupPlace)"
+        @customize="emit('customize-preview-place', openPreviewPopupPlace)"
+      />
+    </Teleport>
   </div>
 </template>
 
@@ -1174,101 +1203,26 @@ watch(
 }
 
 .search-preview-leaflet-popup .leaflet-popup-content-wrapper {
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
-  box-shadow: var(--shadow-md);
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.search-preview-leaflet-popup .leaflet-popup-content {
+  margin: 0;
+  width: auto !important;
+}
+
+.search-preview-leaflet-popup .leaflet-popup-tip-container {
+  margin-top: -1px;
 }
 
 .search-preview-leaflet-popup .leaflet-popup-tip {
   background: var(--color-surface);
-}
-
-.search-preview-popup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-  min-width: 170px;
-  max-width: 240px;
-  font-family: var(--font-sans);
-}
-
-.search-preview-popup-title {
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  color: var(--color-text);
-  line-height: 1.25;
-}
-
-.search-preview-popup-sub {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  line-height: var(--line-height-snug);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.search-preview-popup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
-  margin-top: var(--space-2xs);
-}
-
-.search-preview-popup-saved {
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--color-success);
-}
-
-.preview-pin-save-btn,
-.preview-pin-customize-btn {
-  appearance: none;
-  border-radius: var(--radius-pill);
-  padding: var(--space-1) var(--space-md);
-  font-family: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast);
-}
-
-.preview-pin-save-btn {
-  border: none;
-  background: var(--color-primary);
-  color: var(--color-primary-contrast, #ffffff);
-}
-
-.preview-pin-save-btn:hover:not(:disabled) {
-  background: var(--color-primary-dark);
-}
-
-.preview-pin-save-btn:disabled {
-  opacity: 0.65;
-  cursor: wait;
-}
-
-.preview-pin-customize-btn {
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.preview-pin-customize-btn:hover {
-  background: var(--color-hover);
-}
-
-.preview-pin-save-btn:focus-visible,
-.preview-pin-customize-btn:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: var(--focus-ring-offset, 2px);
-  box-shadow: var(--focus-ring-halo);
+  border: var(--border-width, 1px) solid var(--color-border);
+  box-shadow: var(--shadow-sm);
 }
 </style>

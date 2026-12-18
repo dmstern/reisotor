@@ -1,4 +1,4 @@
-import { type ComputedRef, type Ref } from 'vue';
+import { ref, type ComputedRef, type Ref } from 'vue';
 import leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-rotate';
@@ -18,11 +18,10 @@ import {
   LEAFLET_ATTRIBUTION_PREFIX,
   parseRouteGeometry,
 } from '../utils/mapRoute';
-import {
-  shouldOpenAccommodationDialog,
-  type DrawerNearbyPlace,
-  type DrawerSearchBounds,
-  type DrawerSearchCameraReason,
+import type {
+  DrawerNearbyPlace,
+  DrawerSearchBounds,
+  DrawerSearchCameraReason,
 } from './useDrawerNearbySearch';
 import type { IconDef } from '../utils/icon';
 import { IconFlag, IconFlagFilled, IconTarget } from '@tabler/icons-vue';
@@ -126,12 +125,9 @@ export interface UseLeafletTripMapOptions {
   searchPreviewPlaces?: Ref<DrawerNearbyPlace[] | undefined>;
   activePreviewPlaceKey?: Ref<string | null | undefined>;
   savedPreviewPlaceKeys?: Ref<Set<string> | undefined>;
-  savingPreviewPlaceKeys?: Ref<Set<string> | undefined>;
   onPointClick: (point: MapPoint) => void;
   onSelectExcursionTrack?: (trackId: number) => void;
   onSelectPreviewPlace?: (placeKey: string) => void;
-  onSavePreviewPlace?: (place: DrawerNearbyPlace) => void;
-  onCustomizePreviewPlace?: (place: DrawerNearbyPlace) => void;
   onViewportChange?: (bounds: DrawerSearchBounds) => void;
 }
 
@@ -245,6 +241,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
   let searchPreviewLayer: leaflet.LayerGroup | null = null;
   const searchPreviewMarkers = new Map<string, leaflet.Marker>();
   let lastRenderedActivePreviewKey: string | null = null;
+  const openPreviewPopup = ref<{ placeKey: string; hostEl: HTMLElement } | null>(null);
   let playbackMarker: leaflet.Marker | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let isProgrammaticMove = false;
@@ -1030,71 +1027,15 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     };
   }
 
-  function buildPreviewPopupNode(
-    place: DrawerNearbyPlace,
-    isSaved: boolean,
-    isSaving: boolean
-  ): HTMLElement {
-    const root = document.createElement('div');
-    root.className = 'search-preview-popup';
+  function updateOpenPreviewPopup() {
+    const current = openPreviewPopup.value;
 
-    const titleEl = document.createElement('div');
-    titleEl.className = 'search-preview-popup-title';
-    titleEl.textContent = place.name;
-    root.appendChild(titleEl);
-
-    const subText = place.formatted_address || place.category || '';
-
-    if (subText) {
-      const subEl = document.createElement('div');
-      subEl.className = 'search-preview-popup-sub';
-      subEl.textContent = subText;
-      root.appendChild(subEl);
+    if (!current) {
+      return;
     }
 
-    const actionsEl = document.createElement('div');
-    actionsEl.className = 'search-preview-popup-actions';
-
-    if (isSaved) {
-      const savedBadge = document.createElement('span');
-      savedBadge.className = 'search-preview-popup-saved';
-      savedBadge.textContent = 'Gespeichert ✓';
-      actionsEl.appendChild(savedBadge);
-    } else if (shouldOpenAccommodationDialog(place)) {
-      const adoptBtn = document.createElement('button');
-      adoptBtn.type = 'button';
-      adoptBtn.className = 'preview-pin-save-btn';
-      adoptBtn.textContent = 'Übernehmen…';
-      adoptBtn.addEventListener('click', (event) => {
-        event.stopPropagation();
-        options.onCustomizePreviewPlace?.(place);
-      });
-      actionsEl.appendChild(adoptBtn);
-    } else {
-      const saveBtn = document.createElement('button');
-      saveBtn.type = 'button';
-      saveBtn.className = 'preview-pin-save-btn';
-      saveBtn.textContent = isSaving ? 'Speichert…' : '+ Speichern';
-      saveBtn.disabled = isSaving;
-      saveBtn.addEventListener('click', (event) => {
-        event.stopPropagation();
-        options.onSavePreviewPlace?.(place);
-      });
-      actionsEl.appendChild(saveBtn);
-
-      const customizeBtn = document.createElement('button');
-      customizeBtn.type = 'button';
-      customizeBtn.className = 'preview-pin-customize-btn';
-      customizeBtn.textContent = 'Anpassen…';
-      customizeBtn.addEventListener('click', (event) => {
-        event.stopPropagation();
-        options.onCustomizePreviewPlace?.(place);
-      });
-      actionsEl.appendChild(customizeBtn);
-    }
-
-    root.appendChild(actionsEl);
-    return root;
+    const marker = searchPreviewMarkers.get(current.placeKey);
+    marker?.getPopup()?.update();
   }
 
   function renderSearchPreviewMarkers() {
@@ -1114,12 +1055,12 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
 
     if (!places?.length) {
       lastRenderedActivePreviewKey = null;
+      openPreviewPopup.value = null;
       return;
     }
 
     const activeKey = options.activePreviewPlaceKey?.value ?? null;
     const savedKeys = options.savedPreviewPlaceKeys?.value;
-    const savingKeys = options.savingPreviewPlaceKeys?.value;
 
     for (const [index, place] of places.entries()) {
       if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) {
@@ -1128,7 +1069,6 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
 
       const isActive = place.key === activeKey;
       const isSaved = savedKeys?.has(place.key) ?? false;
-      const isSaving = savingKeys?.has(place.key) ?? false;
 
       let pinColor = PREVIEW_PIN_ACCENT_COLOR;
 
@@ -1169,11 +1109,25 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
         className: 'map-marker-tooltip',
       });
 
-      marker.bindPopup(buildPreviewPopupNode(place, isSaved, isSaving), {
+      const popupHostEl = document.createElement('div');
+      popupHostEl.className = 'search-preview-popup-host';
+      leaflet.DomEvent?.disableClickPropagation?.(popupHostEl);
+
+      marker.bindPopup(popupHostEl, {
         closeButton: false,
         offset: [0, PREVIEW_PIN_TOOLTIP_OFFSET_Y],
         autoPanPaddingTopLeft: [PREVIEW_POPUP_AUTOPAN_PADDING_X, PREVIEW_POPUP_AUTOPAN_PADDING_TOP],
         className: 'search-preview-leaflet-popup',
+      });
+
+      marker.on('popupopen', () => {
+        openPreviewPopup.value = { placeKey: place.key, hostEl: popupHostEl };
+      });
+
+      marker.on('popupclose', () => {
+        if (openPreviewPopup.value?.hostEl === popupHostEl) {
+          openPreviewPopup.value = null;
+        }
       });
 
       marker.on('click', (event: leaflet.LeafletMouseEvent) => {
@@ -1351,6 +1305,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     searchPreviewLayer = null;
     searchPreviewMarkers.clear();
     lastRenderedActivePreviewKey = null;
+    openPreviewPopup.value = null;
     routesLayer = null;
     positionsLayer = null;
     tracksLayer = null;
@@ -1374,6 +1329,8 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     fitAllPhotos,
     renderMarkers,
     renderSearchPreviewMarkers,
+    openPreviewPopup,
+    updateOpenPreviewPopup,
     focusPreviewPlace,
     syncSearchPreviewCamera,
     renderRoutes,
