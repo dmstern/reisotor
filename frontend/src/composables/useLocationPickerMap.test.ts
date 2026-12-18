@@ -358,4 +358,65 @@ describe('useLocationPickerMap', () => {
 
     app.unmount();
   });
+
+  it('prioritizes previewCandidates over modelValue when toggling mobile map expansion', async () => {
+    Object.defineProperty(window, 'innerWidth', {
+      writable: true,
+      configurable: true,
+      value: 375,
+    });
+
+    const candidates = ref<PlaceSearchResult[]>([
+      { name: 'Museum 1', formatted_address: 'Berlin', lat: 52.52, lng: 13.39 },
+      { name: 'Museum 2', formatted_address: 'Berlin', lat: 52.51, lng: 13.41 },
+    ]);
+    let api!: ReturnType<typeof useLocationPickerMap>;
+
+    const Host = defineComponent({
+      setup() {
+        const mapEl = ref<HTMLDivElement | null>(null);
+        const polaroidCardEl = ref<HTMLDivElement | null>(null);
+        const modelValue = ref({ lat: 48.1351, lng: 11.582 });
+        const isDetailsVisible = ref(true);
+        const hasMediaSlot = ref(false);
+        api = useLocationPickerMap({
+          mapEl,
+          polaroidCardEl,
+          modelValue,
+          previewCandidates: candidates,
+          isDetailsVisible,
+          hasMediaSlot,
+          onManualCoordsSet: vi.fn(),
+        });
+        return () => h('div', { ref: mapEl });
+      },
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp(Host);
+    app.mount(container);
+
+    await nextTick();
+    await nextTick();
+
+    mockMapInstance?.fitBounds.mockClear();
+    mockMapInstance?.setView.mockClear();
+
+    api.toggleMobileMapExpanded();
+    await nextTick();
+
+    expect(mockMapInstance?.fitBounds).toHaveBeenCalledWith(
+      expect.objectContaining({
+        coords: [
+          [52.52, 13.39],
+          [52.51, 13.41],
+        ],
+      }),
+      expect.any(Object)
+    );
+    expect(mockMapInstance?.setView).not.toHaveBeenCalled();
+
+    app.unmount();
+  });
 });

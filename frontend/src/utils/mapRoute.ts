@@ -100,10 +100,12 @@ export function numberedPreviewPin(
 ) {
   const size = CANDIDATE_PIN_SIZE;
   const label = escapeHtmlAttr(String(number));
+  const safeColor = escapeHtmlAttr(color);
+  const safeTextColor = escapeHtmlAttr(textColor);
   return leaflet.divIcon({
-    html: `<div class="candidate-map-pin" style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};color:${textColor};
-      transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;
-      box-shadow:0 2px 6px rgba(0,0,0,.35);border:2px solid #ffffff;
+    html: `<div class="candidate-map-pin" style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${safeColor};color:${safeTextColor};
+      transform:rotate(-45deg) scale(var(--candidate-pin-scale, 1));display:flex;align-items:center;justify-content:center;
+      box-shadow:var(--candidate-pin-shadow, 0 2px 6px rgba(0,0,0,.35));border:2px solid #ffffff;
       font-family:var(--font-sans,sans-serif);font-size:${CANDIDATE_PIN_FONT_SIZE}px;font-weight:700;
       font-variant-numeric:tabular-nums;line-height:1;">
       <span style="transform:rotate(45deg);">${label}</span></div>`,

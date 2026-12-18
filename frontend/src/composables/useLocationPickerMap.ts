@@ -120,10 +120,10 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
     nextTick(() => {
       map?.invalidateSize();
 
-      if (options.modelValue.value) {
-        centerOnPoint([options.modelValue.value.lat, options.modelValue.value.lng]);
-      } else if (options.previewCandidates?.value?.length) {
+      if (options.previewCandidates?.value?.length) {
         fitCandidates(options.previewCandidates.value);
+      } else if (options.modelValue.value) {
+        centerOnPoint([options.modelValue.value.lat, options.modelValue.value.lng]);
       }
     });
   }
