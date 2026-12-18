@@ -99,10 +99,30 @@ const slots = useSlots();
 
 const mapEl = ref<HTMLDivElement | null>(null);
 const polaroidCardEl = ref<HTMLDivElement | null>(null);
+const searchBarEl = ref<HTMLElement | null>(null);
+const previewCandidates = ref<PlaceSearchResult[]>([]);
 
 function setPolaroidCardRef(inst: unknown) {
   const component = inst as { cardEl?: HTMLDivElement | null; $el?: HTMLDivElement | null } | null;
   polaroidCardEl.value = component?.cardEl ?? component?.$el ?? null;
+}
+
+function setSearchBarRef(inst: unknown) {
+  const component = inst as { rootRef?: HTMLElement | null; $el?: HTMLElement | null } | null;
+  searchBarEl.value = component?.rootRef ?? component?.$el ?? null;
+}
+
+function clearPreviewCandidates() {
+  if (previewCandidates.value.length > 0) {
+    previewCandidates.value = [];
+  }
+}
+
+function onCommitPreviewResults(places: PlaceSearchResult[]) {
+  previewCandidates.value = [...places];
+  nextTick(() => {
+    map.fitCandidates(places);
+  });
 }
 
 const modelValueRef = toRef(props, 'modelValue');
@@ -117,6 +137,7 @@ const referencePointsRef = toRef(props, 'referencePoints');
 const contextRef = toRef(props, 'context');
 
 function onManualCoordsSet(coords: { lat: number; lng: number }) {
+  clearPreviewCandidates();
   details.cardClosed.value = false;
   map.placeMarker(coords.lat, coords.lng);
   search.selectedPlace.value = null;
@@ -130,6 +151,7 @@ function onManualCoordsSet(coords: { lat: number; lng: number }) {
 const SELECTED_PLACE_ZOOM = 16;
 
 function onSelectPlace(place: PlaceSearchResult) {
+  clearPreviewCandidates();
   details.cardClosed.value = false;
   search.selectedPlace.value = place;
   details.manualDetailsOpen.value = true;
@@ -160,6 +182,7 @@ function onSelectPlace(place: PlaceSearchResult) {
 }
 
 function onMapsLinkResolved(coords: { lat: number; lng: number }) {
+  clearPreviewCandidates();
   map.placeMarker(coords.lat, coords.lng);
   details.manualDetailsOpen.value = true;
   emit('update:modelValue', coords);
@@ -169,6 +192,7 @@ function onMapsLinkResolved(coords: { lat: number; lng: number }) {
 }
 
 function onSelectTitlePlace(place: PlaceSearchResult) {
+  clearPreviewCandidates();
   details.editTitleInput.value = place.name;
   emit('update:title', place.name);
 
@@ -193,6 +217,7 @@ function onSelectTitlePlace(place: PlaceSearchResult) {
 }
 
 function onSelectAddressPlace(place: PlaceSearchResult) {
+  clearPreviewCandidates();
   const formattedAddr = place.formatted_address || place.address || place.name;
   details.editAddressInput.value = formattedAddr;
   emit('update:address', formattedAddr);
@@ -225,6 +250,8 @@ const search = usePlaceSearch({
   proximityBias: proximityBiasRef,
   center: centerRef,
   onSelectPlace,
+  onCommitPreviewResults,
+  onClearPreviewResults: clearPreviewCandidates,
   onMapsLinkResolved,
   onMapsLinkInput: (url) => emit('update:mapsLink', url),
 });
@@ -302,14 +329,17 @@ const suggestions = useLocationSuggestions({
 const map = useLocationPickerMap({
   mapEl,
   polaroidCardEl,
+  searchBarEl,
   modelValue: modelValueRef,
   proximityBias: proximityBiasRef,
   center: centerRef,
   zoom: zoomRef,
   referencePoints: referencePointsRef,
+  previewCandidates,
   isDetailsVisible: details.isDetailsVisible,
   hasMediaSlot: computed(() => Boolean(slots.media)),
   onManualCoordsSet,
+  onSelectCandidate: (place) => search.selectPlace(place),
 });
 
 const computedPlaceholder = computed(() => {
@@ -365,6 +395,7 @@ const computedPlaceholderPhrases = computed(() => {
 });
 
 function clear() {
+  clearPreviewCandidates();
   search.clearSearch();
   titleSearch.clearSearch();
   addressSearch.clearSearch();
@@ -379,6 +410,7 @@ function clear() {
 }
 
 function reset() {
+  clearPreviewCandidates();
   details.cardClosed.value = false;
   search.resetSearch();
   titleSearch.resetSearch();
@@ -393,6 +425,7 @@ function onResetClick() {
 }
 
 function clearCoords() {
+  clearPreviewCandidates();
   search.inputText.value = '';
   titleSearch.clearSearch();
   addressSearch.clearSearch();
@@ -575,6 +608,7 @@ defineExpose({
     >
       <!-- 1. Schwebende Suchleiste direkt über der Karte -->
       <LocationSearchBar
+        :ref="setSearchBarRef"
         :model-value="inputText"
         :is-searching="isSearching"
         :is-loading-more="isLoadingMore"
@@ -683,7 +717,14 @@ defineExpose({
         <div ref="mapEl" class="location-picker-map"></div>
 
         <!-- Floating Map Hint when no location set -->
-        <div v-if="!modelValue && (!isDetailsVisible || isMobileMapExpanded)" class="map-tap-hint">
+        <div
+          v-if="
+            !modelValue &&
+            previewCandidates.length === 0 &&
+            (!isDetailsVisible || isMobileMapExpanded)
+          "
+          class="map-tap-hint"
+        >
           <AppIcon :icon="FORM_FIELD_ICONS.maps" :size="13" group="formFields" />
           <span>Tippe auf die Karte, um den Standort zu setzen</span>
         </div>
@@ -717,6 +758,24 @@ defineExpose({
           type="button"
           @click="useOwnLocation"
         />
+      </div>
+
+      <!-- Hinweis-Chip für Vorschau-Pins nach Enter -->
+      <div
+        v-if="previewCandidates.length > 0 && !isOpen"
+        class="map-candidates-hint"
+        role="status"
+        aria-live="polite"
+        data-testid="location-candidates-hint"
+      >
+        <AppIcon :icon="FORM_FIELD_ICONS.location" :size="13" group="formFields" />
+        <span>
+          {{
+            previewCandidates.length === 1
+              ? '1 Treffer auf der Karte – Pin antippen zum Auswählen'
+              : `${previewCandidates.length} Treffer auf der Karte – Pin antippen zum Auswählen`
+          }}
+        </span>
       </div>
     </div>
 
@@ -915,10 +974,112 @@ defineExpose({
   max-width: calc(100% - 68px);
 }
 
-.map-tap-hint span {
+.map-tap-hint span,
+.map-candidates-hint span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.map-candidates-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: var(--z-card-elevated, 5);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2-5);
+  background: var(--color-surface-glass, var(--color-surface));
+  backdrop-filter: var(--backdrop-blur-md);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border-divider));
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  max-width: calc(100% - 68px);
+}
+
+.map-candidates-hint :deep(svg) {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.map-wrap.has-polaroid .map-candidates-hint {
+  left: 344px;
+  max-width: calc(100% - 412px);
+}
+
+@include container-down('tablet-sm') {
+  .map-candidates-hint {
+    position: static;
+    left: auto;
+    bottom: auto;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin-top: var(--space-1-5);
+  }
+
+  .map-wrap.has-polaroid .map-candidates-hint {
+    position: static;
+    left: auto;
+    max-width: 100%;
+    align-self: flex-start;
+    margin-top: 0;
+  }
+}
+
+:deep(.location-candidate-marker) {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+:deep(.location-candidate-marker::after) {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: var(--radius-pill);
+}
+
+:deep(.location-candidate-marker .candidate-map-pin) {
+  transition:
+    transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.16s ease;
+}
+
+@include can-hover {
+  :deep(.location-candidate-marker:hover .candidate-map-pin) {
+    --candidate-pin-scale: 1.12;
+    --candidate-pin-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :deep(.location-candidate-marker .candidate-map-pin) {
+    transition: none;
+  }
+}
+
+:deep(.leaflet-tooltip.location-candidate-tooltip) {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm-squircle);
+  corner-shape: squircle;
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-1) var(--space-2);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+:deep(.leaflet-tooltip.location-candidate-tooltip::before) {
+  border-top-color: var(--color-surface);
 }
 
 .locate-btn {

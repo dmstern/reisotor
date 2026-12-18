@@ -2,10 +2,16 @@ import { getCurrentInstance, nextTick, onMounted, onUnmounted, ref, watch, type 
 import leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { IconCompass, IconCompassFilled } from '@tabler/icons-vue';
-import { cachedEmojiPin, LEAFLET_ATTRIBUTION_PREFIX, pulsingEmojiPin } from '../utils/mapRoute';
+import {
+  cachedEmojiPin,
+  cachedNumberedPreviewPin,
+  LEAFLET_ATTRIBUTION_PREFIX,
+  pulsingEmojiPin,
+} from '../utils/mapRoute';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import type { IconDef } from '../utils/icon';
 import { BREAKPOINTS } from '../tokens/breakpoints';
+import type { PlaceSearchResult } from './usePlaceSearch';
 
 export const OWN_LOCATION_ICON: IconDef = {
   id: 'compass',
@@ -17,18 +23,45 @@ export const OWN_LOCATION_ICON: IconDef = {
 export const FALLBACK_CENTER = { lat: 48.5, lng: 10 };
 export const FALLBACK_ZOOM = 4;
 
+const CANDIDATE_MARKER_Z_INDEX_OFFSET = 200;
+const CANDIDATE_TOOLTIP_OFFSET_Y = -28;
+const CANDIDATE_SINGLE_ZOOM = 15;
+const CANDIDATE_FIT_MAX_ZOOM = 15;
+const CANDIDATE_SEARCH_BAR_FALLBACK_TOP_PX = 80;
+const CANDIDATE_FIT_BASE_PADDING_PX = 28;
+const CANDIDATE_FIT_PIN_TOP_EXTRA_PX = 16;
+const CANDIDATE_FIT_BOTTOM_PADDING_PX = 48;
+const MIN_CANDIDATE_FIT_PADDING_PX = 16;
+const MAX_CANDIDATE_FIT_PADDING_RATIO = 0.75;
+
+function escapeTooltipHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatCandidateTooltip(place: PlaceSearchResult): string {
+  return place.category ? `${place.name} · ${place.category}` : place.name;
+}
+
 export interface UseLocationPickerMapOptions {
   mapEl: Ref<HTMLDivElement | null>;
   polaroidCardEl: Ref<HTMLDivElement | null>;
+  searchBarEl?: Ref<HTMLElement | null>;
   modelValue: Ref<{ lat: number; lng: number } | null | undefined>;
   proximityBias?: Ref<{ lat: number; lng: number } | null | undefined>;
   center?: Ref<{ lat: number; lng: number } | undefined>;
   zoom?: Ref<number | undefined>;
   referencePoints?: Ref<{ lat: number; lng: number; icon?: IconDef }[] | undefined>;
+  previewCandidates?: Ref<PlaceSearchResult[]>;
   isDetailsVisible: Ref<boolean>;
   hasMediaSlot: Ref<boolean>;
   disableMobileLock?: boolean;
   onManualCoordsSet: (coords: { lat: number; lng: number }) => void;
+  onSelectCandidate?: (place: PlaceSearchResult) => void;
 }
 
 export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
@@ -36,6 +69,7 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
   let marker: leaflet.Marker | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let referenceLayer: leaflet.LayerGroup | null = null;
+  let candidateLayer: leaflet.LayerGroup | null = null;
   let ownLocationMarker: leaflet.Marker | null = null;
   let geoWatchId: number | null = null;
   const locatingSelf = ref(false);
@@ -86,7 +120,9 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
     nextTick(() => {
       map?.invalidateSize();
 
-      if (options.modelValue.value) {
+      if (options.previewCandidates?.value?.length) {
+        fitCandidates(options.previewCandidates.value);
+      } else if (options.modelValue.value) {
         centerOnPoint([options.modelValue.value.lat, options.modelValue.value.lng]);
       }
     });
@@ -214,6 +250,163 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
     }
   }
 
+  function renderPreviewCandidates() {
+    if (!map) {
+      return;
+    }
+
+    candidateLayer?.clearLayers();
+
+    const candidates = options.previewCandidates?.value;
+
+    if (!candidates?.length) {
+      return;
+    }
+
+    if (!candidateLayer) {
+      candidateLayer = leaflet.layerGroup().addTo(map);
+    }
+
+    for (const [index, place] of candidates.entries()) {
+      if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) {
+        continue;
+      }
+
+      const tooltipText = formatCandidateTooltip(place);
+      const candidateMarker = leaflet
+        .marker([place.lat, place.lng], {
+          icon: cachedNumberedPreviewPin(index + 1),
+          title: tooltipText,
+          alt: tooltipText,
+          interactive: true,
+          zIndexOffset: CANDIDATE_MARKER_Z_INDEX_OFFSET,
+        })
+        .addTo(candidateLayer);
+
+      candidateMarker.bindTooltip?.(escapeTooltipHtml(tooltipText), {
+        direction: 'top',
+        offset: [0, CANDIDATE_TOOLTIP_OFFSET_Y],
+        opacity: 0.95,
+        className: 'map-marker-tooltip location-candidate-tooltip',
+      });
+
+      candidateMarker.on('click', (event: leaflet.LeafletMouseEvent) => {
+        leaflet.DomEvent?.stopPropagation?.(event);
+        options.onSelectCandidate?.(place);
+      });
+    }
+  }
+
+  function clampPaddingPair(
+    firstPx: number,
+    secondPx: number,
+    containerExtentPx: number
+  ): [number, number] {
+    const maxSum = Math.floor(containerExtentPx * MAX_CANDIDATE_FIT_PADDING_RATIO);
+    const total = firstPx + secondPx;
+
+    if (total <= maxSum || total <= 0) {
+      return [firstPx, secondPx];
+    }
+
+    const scale = maxSum / total;
+    return [
+      Math.max(MIN_CANDIDATE_FIT_PADDING_PX, Math.floor(firstPx * scale)),
+      Math.max(MIN_CANDIDATE_FIT_PADDING_PX, Math.floor(secondPx * scale)),
+    ];
+  }
+
+  function getCandidateFitPadding(): {
+    paddingTop: number;
+    paddingBottom: number;
+    paddingLeft: number;
+    paddingRight: number;
+  } {
+    const { coveredTopPx, coveredLeftPx } = getCoveredOffsets();
+    const isMobile = isMobileLayout();
+    const isSearchOverlayingMap = !isMobile || !options.isDetailsVisible.value;
+
+    let searchOverlayTopPx = 0;
+
+    if (isSearchOverlayingMap) {
+      if (options.searchBarEl?.value && options.mapEl.value) {
+        const searchRect = options.searchBarEl.value.getBoundingClientRect();
+        const mapRect = options.mapEl.value.getBoundingClientRect();
+
+        if (searchRect.height > 0 && mapRect.height > 0) {
+          searchOverlayTopPx = Math.max(0, Math.round(searchRect.bottom - mapRect.top));
+        } else {
+          searchOverlayTopPx = CANDIDATE_SEARCH_BAR_FALLBACK_TOP_PX;
+        }
+      } else {
+        searchOverlayTopPx = CANDIDATE_SEARCH_BAR_FALLBACK_TOP_PX;
+      }
+    }
+
+    let paddingLeft = coveredLeftPx + CANDIDATE_FIT_BASE_PADDING_PX;
+    let paddingRight = CANDIDATE_FIT_BASE_PADDING_PX;
+    let paddingTop = Math.max(coveredTopPx, searchOverlayTopPx) + CANDIDATE_FIT_PIN_TOP_EXTRA_PX;
+    let paddingBottom = CANDIDATE_FIT_BOTTOM_PADDING_PX;
+
+    if (map && typeof map.getSize === 'function') {
+      const mapSize = map.getSize();
+
+      if (mapSize && mapSize.x > 0 && mapSize.y > 0) {
+        [paddingLeft, paddingRight] = clampPaddingPair(paddingLeft, paddingRight, mapSize.x);
+        [paddingTop, paddingBottom] = clampPaddingPair(paddingTop, paddingBottom, mapSize.y);
+      }
+    }
+
+    return {
+      paddingTop,
+      paddingBottom,
+      paddingLeft,
+      paddingRight,
+    };
+  }
+
+  function fitCandidates(places: PlaceSearchResult[]) {
+    if (!map) {
+      return;
+    }
+
+    const validPlaces = places.filter(
+      (place) => Number.isFinite(place.lat) && Number.isFinite(place.lng)
+    );
+
+    if (validPlaces.length === 0) {
+      return;
+    }
+
+    if (validPlaces.length === 1) {
+      centerOnPoint([validPlaces[0].lat, validPlaces[0].lng], CANDIDATE_SINGLE_ZOOM);
+      return;
+    }
+
+    const { paddingTop, paddingBottom, paddingLeft, paddingRight } = getCandidateFitPadding();
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof leaflet.latLngBounds === 'function' && typeof map.fitBounds === 'function') {
+      const bounds = leaflet.latLngBounds(
+        validPlaces.map((place): leaflet.LatLngExpression => [place.lat, place.lng])
+      );
+      map.fitBounds(bounds, {
+        paddingTopLeft: [paddingLeft, paddingTop],
+        paddingBottomRight: [paddingRight, paddingBottom],
+        maxZoom: CANDIDATE_FIT_MAX_ZOOM,
+        animate: !prefersReducedMotion,
+      });
+      return;
+    }
+
+    const avgLat = validPlaces.reduce((sum, place) => sum + place.lat, 0) / validPlaces.length;
+    const avgLng = validPlaces.reduce((sum, place) => sum + place.lng, 0) / validPlaces.length;
+    centerOnPoint([avgLat, avgLng]);
+  }
+
   function startOwnLocation() {
     if (!navigator.geolocation) {
       return;
@@ -314,6 +507,7 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
       }
 
       renderReferencePoints();
+      renderPreviewCandidates();
       startOwnLocation();
       syncMapInteractivity();
 
@@ -351,6 +545,8 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
 
       map?.remove();
       map = null;
+      candidateLayer = null;
+      referenceLayer = null;
     });
   }
 
@@ -376,6 +572,10 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
 
   if (options.referencePoints) {
     watch(options.referencePoints, renderReferencePoints, { deep: true });
+  }
+
+  if (options.previewCandidates) {
+    watch(options.previewCandidates, renderPreviewCandidates, { deep: true });
   }
 
   watch(
@@ -410,6 +610,8 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
     placeMarker,
     removeMarker,
     renderReferencePoints,
+    renderPreviewCandidates,
+    fitCandidates,
     useOwnLocation,
   };
 }

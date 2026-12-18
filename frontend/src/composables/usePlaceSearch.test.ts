@@ -604,4 +604,196 @@ describe('usePlaceSearch', () => {
     expect(search.isWheelchairSearchActive.value).toBe(false);
     expect(search.isOpen.value).toBe(false);
   });
+
+  describe('Enter preview commit & clear lifecycle (#999)', () => {
+    const sampleResults: PlaceSearchResult[] = [
+      {
+        id: 'osm:101',
+        name: 'Pergamonmuseum',
+        formatted_address: 'Bodestr. 1-3, Berlin',
+        category: 'Museum',
+        lat: 52.5212,
+        lng: 13.3969,
+      },
+      {
+        id: 'osm:102',
+        name: 'Altes Museum',
+        formatted_address: 'Am Lustgarten, Berlin',
+        category: 'Museum',
+        lat: 52.5194,
+        lng: 13.3988,
+      },
+    ];
+
+    it('commits preview results and closes dropdown on Enter when activeIndex is -1 while preserving results', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          headers: new Headers(),
+          json: async () => sampleResults,
+        })
+      );
+
+      const onCommitPreviewResults = vi.fn();
+      const onClearPreviewResults = vi.fn();
+      const search = usePlaceSearch({ onCommitPreviewResults, onClearPreviewResults });
+
+      search.handleInput('Museum Berlin', true);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(search.isOpen.value).toBe(true);
+      expect(search.results.value).toEqual(sampleResults);
+
+      const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      search.onKeydown(enterEvent);
+
+      expect(enterEvent.defaultPrevented).toBe(true);
+      expect(search.isOpen.value).toBe(false);
+      expect(search.results.value).toEqual(sampleResults);
+      expect(onCommitPreviewResults).toHaveBeenCalledTimes(1);
+      expect(onCommitPreviewResults).toHaveBeenCalledWith(sampleResults);
+    });
+
+    it('flushes active debounce immediately on Enter and commits preview results once loaded', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers(),
+        json: async () => sampleResults,
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const onCommitPreviewResults = vi.fn();
+      const search = usePlaceSearch({ onCommitPreviewResults });
+
+      search.handleInput('Museum Berlin');
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      search.onKeydown(enterEvent);
+
+      expect(enterEvent.defaultPrevented).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(search.isOpen.value).toBe(false);
+      expect(search.results.value).toEqual(sampleResults);
+      expect(onCommitPreviewResults).toHaveBeenCalledWith(sampleResults);
+    });
+
+    it('waits for in-flight search on Enter without restarting fetch and commits when results arrive', async () => {
+      let resolveFetch!: (value: Response) => void;
+      const fetchMock = vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          })
+      );
+      vi.stubGlobal('fetch', fetchMock);
+
+      const onCommitPreviewResults = vi.fn();
+      const search = usePlaceSearch({ onCommitPreviewResults });
+
+      search.handleInput('Museum Berlin', true);
+      expect(search.isSearching.value).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      search.onKeydown(enterEvent);
+
+      expect(enterEvent.defaultPrevented).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      resolveFetch({
+        ok: true,
+        headers: new Headers(),
+        json: async () => sampleResults,
+      } as unknown as Response);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(search.isOpen.value).toBe(false);
+      expect(onCommitPreviewResults).toHaveBeenCalledWith(sampleResults);
+    });
+
+    it('keeps dropdown open and does not commit preview when in-flight search returns empty results', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          headers: new Headers(),
+          json: async () => [],
+        })
+      );
+
+      const onCommitPreviewResults = vi.fn();
+      const onClearPreviewResults = vi.fn();
+      const search = usePlaceSearch({ onCommitPreviewResults, onClearPreviewResults });
+
+      search.handleInput('Unbekanntes Ziel');
+      const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      search.onKeydown(enterEvent);
+
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(search.isOpen.value).toBe(true);
+      expect(onCommitPreviewResults).not.toHaveBeenCalled();
+      expect(onClearPreviewResults).toHaveBeenCalled();
+    });
+
+    it('ignores Enter during IME composition (isComposing or keyCode 229)', () => {
+      const onCommitPreviewResults = vi.fn();
+      const search = usePlaceSearch({ onCommitPreviewResults });
+      search.results.value = sampleResults;
+      search.isOpen.value = true;
+
+      const composingEvent = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        isComposing: true,
+        cancelable: true,
+      });
+      search.onKeydown(composingEvent);
+      expect(composingEvent.defaultPrevented).toBe(false);
+      expect(onCommitPreviewResults).not.toHaveBeenCalled();
+
+      const keyCode229Event = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        keyCode: 229,
+        cancelable: true,
+      });
+      search.onKeydown(keyCode229Event);
+      expect(keyCode229Event.defaultPrevented).toBe(false);
+      expect(onCommitPreviewResults).not.toHaveBeenCalled();
+    });
+
+    it('clears preview results on selectPlace, clearSearch, resetSearch, and empty input', () => {
+      const onClearPreviewResults = vi.fn();
+      const onSelectPlace = vi.fn();
+      const search = usePlaceSearch({ onSelectPlace, onClearPreviewResults });
+
+      search.selectPlace(sampleResults[0]);
+      expect(onClearPreviewResults).toHaveBeenCalledTimes(1);
+
+      search.clearSearch();
+      expect(onClearPreviewResults).toHaveBeenCalledTimes(2);
+
+      search.resetSearch();
+      expect(onClearPreviewResults).toHaveBeenCalledTimes(3);
+
+      search.handleInput('');
+      expect(onClearPreviewResults).toHaveBeenCalledTimes(4);
+    });
+
+    it('preserves existing no-op Enter behavior when onCommitPreviewResults is not provided', () => {
+      const search = usePlaceSearch();
+      search.results.value = sampleResults;
+      search.isOpen.value = true;
+
+      const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      search.onKeydown(enterEvent);
+
+      expect(enterEvent.defaultPrevented).toBe(false);
+      expect(search.isOpen.value).toBe(true);
+    });
+  });
 });

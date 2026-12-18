@@ -230,6 +230,18 @@ function handleFocus(event: FocusEvent) {
   emit('focus', event);
 }
 
+function handleInputClick() {
+  if (
+    !props.isOpen &&
+    (props.results.length > 0 ||
+      Boolean(props.searchError) ||
+      hasActiveVeganFilter.value ||
+      hasActiveWheelchairFilter.value)
+  ) {
+    emit('openDropdown');
+  }
+}
+
 function handleBlur(event: FocusEvent) {
   isFocused.value = false;
 
@@ -334,6 +346,10 @@ function onDropdownScroll(e: Event) {
     }
   }
 }
+
+defineExpose({
+  rootRef,
+});
 </script>
 
 <template>
@@ -369,6 +385,7 @@ function onDropdownScroll(e: Event) {
             autocomplete="off"
             @update:model-value="emit('update:modelValue', $event)"
             @keydown="emit('keydown', $event)"
+            @click="handleInputClick"
             @focus="handleFocus"
             @blur="handleBlur"
           />
