@@ -372,22 +372,43 @@
   --radius-lg-squircle: var(--radius-lg);
   --radius-xl-squircle: var(--radius-xl);
 
-  /* Standard-Transition für Mikro-Interaktionen (0.15s ease, siehe DESIGN.md) */
-  --transition-fast: 0.15s ease;
-  --transition-list: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  --transition-fade: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-
-  /* Zentrale Tokens für Auf-/Zuklapp-Animationen (Accordion.vue, CollapsibleFieldset.vue, Popover-Sektionen) */
+  /* Zentrale Motion-Tokens (Issue #969) */
+  --duration-instant: 0.1s;
+  --duration-fast: 0.15s;
+  --duration-base: 0.22s;
+  --duration-list: 0.28s;
+  --duration-slow: 0.3s;
   --duration-accordion-open: 0.35s;
   --duration-accordion-close: 0.26s;
-  --ease-accordion: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-accordion-stagger: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --ease-standard: ease;
+  --ease-in: ease-in;
+  --ease-in-out: ease-in-out;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-caret: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Semantische Aliase & zusammengesetzte Transitions */
+  --ease-accordion: var(--ease-sheet);
+  --ease-accordion-stagger: var(--ease-out-expo);
   --stagger-step-open: 35ms;
+
+  --transition-fast: var(--duration-fast) var(--ease-standard);
+  --transition-base: var(--duration-base) var(--ease-standard);
+  --transition-list:
+    opacity var(--duration-base) var(--ease-standard),
+    transform var(--duration-list) var(--ease-out);
+  --transition-list-height: height var(--duration-list) var(--ease-out);
+  --transition-fade:
+    opacity var(--duration-base) var(--ease-standard), transform 0.24s var(--ease-out);
   --transition-accordion-open:
-    grid-template-rows var(--duration-accordion-open) var(--ease-accordion), opacity 0.25s ease;
+    grid-template-rows var(--duration-accordion-open) var(--ease-accordion),
+    opacity 0.25s var(--ease-standard);
   --transition-accordion-close:
-    grid-template-rows var(--duration-accordion-close) var(--ease-accordion), opacity 0.2s ease;
-  --transition-caret: transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1);
+    grid-template-rows var(--duration-accordion-close) var(--ease-accordion),
+    opacity 0.2s var(--ease-standard);
+  --transition-caret: transform 0.24s var(--ease-caret);
 
   --space-2xs: 2px;
   --space-xs: 4px;
@@ -1477,6 +1498,7 @@ button {
    Global statt pro Komponente definiert, damit die Übergänge app-weit konsistent bleiben. */
 [class*='list'],
 .pot-grid,
+.animated-list,
 .entries,
 .cards,
 .items,
@@ -1485,6 +1507,10 @@ button {
 .tour-groups-list,
 .filter-chips {
   position: relative;
+}
+
+.animated-list--height-transitioning {
+  transition: var(--transition-list-height);
 }
 
 .list-move,
@@ -1535,17 +1561,37 @@ button {
   transform: scale(0.98);
 }
 
+.collapse-transition-enter-active {
+  overflow: hidden;
+  transition:
+    height var(--duration-accordion-open) var(--ease-accordion),
+    opacity 0.25s var(--ease-standard);
+}
+
+.collapse-transition-leave-active {
+  overflow: hidden;
+  transition:
+    height var(--duration-accordion-close) var(--ease-accordion),
+    opacity 0.2s var(--ease-standard);
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --transition-list: none;
+    --transition-list-height: none;
     --transition-fade: none;
+    --transition-accordion-open: none;
+    --transition-accordion-close: none;
   }
 
   .list-move,
   .list-enter-active,
   .list-leave-active,
+  .animated-list--height-transitioning,
   .fade-enter-active,
-  .fade-leave-active {
+  .fade-leave-active,
+  .collapse-transition-enter-active,
+  .collapse-transition-leave-active {
     transition: none;
   }
 }
@@ -1574,11 +1620,42 @@ button {
 }
 
 .dropdown-unfold-enter-active {
-  animation: dropdown-unfold 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: dropdown-unfold var(--duration-base) var(--ease-out-expo);
 }
 
 .dropdown-unfold-leave-active {
-  animation: dropdown-fold 0.15s ease-in forwards;
+  animation: dropdown-fold var(--duration-fast) var(--ease-in) forwards;
+}
+
+/* Nach oben öffnende Dropdown-Variante (z. B. Combobox / Popover bei wenig Platz unten) */
+@keyframes dropdown-unfold-up {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.68) scaleX(0.94) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1) translateY(0);
+  }
+}
+
+@keyframes dropdown-fold-up {
+  0% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.85) scaleX(0.96) translateY(4px);
+  }
+}
+
+.dropdown-unfold-up-enter-active {
+  animation: dropdown-unfold-up var(--duration-base) var(--ease-out-expo);
+}
+
+.dropdown-unfold-up-leave-active {
+  animation: dropdown-fold-up var(--duration-fast) var(--ease-in) forwards;
 }
 
 /* Horizontal zentrierte Dropdown-Variante (z. B. TripSwitcher mit transform: translateX(-50%)) */
@@ -1605,20 +1682,22 @@ button {
 }
 
 .dropdown-unfold-center-enter-active {
-  animation: dropdown-unfold-center 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: dropdown-unfold-center var(--duration-base) var(--ease-out-expo);
 }
 
 .dropdown-unfold-center-leave-active {
-  animation: dropdown-fold-center 0.15s ease-in forwards;
+  animation: dropdown-fold-center var(--duration-fast) var(--ease-in) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dropdown-unfold-enter-active,
   .dropdown-unfold-leave-active,
+  .dropdown-unfold-up-enter-active,
+  .dropdown-unfold-up-leave-active,
   .dropdown-unfold-center-enter-active,
   .dropdown-unfold-center-leave-active {
     animation: none;
-    transition: opacity 0.1s ease;
+    transition: opacity var(--duration-instant) var(--ease-standard);
   }
 }
 

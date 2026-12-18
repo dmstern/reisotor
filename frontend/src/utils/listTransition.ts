@@ -97,3 +97,152 @@ export function clearLeavingElementRect(el: Element): void {
   el.style.boxSizing = '';
   el.style.pointerEvents = '';
 }
+
+const HEIGHT_DIFF_EPSILON_PX = 1;
+const HEIGHT_CLEANUP_FALLBACK_MS = 450;
+const HEIGHT_TRANSITION_CLASS = 'animated-list--height-transitioning';
+
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+export interface ListHeightController {
+  captureBeforeUpdate: (container: HTMLElement | null) => void;
+  prepareTransition: (container: HTMLElement | null) => void;
+  dispose: () => void;
+}
+
+/**
+ * Steuert weiche Höhen-Übergänge auf Listen-Containern (`AnimatedList`),
+ * damit beim Hinzufügen oder Wegfiltern von Einträgen die umschließende Card
+ * nicht in Frame 1 abrupt auf ihre neue Größe zusammenschnappt.
+ */
+export function createListHeightController(): ListHeightController {
+  let beforeUpdateHeight: number | null = null;
+  let batchPending = false;
+  let disposed = false;
+  let pendingContainer: HTMLElement | null = null;
+  let activeCleanup: ((resetStyles: boolean) => void) | null = null;
+
+  function cleanupActiveTransition(resetStyles: boolean): void {
+    if (!activeCleanup) {
+      return;
+    }
+
+    const fn = activeCleanup;
+    activeCleanup = null;
+    fn(resetStyles);
+  }
+
+  function commitTargetHeight(container: HTMLElement, fromHeight: number): void {
+    pendingContainer = null;
+    batchPending = false;
+    beforeUpdateHeight = null;
+
+    if (disposed) {
+      return;
+    }
+
+    container.style.height = 'auto';
+    const toHeight = container.getBoundingClientRect().height;
+
+    if (Math.abs(toHeight - fromHeight) < HEIGHT_DIFF_EPSILON_PX) {
+      container.style.height = '';
+      container.style.transition = '';
+      return;
+    }
+
+    container.style.height = `${fromHeight}px`;
+    void container.offsetHeight;
+    container.style.transition = '';
+    container.classList.add(HEIGHT_TRANSITION_CLASS);
+    container.style.height = `${toHeight}px`;
+
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = (resetStyles: boolean) => {
+      container.removeEventListener('transitionend', onTransitionEnd);
+
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+
+      if (resetStyles) {
+        container.classList.remove(HEIGHT_TRANSITION_CLASS);
+        container.style.height = '';
+        container.style.transition = '';
+      }
+
+      if (activeCleanup === finish) {
+        activeCleanup = null;
+      }
+    };
+
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === container && event.propertyName === 'height') {
+        finish(true);
+      }
+    };
+
+    activeCleanup = finish;
+    container.addEventListener('transitionend', onTransitionEnd);
+    fallbackTimer = setTimeout(() => finish(true), HEIGHT_CLEANUP_FALLBACK_MS);
+  }
+
+  function captureBeforeUpdate(container: HTMLElement | null): void {
+    if (disposed || !container || prefersReducedMotion() || batchPending) {
+      return;
+    }
+
+    beforeUpdateHeight = container.getBoundingClientRect().height;
+    queueMicrotask(() => {
+      if (!batchPending) {
+        beforeUpdateHeight = null;
+      }
+    });
+  }
+
+  function prepareTransition(container: HTMLElement | null): void {
+    if (disposed || !container || prefersReducedMotion() || batchPending) {
+      return;
+    }
+
+    const fromHeight = beforeUpdateHeight ?? container.getBoundingClientRect().height;
+    cleanupActiveTransition(false);
+    container.classList.remove(HEIGHT_TRANSITION_CLASS);
+    container.style.transition = 'none';
+    container.style.height = `${fromHeight}px`;
+    batchPending = true;
+    pendingContainer = container;
+
+    queueMicrotask(() => {
+      commitTargetHeight(container, fromHeight);
+    });
+  }
+
+  function dispose(): void {
+    disposed = true;
+
+    if (pendingContainer) {
+      pendingContainer.classList.remove(HEIGHT_TRANSITION_CLASS);
+      pendingContainer.style.height = '';
+      pendingContainer.style.transition = '';
+      pendingContainer = null;
+    }
+
+    cleanupActiveTransition(true);
+    beforeUpdateHeight = null;
+    batchPending = false;
+  }
+
+  return {
+    captureBeforeUpdate,
+    prepareTransition,
+    dispose,
+  };
+}

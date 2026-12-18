@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { clearLeavingElementRect, pinLeavingElementRect } from './listTransition';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  clearLeavingElementRect,
+  createListHeightController,
+  pinLeavingElementRect,
+} from './listTransition';
 
 function mockBox(
   el: HTMLElement,
@@ -88,5 +92,184 @@ describe('listTransition', () => {
     expect(row.style.margin).toBe('');
     expect(row.style.boxSizing).toBe('');
     expect(row.style.pointerEvents).toBe('');
+  });
+});
+
+function mockContainerRect(container: HTMLElement, heights: { current: number }) {
+  vi.spyOn(container, 'getBoundingClientRect').mockImplementation(() => {
+    const height =
+      container.style.height === 'auto' || container.style.height === ''
+        ? heights.current
+        : parseFloat(container.style.height);
+
+    return {
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 320,
+      bottom: height,
+      width: 320,
+      height,
+      toJSON: () => ({}),
+    } as DOMRect;
+  });
+}
+
+function mockReducedMotion(matches: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)' ? matches : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
+describe('createListHeightController', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('smoothly animates container shrink on leave and cleans up on transitionend', async () => {
+    mockReducedMotion(false);
+    const container = document.createElement('div');
+    const heights = { current: 240 };
+    mockContainerRect(container, heights);
+
+    const controller = createListHeightController();
+    controller.prepareTransition(container);
+    expect(container.style.height).toBe('240px');
+
+    // Simuliert Entfernen des Items aus dem Layout-Fluss (natural height sinkt auf 160px)
+    heights.current = 160;
+    await Promise.resolve();
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(true);
+    expect(container.style.height).toBe('160px');
+
+    const event = new Event('transitionend');
+    Object.defineProperty(event, 'propertyName', { value: 'height' });
+    container.dispatchEvent(event);
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(false);
+    expect(container.style.height).toBe('');
+  });
+
+  it('captures height before update and animates container growth on enter', async () => {
+    mockReducedMotion(false);
+    const container = document.createElement('div');
+    const heights = { current: 120 };
+    mockContainerRect(container, heights);
+
+    const controller = createListHeightController();
+    controller.captureBeforeUpdate(container);
+
+    // Neues Item wird gerendert bevor before-enter feuert
+    heights.current = 200;
+    controller.prepareTransition(container);
+    expect(container.style.height).toBe('120px');
+
+    await Promise.resolve();
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(true);
+    expect(container.style.height).toBe('200px');
+
+    controller.dispose();
+  });
+
+  it('cancels previous transition cleanly when interrupted mid-flight', async () => {
+    mockReducedMotion(false);
+    const container = document.createElement('div');
+    const heights = { current: 240 };
+    mockContainerRect(container, heights);
+
+    const controller = createListHeightController();
+    controller.prepareTransition(container);
+    heights.current = 160;
+    await Promise.resolve();
+
+    expect(container.style.height).toBe('160px');
+
+    // Unterbrechung während laufender Transition (z. B. bei 190px)
+    vi.spyOn(container, 'getBoundingClientRect').mockImplementationOnce(
+      () =>
+        ({
+          height: 190,
+        }) as DOMRect
+    );
+    controller.prepareTransition(container);
+    expect(container.style.height).toBe('190px');
+
+    heights.current = 80;
+    await Promise.resolve();
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(true);
+    expect(container.style.height).toBe('80px');
+    controller.dispose();
+  });
+
+  it('does nothing when prefers-reduced-motion is enabled', async () => {
+    mockReducedMotion(true);
+    const container = document.createElement('div');
+    const heights = { current: 200 };
+    mockContainerRect(container, heights);
+
+    const controller = createListHeightController();
+    controller.captureBeforeUpdate(container);
+    heights.current = 100;
+    controller.prepareTransition(container);
+    await Promise.resolve();
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(false);
+    expect(container.style.height).toBe('');
+  });
+
+  it('cleans up via fallback timeout if transitionend never fires', async () => {
+    vi.useFakeTimers();
+    mockReducedMotion(false);
+    const container = document.createElement('div');
+    const heights = { current: 200 };
+    mockContainerRect(container, heights);
+
+    const controller = createListHeightController();
+    controller.prepareTransition(container);
+    heights.current = 120;
+    await Promise.resolve();
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(true);
+    vi.advanceTimersByTime(500);
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(false);
+    expect(container.style.height).toBe('');
+  });
+
+  it('disposes cleanly when unmounted before queued microtask commits', async () => {
+    vi.useFakeTimers();
+    mockReducedMotion(false);
+    const container = document.createElement('div');
+    const heights = { current: 200 };
+    mockContainerRect(container, heights);
+
+    const controller = createListHeightController();
+    controller.prepareTransition(container);
+    expect(container.style.height).toBe('200px');
+
+    controller.dispose();
+    heights.current = 120;
+    await Promise.resolve();
+    vi.advanceTimersByTime(500);
+
+    expect(container.classList.contains('animated-list--height-transitioning')).toBe(false);
+    expect(container.style.height).toBe('');
+    expect(container.style.transition).toBe('');
   });
 });
