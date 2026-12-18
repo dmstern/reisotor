@@ -166,10 +166,12 @@ const PARTIAL_SHEET_FALLBACK_RATIO = 0.46;
 const KM_PER_DEGREE_LAT = 111.32;
 const DEG_TO_RAD = Math.PI / 180;
 const MIN_COS_LAT = 0.1;
-const PREVIEW_PIN_ACCENT_COLOR = '#e0533c';
-const PREVIEW_PIN_ACTIVE_COLOR = 'var(--color-primary, #9141ac)';
+const PREVIEW_PIN_ACCENT_COLOR = 'var(--color-primary, #9141ac)';
+const PREVIEW_PIN_ACTIVE_COLOR = 'var(--color-primary-dark, #7a2f95)';
 const PREVIEW_PIN_SAVED_COLOR = 'var(--color-success, #2e7d32)';
-const PREVIEW_PIN_TEXT_COLOR = '#ffffff';
+const PREVIEW_PIN_TEXT_COLOR = 'var(--color-primary-contrast, #ffffff)';
+const PREVIEW_POPUP_AUTOPAN_PADDING_X = 16;
+const PREVIEW_POPUP_AUTOPAN_PADDING_TOP = 72;
 
 export function calcFitBoundsPadding(params: {
   isPhotos: boolean;
@@ -242,6 +244,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
   let trackPlaybackLayer: leaflet.LayerGroup | null = null;
   let searchPreviewLayer: leaflet.LayerGroup | null = null;
   const searchPreviewMarkers = new Map<string, leaflet.Marker>();
+  let lastRenderedActivePreviewKey: string | null = null;
   let playbackMarker: leaflet.Marker | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let isProgrammaticMove = false;
@@ -1099,12 +1102,18 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
       return;
     }
 
+    const previousActiveMarker = lastRenderedActivePreviewKey
+      ? searchPreviewMarkers.get(lastRenderedActivePreviewKey)
+      : undefined;
+    const wasActivePopupOpen = previousActiveMarker?.isPopupOpen?.() ?? false;
+
     searchPreviewLayer.clearLayers();
     searchPreviewMarkers.clear();
 
     const places = options.searchPreviewPlaces?.value;
 
     if (!places?.length) {
+      lastRenderedActivePreviewKey = null;
       return;
     }
 
@@ -1163,6 +1172,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
       marker.bindPopup(buildPreviewPopupNode(place, isSaved, isSaving), {
         closeButton: false,
         offset: [0, PREVIEW_PIN_TOOLTIP_OFFSET_Y],
+        autoPanPaddingTopLeft: [PREVIEW_POPUP_AUTOPAN_PADDING_X, PREVIEW_POPUP_AUTOPAN_PADDING_TOP],
         className: 'search-preview-leaflet-popup',
       });
 
@@ -1174,10 +1184,12 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
 
       searchPreviewMarkers.set(place.key, marker);
 
-      if (isActive) {
+      if (isActive && (activeKey !== lastRenderedActivePreviewKey || wasActivePopupOpen)) {
         marker.openPopup();
       }
     }
+
+    lastRenderedActivePreviewKey = activeKey;
   }
 
   function focusPreviewPlace(placeKey: string) {
@@ -1338,6 +1350,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     markersLayer = null;
     searchPreviewLayer = null;
     searchPreviewMarkers.clear();
+    lastRenderedActivePreviewKey = null;
     routesLayer = null;
     positionsLayer = null;
     tracksLayer = null;

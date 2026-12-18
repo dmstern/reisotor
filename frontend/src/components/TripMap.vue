@@ -21,7 +21,7 @@ import { useMapLiveLocation } from '../composables/useMapLiveLocation';
 import { useLeafletTripMap } from '../composables/useLeafletTripMap';
 import type { DrawerNearbyPlace, DrawerSearchBounds } from '../composables/useDrawerNearbySearch';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import AppIcon from './AppIcon.vue';
+import Button from './primitives/Button.vue';
 import EmptyState from './primitives/EmptyState.vue';
 import TripMapTools from './TripMapTools.vue';
 import TripMapFocusBanner from './TripMapFocusBanner.vue';
@@ -661,17 +661,20 @@ watch(
       />
       <TripMapStatusPills />
       <Transition name="search-area-fade">
-        <button
-          v-if="showSearchInAreaButton"
-          type="button"
-          class="search-in-area-btn"
-          :disabled="isSearchingArea"
-          data-testid="search-in-area-btn"
-          @click="emit('search-in-area')"
-        >
-          <AppIcon :icon="ACTION_ICONS.search" :size="15" group="actions" aria-hidden="true" />
-          <span>In diesem Bereich suchen</span>
-        </button>
+        <div v-if="showSearchInAreaButton" class="search-in-area-anchor">
+          <Button
+            variant="floating"
+            shape="pill"
+            size="sm"
+            :icon="ACTION_ICONS.search"
+            :loading="isSearchingArea"
+            class="search-in-area-btn"
+            data-testid="search-in-area-btn"
+            @click="emit('search-in-area')"
+          >
+            <span>In diesem Bereich suchen</span>
+          </Button>
+        </div>
       </Transition>
       <TripMapFocusBanner
         :focused-excursion="focusedExcursion"
@@ -1025,60 +1028,29 @@ watch(
     max-width: calc(100% - var(--spots-col-right-px, 400px) - var(--space-4));
     bottom: calc(var(--navbar-bottom-offset, 0px) + var(--space-4));
   }
-
-  .search-in-area-btn {
-    left: calc(50% + var(--spots-col-right-px, 0px) / 2);
-  }
 }
 
-.search-in-area-btn {
+.search-in-area-anchor {
   position: absolute;
   top: var(--fit-btn-top-inset, var(--space-3));
   left: 50%;
   transform: translateX(-50%);
   z-index: 1005;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3-5, var(--space-4));
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--color-surface-glass-border);
-  background: var(--color-surface-glass-dense, var(--color-surface-glass));
-  backdrop-filter: var(--backdrop-blur-md);
-  box-shadow: var(--shadow-floating-island, var(--shadow-md));
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    transform var(--transition-fast),
-    box-shadow var(--transition-fast);
 }
 
-.karte.sheet-overlay-mode .search-in-area-btn {
-  left: calc(50% + var(--calendar-offset, 0px) / 2);
-}
-
-@include can-hover {
-  .search-in-area-btn:hover:not(:disabled) {
-    background: var(--color-surface);
-    transform: translateX(-50%) translateY(-1px);
+@container trip-map (min-width: 720px) {
+  .search-in-area-anchor {
+    left: calc(50% + var(--spots-col-right-px, 0px) / 2);
   }
 }
 
-.search-in-area-btn:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: var(--focus-ring-offset, 2px);
-  box-shadow: var(--focus-ring-halo);
+.karte.sheet-overlay-mode .search-in-area-anchor {
+  left: calc(50% + var(--calendar-offset, 0px) / 2);
 }
 
-.search-in-area-btn:disabled {
-  opacity: 0.65;
-  cursor: wait;
+.search-in-area-btn {
+  min-height: 44px;
+  white-space: nowrap;
 }
 
 .search-area-fade-enter-active,
@@ -1092,6 +1064,18 @@ watch(
 .search-area-fade-leave-to {
   opacity: 0;
   transform: translateX(-50%) translateY(-6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-area-fade-enter-active,
+  .search-area-fade-leave-active {
+    transition: opacity var(--duration-fast, 0.18s) ease;
+  }
+
+  .search-area-fade-enter-from,
+  .search-area-fade-leave-to {
+    transform: translateX(-50%);
+  }
 }
 </style>
 
@@ -1194,6 +1178,7 @@ watch(
   color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md-squircle);
+  corner-shape: squircle;
   box-shadow: var(--shadow-md);
 }
 
@@ -1204,7 +1189,7 @@ watch(
 .search-preview-popup {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 170px;
   max-width: 240px;
   font-family: var(--font-sans);
@@ -1220,7 +1205,7 @@ watch(
 .search-preview-popup-sub {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  line-height: 1.3;
+  line-height: var(--line-height-snug);
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1231,8 +1216,8 @@ watch(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 2px;
+  gap: var(--space-1-5);
+  margin-top: var(--space-2xs);
 }
 
 .search-preview-popup-saved {
@@ -1245,17 +1230,24 @@ watch(
 .preview-pin-customize-btn {
   appearance: none;
   border-radius: var(--radius-pill);
-  padding: 5px 10px;
+  padding: var(--space-1) var(--space-md);
   font-family: inherit;
   font-size: var(--font-size-xs);
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .preview-pin-save-btn {
   border: none;
   background: var(--color-primary);
   color: var(--color-primary-contrast, #ffffff);
+}
+
+.preview-pin-save-btn:hover:not(:disabled) {
+  background: var(--color-primary-dark);
 }
 
 .preview-pin-save-btn:disabled {
@@ -1267,5 +1259,16 @@ watch(
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
+}
+
+.preview-pin-customize-btn:hover {
+  background: var(--color-hover);
+}
+
+.preview-pin-save-btn:focus-visible,
+.preview-pin-customize-btn:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
 }
 </style>

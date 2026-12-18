@@ -491,4 +491,103 @@ describe('useDrawerNearbySearch', () => {
     expect(search.results.value).toEqual([]);
     scope.stop();
   });
+
+  it('handles quickSavePlace API errors cleanly and clears savingKeys for retry', async () => {
+    const createdSpot = createSpot({ id: 55, title: 'Retry Bistro' });
+    const postSpy = vi
+      .spyOn(api, 'post')
+      .mockRejectedValueOnce(new Error('Network failed'))
+      .mockResolvedValueOnce(createdSpot);
+
+    const place: DrawerNearbyPlace = {
+      key: 'osm:retry',
+      source: 'search',
+      name: 'Retry Bistro',
+      formatted_address: 'Nebenstraße 3',
+      lat: 52.52,
+      lng: 13.41,
+      imageUrl: 'https://cdn.example.com/retry.jpg',
+    };
+
+    const query = ref('');
+    const enabled = computed(() => true);
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    search.results.value = [place];
+
+    const firstAttempt = await search.quickSavePlace(place);
+    expect(firstAttempt).toBeNull();
+    expect(search.savingKeys.value.has(place.key)).toBe(false);
+    expect(search.savedPlaceKeys.value.has(place.key)).toBe(false);
+
+    const secondAttempt = await search.quickSavePlace(place);
+    expect(secondAttempt?.id).toBe(55);
+    expect(postSpy).toHaveBeenCalledTimes(2);
+    expect(search.savedPlaceKeys.value.has(place.key)).toBe(true);
+    scope.stop();
+  });
+
+  it('refreshes lastSearchedBounds after onResultsReady camera sync', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createFetchJsonResponse([
+        {
+          id: 'osm:20',
+          name: 'Remote Spot',
+          formatted_address: 'Far away',
+          lat: 52.58,
+          lng: 13.5,
+        },
+      ])
+    );
+
+    let currentBounds = createBounds();
+    const pannedBounds = createBounds({
+      south: 52.56,
+      west: 13.48,
+      north: 52.6,
+      east: 13.54,
+      center: { lat: 52.58, lng: 13.51 },
+    });
+
+    const query = ref('');
+    const enabled = computed(() => true);
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => currentBounds,
+        fallbackCenter: computed(() => null),
+        onResultsReady: () => {
+          currentBounds = pannedBounds;
+        },
+      })
+    )!;
+
+    query.value = 'remote';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+
+    // Small movement from the new panned bounds must not trigger "Search in area"
+    const tinyFollowUpMove = createBounds({
+      south: 52.561,
+      west: 13.481,
+      north: 52.601,
+      east: 13.541,
+      center: { lat: 52.581, lng: 13.511 },
+    });
+    search.onMapViewportChange(tinyFollowUpMove);
+    expect(search.showSearchInAreaButton.value).toBe(false);
+    scope.stop();
+  });
 });

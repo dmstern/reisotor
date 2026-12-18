@@ -11,11 +11,15 @@ import { formatDate } from '../utils/dateFormat';
 import { formatEuroAmount } from '../utils/tourCosts';
 import AppIcon from './AppIcon.vue';
 import CategoryChip from './CategoryChip.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
 import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
+import Alert from './primitives/Alert.vue';
 import AnimatedList from './primitives/AnimatedList.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
+import Card from './primitives/Card.vue';
+import EmptyState from './primitives/EmptyState.vue';
 import IconButton from './primitives/IconButton.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 
@@ -48,27 +52,45 @@ const emit = defineEmits<{
   (e: 'report-error'): void;
 }>();
 
-const VEGAN_CHIPS: readonly { value: PlaceVeganFilter; label: string }[] = [
+const VEGAN_FILTER_OPTIONS = [
   { value: 'all', label: 'Alle' },
-  { value: 'yes', label: 'Optionen' },
-  { value: 'only', label: 'Rein vegan' },
+  { value: 'yes', label: 'Optionen', icon: ACTION_ICONS.vegan },
+  { value: 'only', label: 'Rein vegan', icon: ACTION_ICONS.vegan },
 ];
 
-const WHEELCHAIR_CHIPS: readonly { value: PlaceWheelchairFilter; label: string }[] = [
+const WHEELCHAIR_FILTER_OPTIONS = [
   { value: 'all', label: 'Alle' },
-  { value: 'limited', label: 'Teilweise' },
-  { value: 'yes', label: 'Barrierefrei' },
+  { value: 'limited', label: 'Teilweise', icon: ACTION_ICONS.wheelchair },
+  { value: 'yes', label: 'Barrierefrei', icon: ACTION_ICONS.wheelchair },
 ];
 
 const rowElements = new Map<string, HTMLElement>();
 const sectionEl = ref<HTMLElement | null>(null);
 
 function setRowRef(key: string, el: unknown) {
+  let domEl: HTMLElement | null = null;
+
   if (el instanceof HTMLElement) {
-    rowElements.set(key, el);
+    domEl = el;
+  } else if ((el as { $el?: unknown } | null)?.$el instanceof HTMLElement) {
+    domEl = (el as { $el: HTMLElement }).$el;
+  }
+
+  if (domEl) {
+    rowElements.set(key, domEl);
   } else {
     rowElements.delete(key);
   }
+}
+
+function onSelectVeganFilter(val: string) {
+  const next: PlaceVeganFilter = val === 'only' || val === 'yes' ? val : 'all';
+  emit('update:veganFilter', next);
+}
+
+function onSelectWheelchairFilter(val: string) {
+  const next: PlaceWheelchairFilter = val === 'yes' || val === 'limited' ? val : 'all';
+  emit('update:wheelchairFilter', next);
 }
 
 function isReducedMotion(): boolean {
@@ -146,103 +168,70 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
       />
     </div>
 
-    <!-- Kompakte Attribut-Filter-Chips (Vegan & Barrierefrei), umbrechen sauber auch auf 320px -->
+    <!-- Kompakte Attribut-Filter (Vegan & Barrierefrei) via SegmentedToggle-Primitive -->
     <div class="nearby-attribute-filters">
-      <div
-        class="nearby-chip-group"
-        role="group"
-        aria-label="Veganes Angebot filtern"
-        data-testid="nearby-vegan-chips"
-      >
-        <span
-          class="nearby-chip-group-icon nearby-chip-group-icon--vegan"
-          :class="{ 'is-keyword-active': veganFilter === 'all' && isKeywordVeganActive }"
-          title="Veganes Angebot"
-          aria-hidden="true"
-        >
-          <AppIcon :icon="ACTION_ICONS.vegan" :size="13" group="actions" />
-        </span>
-        <button
-          v-for="chip in VEGAN_CHIPS"
-          :key="`vegan-${chip.value}`"
-          type="button"
-          class="nearby-filter-chip"
-          :class="{
-            'is-active': veganFilter === chip.value,
-            'is-vegan-active': veganFilter === chip.value && chip.value !== 'all',
-          }"
-          :aria-pressed="veganFilter === chip.value"
-          @click="emit('update:veganFilter', chip.value)"
-        >
-          {{ chip.label }}
-        </button>
+      <div class="nearby-filter-row nearby-filter-row--vegan">
+        <SegmentedToggle
+          :model-value="veganFilter"
+          :options="VEGAN_FILTER_OPTIONS"
+          size="sm"
+          auto-width
+          role="group"
+          aria-label="Veganes Angebot filtern"
+          data-testid="nearby-vegan-chips"
+          @update:model-value="onSelectVeganFilter"
+        />
       </div>
 
-      <div
-        class="nearby-chip-group"
-        role="group"
-        aria-label="Barrierefreiheit filtern"
-        data-testid="nearby-wheelchair-chips"
-      >
-        <span
-          class="nearby-chip-group-icon nearby-chip-group-icon--wheelchair"
-          :class="{ 'is-keyword-active': wheelchairFilter === 'all' && isKeywordWheelchairActive }"
-          title="Barrierefreiheit"
-          aria-hidden="true"
-        >
-          <AppIcon :icon="ACTION_ICONS.wheelchair" :size="13" group="actions" />
-        </span>
-        <button
-          v-for="chip in WHEELCHAIR_CHIPS"
-          :key="`wheelchair-${chip.value}`"
-          type="button"
-          class="nearby-filter-chip"
-          :class="{
-            'is-active': wheelchairFilter === chip.value,
-            'is-wheelchair-active': wheelchairFilter === chip.value && chip.value !== 'all',
-          }"
-          :aria-pressed="wheelchairFilter === chip.value"
-          @click="emit('update:wheelchairFilter', chip.value)"
-        >
-          {{ chip.label }}
-        </button>
+      <div class="nearby-filter-row nearby-filter-row--wheelchair">
+        <SegmentedToggle
+          :model-value="wheelchairFilter"
+          :options="WHEELCHAIR_FILTER_OPTIONS"
+          size="sm"
+          auto-width
+          role="group"
+          aria-label="Barrierefreiheit filtern"
+          data-testid="nearby-wheelchair-chips"
+          @update:model-value="onSelectWheelchairFilter"
+        />
       </div>
     </div>
 
     <!-- Offline-Hinweis -->
-    <div v-if="isOffline" class="nearby-state-card nearby-state-card--muted" role="status">
-      <AppIcon :icon="ACTION_ICONS.offline" :size="16" group="actions" aria-hidden="true" />
-      <p class="nearby-state-text">
-        Offline – neue Orte können erst wieder mit Internetverbindung gesucht werden.
-      </p>
-    </div>
+    <Alert v-if="isOffline" variant="neutral" size="sm" :icon="ACTION_ICONS.offline">
+      Offline – neue Orte können erst wieder mit Internetverbindung gesucht werden.
+    </Alert>
 
     <!-- Fehler-Zustand -->
-    <div
+    <Alert
       v-else-if="searchError && !isSearching"
-      class="nearby-state-card nearby-state-card--error"
+      variant="danger"
+      size="sm"
+      actions-placement="bottom"
       role="alert"
     >
-      <div class="nearby-state-row">
-        <AppIcon :icon="ACTION_ICONS.warning" :size="16" group="actions" aria-hidden="true" />
-        <p class="nearby-state-text">
-          {{ searchError.summary || 'Ortssuche momentan nicht erreichbar.' }}
-        </p>
-      </div>
-      <div class="nearby-state-actions">
+      {{ searchError.summary || 'Ortssuche momentan nicht erreichbar.' }}
+      <template #actions>
         <Button variant="secondary" size="sm" @click="emit('retry')">
           <AppIcon :icon="ACTION_ICONS.refresh" :size="14" group="actions" />
           <span>Erneut versuchen</span>
         </Button>
         <Button variant="ghost" size="sm" @click="emit('report-error')">Melden</Button>
-      </div>
-    </div>
+      </template>
+    </Alert>
 
     <!-- Initialer Ladezustand -->
-    <div v-else-if="isSearching && results.length === 0" class="nearby-state-card" role="status">
-      <LoadingSpinner size="sm" decorative />
-      <p class="nearby-state-text">Suche nach neuen Orten…</p>
-    </div>
+    <Alert
+      v-else-if="isSearching && results.length === 0"
+      variant="neutral"
+      size="sm"
+      :icon="false"
+    >
+      <div class="nearby-loading-row">
+        <LoadingSpinner size="sm" decorative />
+        <span>Suche nach neuen Orten…</span>
+      </div>
+    </Alert>
 
     <!-- Trefferliste -->
     <AnimatedList
@@ -251,15 +240,15 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
       class="nearby-results-list"
       aria-label="Gefundene neue Orte"
     >
-      <div
+      <Card
         v-for="(place, index) in results"
         :key="place.key"
         :ref="(el) => setRowRef(place.key, el)"
-        class="nearby-place-row"
-        :class="{
-          'is-active': place.key === activePlaceKey,
-          'is-saved': savedPlaceKeys.has(place.key),
-        }"
+        interactive
+        :button-role="false"
+        :map-focused="place.key === activePlaceKey"
+        class="nearby-place-card"
+        :class="{ 'is-saved': savedPlaceKeys.has(place.key) }"
         data-testid="nearby-place-row"
       >
         <button
@@ -326,7 +315,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 
           <template v-else-if="requiresDialogAction(place)">
             <Button
-              variant="primary"
+              variant="tonal"
               size="sm"
               class="nearby-adopt-btn"
               data-testid="nearby-place-customize-btn"
@@ -338,7 +327,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 
           <template v-else>
             <IconButton
-              variant="primary"
+              variant="tonal"
               size="sm"
               :icon="ACTION_ICONS.add"
               :disabled="savingPlaceKeys.has(place.key)"
@@ -358,15 +347,13 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
             />
           </template>
         </div>
-      </div>
+      </Card>
     </AnimatedList>
 
     <!-- Leerer Trefferzustand -->
-    <div v-else-if="hasSearched" class="nearby-state-card nearby-state-card--muted" role="status">
-      <p class="nearby-state-text">
-        Keine neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem Bereich gefunden.
-      </p>
-    </div>
+    <EmptyState v-else-if="hasSearched">
+      Keine neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem Bereich gefunden.
+    </EmptyState>
 
     <!-- Pagination -->
     <div v-if="hasMore && !isOffline && !searchError" class="nearby-load-more-wrap">
@@ -422,80 +409,27 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   gap: var(--space-1-5);
 }
 
-.nearby-chip-group {
+.nearby-filter-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
 }
 
-.nearby-chip-group-icon {
+.nearby-filter-row :deep(.segmented-toggle) {
+  width: 100%;
+}
+
+.nearby-filter-row--vegan :deep(.segmented-option.active) {
+  color: var(--color-success-dark, var(--color-success));
+}
+
+.nearby-filter-row--wheelchair :deep(.segmented-option.active) {
+  color: var(--color-primary-dark, var(--color-primary));
+}
+
+.nearby-loading-row {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-pill);
-  color: var(--color-text-muted);
-  flex-shrink: 0;
-}
-
-.nearby-chip-group-icon--vegan.is-keyword-active {
-  color: var(--color-success-dark, var(--color-success));
-  background: color-mix(in srgb, var(--color-success) 14%, transparent);
-}
-
-.nearby-chip-group-icon--wheelchair.is-keyword-active {
-  color: var(--color-primary-dark);
-  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
-}
-
-.nearby-filter-chip {
-  appearance: none;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  border-radius: var(--radius-pill);
-  padding: 4px var(--space-2-5);
-  min-height: 28px;
-  font-family: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-@include can-hover {
-  .nearby-filter-chip:hover {
-    background: var(--color-hover);
-    color: var(--color-text);
-  }
-}
-
-.nearby-filter-chip:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: 2px;
-}
-
-.nearby-filter-chip.is-active {
-  background: var(--color-primary-tint);
-  border-color: var(--color-primary);
-  color: var(--color-primary-dark);
-}
-
-.nearby-filter-chip.is-active.is-vegan-active {
-  background: color-mix(in srgb, var(--color-success) 15%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-success) 55%, transparent);
-  color: var(--color-success-dark, var(--color-success));
-}
-
-.nearby-filter-chip.is-active.is-wheelchair-active {
-  background: color-mix(in srgb, var(--color-primary) 15%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
-  color: var(--color-primary-dark);
+  gap: var(--space-2);
 }
 
 .nearby-results-list {
@@ -504,27 +438,14 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   gap: var(--space-2);
 }
 
-.nearby-place-row {
+.nearby-place-card {
+  --card-padding: var(--space-md);
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  @include concentric-parent(var(--radius-md-squircle), var(--space-2));
-  transition:
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    box-shadow var(--transition-fast);
 }
 
-.nearby-place-row.is-active {
-  border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary) 35%, transparent);
-}
-
-.nearby-place-row.is-saved {
+.nearby-place-card.is-saved {
   border-color: color-mix(in srgb, var(--color-success) 38%, var(--color-border));
 }
 
@@ -547,8 +468,9 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 
 .nearby-row-main:focus-visible {
   outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: 2px;
-  border-radius: var(--radius-sm-squircle);
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
+  @include concentric-child($fallback: var(--radius-xs), $min: var(--radius-xs));
 }
 
 .nearby-pin-number {
@@ -615,69 +537,22 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   white-space: nowrap;
 }
 
-.nearby-state-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-}
-
-.nearby-state-card--muted {
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-surface) 75%, transparent);
-}
-
-.nearby-state-card--error {
-  border-color: color-mix(in srgb, var(--color-danger) 40%, var(--color-border));
-}
-
-.nearby-state-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.nearby-state-text {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-snug);
-}
-
-.nearby-state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .nearby-load-more-wrap {
   display: flex;
   justify-content: center;
   padding-top: var(--space-1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .nearby-filter-chip,
-  .nearby-place-row {
-    transition: none;
-  }
-}
-
 @include media-down('mobile-compact') {
-  .nearby-place-row {
-    padding: var(--space-1-5);
+  .nearby-place-card {
+    --card-padding: var(--space-2);
     gap: var(--space-1-5);
   }
 }
 
 @include container-spots-col-down('mobile-compact') {
-  .nearby-place-row {
-    padding: var(--space-1-5);
+  .nearby-place-card {
+    --card-padding: var(--space-2);
     gap: var(--space-1-5);
   }
 }

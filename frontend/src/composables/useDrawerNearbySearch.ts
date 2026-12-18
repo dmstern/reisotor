@@ -240,7 +240,11 @@ export function isDefaultTilePreviewImage(
     return true;
   }
 
-  if (initialImageUrl && imageUrl === initialImageUrl) {
+  if (
+    initialImageUrl &&
+    initialImageUrl.startsWith(OSM_TILE_PREFIX) &&
+    imageUrl === initialImageUrl
+  ) {
     return true;
   }
 
@@ -353,6 +357,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let activeAbortController: AbortController | null = null;
+  let loadMoreAbortController: AbortController | null = null;
   let latestRequestId = 0;
   let pendingSubmitCamera = false;
   let lastSearchedBounds: DrawerSearchBounds | null = null;
@@ -370,6 +375,11 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     if (activeAbortController) {
       activeAbortController.abort();
       activeAbortController = null;
+    }
+
+    if (loadMoreAbortController) {
+      loadMoreAbortController.abort();
+      loadMoreAbortController = null;
     }
   }
 
@@ -420,7 +430,11 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     return null;
   }
 
-  function buildSearchUrl(trimmedQuery: string, offset?: number): string {
+  function buildSearchUrl(
+    trimmedQuery: string,
+    offset?: number,
+    overrideBounds?: DrawerSearchBounds | null
+  ): string {
     const params = new URLSearchParams();
     params.set('q', trimmedQuery);
     params.set('limit', String(DEFAULT_SEARCH_LIMIT));
@@ -441,7 +455,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
       params.set('wheelchair', wheelchairParam);
     }
 
-    const bounds = options.getVisibleBounds();
+    const bounds = overrideBounds !== undefined ? overrideBounds : options.getVisibleBounds();
     const canUseBounds =
       bounds !== null &&
       bounds.latSpanKm <= MAX_VISIBLE_BBOX_SPAN_KM &&
@@ -738,6 +752,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
 
       if (mapped.length > 0) {
         options.onResultsReady?.(mapped, effectiveReason);
+        lastSearchedBounds = options.getVisibleBounds() ?? snapshotBounds;
       }
     } catch (err: unknown) {
       if (
@@ -872,6 +887,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
   async function loadMore() {
     if (
       !options.enabled.value ||
+      !connectivityStore.isOnline ||
       isLoadingMore.value ||
       isSearching.value ||
       !hasMore.value ||
@@ -894,12 +910,18 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
       return;
     }
 
+    loadMoreAbortController?.abort();
+    const controller = new AbortController();
+    loadMoreAbortController = controller;
     isLoadingMore.value = true;
     const requestId = latestRequestId;
 
     try {
-      const url = buildSearchUrl(trimmed, results.value.length);
-      const res = await fetch(url, { credentials: 'include' });
+      const url = buildSearchUrl(trimmed, results.value.length, lastSearchedBounds);
+      const res = await fetch(url, {
+        signal: controller.signal,
+        credentials: 'include',
+      });
 
       if (requestId !== latestRequestId) {
         return;
@@ -1171,6 +1193,15 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
         }
 
         return created;
+      } catch (err: unknown) {
+        notifyError(err, {
+          kind: 'api',
+          method: 'POST',
+          path: '/spots',
+          context: 'Spot speichern',
+          summaryOverride: 'Spot konnte nicht gespeichert werden',
+        });
+        return null;
       } finally {
         inFlightSaves.delete(place.key);
         const afterSaving = new Set(savingKeys.value);
