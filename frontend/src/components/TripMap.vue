@@ -794,6 +794,7 @@ watch(
         :saving="savingPreviewPlaceKeys?.has(openPreviewPopupPlace.key) ?? false"
         @save="emit('save-preview-place', openPreviewPopupPlace)"
         @customize="emit('customize-preview-place', openPreviewPopupPlace)"
+        @close="leafletTripMap.closeOpenPreviewPopup()"
       />
     </Teleport>
   </div>

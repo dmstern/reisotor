@@ -13,6 +13,7 @@ import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
 import Card from './primitives/Card.vue';
+import IconButton from './primitives/IconButton.vue';
 
 const props = defineProps<{
   place: DrawerNearbyPlace;
@@ -23,6 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'save'): void;
   (e: 'customize'): void;
+  (e: 'close'): void;
 }>();
 
 const subtitle = computed(() => props.place.formatted_address || '');
@@ -41,7 +43,19 @@ const requiresDialogAction = computed(
 
 <template>
   <Card variant="elevated" class="search-preview-popup-card" data-testid="search-preview-popup">
-    <div class="search-preview-popup-title">{{ place.name }}</div>
+    <div class="search-preview-popup-header">
+      <div class="search-preview-popup-title">{{ place.name }}</div>
+      <IconButton
+        variant="ghost"
+        size="xs"
+        :icon="ACTION_ICONS.close"
+        aria-label="Schließen"
+        title="Schließen"
+        class="search-preview-popup-close"
+        data-testid="preview-popup-close-btn"
+        @click.stop="emit('close')"
+      />
+    </div>
     <div v-if="subtitle" class="search-preview-popup-sub">{{ subtitle }}</div>
 
     <div v-if="hasBadges" class="search-preview-popup-badges">
@@ -104,15 +118,30 @@ const requiresDialogAction = computed(
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
-  min-width: 220px;
-  max-width: 290px;
+  min-width: 240px;
+  max-width: 310px;
+}
+
+.search-preview-popup-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .search-preview-popup-title {
+  flex: 1;
+  min-width: 0;
+  padding-top: var(--space-2xs);
   font-size: var(--font-size-sm);
   font-weight: 700;
   color: var(--color-text);
   line-height: var(--line-height-snug);
+}
+
+.search-preview-popup-close {
+  flex-shrink: 0;
+  margin: calc(var(--space-1) * -1) calc(var(--space-1) * -1) 0 0;
 }
 
 .search-preview-popup-sub {

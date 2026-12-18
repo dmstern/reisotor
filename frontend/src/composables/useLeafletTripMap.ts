@@ -168,6 +168,7 @@ const PREVIEW_PIN_SAVED_COLOR = 'var(--color-success, #2e7d32)';
 const PREVIEW_PIN_TEXT_COLOR = 'var(--color-primary-contrast, #ffffff)';
 const PREVIEW_POPUP_AUTOPAN_PADDING_X = 16;
 const PREVIEW_POPUP_AUTOPAN_PADDING_TOP = 72;
+const PREVIEW_POPUP_MAX_WIDTH = 320;
 
 export function calcFitBoundsPadding(params: {
   isPhotos: boolean;
@@ -1038,6 +1039,18 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     marker?.getPopup()?.update();
   }
 
+  function closeOpenPreviewPopup() {
+    const current = openPreviewPopup.value;
+
+    if (!current) {
+      return;
+    }
+
+    const marker = searchPreviewMarkers.get(current.placeKey);
+    marker?.closePopup();
+    openPreviewPopup.value = null;
+  }
+
   function renderSearchPreviewMarkers() {
     if (!map || !searchPreviewLayer) {
       return;
@@ -1115,6 +1128,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
 
       marker.bindPopup(popupHostEl, {
         closeButton: false,
+        maxWidth: PREVIEW_POPUP_MAX_WIDTH,
         offset: [0, PREVIEW_PIN_TOOLTIP_OFFSET_Y],
         autoPanPaddingTopLeft: [PREVIEW_POPUP_AUTOPAN_PADDING_X, PREVIEW_POPUP_AUTOPAN_PADDING_TOP],
         className: 'search-preview-leaflet-popup',
@@ -1331,6 +1345,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     renderSearchPreviewMarkers,
     openPreviewPopup,
     updateOpenPreviewPopup,
+    closeOpenPreviewPopup,
     focusPreviewPlace,
     syncSearchPreviewCamera,
     renderRoutes,
