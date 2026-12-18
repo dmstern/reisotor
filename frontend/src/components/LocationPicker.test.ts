@@ -27,6 +27,7 @@ Object.defineProperty(window, 'matchMedia', {
 
 interface MockMap {
   setView: ReturnType<typeof vi.fn>;
+  fitBounds: ReturnType<typeof vi.fn>;
   project: ReturnType<typeof vi.fn>;
   unproject: ReturnType<typeof vi.fn>;
   attributionControl: {
@@ -38,22 +39,34 @@ interface MockMap {
   invalidateSize: ReturnType<typeof vi.fn>;
   getZoom: ReturnType<typeof vi.fn>;
   getCenter: ReturnType<typeof vi.fn>;
+  getSize: ReturnType<typeof vi.fn>;
 }
 
 interface MockMarker {
+  options?: { title?: string; interactive?: boolean; draggable?: boolean; zIndexOffset?: number };
   setLatLng: ReturnType<typeof vi.fn>;
   addTo: ReturnType<typeof vi.fn>;
   remove: ReturnType<typeof vi.fn>;
   getLatLng: ReturnType<typeof vi.fn>;
-  on: (event: string, handler: () => void) => void;
-  dragging: { enable: ReturnType<typeof vi.fn> };
+  bindTooltip: ReturnType<typeof vi.fn>;
+  on: (event: string, handler: (e?: unknown) => void) => void;
+  dragging: { enable: ReturnType<typeof vi.fn>; disable: ReturnType<typeof vi.fn> };
+  triggerClick?: (e?: unknown) => void;
 }
 
 // Mock Leaflet
 let mockMapInstance: MockMap | null = null;
 let mockMarkerInstance: MockMarker | null = null;
+const createdMarkers: MockMarker[] = [];
+const createdLayerGroups: {
+  addTo: ReturnType<typeof vi.fn>;
+  clearLayers: ReturnType<typeof vi.fn>;
+}[] = [];
 const mapClickHandlers: ((e: { latlng: { lat: number; lng: number } }) => void)[] = [];
 let markerDragEndHandler: (() => void) | null = null;
+const { domStopPropagationMock } = vi.hoisted(() => ({
+  domStopPropagationMock: vi.fn(),
+}));
 
 vi.mock('leaflet', () => {
   return {
@@ -61,6 +74,7 @@ vi.mock('leaflet', () => {
       map: vi.fn((_el: HTMLElement, _opts: unknown) => {
         mockMapInstance = {
           setView: vi.fn().mockReturnThis(),
+          fitBounds: vi.fn().mockReturnThis(),
           project: vi.fn(
             (latlng: [number, number] | { lat: number; lng: number }, _zoom?: number) => {
               const lat = Array.isArray(latlng) ? latlng[0] : latlng.lat;
@@ -91,33 +105,49 @@ vi.mock('leaflet', () => {
           invalidateSize: vi.fn(),
           getZoom: vi.fn().mockReturnValue(15),
           getCenter: vi.fn().mockReturnValue({ lat: 48.5, lng: 10 }),
+          getSize: vi.fn().mockReturnValue({ x: 800, y: 440 }),
         };
         return mockMapInstance;
       }),
       point: vi.fn((x: number, y: number) => ({ x, y })),
+      latLngBounds: vi.fn((coords: [number, number][]) => ({ coords })),
+      DomEvent: {
+        stopPropagation: domStopPropagationMock,
+      },
       tileLayer: vi.fn(() => ({
         addTo: vi.fn().mockReturnThis(),
       })),
-      marker: vi.fn((coords: [number, number], _opts?: unknown) => {
+      marker: vi.fn((coords: [number, number], opts?: MockMarker['options']) => {
+        const handlers = new Map<string, (e?: unknown) => void>();
         mockMarkerInstance = {
+          options: opts,
           setLatLng: vi.fn().mockReturnThis(),
           addTo: vi.fn().mockReturnThis(),
           remove: vi.fn(),
           getLatLng: vi.fn().mockReturnValue({ lat: coords[0], lng: coords[1] }),
-          on: vi.fn((event: string, handler: () => void) => {
+          bindTooltip: vi.fn().mockReturnThis(),
+          on: vi.fn((event: string, handler: (e?: unknown) => void) => {
+            handlers.set(event, handler);
+
             if (event === 'dragend') {
-              markerDragEndHandler = handler;
+              markerDragEndHandler = handler as () => void;
             }
           }),
-          dragging: { enable: vi.fn() },
+          dragging: { enable: vi.fn(), disable: vi.fn() },
+          triggerClick: (e?: unknown) => handlers.get('click')?.(e),
         };
+        createdMarkers.push(mockMarkerInstance);
         return mockMarkerInstance;
       }),
-      layerGroup: vi.fn(() => ({
-        addTo: vi.fn().mockReturnThis(),
-        clearLayers: vi.fn(),
-      })),
-      divIcon: vi.fn(() => ({})),
+      layerGroup: vi.fn(() => {
+        const group = {
+          addTo: vi.fn().mockReturnThis(),
+          clearLayers: vi.fn(),
+        };
+        createdLayerGroups.push(group);
+        return group;
+      }),
+      divIcon: vi.fn((opts?: unknown) => opts ?? {}),
     },
   };
 });
@@ -133,9 +163,12 @@ describe('LocationPicker', () => {
     pinia = createPinia();
     setActivePinia(pinia);
     mapClickHandlers.length = 0;
+    createdMarkers.length = 0;
+    createdLayerGroups.length = 0;
     markerDragEndHandler = null;
     mockMapInstance = null;
     mockMarkerInstance = null;
+    domStopPropagationMock.mockClear();
     originalFetch = globalThis.fetch;
     vi.useFakeTimers();
   });
@@ -2243,6 +2276,236 @@ describe('LocationPicker', () => {
       const searchInput = container.querySelector('.location-picker-input') as HTMLInputElement;
       expect(searchInput).toBeTruthy();
       expect(searchInput.placeholder).toBe('Booking.com-, Airbnb-Link oder Unterkunft suchen...');
+
+      cleanUp();
+    });
+  });
+
+  describe('Enter preview pins on mini-map (#999)', () => {
+    const berlinMuseums: PlaceSearchResult[] = [
+      {
+        id: 'osm:1',
+        name: 'Pergamonmuseum',
+        formatted_address: 'Bodestr. 1-3, 10178 Berlin',
+        category: 'Museum',
+        lat: 52.5212,
+        lng: 13.3969,
+      },
+      {
+        id: 'osm:2',
+        name: 'Altes Museum',
+        formatted_address: 'Am Lustgarten, 10178 Berlin',
+        category: 'Museum',
+        lat: 52.5194,
+        lng: 13.3988,
+      },
+    ];
+
+    it('closes dropdown on Enter without activeIndex, renders candidate pins, fits bounds with Polaroid offsets, and shows hint chip', async () => {
+      Object.defineProperty(window, 'innerWidth', {
+        writable: true,
+        configurable: true,
+        value: 1024,
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers(),
+        json: async () => berlinMuseums,
+      }) as unknown as typeof globalThis.fetch;
+
+      const { container, cleanUp } = mountPicker({
+        modelValue: null,
+        title: 'Mein Trip-Spot',
+        category: '',
+        address: '',
+      });
+      await nextTick();
+
+      const input = container.querySelector('input.location-picker-input') as HTMLInputElement;
+      input.value = 'Museum Berlin';
+      input.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(300);
+      await nextTick();
+
+      expect(container.querySelector('.location-dropdown')).toBeTruthy();
+
+      const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      input.dispatchEvent(enterEvent);
+      await vi.runAllTimersAsync();
+      await nextTick();
+
+      expect(enterEvent.defaultPrevented).toBe(true);
+      expect(container.querySelector('.location-dropdown')).toBeNull();
+
+      const hint = container.querySelector('[data-testid="location-candidates-hint"]');
+      expect(hint?.textContent).toContain('2 Treffer auf der Karte – Pin antippen zum Auswählen');
+
+      const candidateMarkers = createdMarkers.filter((m) => m.options?.interactive === true);
+      expect(candidateMarkers).toHaveLength(2);
+      expect(candidateMarkers[0].bindTooltip).toHaveBeenCalledWith(
+        'Pergamonmuseum · Museum',
+        expect.any(Object)
+      );
+      expect(mockMapInstance?.fitBounds).toHaveBeenCalledWith(
+        expect.objectContaining({
+          coords: [
+            [52.5212, 13.3969],
+            [52.5194, 13.3988],
+          ],
+        }),
+        expect.objectContaining({
+          paddingTopLeft: [300, 96],
+          paddingBottomRight: [28, 48],
+        })
+      );
+
+      cleanUp();
+    });
+
+    it('selects place when clicking a candidate pin, clears candidate pins, and hides hint chip', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers(),
+        json: async () => berlinMuseums,
+      }) as unknown as typeof globalThis.fetch;
+
+      const onUpdateModelValue = vi.fn();
+      const onUpdateTitle = vi.fn();
+      const onUpdateCategory = vi.fn();
+      const onUpdateAddress = vi.fn();
+      const onUpdateMapsLink = vi.fn();
+      const onSelect = vi.fn();
+
+      const { container, cleanUp } = mountPicker(
+        {
+          modelValue: null,
+          title: '',
+          category: '',
+          address: '',
+        },
+        {
+          'onUpdate:modelValue': onUpdateModelValue,
+          'onUpdate:title': onUpdateTitle,
+          'onUpdate:category': onUpdateCategory,
+          'onUpdate:address': onUpdateAddress,
+          'onUpdate:mapsLink': onUpdateMapsLink,
+          onSelect,
+        }
+      );
+      await nextTick();
+
+      const input = container.querySelector('input.location-picker-input') as HTMLInputElement;
+      input.value = 'Museum Berlin';
+      input.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(300);
+      await nextTick();
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+      await vi.runAllTimersAsync();
+      await nextTick();
+
+      const candidateMarkers = createdMarkers.filter((m) => m.options?.interactive === true);
+      expect(candidateMarkers).toHaveLength(2);
+
+      candidateMarkers[1].triggerClick?.({ originalEvent: {} });
+      await nextTick();
+
+      expect(onUpdateModelValue).toHaveBeenCalledWith({ lat: 52.5194, lng: 13.3988 });
+      expect(onUpdateTitle).toHaveBeenCalledWith('Altes Museum');
+      expect(onUpdateCategory).toHaveBeenCalledWith('Museum');
+      expect(onUpdateAddress).toHaveBeenCalledWith('Am Lustgarten, 10178 Berlin');
+      expect(onUpdateMapsLink).toHaveBeenCalledWith(expect.stringContaining('52.5194'));
+      expect(onSelect).toHaveBeenCalledWith(berlinMuseums[1]);
+      expect(createdLayerGroups.some((group) => group.clearLayers.mock.calls.length > 0)).toBe(
+        true
+      );
+      expect(container.querySelector('[data-testid="location-candidates-hint"]')).toBeNull();
+
+      cleanUp();
+    });
+
+    it('reopens dropdown with preserved results without re-fetching when clicking back into search input', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers(),
+        json: async () => berlinMuseums,
+      });
+      globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
+
+      const { container, cleanUp } = mountPicker({ modelValue: null });
+      await nextTick();
+
+      const input = container.querySelector('input.location-picker-input') as HTMLInputElement;
+      input.value = 'Museum Berlin';
+      input.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(300);
+      await nextTick();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+      await vi.runAllTimersAsync();
+      await nextTick();
+      expect(container.querySelector('.location-dropdown')).toBeNull();
+
+      input.click();
+      await nextTick();
+
+      expect(container.querySelector('.location-dropdown')).toBeTruthy();
+      expect(container.querySelectorAll('.location-result-item')).toHaveLength(2);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      cleanUp();
+    });
+
+    it('allows tapping candidate pin directly on mobile (<= 600px) even while map preview is locked', async () => {
+      Object.defineProperty(window, 'innerWidth', {
+        writable: true,
+        configurable: true,
+        value: 375,
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers(),
+        json: async () => berlinMuseums,
+      }) as unknown as typeof globalThis.fetch;
+
+      const onSelect = vi.fn();
+      const onUpdateModelValue = vi.fn();
+
+      const { container, cleanUp } = mountPicker(
+        { modelValue: null },
+        {
+          onSelect,
+          'onUpdate:modelValue': onUpdateModelValue,
+        }
+      );
+      await nextTick();
+
+      const input = container.querySelector('input.location-picker-input') as HTMLInputElement;
+      input.value = 'Museum Berlin';
+      input.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(300);
+      await nextTick();
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+      await vi.runAllTimersAsync();
+      await nextTick();
+
+      const candidateMarkers = createdMarkers.filter((m) => m.options?.interactive === true);
+      expect(candidateMarkers).toHaveLength(2);
+
+      const fakeEvent = { originalEvent: {} };
+      candidateMarkers[0].triggerClick?.(fakeEvent);
+      await nextTick();
+
+      expect(domStopPropagationMock).toHaveBeenCalledWith(fakeEvent);
+      expect(onSelect).toHaveBeenCalledWith(berlinMuseums[0]);
+      expect(onUpdateModelValue).toHaveBeenCalledWith({ lat: 52.5212, lng: 13.3969 });
+      expect(container.querySelector('.map-wrap')?.classList.contains('is-map-expanded')).toBe(
+        false
+      );
 
       cleanUp();
     });

@@ -8,6 +8,7 @@ export type PlaceWheelchairFilter = 'all' | 'limited' | 'yes';
 
 const HTTP_STATUS_UNAUTHORIZED = 401;
 const HTTP_STATUS_SERVICE_UNAVAILABLE = 503;
+const IME_PROCESS_KEY_CODE = 229;
 const VEGAN_KEYWORD_REGEX = /\b(?:vegane[rnms]?|vegan|plant-based|plantbased)\b/i;
 const WHEELCHAIR_KEYWORD_REGEX =
   /\b(?:barrierefrei\w*|barrierearm\w*|rollstuhlgerecht\w*|rollstuhlfreundlich\w*|stufenlos\w*|wheelchair[- ]?accessible|wheelchair[- ]?friendly|step[- ]?free)\b/i;
@@ -44,6 +45,8 @@ export interface UsePlaceSearchOptions {
   proximityBias?: Ref<{ lat: number; lng: number } | null | undefined>;
   center?: Ref<{ lat: number; lng: number } | undefined>;
   onSelectPlace?: (place: PlaceSearchResult) => void;
+  onCommitPreviewResults?: (results: PlaceSearchResult[]) => void;
+  onClearPreviewResults?: () => void;
   onMapsLinkResolved?: (coords: { lat: number; lng: number }, url: string) => void;
   onMapsLinkInput?: (url: string) => void;
   onBookingLinkInput?: (url: string) => void;
@@ -86,6 +89,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   let blurCloseTimer: ReturnType<typeof setTimeout> | null = null;
   let activeAbortController: AbortController | null = null;
   let latestSearchRequestId = 0;
+  let pendingPreviewCommit = false;
 
   function hasValidProximityBias(): boolean {
     const bias = options.proximityBias?.value ?? options.center?.value;
@@ -220,12 +224,14 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     }
   }
 
-  function handleInput(val: string, immediate = false) {
+  function handleInput(val: string, immediate = false, commitPreviewOnComplete = false) {
     inputText.value = val;
     shortlinkDetected.value = false;
     bookingLinkDetected.value = false;
     detectedPlaceLink.value = null;
     searchError.value = null;
+    pendingPreviewCommit = false;
+    options.onClearPreviewResults?.();
 
     cancelDebounceAndInFlight();
 
@@ -312,6 +318,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     isSearching.value = true;
     hasMore.value = false;
     activeIndex.value = -1;
+    pendingPreviewCommit = commitPreviewOnComplete && Boolean(options.onCommitPreviewResults);
 
     if (isAnyAttributeFilterActive.value) {
       isOpen.value = true;
@@ -320,6 +327,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     const requestId = latestSearchRequestId;
 
     const runSearch = async () => {
+      debounceTimer = null;
       const url = buildPlaceSearchUrl(trimmed);
 
       try {
@@ -332,6 +340,9 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
         }
 
         if (!res.ok) {
+          pendingPreviewCommit = false;
+          options.onClearPreviewResults?.();
+
           if (res.status === HTTP_STATUS_UNAUTHORIZED) {
             results.value = [];
             hasMore.value = false;
@@ -361,6 +372,8 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
         const list = Array.isArray(data) ? data : [];
 
         if (upstreamError && list.length === 0) {
+          pendingPreviewCommit = false;
+          options.onClearPreviewResults?.();
           results.value = [];
           hasMore.value = false;
           isOpen.value = true;
@@ -376,6 +389,22 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
         hasSearched.value = true;
         results.value = list;
         hasMore.value = list.length >= 10;
+
+        if (list.length === 0) {
+          pendingPreviewCommit = false;
+          isOpen.value = true;
+          options.onClearPreviewResults?.();
+          return;
+        }
+
+        if (pendingPreviewCommit && options.onCommitPreviewResults) {
+          pendingPreviewCommit = false;
+          isOpen.value = false;
+          activeIndex.value = -1;
+          options.onCommitPreviewResults(list);
+          return;
+        }
+
         isOpen.value = true;
       } catch (err: unknown) {
         if (
@@ -385,6 +414,8 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
           return;
         }
 
+        pendingPreviewCommit = false;
+        options.onClearPreviewResults?.();
         results.value = [];
         hasMore.value = false;
         isOpen.value = true;
@@ -494,6 +525,8 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
   }
 
   function selectPlace(place: PlaceSearchResult) {
+    pendingPreviewCommit = false;
+    cancelDebounceAndInFlight();
     selectedPlace.value = place;
     inputText.value = '';
     isOpen.value = false;
@@ -502,10 +535,12 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     results.value = [];
     activeIndex.value = -1;
     searchError.value = null;
+    options.onClearPreviewResults?.();
     options.onSelectPlace?.(place);
   }
 
   function resetSearch() {
+    pendingPreviewCommit = false;
     selectedPlace.value = null;
     isOpen.value = false;
     hasMore.value = false;
@@ -521,6 +556,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     wheelchairFilter.value = 'all';
     cancelDebounceAndInFlight();
     inputText.value = '';
+    options.onClearPreviewResults?.();
   }
 
   function applyAttributeFilterChange() {
@@ -533,6 +569,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
       if (trimmed.length >= 2 || hasValidProximityBias()) {
         handleInput(inputText.value, true);
       } else {
+        pendingPreviewCommit = false;
         cancelDebounceAndInFlight();
         isSearching.value = false;
         isLoadingMore.value = false;
@@ -541,6 +578,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
         activeIndex.value = -1;
         searchError.value = null;
         hasSearched.value = false;
+        options.onClearPreviewResults?.();
       }
 
       return;
@@ -552,6 +590,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
       return;
     }
 
+    pendingPreviewCommit = false;
     cancelDebounceAndInFlight();
     isSearching.value = false;
     isLoadingMore.value = false;
@@ -561,6 +600,7 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     activeIndex.value = -1;
     searchError.value = null;
     hasSearched.value = false;
+    options.onClearPreviewResults?.();
   }
 
   function setVeganFilter(next: PlaceVeganFilter) {
@@ -626,16 +666,74 @@ export function usePlaceSearch(options: UsePlaceSearchOptions = {}) {
     activeIndex.value = current <= 0 ? results.value.length - 1 : current - 1;
   }
 
+  function canSearchCurrentInput(): boolean {
+    const classification = classifyLocationInput(inputText.value);
+
+    if (classification.type === 'query') {
+      return classification.query.trim().length >= 2;
+    }
+
+    return (
+      classification.type === 'empty' && isAnyAttributeFilterActive.value && hasValidProximityBias()
+    );
+  }
+
+  function handleEnterKey(e: KeyboardEvent) {
+    if (e.isComposing || e.keyCode === IME_PROCESS_KEY_CODE) {
+      return;
+    }
+
+    if (isOpen.value && activeIndex.value >= 0 && activeIndex.value < results.value.length) {
+      e.preventDefault();
+      selectPlace(results.value[activeIndex.value]);
+      return;
+    }
+
+    if (!options.onCommitPreviewResults) {
+      return;
+    }
+
+    const canSearch = canSearchCurrentInput();
+
+    if (debounceTimer !== null) {
+      e.preventDefault();
+      handleInput(inputText.value, true, true);
+      return;
+    }
+
+    if (isSearching.value) {
+      e.preventDefault();
+      pendingPreviewCommit = true;
+      return;
+    }
+
+    if (results.value.length > 0) {
+      e.preventDefault();
+      clearBlurCloseTimer();
+      isOpen.value = false;
+      activeIndex.value = -1;
+      options.onCommitPreviewResults(results.value);
+      return;
+    }
+
+    if (!hasSearched.value && canSearch) {
+      e.preventDefault();
+      handleInput(inputText.value, true, true);
+      return;
+    }
+
+    if (isOpen.value || canSearch) {
+      e.preventDefault();
+    }
+  }
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') {
       handleArrowDownKey(e);
     } else if (e.key === 'ArrowUp') {
       handleArrowUpKey(e);
     } else if (e.key === 'Enter') {
-      if (isOpen.value && activeIndex.value >= 0 && activeIndex.value < results.value.length) {
-        e.preventDefault();
-        selectPlace(results.value[activeIndex.value]);
-      }
+      handleEnterKey(e);
     } else if (e.key === 'Escape') {
       if (isOpen.value) {
         e.preventDefault();

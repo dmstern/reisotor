@@ -55,6 +55,8 @@ const IMAGE_PIN_DEFAULT_THUMB = 30;
 const IMAGE_PIN_LARGE_FALLBACK_FONT = 20;
 const IMAGE_PIN_DEFAULT_FALLBACK_FONT = 14;
 const COMPASS_PIN_ICON_FONT = 16;
+const CANDIDATE_PIN_SIZE = 32;
+const CANDIDATE_PIN_FONT_SIZE = 13;
 const ARC_CURVE_OFFSET_FACTOR = 0.15;
 
 export function emojiPin(icon: MarkerGlyph, color: string, large = false) {
@@ -83,6 +85,48 @@ export function cachedEmojiPin(icon: MarkerGlyph, color: string, large = false) 
   if (!cached) {
     cached = emojiPin(icon, color, large);
     iconCache.set(key, cached);
+  }
+
+  return cached;
+}
+
+const DEFAULT_CANDIDATE_PIN_COLOR = 'var(--color-primary, #9141ac)';
+const DEFAULT_CANDIDATE_PIN_TEXT_COLOR = 'var(--color-primary-contrast, #ffffff)';
+
+export function numberedPreviewPin(
+  number: number,
+  color = DEFAULT_CANDIDATE_PIN_COLOR,
+  textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR
+) {
+  const size = CANDIDATE_PIN_SIZE;
+  const label = escapeHtmlAttr(String(number));
+  return leaflet.divIcon({
+    html: `<div class="candidate-map-pin" style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};color:${textColor};
+      transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;
+      box-shadow:0 2px 6px rgba(0,0,0,.35);border:2px solid #ffffff;
+      font-family:var(--font-sans,sans-serif);font-size:${CANDIDATE_PIN_FONT_SIZE}px;font-weight:700;
+      font-variant-numeric:tabular-nums;line-height:1;">
+      <span style="transform:rotate(45deg);">${label}</span></div>`,
+    className: 'location-candidate-marker',
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size],
+    popupAnchor: [0, -size + 2],
+  });
+}
+
+const candidateIconCache = new Map<string, leaflet.DivIcon>();
+
+export function cachedNumberedPreviewPin(
+  number: number,
+  color = DEFAULT_CANDIDATE_PIN_COLOR,
+  textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR
+) {
+  const key = `${number}|${color}|${textColor}`;
+  let cached = candidateIconCache.get(key);
+
+  if (!cached) {
+    cached = numberedPreviewPin(number, color, textColor);
+    candidateIconCache.set(key, cached);
   }
 
   return cached;
