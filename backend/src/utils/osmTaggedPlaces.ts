@@ -1634,6 +1634,16 @@ async function appendSupplementCandidates(options: {
       return false;
     }
 
+    if (options.bbox) {
+      const [south, west, north, east] = options.bbox;
+      return (
+        candidateLat >= south &&
+        candidateLat <= north &&
+        candidateLng >= west &&
+        candidateLng <= east
+      );
+    }
+
     return (
       haversineDistance(options.searchLat, options.searchLng, candidateLat, candidateLng) <=
       MAX_AREA_SUPPLEMENT_DISTANCE_KM

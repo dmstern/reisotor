@@ -388,6 +388,10 @@ export const MAX_SEARCH_LIMIT = 20;
 const MAX_FETCH_LIMIT = 30;
 const MAX_BBOX_SPAN_KM = 50;
 const BBOX_COORD_COUNT = 4;
+const EARTH_RADIUS_KM = 6371;
+const DEG_TO_RAD = Math.PI / 180;
+const KM_PER_DEGREE_LAT = (Math.PI * EARTH_RADIUS_KM) / 180;
+const MIN_BBOX_COS_LAT = 0.1;
 const DUPLICATE_COORD_EPSILON_DEG = 0.0005;
 const REVERSE_CACHE_KEY_PRECISION = 4;
 const HTTP_STATUS_FORBIDDEN = 403;
@@ -458,17 +462,21 @@ export function normalizeSearchBounds(options: {
     if (validOrder) {
       const centerLat = (south + north) / 2;
       const centerLng = (west + east) / 2;
-
-      if (lat === undefined || lng === undefined) {
-        lat = centerLat;
-        lng = centerLng;
-      }
-
-      const latSpanKm = haversineDistance(south, centerLng, north, centerLng);
-      const lngSpanKm = haversineDistance(centerLat, west, centerLat, east);
+      const latSpanKm = (north - south) * KM_PER_DEGREE_LAT;
+      const widestAbsLat =
+        south <= 0 && north >= 0 ? 0 : Math.min(Math.abs(south), Math.abs(north));
+      const lngSpanKm =
+        (east - west) *
+        KM_PER_DEGREE_LAT *
+        Math.max(Math.cos(widestAbsLat * DEG_TO_RAD), MIN_BBOX_COS_LAT);
 
       if (latSpanKm <= MAX_BBOX_SPAN_KM && lngSpanKm <= MAX_BBOX_SPAN_KM) {
         bbox = [south, west, north, east];
+        lat = centerLat;
+        lng = centerLng;
+      } else if (lat === undefined || lng === undefined) {
+        lat = centerLat;
+        lng = centerLng;
       }
     }
   }
@@ -1089,7 +1097,6 @@ export function parseLocationQuery(rawQ: string): ParsedLocationQuery {
 }
 
 export function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const EARTH_RADIUS_KM = 6371; // km
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const a =
@@ -1404,6 +1411,7 @@ async function fetchNominatimPlaces(
     lat?: number;
     lng?: number;
     bbox?: BoundingBox;
+    bounded?: boolean;
     limit?: number;
     lang?: string;
     signal?: AbortSignal;
@@ -1439,7 +1447,10 @@ async function fetchNominatimPlaces(
   if (options.bbox) {
     const [south, west, north, east] = options.bbox;
     url.searchParams.set('viewbox', `${west},${north},${east},${south}`);
-    url.searchParams.set('bounded', '1');
+
+    if (options.bounded) {
+      url.searchParams.set('bounded', '1');
+    }
   } else if (
     options.lat != null &&
     options.lng != null &&
@@ -1566,7 +1577,14 @@ async function fetchPrimaryPhoton(primaryUrl: URL): Promise<PrimaryPhotonAttempt
 async function runNominatimSearchFallback(
   rawQ: string,
   parsed: ParsedLocationQuery,
-  options: { lat?: number; lng?: number; bbox?: BoundingBox; limit: number; lang: string }
+  options: {
+    lat?: number;
+    lng?: number;
+    bbox?: BoundingBox;
+    bounded?: boolean;
+    limit: number;
+    lang: string;
+  }
 ): Promise<NominatimSearchResponse> {
   if (parsed.category && parsed.strippedQuery) {
     const rawAttempt = await fetchNominatimPlaces(rawQ, options);
@@ -1771,12 +1789,15 @@ async function searchStandardPlacesWithMeta(
       return tagMatch && nameMatch;
     });
 
+  const shouldBoundNominatim = Boolean(bbox && parsed.category && !parsed.strippedQuery);
+
   // 2. Fallback bei Photon-Ausfall oder sekundäre Strategien (Tag-Filterung & Nominatim-Bereicherung)
   if (photonFailed) {
     const fallback = await runNominatimSearchFallback(rawQ, parsed, {
       lat,
       lng,
       bbox,
+      bounded: shouldBoundNominatim,
       limit: fetchLimit,
       lang,
     });
@@ -1808,7 +1829,14 @@ async function searchStandardPlacesWithMeta(
             tags: parsed.category.tags,
           })
         : Promise.resolve([]);
-    const nomRawTask = fetchNominatimPlaces(rawQ, { lat, lng, bbox, limit: fetchLimit, lang });
+    const nomRawTask = fetchNominatimPlaces(rawQ, {
+      lat,
+      lng,
+      bbox,
+      bounded: shouldBoundNominatim,
+      limit: fetchLimit,
+      lang,
+    });
     const nomStrippedTask =
       parsed.strippedQuery && parsed.strippedQuery !== rawQ
         ? fetchNominatimPlaces(parsed.strippedQuery, { lat, lng, bbox, limit: fetchLimit, lang })

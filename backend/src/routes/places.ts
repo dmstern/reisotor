@@ -18,9 +18,15 @@ function parseBoundingBoxQueryParam(raw: unknown): BoundingBox | undefined {
     return undefined;
   }
 
-  const parts = raw.split(',').map((part) => Number(part.trim()));
+  const rawParts = raw.split(',').map((part) => part.trim());
 
-  if (parts.length !== BBOX_PART_COUNT || parts.some((val) => !Number.isFinite(val))) {
+  if (rawParts.length !== BBOX_PART_COUNT || rawParts.some((part) => part.length === 0)) {
+    return undefined;
+  }
+
+  const parts = rawParts.map(Number);
+
+  if (parts.some((val) => !Number.isFinite(val))) {
     return undefined;
   }
 

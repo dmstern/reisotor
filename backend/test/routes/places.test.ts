@@ -625,6 +625,17 @@ describe('GET /api/places/search route', () => {
       });
 
       expect(invalidRes.statusCode).toBe(200);
+
+      overpassBody = '';
+
+      const emptySegmentRes = await app.inject({
+        method: 'GET',
+        url: '/api/places/search?q=bars&lat=52.52&lng=13.4&bbox=-0.1,,0.1,0.1',
+        headers: { cookie },
+      });
+
+      expect(emptySegmentRes.statusCode).toBe(200);
+      expect(overpassBody).not.toContain('-0.10000,0.00000,0.10000,0.10000');
     });
   });
 });

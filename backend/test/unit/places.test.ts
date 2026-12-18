@@ -8,6 +8,7 @@ import {
   getCachedPlaces,
   getPlacesCacheSize,
   mapOsmToCategory,
+  normalizeSearchBounds,
   searchPlaces,
   setCachedPlaces,
   reverseGeocode,
@@ -817,6 +818,149 @@ describe('places utility (unit)', () => {
 
       expect(invalidResults).toHaveLength(1);
       expect(overpassBody).not.toContain('53.00000');
+    });
+
+    it('rejects antimeridian-wrapping bbox and prefers active bbox center over distant lat/lng', () => {
+      const antimeridian = normalizeSearchBounds({
+        lat: 0,
+        lng: 179.9,
+        bbox: [-0.1, -179.9, 0.1, 179.9],
+      });
+
+      expect(antimeridian.bbox).toBeUndefined();
+      expect(antimeridian.lat).toBe(0);
+      expect(antimeridian.lng).toBe(179.9);
+
+      const pannedToBerlin = normalizeSearchBounds({
+        lat: 48.13,
+        lng: 11.58,
+        bbox: [52.49, 13.38, 52.53, 13.45],
+      });
+
+      expect(pannedToBerlin.bbox).toEqual([52.49, 13.38, 52.53, 13.45]);
+      expect(pannedToBerlin.lat).toBeCloseTo(52.51, 5);
+      expect(pannedToBerlin.lng).toBeCloseTo(13.415, 5);
+
+      const oversizedWithCenter = normalizeSearchBounds({
+        lat: 48.13,
+        lng: 11.58,
+        bbox: [51.0, 11.0, 54.0, 15.0],
+      });
+
+      expect(oversizedWithCenter.bbox).toBeUndefined();
+      expect(oversizedWithCenter.lat).toBe(48.13);
+      expect(oversizedWithCenter.lng).toBe(11.58);
+    });
+
+    it('passes Nominatim viewbox without bounded=1 for explicit city queries when bbox is active', async () => {
+      const requestedUrls: string[] = [];
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          requestedUrls.push(url);
+
+          if (url.includes('nominatim')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve([
+                  {
+                    place_id: 99806,
+                    osm_type: 'node',
+                    osm_id: 99806,
+                    lat: '55.429',
+                    lon: '13.82',
+                    category: 'amenity',
+                    type: 'cafe',
+                    name: 'Ystad Café',
+                    display_name: 'Ystad Café, Ystad',
+                  },
+                ]),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+          });
+        })
+      );
+
+      const results = await searchPlaces({
+        q: 'cafes in ystad',
+        bbox: [52.49, 13.38, 52.53, 13.45],
+      });
+
+      const nominatimUrl = requestedUrls.find((u) => u.includes('nominatim'));
+      expect(nominatimUrl).toBeDefined();
+      const parsedNom = new URL(nominatimUrl!);
+      expect(parsedNom.searchParams.get('viewbox')).toBe('13.38,52.53,13.45,52.49');
+      expect(parsedNom.searchParams.get('bounded')).toBeNull();
+      expect(results.map((r) => r.name)).toContain('Ystad Café');
+    });
+
+    it('filters out Photon fallback candidates outside active bbox when Overpass fails', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          if (url.includes('overpass')) {
+            return Promise.resolve({ ok: false, status: 503, statusText: 'Service Unavailable' });
+          }
+
+          if (url.includes('nominatim')) {
+            return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+          }
+
+          if (url.includes('photon')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  type: 'FeatureCollection',
+                  features: [
+                    {
+                      type: 'Feature',
+                      geometry: { type: 'Point', coordinates: [13.41, 52.51] },
+                      properties: {
+                        osm_type: 'N',
+                        osm_id: 99807,
+                        osm_key: 'amenity',
+                        osm_value: 'bar',
+                        name: 'Inside BBox Bar',
+                        city: 'Berlin',
+                      },
+                    },
+                    {
+                      type: 'Feature',
+                      geometry: { type: 'Point', coordinates: [13.6, 52.6] },
+                      properties: {
+                        osm_type: 'N',
+                        osm_id: 99808,
+                        osm_key: 'amenity',
+                        osm_value: 'bar',
+                        name: 'Outside BBox Bar',
+                        city: 'Berlin',
+                      },
+                    },
+                  ],
+                }),
+            });
+          }
+
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+          });
+        })
+      );
+
+      const results = await searchPlaces({
+        q: 'bars',
+        bbox: [52.49, 13.38, 52.53, 13.45],
+      });
+
+      expect(results.map((r) => r.name)).toEqual(['Inside BBox Bar']);
     });
   });
 
