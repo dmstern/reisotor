@@ -19,6 +19,8 @@ export interface SortOption {
 
 export type FilterSectionKey = 'group' | 'sort' | 'spots' | 'status' | 'tours';
 
+const IME_PROCESS_KEY_CODE = 229;
+
 const SORT_SHORT_LABELS: Record<SpotSortMode, string> = {
   date: 'Datum',
   alpha: 'A–Z',
@@ -72,6 +74,7 @@ const emit = defineEmits<{
   (e: 'update:categoryFilter', value: string[]): void;
   (e: 'update:statusFilter', value: SpotStatusFilter[]): void;
   (e: 'update:tourRoleFilter', value: TourRoleFilterOption[]): void;
+  (e: 'submit-search'): void;
 }>();
 
 const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
@@ -80,7 +83,24 @@ function focusInput() {
   searchInputRef.value?.focus();
 }
 
-defineExpose({ focusInput });
+function blurInput() {
+  searchInputRef.value?.el?.blur();
+}
+
+function onSearchKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Enter') {
+    return;
+  }
+
+  if (event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE) {
+    return;
+  }
+
+  event.preventDefault();
+  emit('submit-search');
+}
+
+defineExpose({ focusInput, blurInput });
 
 function groupIconDef(category: string) {
   return spotCategoryMeta(category).tabler;
@@ -310,8 +330,10 @@ function clearFilters() {
         shape="pill"
         class="search-input"
         :placeholder="searchPlaceholder"
+        enterkeyhint="search"
         aria-label="Suchen"
         @update:model-value="emit('update:searchQuery', $event)"
+        @keydown="onSearchKeydown"
       />
       <IconButton
         v-if="searchQuery"

@@ -19,6 +19,9 @@ import { useMapPhotos } from '../composables/useMapPhotos';
 import { useMapPoints, type MapPoint } from '../composables/useMapPoints';
 import { useMapLiveLocation } from '../composables/useMapLiveLocation';
 import { useLeafletTripMap } from '../composables/useLeafletTripMap';
+import type { DrawerNearbyPlace, DrawerSearchBounds } from '../composables/useDrawerNearbySearch';
+import { ACTION_ICONS } from '../utils/actionIcons';
+import AppIcon from './AppIcon.vue';
 import EmptyState from './primitives/EmptyState.vue';
 import TripMapTools from './TripMapTools.vue';
 import TripMapFocusBanner from './TripMapFocusBanner.vue';
@@ -34,12 +37,23 @@ const props = defineProps<{
   coveredBottomPx?: number;
   coveredLeftPx?: number;
   sheetOverlayMode?: boolean;
+  searchPreviewPlaces?: DrawerNearbyPlace[];
+  activePreviewPlaceKey?: string | null;
+  savedPreviewPlaceKeys?: Set<string>;
+  savingPreviewPlaceKeys?: Set<string>;
+  showSearchInAreaButton?: boolean;
+  isSearchingArea?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'focus-spot', spotId: number): void;
   (e: 'focus-excursion', excursionId: number): void;
   (e: 'edit-excursion', excursion: Excursion): void;
+  (e: 'select-preview-place', placeKey: string): void;
+  (e: 'save-preview-place', place: DrawerNearbyPlace): void;
+  (e: 'customize-preview-place', place: DrawerNearbyPlace): void;
+  (e: 'search-in-area'): void;
+  (e: 'viewport-change', bounds: DrawerSearchBounds): void;
 }>();
 
 const router = useRouter();
@@ -230,6 +244,7 @@ const {
 const leafletTripMap = useLeafletTripMap({
   coveredBottomPx: toRef(props, 'coveredBottomPx'),
   coveredLeftPx: toRef(props, 'coveredLeftPx'),
+  calendarOffsetPx: calendarOffset,
   tourRoleFilter: toRef(props, 'tourRoleFilter'),
   travelItems,
   points,
@@ -252,13 +267,35 @@ const leafletTripMap = useLeafletTripMap({
   currentBearing: liveLocation.currentBearing,
   users,
   trackPlaybackProgress,
+  searchPreviewPlaces: toRef(props, 'searchPreviewPlaces'),
+  activePreviewPlaceKey: toRef(props, 'activePreviewPlaceKey'),
+  savedPreviewPlaceKeys: toRef(props, 'savedPreviewPlaceKeys'),
+  savingPreviewPlaceKeys: toRef(props, 'savingPreviewPlaceKeys'),
   onPointClick: handlePointClick,
   onSelectExcursionTrack: selectExcursionTrack,
+  onSelectPreviewPlace: (placeKey) => emit('select-preview-place', placeKey),
+  onSavePreviewPlace: (place) => emit('save-preview-place', place),
+  onCustomizePreviewPlace: (place) => emit('customize-preview-place', place),
+  onViewportChange: (bounds) => emit('viewport-change', bounds),
 });
 
-const { fitAll, fitVacation, fitHome, fitAccommodations, focusCategory } = leafletTripMap;
+const {
+  fitAll,
+  fitVacation,
+  fitHome,
+  fitAccommodations,
+  focusCategory,
+  getVisibleSearchBounds,
+  focusPreviewPlace,
+  syncSearchPreviewCamera,
+} = leafletTripMap;
 
-defineExpose({ focusCategory });
+defineExpose({
+  focusCategory,
+  getVisibleSearchBounds,
+  focusPreviewPlace,
+  syncSearchPreviewCamera,
+});
 
 function handlePointClick(point: MapPoint) {
   if (point.origin === 'location') {
@@ -573,6 +610,17 @@ watch(
 );
 
 watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
+
+watch(
+  () => [
+    props.searchPreviewPlaces,
+    props.activePreviewPlaceKey,
+    props.savedPreviewPlaceKeys,
+    props.savingPreviewPlaceKeys,
+  ],
+  () => leafletTripMap.renderSearchPreviewMarkers(),
+  { deep: true }
+);
 </script>
 
 <template>
@@ -612,6 +660,19 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
         @set-orientation-mode="setMapOrientationMode"
       />
       <TripMapStatusPills />
+      <Transition name="search-area-fade">
+        <button
+          v-if="showSearchInAreaButton"
+          type="button"
+          class="search-in-area-btn"
+          :disabled="isSearchingArea"
+          data-testid="search-in-area-btn"
+          @click="emit('search-in-area')"
+        >
+          <AppIcon :icon="ACTION_ICONS.search" :size="15" group="actions" aria-hidden="true" />
+          <span>In diesem Bereich suchen</span>
+        </button>
+      </Transition>
       <TripMapFocusBanner
         :focused-excursion="focusedExcursion"
         :focused-date="drawers.mapFocusDate"
@@ -699,7 +760,7 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
       :editable="false"
     />
 
-    <EmptyState v-if="!points.length">
+    <EmptyState v-if="!points.length && !searchPreviewPlaces?.length">
       Noch keine Orte mit Koordinaten hinterlegt. Füge bei Unterkunft, Reise-Einträgen oder Spots
       einen Maps-Link (Google/Apple) hinzu, damit sie hier erscheinen.
     </EmptyState>
@@ -964,6 +1025,73 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
     max-width: calc(100% - var(--spots-col-right-px, 400px) - var(--space-4));
     bottom: calc(var(--navbar-bottom-offset, 0px) + var(--space-4));
   }
+
+  .search-in-area-btn {
+    left: calc(50% + var(--spots-col-right-px, 0px) / 2);
+  }
+}
+
+.search-in-area-btn {
+  position: absolute;
+  top: var(--fit-btn-top-inset, var(--space-3));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1005;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3-5, var(--space-4));
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-surface-glass-border);
+  background: var(--color-surface-glass-dense, var(--color-surface-glass));
+  backdrop-filter: var(--backdrop-blur-md);
+  box-shadow: var(--shadow-floating-island, var(--shadow-md));
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.karte.sheet-overlay-mode .search-in-area-btn {
+  left: calc(50% + var(--calendar-offset, 0px) / 2);
+}
+
+@include can-hover {
+  .search-in-area-btn:hover:not(:disabled) {
+    background: var(--color-surface);
+    transform: translateX(-50%) translateY(-1px);
+  }
+}
+
+.search-in-area-btn:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
+}
+
+.search-in-area-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.search-area-fade-enter-active,
+.search-area-fade-leave-active {
+  transition:
+    opacity var(--duration-fast, 0.18s) ease,
+    transform var(--duration-fast, 0.18s) ease;
+}
+
+.search-area-fade-enter-from,
+.search-area-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-6px);
 }
 </style>
 
@@ -1048,5 +1176,96 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
   backdrop-filter: blur(4px);
   pointer-events: none;
   z-index: 10;
+}
+
+.search-preview-marker {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+.search-preview-marker--active .candidate-map-pin {
+  --candidate-pin-scale: 1.18;
+  --candidate-pin-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.search-preview-leaflet-popup .leaflet-popup-content-wrapper {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md-squircle);
+  box-shadow: var(--shadow-md);
+}
+
+.search-preview-leaflet-popup .leaflet-popup-tip {
+  background: var(--color-surface);
+}
+
+.search-preview-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 170px;
+  max-width: 240px;
+  font-family: var(--font-sans);
+}
+
+.search-preview-popup-title {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--color-text);
+  line-height: 1.25;
+}
+
+.search-preview-popup-sub {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.search-preview-popup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.search-preview-popup-saved {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.preview-pin-save-btn,
+.preview-pin-customize-btn {
+  appearance: none;
+  border-radius: var(--radius-pill);
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preview-pin-save-btn {
+  border: none;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast, #ffffff);
+}
+
+.preview-pin-save-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.preview-pin-customize-btn {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 </style>

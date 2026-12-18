@@ -33,13 +33,18 @@ import {
 import { normalizeWebUrl } from '../utils/linkLabel';
 import { formatEuroAmount } from '../utils/tourCosts';
 import { useAuthStore } from '../stores/auth';
-import { hasPositiveSpotAmount, useSpotForm } from '../composables/useSpotForm';
+import {
+  hasPositiveSpotAmount,
+  useSpotForm,
+  type SpotInitialPlace,
+} from '../composables/useSpotForm';
 
 const props = defineProps<{
   show: boolean;
   spot?: Spot | null;
   defaultCategory?: string;
   defaultTourTitle?: string;
+  initialPlace?: SpotInitialPlace | null;
   tripId: number;
   users: User[];
   spotScheduledDates: Map<number, string>;
@@ -238,15 +243,19 @@ function enableSpotRegionManual() {
 }
 
 watch(
-  () => [props.show, props.spot],
-  ([show, spot]) => {
+  () => [props.show, props.spot, props.initialPlace],
+  ([show, spot, initialPlace]) => {
     manualRegionVisible.value = false;
 
     if (show) {
       if (spot) {
         startEditSpot(spot as Spot);
       } else {
-        openSpotForm(props.defaultCategory, props.defaultTourTitle);
+        openSpotForm(
+          props.defaultCategory,
+          props.defaultTourTitle,
+          (initialPlace as SpotInitialPlace | null | undefined) ?? null
+        );
       }
     }
   },

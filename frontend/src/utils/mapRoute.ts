@@ -96,12 +96,16 @@ const DEFAULT_CANDIDATE_PIN_TEXT_COLOR = 'var(--color-primary-contrast, #ffffff)
 export function numberedPreviewPin(
   number: number,
   color = DEFAULT_CANDIDATE_PIN_COLOR,
-  textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR
+  textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR,
+  extraClass = ''
 ) {
   const size = CANDIDATE_PIN_SIZE;
   const label = escapeHtmlAttr(String(number));
   const safeColor = escapeHtmlAttr(color);
   const safeTextColor = escapeHtmlAttr(textColor);
+  const className = extraClass
+    ? `location-candidate-marker ${extraClass}`
+    : 'location-candidate-marker';
   return leaflet.divIcon({
     html: `<div class="candidate-map-pin" style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${safeColor};color:${safeTextColor};
       transform:rotate(-45deg) scale(var(--candidate-pin-scale, 1));display:flex;align-items:center;justify-content:center;
@@ -109,7 +113,7 @@ export function numberedPreviewPin(
       font-family:var(--font-sans,sans-serif);font-size:${CANDIDATE_PIN_FONT_SIZE}px;font-weight:700;
       font-variant-numeric:tabular-nums;line-height:1;">
       <span style="transform:rotate(45deg);">${label}</span></div>`,
-    className: 'location-candidate-marker',
+    className,
     iconSize: [size, size],
     iconAnchor: [size / 2, size],
     popupAnchor: [0, -size + 2],
@@ -121,9 +125,10 @@ const candidateIconCache = new Map<string, leaflet.DivIcon>();
 export function cachedNumberedPreviewPin(
   number: number,
   color = DEFAULT_CANDIDATE_PIN_COLOR,
-  textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR
+  textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR,
+  extraClass = ''
 ) {
-  const key = `${number}|${color}|${textColor}`;
+  const key = `${number}|${color}|${textColor}|${extraClass}`;
   let cached = candidateIconCache.get(key);
 
   if (!cached) {

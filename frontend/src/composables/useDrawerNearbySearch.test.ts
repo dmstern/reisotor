@@ -1,0 +1,494 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { computed, effectScope, nextTick, ref } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
+import { api } from '../api/client';
+import type { Spot } from '../api/types';
+import { useConnectivityStore } from '../stores/connectivity';
+import {
+  findMatchingSavedSpot,
+  isViewportSignificantlyMoved,
+  SEARCH_DEBOUNCE_MS,
+  shouldOpenAccommodationDialog,
+  useDrawerNearbySearch,
+  type DrawerNearbyPlace,
+  type DrawerSearchBounds,
+} from './useDrawerNearbySearch';
+
+function createBounds(overrides: Partial<DrawerSearchBounds> = {}): DrawerSearchBounds {
+  return {
+    south: 52.5,
+    west: 13.38,
+    north: 52.54,
+    east: 13.44,
+    center: { lat: 52.52, lng: 13.41 },
+    zoom: 13,
+    latSpanKm: 4.4,
+    lngSpanKm: 4.1,
+    ...overrides,
+  };
+}
+
+function createSpot(overrides: Partial<Spot> = {}): Spot {
+  return {
+    id: 1,
+    trip_id: 1,
+    title: 'Café Mitte',
+    image_url: 'https://tile.openstreetmap.org/15/17603/10742.png',
+    category: 'Café',
+    note: null,
+    note_format: 'html',
+    maps_link: 'https://www.google.com/maps/search/?api=1&query=52.52,13.41',
+    lat: 52.52,
+    lng: 13.41,
+    is_home: 0,
+    address: null,
+    created_by: 1,
+    ...overrides,
+  } as Spot;
+}
+
+function createFetchJsonResponse(data: unknown, ok = true, status = 200) {
+  return {
+    ok,
+    status,
+    headers: {
+      get: () => null,
+    },
+    json: async () => data,
+  } as unknown as Response;
+}
+
+describe('useDrawerNearbySearch', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.useFakeTimers();
+    const initFetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(createFetchJsonResponse({}));
+    const connectivity = useConnectivityStore();
+    connectivity.isOnline = true;
+    connectivity.destroyListeners();
+    initFetchSpy.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('debounces /api/places/search with visible bbox and calm camera reason', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createFetchJsonResponse([
+        {
+          id: 'osm:1',
+          name: 'Bar Central',
+          formatted_address: 'Torstraße 1, Berlin',
+          lat: 52.526,
+          lng: 13.405,
+          category: 'Bar',
+        },
+      ])
+    );
+
+    const onResultsReady = vi.fn();
+    const query = ref('');
+    const enabled = computed(() => true);
+    const bounds = createBounds();
+
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => bounds,
+        fallbackCenter: computed(() => ({ lat: 52.5, lng: 13.4 })),
+        onResultsReady,
+      })
+    )!;
+
+    query.value = 'bars';
+    await nextTick();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    const calledUrl = String(fetchSpy.mock.calls[0][0]);
+    expect(calledUrl).toContain('/api/places/search?');
+    expect(calledUrl).toContain('q=bars');
+    expect(calledUrl).toContain('bbox=52.50000%2C13.38000%2C52.54000%2C13.44000');
+    expect(calledUrl).toContain('lat=52.52000');
+    expect(calledUrl).toContain('lng=13.41000');
+
+    expect(search.results.value).toHaveLength(1);
+    expect(search.results.value[0].name).toBe('Bar Central');
+    expect(onResultsReady).toHaveBeenCalledWith(search.results.value, 'debounce');
+    scope.stop();
+  });
+
+  it('omits bbox and falls back to trip/accommodation center when map span > 50 km', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(createFetchJsonResponse([]));
+    const query = ref('');
+    const enabled = computed(() => true);
+    const wideBounds = createBounds({ latSpanKm: 120, lngSpanKm: 95 });
+
+    const scope = effectScope();
+    scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => wideBounds,
+        fallbackCenter: computed(() => ({ lat: 48.137, lng: 11.575 })),
+      })
+    );
+
+    query.value = 'museum';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+
+    const calledUrl = String(fetchSpy.mock.calls[0][0]);
+    expect(calledUrl).not.toContain('bbox=');
+    expect(calledUrl).toContain('lat=48.13700');
+    expect(calledUrl).toContain('lng=11.57500');
+    scope.stop();
+  });
+
+  it('supports vegan & wheelchair attribute chips and keyword detection even with empty query', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(createFetchJsonResponse([]));
+    const query = ref('');
+    const enabled = computed(() => true);
+
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    search.setVeganFilter('only');
+    await nextTick();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0][0])).toContain('vegan=only');
+
+    search.setWheelchairFilter('yes');
+    await nextTick();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const secondUrl = String(fetchSpy.mock.calls[1][0]);
+    expect(secondUrl).toContain('vegan=only');
+    expect(secondUrl).toContain('wheelchair=yes');
+
+    search.resetFilters();
+    query.value = 'vegane bars barrierefrei';
+    await nextTick();
+    expect(search.isKeywordVeganActive.value).toBe(true);
+    expect(search.isKeywordWheelchairActive.value).toBe(true);
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+
+    const thirdUrl = String(fetchSpy.mock.calls[2][0]);
+    expect(thirdUrl).toContain('vegan=true');
+    expect(thirdUrl).toContain('wheelchair=true');
+    scope.stop();
+  });
+
+  it('resolves pasted Maps, Booking, and Place links via /api/spots/preview with link camera reason', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createFetchJsonResponse({
+        name: 'Hotel Sonnenhof',
+        address: 'Seestraße 10, Lindau',
+        lat: 47.546,
+        lng: 9.684,
+        category: 'Unterkunft',
+        amount: 340,
+        startDate: '2026-07-01',
+        endDate: '2026-07-04',
+        sourceUrl: 'https://www.booking.com/hotel/de/sonnenhof.html',
+        imageUrl: 'https://cdn.example.com/hotel.jpg',
+      })
+    );
+
+    const onResultsReady = vi.fn();
+    const query = ref('');
+    const enabled = computed(() => true);
+
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+        onResultsReady,
+      })
+    )!;
+
+    query.value = 'https://www.booking.com/hotel/de/sonnenhof.html';
+    await nextTick();
+    await Promise.resolve();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0][0])).toContain('/api/spots/preview?maps_link=');
+    expect(search.results.value).toHaveLength(1);
+    expect(search.results.value[0].source).toBe('booking_link');
+    expect(shouldOpenAccommodationDialog(search.results.value[0])).toBe(true);
+    expect(onResultsReady).toHaveBeenCalledWith(search.results.value, 'link');
+    scope.stop();
+  });
+
+  it('cancels debounce on submitSearch() (Enter) and notifies submit camera reason', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createFetchJsonResponse([
+        {
+          id: 'osm:9',
+          name: 'Kino Royal',
+          formatted_address: 'Hauptstraße 2',
+          lat: 52.51,
+          lng: 13.4,
+        },
+      ])
+    );
+
+    const onResultsReady = vi.fn();
+    const query = ref('');
+    const enabled = computed(() => true);
+
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+        onResultsReady,
+      })
+    )!;
+
+    query.value = 'kino';
+    await nextTick();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    search.submitSearch();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(onResultsReady).toHaveBeenCalledWith(search.results.value, 'submit');
+    scope.stop();
+  });
+
+  it('shows "In diesem Bereich suchen" only after significant viewport move or zoom', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(createFetchJsonResponse([]));
+    const query = ref('');
+    const enabled = computed(() => true);
+    let currentBounds = createBounds();
+
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => currentBounds,
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    query.value = 'cafe';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(search.showSearchInAreaButton.value).toBe(false);
+
+    // Minor shift (< 25%) does not trigger the button
+    const minorMove = createBounds({ center: { lat: 52.522, lng: 13.412 } });
+    expect(isViewportSignificantlyMoved(currentBounds, minorMove)).toBe(false);
+    search.onMapViewportChange(minorMove);
+    expect(search.showSearchInAreaButton.value).toBe(false);
+
+    // Significant shift (> 25%) or zoom >= 1 triggers the button
+    const majorMove = createBounds({ center: { lat: 52.55, lng: 13.41 } });
+    expect(isViewportSignificantlyMoved(currentBounds, majorMove)).toBe(true);
+    currentBounds = majorMove;
+    search.onMapViewportChange(majorMove);
+    expect(search.showSearchInAreaButton.value).toBe(true);
+
+    search.searchInCurrentArea();
+    await Promise.resolve();
+    expect(search.showSearchInAreaButton.value).toBe(false);
+    scope.stop();
+  });
+
+  it('detects existing saved spots within ~50m + similar name or matching link', () => {
+    const spots = [
+      createSpot({
+        id: 11,
+        title: 'Café Mitte',
+        lat: 52.52,
+        lng: 13.41,
+        maps_link: 'https://www.google.com/maps/search/?api=1&query=52.52,13.41',
+      }),
+    ];
+
+    const nearbyDuplicate: DrawerNearbyPlace = {
+      key: 'osm:11',
+      source: 'search',
+      name: 'Café Mitte',
+      formatted_address: 'Berlin',
+      lat: 52.5202,
+      lng: 13.4102,
+    };
+
+    const farPlace: DrawerNearbyPlace = {
+      key: 'osm:12',
+      source: 'search',
+      name: 'Café Mitte',
+      formatted_address: 'Berlin',
+      lat: 52.53,
+      lng: 13.42,
+    };
+
+    expect(findMatchingSavedSpot(nearbyDuplicate, spots)?.id).toBe(11);
+    expect(findMatchingSavedSpot(farPlace, spots)).toBeNull();
+  });
+
+  it('serializes quickSavePlace against double clicks and enriches cover photo only if still default tile', async () => {
+    const createdSpot = createSpot({
+      id: 42,
+      title: 'Bistro Verde',
+      image_url: 'https://tile.openstreetmap.org/15/17603/10742.png',
+    });
+
+    const postSpy = vi.spyOn(api, 'post').mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return createdSpot;
+    });
+    const putSpy = vi.spyOn(api, 'put').mockResolvedValue({
+      ...createdSpot,
+      image_url: 'https://cdn.example.com/bistro.jpg',
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createFetchJsonResponse({
+        name: 'Bistro Verde',
+        imageUrl: 'https://cdn.example.com/bistro.jpg',
+      })
+    );
+
+    const place: DrawerNearbyPlace = {
+      key: 'osm:bistro',
+      source: 'search',
+      name: 'Bistro Verde',
+      formatted_address: 'Hauptstraße 5',
+      lat: 52.52,
+      lng: 13.41,
+      category: 'Restaurant',
+      vegan: 'only',
+    };
+
+    const query = ref('');
+    const enabled = computed(() => true);
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    search.results.value = [place];
+
+    const p1 = search.quickSavePlace(place);
+    const p2 = search.quickSavePlace(place);
+    await vi.advanceTimersByTimeAsync(25);
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(postSpy).toHaveBeenCalledTimes(1);
+    expect(r1?.id).toBe(42);
+    expect(r2?.id).toBe(42);
+    expect(search.savedPlaceKeys.value.has(place.key)).toBe(true);
+
+    // Wait for non-blocking background enrichment
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(putSpy).toHaveBeenCalledTimes(1);
+    expect(putSpy.mock.calls[0][1]).toMatchObject({
+      image_url: 'https://cdn.example.com/bistro.jpg',
+    });
+    scope.stop();
+  });
+
+  it('sets isOfflineError without calling fetch when offline', async () => {
+    const connectivity = useConnectivityStore();
+    connectivity.isOnline = false;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const query = ref('');
+    const enabled = computed(() => true);
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled,
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    query.value = 'museum';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(search.isOfflineError.value).toBe(true);
+    scope.stop();
+  });
+
+  it('aborts in-flight requests and resets results when disabled', async () => {
+    const abortSpies: AbortSignal[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      if (init?.signal) {
+        abortSpies.push(init.signal);
+      }
+
+      return new Promise(() => {
+        // Never resolves unless aborted
+      });
+    });
+
+    const query = ref('');
+    const enabled = ref(true);
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled: computed(() => enabled.value),
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    query.value = 'bakery';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(abortSpies).toHaveLength(1);
+    expect(abortSpies[0].aborted).toBe(false);
+
+    enabled.value = false;
+    await nextTick();
+    expect(abortSpies[0].aborted).toBe(true);
+    expect(search.results.value).toEqual([]);
+    scope.stop();
+  });
+});

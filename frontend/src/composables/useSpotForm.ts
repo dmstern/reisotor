@@ -51,6 +51,27 @@ export interface SpotFormData {
   wheelchair: SpotWheelchairStatus | null;
 }
 
+export interface SpotInitialPlace {
+  name: string;
+  address?: string;
+  lat?: number;
+  lng?: number;
+  category?: string;
+  city?: string;
+  mapsLink?: string;
+  link?: string;
+  imageUrl?: string | null;
+  images?: string[];
+  vegan?: SpotVeganStatus | null;
+  wheelchair?: SpotWheelchairStatus | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  checkin?: string | null;
+  checkout?: string | null;
+  contact?: string | null;
+  amount?: number | null;
+}
+
 export const SPOT_SIDE_OPTIONS = [
   {
     value: 'vacation',
@@ -267,7 +288,12 @@ export function useSpotForm(options: UseSpotFormOptions) {
     editingSpot.value !== null ? editSpotForm.value : spotForm.value
   );
 
-  const newSpotDraft = useDraftAutosave('spots:new', spotForm, showSpotForm);
+  const hasInitialPlace = ref(false);
+  const newSpotDraft = useDraftAutosave(
+    () => (hasInitialPlace.value ? '' : 'spots:new'),
+    spotForm,
+    showSpotForm
+  );
   const editSpotDraft = useDraftAutosave(
     () => `spots:edit:${editingSpot.value?.id}`,
     editSpotForm,
@@ -498,10 +524,79 @@ export function useSpotForm(options: UseSpotFormOptions) {
     }
   });
 
-  function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
+  function openSpotForm(
+    initialCategory?: string,
+    initialTourTitle?: string,
+    initialPlace?: SpotInitialPlace | null
+  ) {
     spotTitleTouched.value = false;
     resetAutoPopulatedAttributes();
     pendingInitialTourTitle = initialTourTitle ?? null;
+
+    if (initialPlace) {
+      hasInitialPlace.value = true;
+      spotForm.value = emptySpotForm();
+      spotForm.value.title = initialPlace.name ?? '';
+      spotForm.value.address = initialPlace.address ?? '';
+      spotForm.value.maps_link = initialPlace.mapsLink ?? '';
+      spotForm.value.link = initialPlace.link ?? '';
+      spotForm.value.image_url = initialPlace.imageUrl ?? '';
+      spotForm.value.vegan = initialPlace.vegan ?? null;
+      spotForm.value.wheelchair = initialPlace.wheelchair ?? null;
+      spotForm.value.start_date = initialPlace.startDate ?? '';
+      spotForm.value.end_date = initialPlace.endDate ?? '';
+      spotForm.value.checkin = initialPlace.checkin ?? '';
+      spotForm.value.checkout = initialPlace.checkout ?? '';
+      spotForm.value.contact = initialPlace.contact ?? '';
+      spotForm.value.amount =
+        initialPlace.amount != null && Number.isFinite(initialPlace.amount)
+          ? String(initialPlace.amount)
+          : '';
+      spotManualPin.value =
+        initialPlace.lat != null &&
+        initialPlace.lng != null &&
+        Number.isFinite(initialPlace.lat) &&
+        Number.isFinite(initialPlace.lng)
+          ? { lat: initialPlace.lat, lng: initialPlace.lng }
+          : null;
+      selectedSpotCity.value = initialPlace.city ?? null;
+
+      if (initialPlace.images && initialPlace.images.length > 0) {
+        spotPreviewImages.value = [...initialPlace.images];
+      } else if (initialPlace.imageUrl) {
+        spotPreviewImages.value = [initialPlace.imageUrl];
+      } else {
+        spotPreviewImages.value = [];
+      }
+
+      const category = initialPlace.category || initialCategory || '';
+      spotForm.value.category = category;
+      spotForm.value.is_home = isHomeCategory(category);
+      showSpotLocationSection.value = category === 'Unterkunft' || isHomeCategory(category);
+      showSpotScheduleSection.value = Boolean(initialTourTitle);
+
+      if (initialTourTitle) {
+        spotForm.value.tourTitles = [initialTourTitle];
+      }
+
+      showSpotCostSection.value = hasPositiveSpotAmount(spotForm.value.amount);
+      showSpotForm.value = true;
+
+      if (!spotForm.value.image_url && (spotForm.value.maps_link || spotForm.value.title)) {
+        lastPreviewFetchKey = '';
+        void fetchSpotPreview(spotForm.value.maps_link, spotForm, {
+          name: spotForm.value.title.trim() || undefined,
+          lat: spotManualPin.value?.lat,
+          lng: spotManualPin.value?.lng,
+          city: initialPlace.city,
+          category: category || undefined,
+        });
+      }
+
+      return;
+    }
+
+    hasInitialPlace.value = false;
     const category = initialCategory ?? '';
     spotForm.value.category = category;
     spotForm.value.is_home = isHomeCategory(category);
@@ -1147,6 +1242,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
   }
 
   function closeSpotForm() {
+    hasInitialPlace.value = false;
     pendingInitialTourTitle = null;
     resetAutoPopulatedAttributes();
     previewRequestId++;
@@ -1170,6 +1266,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
   }
 
   function discardNewSpotDraft() {
+    hasInitialPlace.value = false;
     pendingInitialTourTitle = null;
     resetAutoPopulatedAttributes();
     previewRequestId++;
