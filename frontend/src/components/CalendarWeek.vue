@@ -24,13 +24,42 @@ interface Day {
 const props = defineProps<{
   days: Day[];
   selectedDate: string | null;
+  tabbableDate?: string | null;
   tripStartDate?: string | null;
   tripEndDate?: string | null;
 }>();
 
+export type CalendarNavigateKey =
+  'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown' | 'Home' | 'End' | 'PageUp' | 'PageDown';
+
 const emit = defineEmits<{
   (e: 'select', date: string): void;
+  (e: 'navigate', payload: { date: string; key: CalendarNavigateKey }): void;
 }>();
+
+const NAVIGATION_KEYS = new Set<string>([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+]);
+
+function onDayKeydown(event: KeyboardEvent, date: string) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    emit('select', date);
+    return;
+  }
+
+  if (NAVIGATION_KEYS.has(event.key)) {
+    event.preventDefault();
+    emit('navigate', { date, key: event.key as CalendarNavigateKey });
+  }
+}
 
 const weekdayFormatter = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
 
@@ -65,12 +94,16 @@ function isTripEnd(date: string) {
 
 <template>
   <div class="week">
+    <!-- Roving Tabindex: genau eine Zelle hat tabindex="0", übrige per Pfeiltasten erreichbar -->
+    <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -->
     <div
       v-for="day in days"
       :key="day.date"
       class="day"
       role="button"
-      tabindex="0"
+      :tabindex="tabbableDate ? (day.date === tabbableDate ? 0 : -1) : 0"
+      :aria-pressed="day.date === selectedDate"
+      :aria-current="isToday(day.date) ? 'date' : undefined"
       :data-date="day.date"
       :class="{
         active: day.date === selectedDate,
@@ -81,8 +114,7 @@ function isTripEnd(date: string) {
         'other-month': day.otherMonth,
       }"
       @click="emit('select', day.date)"
-      @keydown.enter.prevent="emit('select', day.date)"
-      @keydown.space.prevent="emit('select', day.date)"
+      @keydown="onDayKeydown($event, day.date)"
     >
       <div class="day-head">
         <!-- Weekday bleibt für Screen-Reader und E2E-Tests vorhanden, wird aber für Sehende

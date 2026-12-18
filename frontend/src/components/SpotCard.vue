@@ -497,6 +497,12 @@ function onCardKeydown(event: KeyboardEvent) {
   transition: color 0.2s ease;
 }
 
+.spot-card:has(.spot-card-title-btn:focus-visible) {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: -2px;
+  box-shadow: var(--focus-ring-halo);
+}
+
 .spot-card-title-btn {
   all: unset;
   display: block;
@@ -508,9 +514,7 @@ function onCardKeydown(event: KeyboardEvent) {
   text-align: left;
 
   &:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-    border-radius: var(--radius-xs);
+    outline: none;
   }
 }
 

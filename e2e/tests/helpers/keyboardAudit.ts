@@ -1,0 +1,390 @@
+import type { Page } from '@playwright/test';
+
+export type KeyboardFindingSeverity = 'HIGH' | 'MEDIUM' | 'INFO';
+
+export type KeyboardFindingKind =
+  'hidden-focus' | 'body-focus-loss' | 'visual-backjump' | 'unreachable-interactive';
+
+export interface KeyboardAuditFinding {
+  kind: KeyboardFindingKind;
+  severity: KeyboardFindingSeverity;
+  selector: string;
+  label: string;
+  detail: string;
+}
+
+export interface KeyboardAuditTargetResult {
+  target: string;
+  viewport: 'desktop' | 'mobile';
+  tabCount: number;
+  findings: KeyboardAuditFinding[];
+  error?: string;
+}
+
+export interface CollectKeyboardAuditOptions {
+  maxTabs?: number;
+  rootSelector?: string;
+}
+
+interface ActiveElementSnapshot {
+  isBody: boolean;
+  selector: string;
+  label: string;
+  rect: { x: number; y: number; width: number; height: number };
+  visible: boolean;
+  containerKey: string;
+  key: string;
+}
+
+interface UnreachableCandidate {
+  selector: string;
+  label: string;
+  reason: string;
+}
+
+const BACKJUMP_THRESHOLD_PX = 150;
+const DEFAULT_MAX_TABS = 120;
+
+async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnapshot> {
+  return page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+
+    if (!el || el === document.body || el === document.documentElement) {
+      return {
+        isBody: true,
+        selector: 'body',
+        label: 'body',
+        rect: { x: 0, y: 0, width: 0, height: 0 },
+        visible: true,
+        containerKey: 'body',
+        key: 'body',
+      };
+    }
+
+    const rect = el.getBoundingClientRect();
+    const style = window.getComputedStyle(el);
+    const visible =
+      style.display !== 'none' &&
+      style.visibility !== 'hidden' &&
+      Number.parseFloat(style.opacity || '1') > 0 &&
+      rect.width > 0 &&
+      rect.height > 0;
+
+    const tag = el.tagName.toLowerCase();
+    const idPart = el.id ? `#${el.id}` : '';
+    const classes =
+      typeof el.className === 'string'
+        ? el.className
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((c) => `.${c}`)
+            .join('')
+        : '';
+    const selector = `${tag}${idPart}${classes}`;
+
+    const label =
+      el.getAttribute('aria-label') ||
+      el.getAttribute('title') ||
+      (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) ||
+      selector;
+
+    const container = el.closest('header, nav, main, .drawer-panel, .modal') ?? document.body;
+    const containerKey =
+      container.tagName.toLowerCase() +
+      (container.className && typeof container.className === 'string'
+        ? '.' + container.className.trim().split(/\s+/)[0]
+        : '');
+
+    // Eindeutige Kennung im DOM für Zyklus-Erkennung
+    const pathParts: string[] = [];
+    let cur: HTMLElement | null = el;
+
+    while (cur && cur !== document.body && pathParts.length < 6) {
+      const parent = cur.parentElement;
+      const idx = parent ? Array.prototype.indexOf.call(parent.children, cur) : 0;
+      pathParts.unshift(`${cur.tagName.toLowerCase()}:${idx}`);
+      cur = parent;
+    }
+
+    const key = pathParts.join('>');
+
+    return {
+      isBody: false,
+      selector,
+      label,
+      rect: {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      },
+      visible,
+      containerKey,
+      key,
+    };
+  });
+}
+
+async function markFocusedElement(page: Page, index: number): Promise<void> {
+  await page.evaluate((idx) => {
+    const el = document.activeElement as HTMLElement | null;
+
+    if (el && el !== document.body && el !== document.documentElement) {
+      el.setAttribute('data-kb-audit-visited', String(idx));
+    }
+  }, index);
+}
+
+async function clearAuditMarkers(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelectorAll('[data-kb-audit-visited]').forEach((el) => {
+      el.removeAttribute('data-kb-audit-visited');
+    });
+  });
+}
+
+async function findUnreachableInteractiveElements(
+  page: Page,
+  rootSelector?: string
+): Promise<UnreachableCandidate[]> {
+  return page.evaluate((rootSel) => {
+    const root: Element | Document = rootSel
+      ? (document.querySelector(rootSel) ?? document)
+      : document;
+    const candidates = new Set<HTMLElement>();
+
+    root
+      .querySelectorAll<HTMLElement>('button, a[href], [role="button"], input, select, textarea')
+      .forEach((el) => candidates.add(el));
+
+    // Sichtbare Elemente mit cursor: pointer (z. B. klickbare <div>/<li> ohne Tastatur-Support)
+    root.querySelectorAll<HTMLElement>('div, li, span, article, section').forEach((el) => {
+      const style = window.getComputedStyle(el);
+
+      if (style.cursor === 'pointer') {
+        candidates.add(el);
+      }
+    });
+
+    const results: Array<{ selector: string; label: string; reason: string }> = [];
+
+    for (const el of candidates) {
+      if (el.hasAttribute('data-kb-audit-visited')) {
+        continue;
+      }
+
+      // Wenn ein Kind oder Vorfahre per Tab erreicht wurde, zählt die Gruppe als bedienbar
+      if (el.querySelector('[data-kb-audit-visited]')) {
+        continue;
+      }
+
+      if (el.closest('[data-kb-audit-visited]')) {
+        continue;
+      }
+
+      // Roving-Tabindex-Zellen im Kalender (-1) sind per Pfeiltasten erreichbar
+      if (el.classList.contains('day') && el.getAttribute('tabindex') === '-1') {
+        continue;
+      }
+
+      if (el.closest('[inert], [aria-hidden="true"]')) {
+        continue;
+      }
+
+      if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
+        continue;
+      }
+
+      const style = window.getComputedStyle(el);
+
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        continue;
+      }
+
+      const rect = el.getBoundingClientRect();
+
+      if (rect.width < 4 || rect.height < 4) {
+        continue;
+      }
+
+      const inViewport =
+        rect.bottom > 0 &&
+        rect.right > 0 &&
+        rect.top < window.innerHeight &&
+        rect.left < window.innerWidth;
+
+      if (!inViewport) {
+        continue;
+      }
+
+      const tag = el.tagName.toLowerCase();
+      const classes =
+        typeof el.className === 'string'
+          ? el.className
+              .trim()
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((c) => `.${c}`)
+              .join('')
+          : '';
+      const selector = `${tag}${el.id ? `#${el.id}` : ''}${classes}`;
+      const label =
+        el.getAttribute('aria-label') ||
+        el.getAttribute('title') ||
+        (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) ||
+        selector;
+
+      const tabindexAttr = el.getAttribute('tabindex');
+      const reason =
+        tabindexAttr === '-1'
+          ? 'tabindex="-1"'
+          : tag === 'div' || tag === 'span' || tag === 'li'
+            ? 'cursor:pointer ohne Fokusziel'
+            : 'per Tab nicht erreicht';
+
+      results.push({ selector, label, reason });
+    }
+
+    return results.slice(0, 15);
+  }, rootSelector);
+}
+
+export async function collectKeyboardAuditFindings(
+  page: Page,
+  options: CollectKeyboardAuditOptions = {}
+): Promise<{ tabCount: number; findings: KeyboardAuditFinding[] }> {
+  const maxTabs = options.maxTabs ?? DEFAULT_MAX_TABS;
+  const findings: KeyboardAuditFinding[] = [];
+  const seenKeys = new Set<string>();
+  const prevYByContainer = new Map<string, number>();
+  let tabCount = 0;
+
+  await clearAuditMarkers(page);
+
+  for (let i = 0; i < maxTabs; i++) {
+    await page.keyboard.press('Tab');
+    const snap = await readActiveElementSnapshot(page);
+
+    if (snap.isBody) {
+      if (i > 0) {
+        findings.push({
+          kind: 'body-focus-loss',
+          severity: 'MEDIUM',
+          selector: 'body',
+          label: 'document.body',
+          detail: `Fokus fiel nach Tab #${i + 1} auf <body> zurück.`,
+        });
+      }
+
+      continue;
+    }
+
+    if (seenKeys.has(snap.key)) {
+      break;
+    }
+
+    seenKeys.add(snap.key);
+    tabCount++;
+    await markFocusedElement(page, tabCount);
+
+    if (!snap.visible) {
+      findings.push({
+        kind: 'hidden-focus',
+        severity: 'HIGH',
+        selector: snap.selector,
+        label: snap.label,
+        detail: `Unsichtbares Element fokussiert (${snap.rect.width}x${snap.rect.height}px).`,
+      });
+      continue;
+    }
+
+    const prevY = prevYByContainer.get(snap.containerKey);
+
+    if (prevY !== undefined && snap.rect.y < prevY - BACKJUMP_THRESHOLD_PX) {
+      findings.push({
+        kind: 'visual-backjump',
+        severity: 'MEDIUM',
+        selector: snap.selector,
+        label: snap.label,
+        detail: `Visueller Rücksprung in ${snap.containerKey}: y=${prevY}px → y=${snap.rect.y}px.`,
+      });
+    }
+
+    prevYByContainer.set(snap.containerKey, snap.rect.y);
+  }
+
+  const unreachable = await findUnreachableInteractiveElements(page, options.rootSelector);
+
+  for (const item of unreachable) {
+    findings.push({
+      kind: 'unreachable-interactive',
+      severity: 'HIGH',
+      selector: item.selector,
+      label: item.label,
+      detail: `Sichtbares interaktives Element per Tab nicht erreicht (${item.reason}).`,
+    });
+  }
+
+  await clearAuditMarkers(page);
+
+  return { tabCount, findings };
+}
+
+export function buildKeyboardAuditReport(results: KeyboardAuditTargetResult[]): {
+  markdown: string;
+  summaryText: string;
+  highCount: number;
+  totalFindings: number;
+} {
+  let highCount = 0;
+  let mediumCount = 0;
+  const lines: string[] = [
+    '# Keyboard & Tab-Order Audit Report',
+    '',
+    `Geprüfte Kombinationen: ${results.length}`,
+    '',
+  ];
+
+  for (const res of results) {
+    lines.push(`## ${res.target} (${res.viewport}) — ${res.tabCount} Tab-Stopps`);
+
+    if (res.error) {
+      lines.push(`- **ERROR:** ${res.error}`);
+      lines.push('');
+      continue;
+    }
+
+    if (res.findings.length === 0) {
+      lines.push('- Keine Auffälligkeiten.');
+      lines.push('');
+      continue;
+    }
+
+    for (const f of res.findings) {
+      if (f.severity === 'HIGH') {
+        highCount++;
+      } else if (f.severity === 'MEDIUM') {
+        mediumCount++;
+      }
+
+      lines.push(
+        `- **[${f.severity}]** \`${f.kind}\` · \`${f.selector}\` (${f.label}): ${f.detail}`
+      );
+    }
+
+    lines.push('');
+  }
+
+  const totalFindings = highCount + mediumCount;
+  const summaryText = `Keyboard-Audit: ${results.length} Targets | HIGH: ${highCount} | MEDIUM: ${mediumCount}`;
+
+  return {
+    markdown: lines.join('\n'),
+    summaryText,
+    highCount,
+    totalFindings,
+  };
+}

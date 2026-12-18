@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { CalendarEntry } from '../api/types';
 import { useTripStore } from '../stores/trip';
 import { useDrawersStore } from '../stores/drawers';
+import { toLocalDateString } from '../utils/dateFormat';
 import Card from '../components/primitives/Card.vue';
 import Button from '../components/primitives/Button.vue';
 import AppIcon from '../components/AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import CalendarWeek from '../components/CalendarWeek.vue';
+import CalendarWeek, { type CalendarNavigateKey } from '../components/CalendarWeek.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 import ScheduleToolbar from '../components/ScheduleToolbar.vue';
 import ScheduleDayDetail from '../components/ScheduleDayDetail.vue';
@@ -65,6 +66,7 @@ const {
   isTripActive,
   jumpToToday,
   goToTripDates,
+  goToDate,
   jumpToDate,
   weekdayHeaders,
   calendarTransitionName,
@@ -82,7 +84,105 @@ const {
   weatherEntriesFor,
 });
 
+const weeksViewportRef = ref<HTMLElement | null>(null);
+const focusedDate = ref<string | null>(null);
+
+const visibleDays = computed(() => visibleWeeks.value.flat());
+
+const tabbableDate = computed<string | null>(() => {
+  const days = visibleDays.value;
+
+  if (days.length === 0) {
+    return null;
+  }
+
+  if (focusedDate.value && days.some((day) => day.date === focusedDate.value)) {
+    return focusedDate.value;
+  }
+
+  if (selectedDate.value && days.some((day) => day.date === selectedDate.value)) {
+    return selectedDate.value;
+  }
+
+  const today = toLocalDateString(new Date());
+
+  if (days.some((day) => day.date === today)) {
+    return today;
+  }
+
+  const firstCurrentMonth = days.find((day) => !day.otherMonth);
+  return firstCurrentMonth?.date ?? days[0]?.date ?? null;
+});
+
+function addDaysLocal(isoDate: string, deltaDays: number): string {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  return toLocalDateString(new Date(year, month - 1, day + deltaDays));
+}
+
+function resolvePageBoundaryTarget(date: string, key: 'Home' | 'End'): string {
+  const week = visibleWeeks.value.find((w) => w.some((day) => day.date === date));
+
+  if (!week || week.length === 0) {
+    return date;
+  }
+
+  return key === 'Home' ? week[0].date : week[week.length - 1].date;
+}
+
+function resolveDayDeltaTarget(date: string, key: CalendarNavigateKey): string | null {
+  const DAYS_PER_WEEK = 7;
+  const deltaByKey: Partial<Record<CalendarNavigateKey, number>> = {
+    ArrowLeft: -1,
+    ArrowRight: 1,
+    ArrowUp: -DAYS_PER_WEEK,
+    ArrowDown: DAYS_PER_WEEK,
+  };
+  const delta = deltaByKey[key];
+
+  if (delta !== undefined) {
+    return addDaysLocal(date, delta);
+  }
+
+  if (key === 'Home' || key === 'End') {
+    return resolvePageBoundaryTarget(date, key);
+  }
+
+  return null;
+}
+
+async function handleDayNavigate(payload: { date: string; key: CalendarNavigateKey }) {
+  const { date, key } = payload;
+  let targetIso: string | null = null;
+
+  if (key === 'PageUp' || key === 'PageDown') {
+    if (key === 'PageUp') {
+      prevPage();
+    } else {
+      nextPage();
+    }
+
+    await nextTick();
+    const firstCurrent = visibleDays.value.find((day) => !day.otherMonth);
+    targetIso = firstCurrent?.date ?? visibleDays.value[0]?.date ?? null;
+  } else {
+    targetIso = resolveDayDeltaTarget(date, key);
+  }
+
+  if (!targetIso) {
+    return;
+  }
+
+  if (!visibleDays.value.some((day) => day.date === targetIso)) {
+    goToDate(targetIso);
+  }
+
+  focusedDate.value = targetIso;
+  await nextTick();
+  weeksViewportRef.value?.querySelector<HTMLElement>(`.day[data-date="${targetIso}"]`)?.focus();
+}
+
 function handleDaySelect(date: string) {
+  focusedDate.value = date;
   selectDay(date);
   const pending = drawers.pendingSchedule;
 
@@ -234,7 +334,7 @@ onMounted(async () => {
       <div class="calendar-weekday-headers" aria-hidden="true">
         <span v-for="h in weekdayHeaders" :key="h" class="weekday-col-header">{{ h }}</span>
       </div>
-      <div class="calendar-weeks-viewport">
+      <div ref="weeksViewportRef" class="calendar-weeks-viewport">
         <Transition :name="calendarTransitionName">
           <div :key="calendarPageKey" class="calendar-weeks-page">
             <CalendarWeek
@@ -242,9 +342,11 @@ onMounted(async () => {
               :key="week[0]?.date"
               :days="week"
               :selected-date="selectedDate"
+              :tabbable-date="tabbableDate"
               :trip-start-date="trip?.start_date"
               :trip-end-date="trip?.end_date"
               @select="handleDaySelect"
+              @navigate="handleDayNavigate"
             />
           </div>
         </Transition>
