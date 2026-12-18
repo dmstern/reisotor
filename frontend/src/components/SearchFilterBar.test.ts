@@ -222,4 +222,36 @@ describe('SearchFilterBar', () => {
     expect(badge?.textContent).toBe('1');
     cleanUp();
   });
+
+  it('emits submit-search on Enter and ignores IME composition Enter', () => {
+    const onSubmitSearch = vi.fn();
+    const { container, cleanUp } = mountBar({}, { 'onSubmit-search': onSubmitSearch });
+    const input = container.querySelector('input');
+    expect(input).not.toBeNull();
+
+    const composingEvent = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true });
+    input!.dispatchEvent(composingEvent);
+    expect(onSubmitSearch).not.toHaveBeenCalled();
+
+    const processKeyEvent = new KeyboardEvent('keydown', { key: 'Enter' });
+    Object.defineProperty(processKeyEvent, 'keyCode', { value: 229 });
+    input!.dispatchEvent(processKeyEvent);
+    expect(onSubmitSearch).not.toHaveBeenCalled();
+
+    const submitEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    input!.dispatchEvent(submitEvent);
+    expect(onSubmitSearch).toHaveBeenCalledTimes(1);
+    expect(submitEvent.defaultPrevented).toBe(true);
+    cleanUp();
+  });
+
+  it('exposes blurInput method to blur the search input', () => {
+    const { compRef, container, cleanUp } = mountBar();
+    const input = container.querySelector('input');
+    const blurSpy = vi.spyOn(input!, 'blur');
+
+    compRef.value?.blurInput();
+    expect(blurSpy).toHaveBeenCalledTimes(1);
+    cleanUp();
+  });
 });
