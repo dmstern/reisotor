@@ -1,4 +1,5 @@
 import { computed, onUnmounted, shallowRef, watch, type ComputedRef } from 'vue';
+import type { Spot } from '../api/types';
 import { api } from '../api/client';
 import { useSpotsStore } from '../stores/spots';
 import { useTripStore } from '../stores/trip';
@@ -260,9 +261,145 @@ export function useAccommodationDistances(options?: UseAccommodationDistancesOpt
     }
   });
 
+  function getDistanceForCoords(
+    lat: number | null | undefined,
+    lng: number | null | undefined,
+    category?: string | null
+  ): SpotAccommodationDistanceInfo | null {
+    if (
+      lat == null ||
+      lng == null ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      category === 'Unterkunft'
+    ) {
+      return null;
+    }
+
+    const accommodations = validAccommodations.value;
+
+    if (!accommodations.length) {
+      return null;
+    }
+
+    const refAccommodation = resolveReferenceAccommodation({ lat, lng } as Spot, accommodations);
+
+    if (!refAccommodation || refAccommodation.lat == null || refAccommodation.lng == null) {
+      return null;
+    }
+
+    const airDistance = haversineMeters(
+      { lat: refAccommodation.lat, lng: refAccommodation.lng },
+      { lat, lng }
+    );
+    const profile = chooseRoutingProfile(airDistance);
+    const cacheKey = buildCacheKey(
+      { lat: refAccommodation.lat, lng: refAccommodation.lng },
+      { lat, lng },
+      profile
+    );
+    const cached = fetchedRoutingResults.value.get(cacheKey);
+
+    if (cached) {
+      return {
+        accommodationId: refAccommodation.id,
+        accommodationTitle: refAccommodation.title,
+        distanceMeters: cached.distance_meters,
+        durationSeconds: cached.duration_seconds,
+        profile,
+        isFallback: cached.is_fallback,
+      };
+    }
+
+    return {
+      accommodationId: refAccommodation.id,
+      accommodationTitle: refAccommodation.title,
+      distanceMeters: Math.round(airDistance),
+      durationSeconds: null,
+      profile,
+      isFallback: true,
+    };
+  }
+
+  async function fetchRouteForCoords(
+    lat: number | null | undefined,
+    lng: number | null | undefined,
+    category?: string | null
+  ): Promise<void> {
+    const tripId = tripStore.currentTripId;
+    const accommodations = validAccommodations.value;
+
+    if (
+      !tripId ||
+      !accommodations.length ||
+      lat == null ||
+      lng == null ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      category === 'Unterkunft'
+    ) {
+      return;
+    }
+
+    const refAccommodation = resolveReferenceAccommodation({ lat, lng } as Spot, accommodations);
+
+    if (!refAccommodation || refAccommodation.lat == null || refAccommodation.lng == null) {
+      return;
+    }
+
+    const airDistance = haversineMeters(
+      { lat: refAccommodation.lat, lng: refAccommodation.lng },
+      { lat, lng }
+    );
+    const profile = chooseRoutingProfile(airDistance);
+    const cacheKey = buildCacheKey(
+      { lat: refAccommodation.lat, lng: refAccommodation.lng },
+      { lat, lng },
+      profile
+    );
+
+    if (routingMemoryCache.has(cacheKey) || inFlightKeys.has(cacheKey)) {
+      return;
+    }
+
+    inFlightKeys.add(cacheKey);
+
+    try {
+      const res = await api.post<BatchSummaryResponse>(`/trips/${tripId}/routes/batch-summary`, {
+        items: [
+          {
+            key: cacheKey,
+            from_lat: refAccommodation.lat,
+            from_lng: refAccommodation.lng,
+            to_lat: lat,
+            to_lng: lng,
+            profile,
+          },
+        ],
+      });
+
+      let hasNew = false;
+
+      for (const [key, data] of Object.entries(res.results)) {
+        routingMemoryCache.set(key, data);
+        hasNew = true;
+      }
+
+      if (hasNew) {
+        fetchedRoutingResults.value = new Map(routingMemoryCache);
+      }
+    } catch {
+      // Offline oder Fehler -> Haversine-Fallback bleibt aktiv
+    } finally {
+      inFlightKeys.delete(cacheKey);
+    }
+  }
+
   return {
     spotAccommodationDistances,
     validAccommodations,
     fetchMissingRoutes,
+    getDistanceForCoords,
+    fetchRouteForCoords,
   };
 }

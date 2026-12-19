@@ -85,6 +85,7 @@ import {
 } from '../composables/useDrawerNearbySearch';
 import type { SpotInitialPlace } from '../composables/useSpotForm';
 import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
+import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
 
 const auth = useAuthStore();
 const tripStore = useTripStore();
@@ -137,9 +138,10 @@ const spotScheduledDatesPreview = computed(() =>
   buildSpotScheduledDatesMap(spotsStore.spots, excursionsStore.excursions, scheduleStore.items)
 );
 
-const { spotAccommodationDistances } = useAccommodationDistances({
-  spotScheduledDates: spotScheduledDatesPreview,
-});
+const { spotAccommodationDistances, getDistanceForCoords, fetchRouteForCoords } =
+  useAccommodationDistances({
+    spotScheduledDates: spotScheduledDatesPreview,
+  });
 
 const nearbyVeganFilter = ref<PlaceVeganFilter>('all');
 const nearbyWheelchairFilter = ref<PlaceWheelchairFilter>('all');
@@ -306,6 +308,35 @@ watch(
   (key) => {
     if (key) {
       nearbySearch.activePlaceKey.value = null;
+    }
+  }
+);
+
+const nearbyPlaceDistances = computed<Map<string, SpotAccommodationDistanceInfo>>(() => {
+  const map = new Map<string, SpotAccommodationDistanceInfo>();
+
+  for (const place of nearbySearch.unsavedResults.value) {
+    const dist = getDistanceForCoords(place.lat, place.lng, place.category);
+
+    if (dist) {
+      map.set(place.key, dist);
+    }
+  }
+
+  return map;
+});
+
+watch(
+  () => nearbySearch.activePlaceKey.value,
+  (key) => {
+    if (!key) {
+      return;
+    }
+
+    const place = nearbySearch.unsavedResults.value.find((item) => item.key === key);
+
+    if (place) {
+      void fetchRouteForCoords(place.lat, place.lng, place.category);
     }
   }
 );
@@ -881,7 +912,11 @@ function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
 
 function openSpotFormFromNearbyPlace(place: DrawerNearbyPlace) {
   editingSpot.value = null;
-  initialSpotPlace.value = toSpotInitialPlace(place);
+  const resolvedPhoto = nearbySearch.resolvePreviewPhotoUrl(place);
+  initialSpotPlace.value = toSpotInitialPlace({
+    ...place,
+    imageUrl: resolvedPhoto ?? place.imageUrl,
+  });
   defaultSpotCategory.value =
     place.category || (place.source === 'booking_link' ? 'Unterkunft' : undefined);
   defaultSpotTourTitle.value = undefined;
@@ -2860,6 +2895,9 @@ onUnmounted(() => {
                   :active-place-key="nearbySearch.activePlaceKey.value"
                   :saving-place-keys="nearbySearch.savingKeys.value"
                   :morphing-leaving-keys="morphingLeavingKeys"
+                  :preview-photos="nearbySearch.previewPhotoByKey.value"
+                  :loading-photo-keys="nearbySearch.loadingPhotoKeys.value"
+                  :place-distances="nearbyPlaceDistances"
                   :query="searchQuery"
                   @select="onSelectNearbyPlace"
                   @quick-save="onQuickSaveNearbyPlace"

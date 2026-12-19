@@ -344,6 +344,9 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
   const lastSearchSource = ref<'none' | 'search' | 'link'>('none');
   const savingKeys = ref<Set<string>>(new Set());
   const savedSpotIdByKey = ref<Map<string, number>>(new Map());
+  const previewPhotoByKey = ref<Map<string, string | null>>(new Map());
+  const loadingPhotoKeys = ref<Set<string>>(new Set());
+  let previewPhotoAbortController: AbortController | null = null;
 
   const isCombinedSearchActive = computed(
     () =>
@@ -513,6 +516,9 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     isAreaDirty.value = false;
     lastSearchSource.value = 'none';
     lastSearchedBounds = null;
+    previewPhotoAbortController?.abort();
+    previewPhotoAbortController = null;
+    loadingPhotoKeys.value = new Set();
   }
 
   async function executeLinkPreview(
@@ -1120,6 +1126,104 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     }
   }
 
+  function resolvePreviewPhotoUrl(place: DrawerNearbyPlace): string | null {
+    if (place.imageUrl) {
+      return place.imageUrl;
+    }
+
+    return previewPhotoByKey.value.get(place.key) ?? null;
+  }
+
+  async function ensurePreviewPhoto(place: DrawerNearbyPlace): Promise<string | null> {
+    if (place.imageUrl) {
+      return place.imageUrl;
+    }
+
+    if (previewPhotoByKey.value.has(place.key)) {
+      return previewPhotoByKey.value.get(place.key) ?? null;
+    }
+
+    if (!connectivityStore.isOnline || !place.name?.trim()) {
+      return null;
+    }
+
+    previewPhotoAbortController?.abort();
+    const controller = new AbortController();
+    previewPhotoAbortController = controller;
+
+    const nextLoading = new Set(loadingPhotoKeys.value);
+    nextLoading.add(place.key);
+    loadingPhotoKeys.value = nextLoading;
+
+    try {
+      const params = new URLSearchParams();
+      params.set('name', place.name);
+
+      if (Number.isFinite(place.lat)) {
+        params.set('lat', String(place.lat));
+      }
+
+      if (Number.isFinite(place.lng)) {
+        params.set('lng', String(place.lng));
+      }
+
+      if (place.city) {
+        params.set('city', place.city);
+      }
+
+      if (place.category) {
+        params.set('category', place.category);
+      }
+
+      params.set('variant', 'polaroid');
+      params.set('limit', '1');
+
+      const res = await fetch(`/api/spots/preview?${params.toString()}`, {
+        credentials: 'include',
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        return null;
+      }
+
+      const preview = (await res.json()) as SpotPreviewResponse;
+      const imageUrl =
+        preview.imageUrl && !preview.imageUrl.startsWith(OSM_TILE_PREFIX) ? preview.imageUrl : null;
+
+      const nextMap = new Map(previewPhotoByKey.value);
+      nextMap.set(place.key, imageUrl);
+      previewPhotoByKey.value = nextMap;
+      return imageUrl;
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return null;
+      }
+
+      return null;
+    } finally {
+      if (previewPhotoAbortController === controller) {
+        previewPhotoAbortController = null;
+      }
+
+      const afterLoading = new Set(loadingPhotoKeys.value);
+      afterLoading.delete(place.key);
+      loadingPhotoKeys.value = afterLoading;
+    }
+  }
+
+  watch(activePlaceKey, (key) => {
+    if (!key) {
+      return;
+    }
+
+    const target = unsavedResults.value.find((item) => item.key === key);
+
+    if (target) {
+      void ensurePreviewPhoto(target);
+    }
+  });
+
   async function enrichSavedSpotCoverPhoto(createdSpot: Spot, place: DrawerNearbyPlace) {
     try {
       const params = new URLSearchParams();
@@ -1220,6 +1324,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     const savePromise = (async () => {
       try {
         const hasValidCoords = Number.isFinite(place.lat) && Number.isFinite(place.lng);
+        const resolvedImageUrl = resolvePreviewPhotoUrl(place);
         const created = await spotsStore.create({
           trip_id: options.tripId,
           title: place.name,
@@ -1231,7 +1336,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
             place.mapsLink ||
             (hasValidCoords ? buildGoogleMapsLink(place.lat, place.lng) : undefined),
           link: place.sourceUrl || undefined,
-          image_url: place.imageUrl || undefined,
+          image_url: resolvedImageUrl || undefined,
           contact: place.contact || undefined,
           vegan: place.vegan ?? null,
           wheelchair: place.wheelchair ?? null,
@@ -1242,7 +1347,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
         drawers.touchLocations();
         showToast({ message: `„${created.title}“ gespeichert`, type: 'success' });
 
-        if (!place.imageUrl) {
+        if (!resolvedImageUrl) {
           void enrichSavedSpotCoverPhoto(created, place);
         }
 
@@ -1277,6 +1382,8 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
   if (getCurrentScope()) {
     onScopeDispose(() => {
       clearPendingSearch();
+      previewPhotoAbortController?.abort();
+      previewPhotoAbortController = null;
     });
   }
 
@@ -1302,6 +1409,8 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     savingKeys,
     savedPlaceKeys,
     matchedSavedSpotIds,
+    previewPhotoByKey,
+    loadingPhotoKeys,
     isCombinedSearchActive,
     showSearchInAreaButton,
     submitSearch,
@@ -1315,6 +1424,8 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     resetSearch,
     getSavedSpotForPlace,
     registerSavedSpot,
+    resolvePreviewPhotoUrl,
+    ensurePreviewPhoto,
     isPlaceSaved,
     isPlaceSaving,
     quickSavePlace,

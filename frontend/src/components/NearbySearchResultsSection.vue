@@ -7,7 +7,15 @@ import {
 import type { CapturedError } from '../composables/useErrorNotifier';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { formatDate } from '../utils/dateFormat';
+import { imageDisplayUrl } from '../utils/imageDisplayUrl';
+import {
+  formatSpotDistance,
+  type SpotAccommodationDistanceInfo,
+} from '../utils/spotAccommodationDistance';
+import { spotCategoryMeta } from '../utils/spotCategory';
 import { formatEuroAmount } from '../utils/tourCosts';
+import { formatTravelDuration } from '../utils/travelDuration';
+import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import AppIcon from './AppIcon.vue';
 import CategoryChip from './CategoryChip.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
@@ -23,6 +31,8 @@ import EmptyState from './primitives/EmptyState.vue';
 import IconButton from './primitives/IconButton.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 
+const SECONDS_PER_MINUTE = 60;
+
 const props = withDefaults(
   defineProps<{
     results: DrawerNearbyPlace[];
@@ -35,6 +45,9 @@ const props = withDefaults(
     activePlaceKey: string | null;
     savingPlaceKeys: Set<string>;
     morphingLeavingKeys?: ReadonlySet<string>;
+    previewPhotos?: ReadonlyMap<string, string | null>;
+    loadingPhotoKeys?: ReadonlySet<string>;
+    placeDistances?: ReadonlyMap<string, SpotAccommodationDistanceInfo>;
     query: string;
     hasLocalResults?: boolean;
   }>(),
@@ -128,6 +141,24 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
     !Number.isFinite(place.lng)
   );
 }
+
+function resolvedPhotoUrl(place: DrawerNearbyPlace): string | null {
+  const raw = place.imageUrl || props.previewPhotos?.get(place.key) || null;
+  return raw ? (imageDisplayUrl(raw) ?? null) : null;
+}
+
+function distanceFor(place: DrawerNearbyPlace): SpotAccommodationDistanceInfo | null {
+  return props.placeDistances?.get(place.key) ?? null;
+}
+
+function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
+  const modeLabel = dist.profile === 'foot-walking' ? 'zu Fuß' : 'mit dem Auto';
+  const durationText =
+    dist.durationSeconds != null
+      ? ` (${formatTravelDuration(Math.max(1, Math.round(dist.durationSeconds / SECONDS_PER_MINUTE)))} ${modeLabel})`
+      : '';
+  return `Entfernung ab Unterkunft „${dist.accommodationTitle}“: ${formatSpotDistance(dist.distanceMeters, dist.isFallback)}${durationText}`;
+}
 </script>
 
 <template>
@@ -210,28 +241,33 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
               :aria-pressed="place.key === activePlaceKey"
               @click="emit('select', place)"
             >
-              <span class="nearby-pin-number" aria-hidden="true">
-                {{ index + 1 }}
-              </span>
-              <span class="nearby-row-content">
-                <span class="nearby-row-title">{{ place.name }}</span>
+              <span class="nearby-place-thumb" aria-hidden="true">
                 <span
-                  v-if="place.formatted_address"
-                  class="nearby-row-address"
-                  :class="{ 'is-expanded': place.key === activePlaceKey }"
+                  class="nearby-place-thumb-frame"
+                  :class="{ 'is-loading-photo': loadingPhotoKeys?.has(place.key) }"
                 >
-                  {{ place.formatted_address }}
+                  <AppIcon
+                    class="nearby-place-thumb-icon"
+                    :size="22"
+                    :icon="spotCategoryMeta(place.category).tabler"
+                    group="categories"
+                  />
+                  <span
+                    class="nearby-place-thumb-img"
+                    :class="{ 'is-loaded': Boolean(resolvedPhotoUrl(place)) }"
+                    :style="
+                      resolvedPhotoUrl(place)
+                        ? { backgroundImage: `url('${resolvedPhotoUrl(place)}')` }
+                        : undefined
+                    "
+                  />
                 </span>
-                <span
-                  v-if="
-                    place.category ||
-                    place.vegan ||
-                    place.wheelchair ||
-                    formatBookingSummary(place) ||
-                    place.providerLabel
-                  "
-                  class="nearby-row-badges"
-                >
+                <span class="nearby-pin-number">{{ index + 1 }}</span>
+              </span>
+
+              <span class="nearby-row-content">
+                <span class="nearby-row-title-wrap">
+                  <span class="nearby-row-title">{{ place.name }}</span>
                   <CategoryChip
                     v-if="place.category"
                     :category="place.category"
@@ -244,6 +280,61 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
                     :wheelchair="place.wheelchair"
                     size="sm"
                   />
+                </span>
+
+                <span
+                  v-if="place.formatted_address"
+                  class="nearby-row-address"
+                  :class="{ 'is-expanded': place.key === activePlaceKey }"
+                >
+                  {{ place.formatted_address }}
+                </span>
+
+                <span
+                  v-if="distanceFor(place) || formatBookingSummary(place) || place.providerLabel"
+                  class="nearby-row-meta"
+                >
+                  <span
+                    v-if="distanceFor(place)"
+                    class="nearby-row-meta-item"
+                    :title="distanceTooltip(distanceFor(place)!)"
+                  >
+                    <AppIcon
+                      :icon="ACTION_ICONS.distance"
+                      :size="13"
+                      group="actions"
+                      aria-hidden="true"
+                    />
+                    <span class="nearby-distance-text">
+                      {{
+                        formatSpotDistance(
+                          distanceFor(place)!.distanceMeters,
+                          distanceFor(place)!.isFallback
+                        )
+                      }}<template v-if="distanceFor(place)!.durationSeconds != null">
+                        ·
+                        <AppIcon
+                          :icon="
+                            travelTypeIconDef(
+                              distanceFor(place)!.profile === 'foot-walking' ? 'zu Fuß' : 'Auto'
+                            )
+                          "
+                          :size="13"
+                          group="actions"
+                          force-style="icons"
+                        />
+                        {{
+                          formatTravelDuration(
+                            Math.max(
+                              1,
+                              Math.round(distanceFor(place)!.durationSeconds! / SECONDS_PER_MINUTE)
+                            )
+                          )
+                        }}</template
+                      >
+                    </span>
+                  </span>
+
                   <Badge v-if="formatBookingSummary(place)" variant="primary" size="sm" translucent>
                     {{ formatBookingSummary(place) }}
                   </Badge>
@@ -422,7 +513,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 
 .nearby-card-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-sm);
 }
 
@@ -435,7 +526,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-md);
   text-align: left;
   color: inherit;
@@ -450,20 +541,82 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   @include concentric-child($fallback: var(--radius-xs), $min: var(--radius-xs));
 }
 
+.nearby-place-thumb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+}
+
+.nearby-place-thumb-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+  overflow: hidden;
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
+}
+
+.nearby-place-thumb-frame.is-loading-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    color-mix(in srgb, var(--color-primary) 16%, transparent) 50%,
+    transparent 80%
+  );
+  animation: nearby-thumb-shimmer 1.1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes nearby-thumb-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.nearby-place-thumb-img {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.nearby-place-thumb-img.is-loaded {
+  opacity: 1;
+}
+
 .nearby-pin-number {
+  position: absolute;
+  top: -5px;
+  left: -5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   border-radius: var(--radius-pill);
   background: var(--color-primary);
   color: var(--color-primary-contrast, #ffffff);
-  font-size: var(--font-size-xs);
+  border: 2px solid var(--color-surface);
+  font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-  transition: background-color 0.2s ease;
+  line-height: 1;
+  box-shadow: var(--shadow-sm);
+  z-index: 2;
 }
 
 .nearby-row-content {
@@ -474,6 +627,14 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   flex: 1;
 }
 
+.nearby-row-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-1-5);
+  min-width: 0;
+}
+
 .nearby-row-title {
   font-size: var(--font-size-md);
   font-weight: 600;
@@ -482,6 +643,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 100%;
   transition: color 0.2s ease;
 }
 
@@ -501,12 +663,26 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   overflow-wrap: anywhere;
 }
 
-.nearby-row-badges {
+.nearby-row-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-1-5);
-  margin-top: 2px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.nearby-row-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nearby-distance-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .nearby-row-quick-action {
@@ -538,9 +714,13 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nearby-pin-number,
+  .nearby-place-thumb-img,
   .nearby-row-title {
     transition: none;
+  }
+
+  .nearby-place-thumb-frame.is-loading-photo::after {
+    animation: none;
   }
 }
 

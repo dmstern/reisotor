@@ -165,10 +165,12 @@ export function runSpotMorphFlight(options: SpotMorphFlightOptions): () => void 
 
   const targetComputed = window.getComputedStyle(targetEl);
   const targetRadius = targetComputed.borderRadius || '0px';
+  const clipBg = clipContainerEl ? window.getComputedStyle(clipContainerEl).backgroundColor : '';
+  const fallbackBg = clipBg && clipBg !== 'rgba(0, 0, 0, 0)' ? clipBg : source.backgroundColor;
   const targetBg =
     targetComputed.backgroundColor && targetComputed.backgroundColor !== 'rgba(0, 0, 0, 0)'
       ? targetComputed.backgroundColor
-      : source.backgroundColor;
+      : fallbackBg;
 
   const viewportEl = buildOverlayContainer(clipRect, clipContainerEl);
 
@@ -285,7 +287,7 @@ export function runSpotMorphFlight(options: SpotMorphFlightOptions): () => void 
     const fromAnim = fromLayer.animate(
       [
         { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 0 },
-        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 0.18 },
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 0.2 },
         { opacity: 0, transform: 'translate3d(0, -8px, 0) scale(0.97)', offset: 0.58 },
         { opacity: 0, transform: 'translate3d(0, -8px, 0) scale(0.97)', offset: 1 },
       ],
@@ -299,8 +301,8 @@ export function runSpotMorphFlight(options: SpotMorphFlightOptions): () => void 
     const toAnim = toLayer.animate(
       [
         { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.97)', offset: 0 },
-        { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.97)', offset: 0.26 },
-        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 0.74 },
+        { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.97)', offset: 0.24 },
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 0.68 },
         { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 1 },
       ],
       {
@@ -311,6 +313,27 @@ export function runSpotMorphFlight(options: SpotMorphFlightOptions): () => void 
     );
 
     animations.push(shellAnim, fromAnim, toAnim);
+
+    const chromeElements = fromLayer.querySelectorAll<HTMLElement>(
+      '.nearby-pin-number, .nearby-card-expanded, .nearby-row-quick-action'
+    );
+
+    for (const chromeEl of Array.from(chromeElements)) {
+      const chromeAnim = chromeEl.animate(
+        [
+          { opacity: 1, transform: 'scale(1)', offset: 0 },
+          { opacity: 0, transform: 'scale(0.86)', offset: 0.28 },
+          { opacity: 0, transform: 'scale(0.86)', offset: 1 },
+        ],
+        {
+          duration: MORPH_FLIGHT_DURATION_MS,
+          easing: 'ease-out',
+          fill: 'forwards',
+        }
+      );
+      animations.push(chromeAnim);
+    }
+
     shellAnim.onfinish = () => finalize(true);
     shellAnim.oncancel = () => finalize(true);
     safetyTimer = setTimeout(() => finalize(true), MORPH_SAFETY_TIMEOUT_MS);

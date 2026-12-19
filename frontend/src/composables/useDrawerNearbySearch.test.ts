@@ -772,4 +772,90 @@ describe('useDrawerNearbySearch', () => {
     expect(onSpotSaved).toHaveBeenCalledWith('osm:sync-1', createdSpot);
     scope.stop();
   });
+
+  it('loads preview photo on activePlaceKey focus with limit=1 and reuses it in quickSavePlace', async () => {
+    const spotsStore = useSpotsStore();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+
+      if (url.startsWith('/api/places/search')) {
+        return createFetchJsonResponse([
+          {
+            id: 'osm:photo-1',
+            name: 'Café Foto',
+            formatted_address: 'Rua Nova 1',
+            lat: 38.712,
+            lng: -9.142,
+            category: 'Café',
+          },
+        ]);
+      }
+
+      if (url.startsWith('/api/spots/preview')) {
+        return createFetchJsonResponse({
+          imageUrl: 'https://example.com/cafe-foto.jpg',
+        });
+      }
+
+      return createFetchJsonResponse({});
+    });
+
+    const createSpy = vi.spyOn(spotsStore, 'create').mockImplementation(async (payload) => {
+      const created = createSpot({
+        id: 123,
+        trip_id: 7,
+        title: payload.title,
+        image_url: payload.image_url ?? null,
+      });
+      spotsStore.spots = [...spotsStore.spots, created];
+      return created;
+    });
+
+    const query = ref('');
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled: computed(() => true),
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    query.value = 'foto';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(search.unsavedResults.value).toHaveLength(1);
+
+    search.activePlaceKey.value = 'osm:photo-1';
+    await nextTick();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const previewCalls = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).startsWith('/api/spots/preview')
+    );
+    expect(previewCalls).toHaveLength(1);
+    expect(String(previewCalls[0][0])).toContain('limit=1');
+    expect(String(previewCalls[0][0])).not.toContain('maps_link=');
+    expect(search.previewPhotoByKey.value.get('osm:photo-1')).toBe(
+      'https://example.com/cafe-foto.jpg'
+    );
+
+    const saved = await search.quickSavePlace(search.unsavedResults.value[0]);
+    expect(saved?.id).toBe(123);
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        image_url: 'https://example.com/cafe-foto.jpg',
+      })
+    );
+
+    // Kein zweiter /api/spots/preview-Aufruf beim Speichern nötig
+    const previewCallsAfterSave = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).startsWith('/api/spots/preview')
+    );
+    expect(previewCallsAfterSave).toHaveLength(1);
+    scope.stop();
+  });
 });
