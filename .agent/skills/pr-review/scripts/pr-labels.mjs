@@ -6,10 +6,12 @@
  * Commands:
  *   sync                           Ensure all 7 `review:*` labels exist in the repo.
  *   set <pr> [options]             Update code-review, manual-test, discussion, and ready state.
+ *   recommend [pr] [--gh-flags]    Recommend appropriate review:* labels from changed files.
  *   board                          Print a grouped Markdown overview of open PRs.
  */
 
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 const CODE_REVIEW_LABELS = {
   needed: {
@@ -67,6 +69,94 @@ const MAX_BOARD_PRS = 50;
 const HELP_EXIT_CODE = 0;
 const ERROR_EXIT_CODE = 1;
 const MIN_ARGS_COUNT = 2;
+const TRIVIAL_UI_DIFF_LINE_LIMIT = 15;
+const UI_FILE_PATTERN = /^frontend\/src\/.*\.(?:vue|scss|css)$/;
+const INTERNAL_COMMIT_TITLE_PATTERN =
+  /^(?:chore|docs|ci|build|test|style|refactor)(?:\([^)]*\))?:/i;
+
+/**
+ * Execute git and return trimmed stdout.
+ */
+function runGit(args) {
+  return execFileSync('git', args, {
+    encoding: 'utf-8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+/**
+ * Classify whether a PR requires manual browser testing based on changed files, title, and diff.
+ */
+export function classifyPrManualTest({ files = [], title = '', uiChangedLines = null }) {
+  const normalizedFiles = files.filter(Boolean);
+
+  if (normalizedFiles.length === 0) {
+    return {
+      needsManualTest: false,
+      reason: 'Keine geänderten Dateien erkannt.',
+    };
+  }
+
+  const uiFiles = normalizedFiles.filter((filePath) => UI_FILE_PATTERN.test(filePath));
+
+  if (uiFiles.length === 0) {
+    return {
+      needsManualTest: false,
+      reason:
+        'Keine sichtbaren UI-/Frontend-Änderungen (nur Backend, Logik, Doku, Tests oder Agent-/CI-Config).',
+    };
+  }
+
+  const isInternalTitle = INTERNAL_COMMIT_TITLE_PATTERN.test(title.trim());
+  const isSmallUiDiff = uiChangedLines !== null && uiChangedLines <= TRIVIAL_UI_DIFF_LINE_LIMIT;
+
+  if (isInternalTitle && (uiChangedLines === null || isSmallUiDiff)) {
+    return {
+      needsManualTest: false,
+      reason:
+        'Nur internes UI-Cleanup, Refactoring oder kleiner Token-/Style-Fix ohne Verhaltensänderung.',
+    };
+  }
+
+  return {
+    needsManualTest: true,
+    reason: `Sichtbare UI-/Frontend-Änderungen in ${uiFiles.length} Datei(en).`,
+  };
+}
+
+/**
+ * Count changed lines in UI files from a unified diff string.
+ */
+function countUiChangedLinesFromDiff(diffText) {
+  if (!diffText) {
+    return 0;
+  }
+
+  const lines = diffText.split('\n');
+  let inUiFile = false;
+  let changedLines = 0;
+
+  for (const line of lines) {
+    if (line.startsWith('diff --git ')) {
+      const fileMatch = / b\/(.+)$/.exec(line);
+      inUiFile = Boolean(fileMatch && UI_FILE_PATTERN.test(fileMatch[1]));
+      continue;
+    }
+
+    if (!inUiFile) {
+      continue;
+    }
+
+    if (
+      (line.startsWith('+') && !line.startsWith('+++')) ||
+      (line.startsWith('-') && !line.startsWith('---'))
+    ) {
+      changedLines += 1;
+    }
+  }
+
+  return changedLines;
+}
 
 /**
  * Execute the GitHub CLI (`gh`) and return trimmed stdout.
@@ -210,8 +300,10 @@ function parseSetArguments(args) {
     }
 
     if (token === '--manual-test') {
-      if (!['needed', 'done', 'none'].includes(nextValue)) {
-        throw new Error(`Unknown manual-test state "${nextValue}". Allowed: needed, done, none`);
+      if (!['needed', 'done', 'none', 'auto'].includes(nextValue)) {
+        throw new Error(
+          `Unknown manual-test state "${nextValue}". Allowed: needed, done, none, auto`
+        );
       }
 
       options.manualTest = nextValue;
@@ -276,14 +368,34 @@ function applyFlagDiff({ currentNames, labelName, desiredState, toAdd, toRemove 
   }
 }
 
+function resolveAutoManualTest(prData, currentNames, manualTestLabelMap) {
+  const filePaths = (prData.files ?? []).map((fileItem) => fileItem.path);
+  const diffText = runGh(['pr', 'diff', String(prData.number)]);
+  const classification = classifyPrManualTest({
+    files: filePaths,
+    title: prData.title ?? '',
+    uiChangedLines: countUiChangedLinesFromDiff(diffText),
+  });
+
+  if (!classification.needsManualTest) {
+    return 'none';
+  }
+
+  return currentNames.has(manualTestLabelMap.done) ? null : 'needed';
+}
+
 /**
  * Compute label additions and removals and apply them to the target PR.
  */
 function setPrLabels(args) {
   const options = parseSetArguments(args);
   const labelMap = resolveRepoReviewLabels();
-  const prData = runGhJson(['pr', 'view', options.prNumber, '--json', 'number,title,labels']);
+  const prData = runGhJson(['pr', 'view', options.prNumber, '--json', 'number,title,labels,files']);
   const currentNames = new Set((prData.labels ?? []).map((label) => label.name));
+  const resolvedManualTest =
+    options.manualTest === 'auto'
+      ? resolveAutoManualTest(prData, currentNames, labelMap.manualTest)
+      : options.manualTest;
 
   const toAdd = [];
   const toRemove = [];
@@ -299,7 +411,7 @@ function setPrLabels(args) {
   applyExclusiveGroup({
     currentNames,
     groupMap: labelMap.manualTest,
-    selectedKey: options.manualTest,
+    selectedKey: resolvedManualTest,
     toAdd,
     toRemove,
   });
@@ -460,6 +572,52 @@ function printBoard() {
 }
 
 /**
+ * Recommend review:* labels for an existing PR or the current branch diff against origin/main.
+ */
+function recommendLabels(args) {
+  const ghFlagsOnly = args.includes('--gh-flags');
+  const positional = args.filter((arg) => !arg.startsWith('--'));
+  const prNumber = positional[0]?.replace(/^#/, '');
+
+  let files = [];
+  let title = '';
+  let diffText = '';
+
+  if (prNumber) {
+    const prData = runGhJson(['pr', 'view', prNumber, '--json', 'title,files']);
+    files = (prData.files ?? []).map((fileItem) => fileItem.path);
+    title = prData.title ?? '';
+    diffText = runGh(['pr', 'diff', prNumber]);
+  } else {
+    const diffRange = 'origin/main...HEAD';
+    const rawFiles = runGit(['diff', '--name-only', diffRange]);
+    files = rawFiles ? rawFiles.split('\n') : [];
+    title = runGit(['log', '-1', '--pretty=%s']);
+    diffText = runGit(['diff', diffRange]);
+  }
+
+  const classification = classifyPrManualTest({
+    files,
+    title,
+    uiChangedLines: countUiChangedLinesFromDiff(diffText),
+  });
+
+  const recommended = [CODE_REVIEW_LABELS.needed.name];
+
+  if (classification.needsManualTest) {
+    recommended.push(MANUAL_TEST_LABELS.needed.name);
+  }
+
+  if (ghFlagsOnly) {
+    console.log(recommended.map((label) => `--label "${label}"`).join(' '));
+    return;
+  }
+
+  console.log(`Empfohlene Labels: ${recommended.join(', ')}`);
+  console.log(`Begründung: ${classification.reason}`);
+}
+
+/**
  * Print CLI usage help.
  */
 function printHelp() {
@@ -470,9 +628,12 @@ Commands:
       Create or update all 7 review:* labels in the GitHub repository.
 
   set <pr> [--review needed|needs-polish|reviewed]
-           [--manual-test needed|done|none]
+           [--manual-test needed|done|none|auto]
            [--discussed true|false] [--ready true|false] [--dry-run]
       Update code-review, manual-test, discussion, and ready labels on a PR.
+
+  recommend [pr] [--gh-flags]
+      Recommend appropriate review:* labels from changed files (PR or current branch).
 
   board
       Print a Markdown table of all open PRs across all review dimensions.`);
@@ -497,6 +658,11 @@ function main() {
     return;
   }
 
+  if (command === 'recommend') {
+    recommendLabels(args.slice(1));
+    return;
+  }
+
   if (command === 'board') {
     printBoard();
     return;
@@ -505,9 +671,14 @@ function main() {
   throw new Error(`Unknown command "${command}". Run with --help for usage.`);
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(`Error: ${error.message}`);
-  process.exit(ERROR_EXIT_CODE);
+const isDirectExecution =
+  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectExecution) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`Error: ${error.message}`);
+    process.exit(ERROR_EXIT_CODE);
+  }
 }

@@ -19,10 +19,10 @@ Dieses Dokument beschreibt das systematische Code-Review- und Status-System für
 
 ### Manueller Test (exklusiv untereinander; entfällt wenn Test n/a)
 
-| Label                         | Bedeutung            | Wann wird es gesetzt?                                                                                                                                                                                                        |
-| :---------------------------- | :------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `🧪️ review:needs-manual-test` | Manueller Test offen | Pflicht direkt bei PR-Erstellung (Nicht-Draft) bei sichtbaren UI-/Frontend-Änderungen (`frontend/src/**/*.{vue,scss,css}`) sowie bei UX-/API-/Verhaltensänderungen im Review, solange noch kein manueller Check erfolgt ist. |
-| `✅️ review:manually-tested`   | Manuell getestet     | Sobald ein manueller/visueller Test im Browser erfolgreich bestätigt wurde.                                                                                                                                                  |
+| Label                         | Bedeutung            | Wann wird es gesetzt?                                                                                                                                                                                                                            |
+| :---------------------------- | :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `🧪️ review:needs-manual-test` | Manueller Test offen | Nur bei sichtbaren UI-/UX-Änderungen für Endnutzer (`frontend/src/**/*.{vue,scss,css}` jenseits kleiner Token-/Cleanup-/Refactoring-Fixes); entfällt bei reinen Backend-, Doku-, Test-, Cleanup- oder Agent-/CI-PRs (`pr-labels.mjs recommend`). |
+| `✅️ review:manually-tested`   | Manuell getestet     | Sobald ein manueller/visueller Test im Browser erfolgreich bestätigt wurde.                                                                                                                                                                      |
 
 ### Abstimmung & Merge-Freigabe
 
