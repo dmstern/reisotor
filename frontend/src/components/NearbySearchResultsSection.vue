@@ -314,11 +314,16 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
           </span>
         </button>
 
-        <div class="nearby-row-actions">
+        <div
+          class="nearby-row-actions"
+          :class="{
+            'is-single': !savedPlaceKeys.has(place.key) && requiresDialogAction(place),
+          }"
+        >
           <template v-if="savedPlaceKeys.has(place.key)">
             <IconButton
               variant="ghost"
-              size="sm"
+              size="xs"
               :icon="ACTION_ICONS.edit"
               aria-label="Gespeicherten Spot bearbeiten"
               title="Bearbeiten"
@@ -327,7 +332,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
             />
             <IconButton
               variant="ghost"
-              size="sm"
+              size="xs"
               :icon="ACTION_ICONS.scrollRight"
               aria-label="Spot-Details öffnen"
               title="Details öffnen"
@@ -351,23 +356,23 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 
           <template v-else>
             <IconButton
+              variant="ghost"
+              size="xs"
+              :icon="ACTION_ICONS.edit"
+              aria-label="Anpassen…"
+              title="Anpassen…"
+              data-testid="nearby-place-customize-btn"
+              @click="emit('customize', place)"
+            />
+            <IconButton
               variant="tonal"
-              size="sm"
+              size="xs"
               :icon="ACTION_ICONS.add"
               :disabled="savingPlaceKeys.has(place.key)"
               aria-label="Als Spot speichern"
               title="Direkt speichern"
               data-testid="nearby-place-quick-save-btn"
               @click="emit('quick-save', place)"
-            />
-            <IconButton
-              variant="ghost"
-              size="sm"
-              :icon="ACTION_ICONS.edit"
-              aria-label="Anpassen…"
-              title="Anpassen…"
-              data-testid="nearby-place-customize-btn"
-              @click="emit('customize', place)"
             />
           </template>
         </div>
@@ -465,7 +470,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 .nearby-place-card {
   --card-padding: var(--space-md);
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: var(--space-sm);
 }
 
@@ -555,9 +560,16 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 
 .nearby-row-actions {
   display: flex;
-  align-items: center;
-  gap: var(--space-1);
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  align-self: stretch;
+  gap: var(--space-2);
   flex-shrink: 0;
+}
+
+.nearby-row-actions.is-single {
+  justify-content: center;
 }
 
 .nearby-saved-badge {
