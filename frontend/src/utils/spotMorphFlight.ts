@@ -377,14 +377,18 @@ export function runSpotMorphFlight(options: SpotMorphFlightOptions): () => void 
 
       revealTargetOnce();
 
-      const handoffAnim = shellEl.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: MORPH_HANDOFF_DURATION_MS,
-        easing: 'ease-out',
-        fill: 'forwards',
-      });
-      animations.push(handoffAnim);
-      handoffAnim.onfinish = finalize;
-      handoffAnim.oncancel = finalize;
+      try {
+        const handoffAnim = shellEl.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: MORPH_HANDOFF_DURATION_MS,
+          easing: 'ease-out',
+          fill: 'forwards',
+        });
+        animations.push(handoffAnim);
+        handoffAnim.onfinish = finalize;
+        handoffAnim.oncancel = finalize;
+      } catch {
+        finalize();
+      }
     };
 
     shellAnim.oncancel = finalize;

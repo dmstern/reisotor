@@ -1188,6 +1188,11 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
       }
 
       const preview = (await res.json()) as SpotPreviewResponse;
+
+      if (controller.signal.aborted) {
+        return null;
+      }
+
       const imageUrl =
         preview.imageUrl && !preview.imageUrl.startsWith(OSM_TILE_PREFIX) ? preview.imageUrl : null;
 
@@ -1253,6 +1258,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
       }
 
       params.set('variant', 'polaroid');
+      params.set('limit', '1');
 
       const res = await fetch(`/api/spots/preview?${params.toString()}`, {
         credentials: 'include',
@@ -1347,7 +1353,12 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
         drawers.touchLocations();
         showToast({ message: `„${created.title}“ gespeichert`, type: 'success' });
 
-        if (!resolvedImageUrl) {
+        const needsBackgroundCoverEnrichment =
+          !resolvedImageUrl &&
+          (!previewPhotoByKey.value.has(place.key) ||
+            (place.source !== 'search' && Boolean(place.mapsLink)));
+
+        if (needsBackgroundCoverEnrichment) {
           void enrichSavedSpotCoverPhoto(created, place);
         }
 

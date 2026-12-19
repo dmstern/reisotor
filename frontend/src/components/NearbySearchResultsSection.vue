@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
   shouldOpenAccommodationDialog,
   type DrawerNearbyPlace,
@@ -16,6 +16,7 @@ import { spotCategoryMeta } from '../utils/spotCategory';
 import { formatEuroAmount } from '../utils/tourCosts';
 import { formatTravelDuration } from '../utils/travelDuration';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
+import { prefersReducedMotion } from '../utils/listTransition';
 import AppIcon from './AppIcon.vue';
 import CategoryChip from './CategoryChip.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
@@ -90,14 +91,6 @@ function getRowElement(key: string): HTMLElement | null {
 
 defineExpose({ getRowElement });
 
-function isReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 watch(
   () => props.activePlaceKey,
   (key) => {
@@ -111,7 +104,7 @@ watch(
       if (target && typeof target.scrollIntoView === 'function') {
         target.scrollIntoView({
           block: 'nearest',
-          behavior: isReducedMotion() ? 'auto' : 'smooth',
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
         });
       }
     });
@@ -159,6 +152,17 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
       : '';
   return `Entfernung ab Unterkunft „${dist.accommodationTitle}“: ${formatSpotDistance(dist.distanceMeters, dist.isFallback)}${durationText}`;
 }
+
+const displayRows = computed(() =>
+  props.results.map((place, index) => ({
+    place,
+    index,
+    photoUrl: resolvedPhotoUrl(place),
+    distance: distanceFor(place),
+    bookingSummary: formatBookingSummary(place),
+    requiresDialog: requiresDialogAction(place),
+  }))
+);
 </script>
 
 <template>
@@ -224,80 +228,78 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
     <template v-else>
       <AnimatedList tag="div" class="nearby-results-list" aria-label="Gefundene neue Orte">
         <Card
-          v-for="(place, index) in results"
-          :key="place.key"
-          :ref="(el) => setRowRef(place.key, el)"
+          v-for="row in displayRows"
+          :key="row.place.key"
+          :ref="(el) => setRowRef(row.place.key, el)"
           interactive
           :button-role="false"
-          :map-focused="place.key === activePlaceKey"
+          :map-focused="row.place.key === activePlaceKey"
           class="nearby-place-card"
-          :class="{ 'is-morph-leaving': morphingLeavingKeys?.has(place.key) }"
+          :class="{ 'is-morph-leaving': morphingLeavingKeys?.has(row.place.key) }"
           data-testid="nearby-place-row"
         >
           <div class="nearby-card-header">
             <button
               type="button"
               class="nearby-row-main"
-              :aria-pressed="place.key === activePlaceKey"
-              @click="emit('select', place)"
+              :aria-expanded="row.place.key === activePlaceKey"
+              @click="emit('select', row.place)"
             >
               <span class="nearby-place-thumb" aria-hidden="true">
                 <span
                   class="nearby-place-thumb-frame"
-                  :class="{ 'is-loading-photo': loadingPhotoKeys?.has(place.key) }"
+                  :class="{ 'is-loading-photo': loadingPhotoKeys?.has(row.place.key) }"
                 >
                   <AppIcon
                     class="nearby-place-thumb-icon"
                     :size="22"
-                    :icon="spotCategoryMeta(place.category).tabler"
+                    :icon="spotCategoryMeta(row.place.category).tabler"
                     group="categories"
                   />
                   <span
                     class="nearby-place-thumb-img"
-                    :class="{ 'is-loaded': Boolean(resolvedPhotoUrl(place)) }"
+                    :class="{ 'is-loaded': Boolean(row.photoUrl) }"
                     :style="
-                      resolvedPhotoUrl(place)
-                        ? { backgroundImage: `url('${resolvedPhotoUrl(place)}')` }
-                        : undefined
+                      row.photoUrl ? { backgroundImage: `url('${row.photoUrl}')` } : undefined
                     "
                   />
                 </span>
-                <span class="nearby-pin-number">{{ index + 1 }}</span>
+                <span class="nearby-pin-number">{{ row.index + 1 }}</span>
               </span>
 
               <span class="nearby-row-content">
                 <span class="nearby-row-title-wrap">
-                  <span class="nearby-row-title">{{ place.name }}</span>
+                  <span class="nearby-row-title">{{ row.place.name }}</span>
                   <CategoryChip
-                    v-if="place.category"
-                    :category="place.category"
+                    v-if="row.place.category"
+                    :category="row.place.category"
                     :size="11"
                     translucent
                   />
-                  <SpotVeganBadge v-if="place.vegan" :vegan="place.vegan" size="sm" />
+                  <SpotVeganBadge v-if="row.place.vegan" :vegan="row.place.vegan" size="sm" />
                   <SpotWheelchairBadge
-                    v-if="place.wheelchair"
-                    :wheelchair="place.wheelchair"
+                    v-if="row.place.wheelchair"
+                    :wheelchair="row.place.wheelchair"
                     size="sm"
                   />
                 </span>
 
                 <span
-                  v-if="place.formatted_address"
+                  v-if="row.place.formatted_address"
                   class="nearby-row-address"
-                  :class="{ 'is-expanded': place.key === activePlaceKey }"
+                  :class="{ 'is-expanded': row.place.key === activePlaceKey }"
                 >
-                  {{ place.formatted_address }}
+                  {{ row.place.formatted_address }}
                 </span>
 
                 <span
-                  v-if="distanceFor(place) || formatBookingSummary(place) || place.providerLabel"
+                  v-if="row.distance || row.bookingSummary || row.place.providerLabel"
                   class="nearby-row-meta"
                 >
                   <span
-                    v-if="distanceFor(place)"
+                    v-if="row.distance"
                     class="nearby-row-meta-item"
-                    :title="distanceTooltip(distanceFor(place)!)"
+                    :title="distanceTooltip(row.distance)"
                   >
                     <AppIcon
                       :icon="ACTION_ICONS.distance"
@@ -306,17 +308,13 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
                       aria-hidden="true"
                     />
                     <span class="nearby-distance-text">
-                      {{
-                        formatSpotDistance(
-                          distanceFor(place)!.distanceMeters,
-                          distanceFor(place)!.isFallback
-                        )
-                      }}<template v-if="distanceFor(place)!.durationSeconds != null">
+                      {{ formatSpotDistance(row.distance.distanceMeters, row.distance.isFallback)
+                      }}<template v-if="row.distance.durationSeconds != null">
                         ·
                         <AppIcon
                           :icon="
                             travelTypeIconDef(
-                              distanceFor(place)!.profile === 'foot-walking' ? 'zu Fuß' : 'Auto'
+                              row.distance.profile === 'foot-walking' ? 'zu Fuß' : 'Auto'
                             )
                           "
                           :size="13"
@@ -327,7 +325,7 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
                           formatTravelDuration(
                             Math.max(
                               1,
-                              Math.round(distanceFor(place)!.durationSeconds! / SECONDS_PER_MINUTE)
+                              Math.round(row.distance.durationSeconds / SECONDS_PER_MINUTE)
                             )
                           )
                         }}</template
@@ -335,24 +333,24 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
                     </span>
                   </span>
 
-                  <Badge v-if="formatBookingSummary(place)" variant="primary" size="sm" translucent>
-                    {{ formatBookingSummary(place) }}
+                  <Badge v-if="row.bookingSummary" variant="primary" size="sm" translucent>
+                    {{ row.bookingSummary }}
                   </Badge>
-                  <Badge v-else-if="place.providerLabel" variant="default" size="sm">
-                    {{ place.providerLabel }}
+                  <Badge v-else-if="row.place.providerLabel" variant="default" size="sm">
+                    {{ row.place.providerLabel }}
                   </Badge>
                 </span>
               </span>
             </button>
 
-            <div v-if="place.key !== activePlaceKey" class="nearby-row-quick-action">
+            <div v-if="row.place.key !== activePlaceKey" class="nearby-row-quick-action">
               <Button
-                v-if="requiresDialogAction(place)"
+                v-if="row.requiresDialog"
                 variant="tonal"
                 size="sm"
                 class="nearby-adopt-btn"
                 data-testid="nearby-place-customize-btn"
-                @click="emit('customize', place)"
+                @click="emit('customize', row.place)"
               >
                 <span>Übernehmen</span>
               </Button>
@@ -361,26 +359,26 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
                 variant="tonal"
                 size="sm"
                 :icon="ACTION_ICONS.add"
-                :disabled="savingPlaceKeys.has(place.key)"
+                :disabled="savingPlaceKeys.has(row.place.key)"
                 aria-label="Als Spot speichern"
                 title="Direkt speichern"
                 data-testid="nearby-place-quick-save-btn"
-                @click="emit('quick-save', place)"
+                @click="emit('quick-save', row.place)"
               />
             </div>
           </div>
 
           <CollapseTransition>
-            <div v-if="place.key === activePlaceKey" class="nearby-card-expanded">
+            <div v-if="row.place.key === activePlaceKey" class="nearby-card-expanded">
               <div class="nearby-card-expanded-inner">
                 <ButtonGroup align="stretch" no-margin class="nearby-card-expanded-actions">
                   <Button
-                    v-if="requiresDialogAction(place)"
+                    v-if="row.requiresDialog"
                     variant="primary"
                     size="sm"
                     :icon="ACTION_ICONS.edit"
                     data-testid="nearby-place-customize-btn"
-                    @click="emit('customize', place)"
+                    @click="emit('customize', row.place)"
                   >
                     Übernehmen…
                   </Button>
@@ -390,7 +388,7 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
                       size="sm"
                       :icon="ACTION_ICONS.edit"
                       data-testid="nearby-place-customize-btn"
-                      @click="emit('customize', place)"
+                      @click="emit('customize', row.place)"
                     >
                       Anpassen…
                     </Button>
@@ -398,9 +396,9 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
                       variant="primary"
                       size="sm"
                       :icon="ACTION_ICONS.add"
-                      :loading="savingPlaceKeys.has(place.key)"
+                      :loading="savingPlaceKeys.has(row.place.key)"
                       data-testid="nearby-place-quick-save-btn"
-                      @click="emit('quick-save', place)"
+                      @click="emit('quick-save', row.place)"
                     >
                       Speichern
                     </Button>
@@ -591,7 +589,7 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
   background-size: cover;
   background-repeat: no-repeat;
   opacity: 0;
-  transition: opacity 0.28s ease;
+  transition: opacity var(--transition-base);
 }
 
 .nearby-place-thumb-img.is-loaded {
@@ -644,7 +642,7 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
-  transition: color 0.2s ease;
+  transition: color var(--transition-fast);
 }
 
 .nearby-row-address {
@@ -695,10 +693,6 @@ function distanceTooltip(dist: SpotAccommodationDistanceInfo): string {
   margin-top: var(--space-sm);
   padding-top: var(--space-sm);
   @include divider-engraved('top');
-}
-
-.nearby-card-expanded-actions :deep(.btn) {
-  white-space: nowrap;
 }
 
 @include can-hover {

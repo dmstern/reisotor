@@ -261,11 +261,11 @@ export function useAccommodationDistances(options?: UseAccommodationDistancesOpt
     }
   });
 
-  function getDistanceForCoords(
+  function resolveCoordsRoutingContext(
     lat: number | null | undefined,
     lng: number | null | undefined,
     category?: string | null
-  ): SpotAccommodationDistanceInfo | null {
+  ) {
     if (
       lat == null ||
       lng == null ||
@@ -298,6 +298,27 @@ export function useAccommodationDistances(options?: UseAccommodationDistancesOpt
       { lat, lng },
       profile
     );
+
+    return {
+      refAccommodation,
+      airDistance,
+      profile,
+      cacheKey,
+    };
+  }
+
+  function getDistanceForCoords(
+    lat: number | null | undefined,
+    lng: number | null | undefined,
+    category?: string | null
+  ): SpotAccommodationDistanceInfo | null {
+    const context = resolveCoordsRoutingContext(lat, lng, category);
+
+    if (!context) {
+      return null;
+    }
+
+    const { refAccommodation, airDistance, profile, cacheKey } = context;
     const cached = fetchedRoutingResults.value.get(cacheKey);
 
     if (cached) {
@@ -327,38 +348,28 @@ export function useAccommodationDistances(options?: UseAccommodationDistancesOpt
     category?: string | null
   ): Promise<void> {
     const tripId = tripStore.currentTripId;
-    const accommodations = validAccommodations.value;
 
-    if (
-      !tripId ||
-      !accommodations.length ||
-      lat == null ||
-      lng == null ||
-      !Number.isFinite(lat) ||
-      !Number.isFinite(lng) ||
-      category === 'Unterkunft'
-    ) {
+    if (!tripId) {
       return;
     }
 
-    const refAccommodation = resolveReferenceAccommodation({ lat, lng } as Spot, accommodations);
+    const context = resolveCoordsRoutingContext(lat, lng, category);
 
-    if (!refAccommodation || refAccommodation.lat == null || refAccommodation.lng == null) {
+    if (!context) {
       return;
     }
 
-    const airDistance = haversineMeters(
-      { lat: refAccommodation.lat, lng: refAccommodation.lng },
-      { lat, lng }
-    );
-    const profile = chooseRoutingProfile(airDistance);
-    const cacheKey = buildCacheKey(
-      { lat: refAccommodation.lat, lng: refAccommodation.lng },
-      { lat, lng },
-      profile
-    );
+    const { refAccommodation, profile, cacheKey } = context;
 
-    if (routingMemoryCache.has(cacheKey) || inFlightKeys.has(cacheKey)) {
+    if (routingMemoryCache.has(cacheKey)) {
+      if (!fetchedRoutingResults.value.has(cacheKey)) {
+        fetchedRoutingResults.value = new Map(routingMemoryCache);
+      }
+
+      return;
+    }
+
+    if (inFlightKeys.has(cacheKey)) {
       return;
     }
 
@@ -369,10 +380,10 @@ export function useAccommodationDistances(options?: UseAccommodationDistancesOpt
         items: [
           {
             key: cacheKey,
-            from_lat: refAccommodation.lat,
-            from_lng: refAccommodation.lng,
-            to_lat: lat,
-            to_lng: lng,
+            from_lat: refAccommodation.lat!,
+            from_lng: refAccommodation.lng!,
+            to_lat: lat!,
+            to_lng: lng!,
             profile,
           },
         ],

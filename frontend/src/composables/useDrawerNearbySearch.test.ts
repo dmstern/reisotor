@@ -858,4 +858,98 @@ describe('useDrawerNearbySearch', () => {
     expect(previewCallsAfterSave).toHaveLength(1);
     scope.stop();
   });
+
+  it('uses limit=1 for background enrichment and skips redundant call when preview already resolved null', async () => {
+    const spotsStore = useSpotsStore();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+
+      if (url.startsWith('/api/places/search')) {
+        return createFetchJsonResponse([
+          {
+            id: 'osm:enrich-1',
+            name: 'Café Ohne Bild',
+            formatted_address: 'Rua 1',
+            lat: 38.713,
+            lng: -9.143,
+            category: 'Café',
+          },
+          {
+            id: 'osm:enrich-2',
+            name: 'Bäckerei Direkt',
+            formatted_address: 'Rua 2',
+            lat: 38.714,
+            lng: -9.144,
+            category: 'Café',
+          },
+        ]);
+      }
+
+      if (url.startsWith('/api/spots/preview')) {
+        return createFetchJsonResponse({
+          imageUrl: null,
+        });
+      }
+
+      return createFetchJsonResponse({});
+    });
+
+    let nextId = 200;
+    vi.spyOn(spotsStore, 'create').mockImplementation(async (payload) => {
+      nextId += 1;
+      const created = createSpot({
+        id: nextId,
+        trip_id: 7,
+        title: payload.title,
+        image_url: payload.image_url ?? null,
+      });
+      spotsStore.spots = [...spotsStore.spots, created];
+      return created;
+    });
+
+    const query = ref('');
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled: computed(() => true),
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    query.value = 'enrich';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(search.unsavedResults.value).toHaveLength(2);
+
+    // 1. Fokus auf ersten Treffer lädt Vorschau (Ergebnis null wird gecacht)
+    search.activePlaceKey.value = 'osm:enrich-1';
+    await nextTick();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(search.previewPhotoByKey.value.get('osm:enrich-1')).toBeNull();
+
+    // Speichern des ersten Treffers darf keinen zweiten /api/spots/preview-Aufruf auslösen
+    await search.quickSavePlace(search.unsavedResults.value[0]);
+    await Promise.resolve();
+
+    const previewCallsAfterFirstSave = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).startsWith('/api/spots/preview')
+    );
+    expect(previewCallsAfterFirstSave).toHaveLength(1);
+
+    // 2. Direktes Speichern des zweiten Treffers (ohne vorherigen Fokus) nutzt limit=1
+    await search.quickSavePlace(search.unsavedResults.value[0]);
+    await Promise.resolve();
+
+    const previewCallsAfterSecondSave = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).startsWith('/api/spots/preview')
+    );
+    expect(previewCallsAfterSecondSave).toHaveLength(2);
+    expect(String(previewCallsAfterSecondSave[1][0])).toContain('limit=1');
+    scope.stop();
+  });
 });

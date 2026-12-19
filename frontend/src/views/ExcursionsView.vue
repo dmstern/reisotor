@@ -413,6 +413,7 @@ const morphingTargetSpotIds = ref<Set<number>>(new Set());
 const activeMorphCount = ref(0);
 const activeMorphCleanups = new Set<() => void>();
 const combinedLocalHeaderRef = ref<HTMLElement | null>(null);
+let isViewUnmounted = false;
 
 function startSpotMorphTransfer(placeKey: string, spot: Spot) {
   const entry = pendingMorphSnapshots.get(placeKey);
@@ -465,6 +466,11 @@ function startSpotMorphTransfer(placeKey: string, spot: Spot) {
   };
 
   void nextTick().then(() => {
+    if (isViewUnmounted) {
+      finishMorph();
+      return;
+    }
+
     const targetEl = getSpotElement(spot.id, null);
 
     if (!targetEl) {
@@ -909,6 +915,7 @@ const pendingNearbyPlaceKey = ref<string | null>(null);
 function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
   editingSpot.value = null;
   initialSpotPlace.value = null;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotCategory.value =
     initialCategory ?? (isAccommodationFilterActive.value ? 'Unterkunft' : undefined);
   defaultSpotTourTitle.value = initialTourTitle;
@@ -954,6 +961,7 @@ function startEditSpot(spot: Spot | number) {
   }
 
   initialSpotPlace.value = null;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotTourTitle.value = undefined;
   pendingTourIdForNewSpot.value = null;
   pendingAddSpotToExcursionForm.value = false;
@@ -1012,6 +1020,7 @@ async function onAddExistingSpotToTour(excursion: Excursion, spotId: number) {
 function onCreateSpotForTourCard(excursion: Excursion) {
   pendingTourIdForNewSpot.value = excursion.id;
   pendingAddSpotToExcursionForm.value = false;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotTourTitle.value = excursion.title;
   editingSpot.value = null;
   defaultSpotCategory.value = undefined;
@@ -1021,6 +1030,7 @@ function onCreateSpotForTourCard(excursion: Excursion) {
 function onCreateSpotFromExcursionModal() {
   pendingAddSpotToExcursionForm.value = true;
   pendingTourIdForNewSpot.value = null;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotTourTitle.value = undefined;
   editingSpot.value = null;
   defaultSpotCategory.value = undefined;
@@ -2037,6 +2047,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  isViewUnmounted = true;
   window.removeEventListener('keydown', onDetailKeydown);
   clearExpandSearchTimeout();
   clearTourLineTimeouts();
