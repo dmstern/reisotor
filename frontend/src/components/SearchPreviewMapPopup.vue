@@ -32,7 +32,7 @@ const emit = defineEmits<{
 const subtitle = computed(() => props.place.formatted_address || '');
 
 const hasBadges = computed(() =>
-  Boolean(props.place.category || props.place.vegan || props.place.wheelchair)
+  Boolean(props.saved || props.place.category || props.place.vegan || props.place.wheelchair)
 );
 
 const requiresDialogAction = computed(
@@ -61,43 +61,39 @@ const requiresDialogAction = computed(
     <div v-if="subtitle" class="search-preview-popup-sub">{{ subtitle }}</div>
 
     <div v-if="hasBadges" class="search-preview-popup-badges">
+      <Badge v-if="saved" variant="success" size="sm" data-testid="preview-popup-saved-badge">
+        <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" aria-hidden="true" />
+        <span>Gespeichert</span>
+      </Badge>
       <CategoryChip v-if="place.category" :category="place.category" :size="11" translucent />
       <SpotVeganBadge v-if="place.vegan" :vegan="place.vegan" size="sm" />
       <SpotWheelchairBadge v-if="place.wheelchair" :wheelchair="place.wheelchair" size="sm" />
     </div>
 
-    <template v-if="saved">
-      <div class="search-preview-popup-saved-row">
-        <Badge variant="success" size="sm" data-testid="preview-popup-saved-badge">
-          <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" aria-hidden="true" />
-          <span>Gespeichert</span>
-        </Badge>
-      </div>
-      <ButtonGroup align="start" no-margin class="search-preview-popup-actions">
-        <Button
-          variant="primary"
-          size="sm"
-          :icon="ACTION_ICONS.scrollRight"
-          data-testid="preview-popup-open-saved-btn"
-          @click.stop="emit('open-saved')"
-        >
-          Details
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          :icon="ACTION_ICONS.edit"
-          data-testid="preview-popup-edit-saved-btn"
-          @click.stop="emit('edit-saved')"
-        >
-          Bearbeiten
-        </Button>
-      </ButtonGroup>
-    </template>
+    <ButtonGroup v-if="saved" align="stretch" no-margin class="search-preview-popup-actions">
+      <Button
+        variant="secondary"
+        size="sm"
+        :icon="ACTION_ICONS.edit"
+        data-testid="preview-popup-edit-saved-btn"
+        @click.stop="emit('edit-saved')"
+      >
+        Bearbeiten
+      </Button>
+      <Button
+        variant="primary"
+        size="sm"
+        :icon="ACTION_ICONS.scrollRight"
+        data-testid="preview-popup-open-saved-btn"
+        @click.stop="emit('open-saved')"
+      >
+        Details
+      </Button>
+    </ButtonGroup>
 
     <ButtonGroup
       v-else-if="requiresDialogAction"
-      align="start"
+      align="stretch"
       no-margin
       class="search-preview-popup-actions"
     >
@@ -112,7 +108,16 @@ const requiresDialogAction = computed(
       </Button>
     </ButtonGroup>
 
-    <ButtonGroup v-else align="start" no-margin class="search-preview-popup-actions">
+    <ButtonGroup v-else align="stretch" no-margin class="search-preview-popup-actions">
+      <Button
+        variant="secondary"
+        size="sm"
+        :icon="ACTION_ICONS.edit"
+        data-testid="preview-popup-customize-btn"
+        @click.stop="emit('customize')"
+      >
+        Anpassen…
+      </Button>
       <Button
         variant="primary"
         size="sm"
@@ -123,15 +128,6 @@ const requiresDialogAction = computed(
       >
         Speichern
       </Button>
-      <Button
-        variant="secondary"
-        size="sm"
-        :icon="ACTION_ICONS.edit"
-        data-testid="preview-popup-customize-btn"
-        @click.stop="emit('customize')"
-      >
-        Anpassen…
-      </Button>
     </ButtonGroup>
   </Card>
 </template>
@@ -141,14 +137,14 @@ const requiresDialogAction = computed(
   --card-padding: var(--space-md);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
-  min-width: 240px;
-  max-width: 310px;
+  gap: var(--space-2);
+  width: min(296px, calc(100vw - var(--space-6)));
+  max-width: 320px;
 }
 
 .search-preview-popup-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
@@ -156,8 +152,7 @@ const requiresDialogAction = computed(
 .search-preview-popup-title {
   flex: 1;
   min-width: 0;
-  padding-top: var(--space-2xs);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-md);
   font-weight: 700;
   color: var(--color-text);
   line-height: var(--line-height-snug);
@@ -165,7 +160,7 @@ const requiresDialogAction = computed(
 
 .search-preview-popup-close {
   flex-shrink: 0;
-  margin: calc(var(--space-1) * -1) calc(var(--space-1) * -1) 0 0;
+  align-self: flex-start;
 }
 
 .search-preview-popup-sub {
@@ -182,16 +177,15 @@ const requiresDialogAction = computed(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-}
-
-.search-preview-popup-saved-row {
-  display: flex;
-  align-items: center;
-  margin-top: var(--space-1);
+  gap: var(--space-1) var(--space-1-5);
 }
 
 .search-preview-popup-actions {
+  flex-wrap: nowrap;
   margin-top: var(--space-1);
+}
+
+.search-preview-popup-actions :deep(.btn) {
+  white-space: nowrap;
 }
 </style>
