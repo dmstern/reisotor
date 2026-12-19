@@ -860,5 +860,38 @@ describe('useExcursionsFilter', () => {
     // Suche nach Tour-Notiz
     filter.searchQuery.value = 'Spaziergang';
     expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual(['Altstadt-Runde']);
+
+    // Spot-only Sortiermodi ('distance', 'likes') fallen im Touren-Modus auf 'date' zurück
+    filter.searchQuery.value = '';
+    filter.sortMode.value = 'distance';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual([
+      'Anreise per Zug',
+      'Altstadt-Runde',
+      'Spontane Idee',
+    ]);
+
+    filter.sortMode.value = 'likes';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual([
+      'Anreise per Zug',
+      'Altstadt-Runde',
+      'Spontane Idee',
+    ]);
+
+    filter.sortMode.value = 'alpha';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual([
+      'Altstadt-Runde',
+      'Anreise per Zug',
+      'Spontane Idee',
+    ]);
+
+    // clearAllFilters im Touren-Modus setzt Touren-Filter zurück, behält aber categoryFilter bei
+    filter.searchQuery.value = 'Altstadt';
+    filter.statusFilter.value = ['planned'];
+    filter.tourRoleFilter.value = ['excursion'];
+    filter.clearAllFilters();
+    expect(filter.searchQuery.value).toBe('');
+    expect(filter.statusFilter.value).toEqual([]);
+    expect(filter.tourRoleFilter.value).toEqual([]);
+    expect(filter.categoryFilter.value).toEqual(['Natur']);
   });
 });

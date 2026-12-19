@@ -405,7 +405,10 @@ const activeSearchAndFilterCount = computed(() => {
 
 function resetAllFiltersAndSearch() {
   clearAllFilters();
-  nearbySearch.resetFilters();
+
+  if (groupMode.value === 'category') {
+    nearbySearch.resetFilters();
+  }
 }
 
 function onSearchSubmit() {

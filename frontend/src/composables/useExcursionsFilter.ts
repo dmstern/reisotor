@@ -609,7 +609,11 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
 
   function clearAllFilters() {
     searchQuery.value = '';
-    categoryFilter.value = [];
+
+    if (groupMode.value !== 'tours') {
+      categoryFilter.value = [];
+    }
+
     statusFilter.value = [];
     tourRoleFilter.value = [];
   }
@@ -840,13 +844,14 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     }
 
     if (groupMode.value === 'tours') {
+      const effectiveTourSortMode = sortMode.value === 'alpha' ? 'alpha' : 'date';
       const known = [...groups.keys()].sort((a, b) => {
-        if (sortMode.value === 'date') {
-          const ea = excursionForGroupTitle(a);
-          const eb = excursionForGroupTitle(b);
-          const da = ea?.date || '\uFFFF';
-          const db = eb?.date || '\uFFFF';
-          return da.localeCompare(db) || a.localeCompare(b);
+        if (effectiveTourSortMode === 'date') {
+          const excursionA = excursionForGroupTitle(a);
+          const excursionB = excursionForGroupTitle(b);
+          const dateA = excursionA?.date || '\uFFFF';
+          const dateB = excursionB?.date || '\uFFFF';
+          return dateA.localeCompare(dateB) || a.localeCompare(b);
         }
 
         return a.localeCompare(b);
