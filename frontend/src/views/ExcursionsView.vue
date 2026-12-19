@@ -13,11 +13,12 @@ import type {
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { buildSpotScheduledDatesMap } from '../utils/spotStatus';
+import { clearLeavingElementRect, pinLeavingElementRect } from '../utils/listTransition';
 import {
-  clearLeavingElementRect,
-  pinLeavingElementRect,
-  prefersReducedMotion,
-} from '../utils/listTransition';
+  captureMorphSourceSnapshot,
+  runSpotMorphFlight,
+  type MorphSourceSnapshot,
+} from '../utils/spotMorphFlight';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useSpotsStore } from '../stores/spots';
@@ -51,6 +52,7 @@ import InfoPopover from '../components/primitives/InfoPopover.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import Badge from '../components/primitives/Badge.vue';
 import Accordion from '../components/primitives/Accordion.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
 import CollapseTransition from '../components/primitives/CollapseTransition.vue';
 
 // Subkomponenten (Phase 2: UI-Dekomposition & Deduplizierung, #446)
@@ -286,6 +288,9 @@ const nearbySearch = useDrawerNearbySearch({
   onResultsReady: (places, reason) => {
     tripMapRef.value?.syncSearchPreviewCamera(places, reason);
   },
+  onSpotSaved: (placeKey, created) => {
+    startSpotMorphTransfer(placeKey, created);
+  },
 });
 
 watch(
@@ -368,65 +373,87 @@ function onSearchSubmit() {
   }
 }
 
-const MORPH_ARRIVAL_MAX_DELTA_PX = 480;
-const MORPH_ARRIVAL_DURATION_MS = 400;
+const pendingMorphSnapshots = new Map<
+  string,
+  { snapshot: MorphSourceSnapshot; hadLocalResults: boolean }
+>();
+const morphingLeavingKeys = ref<Set<string>>(new Set());
+const morphingTargetSpotIds = ref<Set<number>>(new Set());
+const activeMorphCount = ref(0);
+const activeMorphCleanups = new Set<() => void>();
+const combinedLocalHeaderRef = ref<HTMLElement | null>(null);
 
-function animateSpotMorphArrival(spotId: number, sourceRect: DOMRect | null) {
-  if (!sourceRect || prefersReducedMotion()) {
+function startSpotMorphTransfer(placeKey: string, spot: Spot) {
+  const entry = pendingMorphSnapshots.get(placeKey);
+  pendingMorphSnapshots.delete(placeKey);
+
+  if (!entry) {
     return;
   }
 
-  const targetEl = getSpotElement(spotId, null);
+  const nextLeaving = new Set(morphingLeavingKeys.value);
+  nextLeaving.add(placeKey);
+  morphingLeavingKeys.value = nextLeaving;
 
-  if (!targetEl || typeof targetEl.animate !== 'function') {
-    return;
-  }
+  const nextTargets = new Set(morphingTargetSpotIds.value);
+  nextTargets.add(spot.id);
+  morphingTargetSpotIds.value = nextTargets;
 
-  const targetRect = targetEl.getBoundingClientRect();
-  const rawDx = sourceRect.left - targetRect.left;
-  const rawDy = sourceRect.top - targetRect.top;
+  activeMorphCount.value += 1;
 
-  if (Math.abs(rawDx) < 2 && Math.abs(rawDy) < 2) {
-    return;
-  }
+  let morphEnded = false;
+  let cancelFlight: (() => void) | null = null;
 
-  const dx = Math.max(-MORPH_ARRIVAL_MAX_DELTA_PX, Math.min(MORPH_ARRIVAL_MAX_DELTA_PX, rawDx));
-  const dy = Math.max(-MORPH_ARRIVAL_MAX_DELTA_PX, Math.min(MORPH_ARRIVAL_MAX_DELTA_PX, rawDy));
+  const finishMorph = () => {
+    if (morphEnded) {
+      return;
+    }
 
-  targetEl.classList.add('is-morph-arriving');
+    morphEnded = true;
 
-  const cleanup = () => {
-    targetEl.classList.remove('is-morph-arriving');
+    if (cancelFlight) {
+      activeMorphCleanups.delete(cancelFlight);
+      cancelFlight = null;
+    }
+
+    const afterTargets = new Set(morphingTargetSpotIds.value);
+    afterTargets.delete(spot.id);
+    morphingTargetSpotIds.value = afterTargets;
+
+    const afterLeaving = new Set(morphingLeavingKeys.value);
+    afterLeaving.delete(placeKey);
+    morphingLeavingKeys.value = afterLeaving;
+
+    activeMorphCount.value = Math.max(0, activeMorphCount.value - 1);
   };
 
-  try {
-    const anim = targetEl.animate(
-      [
-        {
-          transform: `translate(${dx}px, ${dy}px) scale(0.985)`,
-          backgroundColor: 'var(--color-surface)',
-          borderRadius: 'var(--radius-md)',
-          boxShadow: 'var(--shadow-md)',
-          opacity: 0.96,
-        },
-        {
-          transform: 'translate(0, 0) scale(1)',
-          backgroundColor: 'transparent',
-          borderRadius: 'var(--radius-sm)',
-          boxShadow: 'none',
-          opacity: 1,
-        },
-      ],
-      {
-        duration: MORPH_ARRIVAL_DURATION_MS,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-      }
-    );
-    anim.onfinish = cleanup;
-    anim.oncancel = cleanup;
-  } catch {
-    cleanup();
-  }
+  void nextTick().then(() => {
+    const targetEl = getSpotElement(spot.id, null);
+
+    if (!targetEl) {
+      finishMorph();
+      return;
+    }
+
+    let headerDelta = 0;
+
+    if (!entry.hadLocalResults && combinedLocalHeaderRef.value) {
+      const headerEl = combinedLocalHeaderRef.value;
+      headerDelta = Math.max(0, headerEl.scrollHeight - headerEl.getBoundingClientRect().height);
+    }
+
+    cancelFlight = runSpotMorphFlight({
+      source: entry.snapshot,
+      targetEl,
+      clipContainerEl: spotsColBodyEl.value,
+      targetTopOffsetPx: headerDelta,
+      onComplete: finishMorph,
+    });
+
+    if (!morphEnded && cancelFlight) {
+      activeMorphCleanups.add(cancelFlight);
+    }
+  });
 }
 
 function onSelectNearbyPlace(place: DrawerNearbyPlace) {
@@ -458,12 +485,21 @@ async function onQuickSaveNearbyPlace(place: DrawerNearbyPlace) {
     return;
   }
 
-  const sourceRect = nearbySearchSectionRef.value?.getRowRect(place.key) ?? null;
+  const snapshot = captureMorphSourceSnapshot(
+    nearbySearchSectionRef.value?.getRowElement(place.key) ?? null
+  );
+
+  if (snapshot) {
+    pendingMorphSnapshots.set(place.key, {
+      snapshot,
+      hadLocalResults: localSpotsMatchedCount.value > 0,
+    });
+  }
+
   const created = await nearbySearch.quickSavePlace(place);
 
-  if (created) {
-    await nextTick();
-    animateSpotMorphArrival(created.id, sourceRect);
+  if (!created) {
+    pendingMorphSnapshots.delete(place.key);
   }
 }
 
@@ -831,7 +867,6 @@ const initialSpotPlace = ref<SpotInitialPlace | null>(null);
 const pendingTourIdForNewSpot = ref<number | null>(null);
 const pendingAddSpotToExcursionForm = ref(false);
 const pendingNearbyPlaceKey = ref<string | null>(null);
-const pendingNearbyPlaceRect = ref<DOMRect | null>(null);
 
 function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
   editingSpot.value = null;
@@ -853,7 +888,18 @@ function openSpotFormFromNearbyPlace(place: DrawerNearbyPlace) {
   pendingTourIdForNewSpot.value = null;
   pendingAddSpotToExcursionForm.value = false;
   pendingNearbyPlaceKey.value = place.key;
-  pendingNearbyPlaceRect.value = nearbySearchSectionRef.value?.getRowRect(place.key) ?? null;
+
+  const snapshot = captureMorphSourceSnapshot(
+    nearbySearchSectionRef.value?.getRowElement(place.key) ?? null
+  );
+
+  if (snapshot) {
+    pendingMorphSnapshots.set(place.key, {
+      snapshot,
+      hadLocalResults: localSpotsMatchedCount.value > 0,
+    });
+  }
+
   showSpotModal.value = true;
 }
 
@@ -879,10 +925,13 @@ watch(showSpotModal, (isOpen) => {
     return;
   }
 
+  if (pendingNearbyPlaceKey.value) {
+    pendingMorphSnapshots.delete(pendingNearbyPlaceKey.value);
+  }
+
   pendingAddSpotToExcursionForm.value = false;
   pendingTourIdForNewSpot.value = null;
   pendingNearbyPlaceKey.value = null;
-  pendingNearbyPlaceRect.value = null;
   defaultSpotTourTitle.value = undefined;
   initialSpotPlace.value = null;
 });
@@ -940,14 +989,11 @@ async function onSpotCreated(spot: Spot) {
   const isFromExcursionForm = pendingAddSpotToExcursionForm.value;
   const tourId = pendingTourIdForNewSpot.value;
   const nearbyKey = pendingNearbyPlaceKey.value;
-  const nearbyRect = pendingNearbyPlaceRect.value;
 
   if (nearbyKey) {
     pendingNearbyPlaceKey.value = null;
-    pendingNearbyPlaceRect.value = null;
     nearbySearch.registerSavedSpot(nearbyKey, spot.id);
-    await nextTick();
-    animateSpotMorphArrival(spot.id, nearbyRect);
+    startSpotMorphTransfer(nearbyKey, spot);
   }
 
   if (isFromExcursionForm) {
@@ -1953,6 +1999,13 @@ onUnmounted(() => {
   clearExpandSearchTimeout();
   clearTourLineTimeouts();
 
+  for (const cleanup of Array.from(activeMorphCleanups)) {
+    cleanup();
+  }
+
+  activeMorphCleanups.clear();
+  pendingMorphSnapshots.clear();
+
   drawers.mapFocusKey = null;
   drawers.mapFocusExcursionId = null;
   drawers.mapFocusDate = null;
@@ -2606,10 +2659,16 @@ onUnmounted(() => {
                 </TourDetailView>
               </div>
 
-              <div v-else key="list-view" class="tour-list-screen">
+              <div
+                v-else
+                key="list-view"
+                class="tour-list-screen"
+                :class="{ 'is-morph-transfer-active': activeMorphCount > 0 }"
+              >
                 <CollapseTransition>
                   <div
                     v-if="showCombinedSearchSections && localSpotsMatchedCount > 0"
+                    ref="combinedLocalHeaderRef"
                     class="combined-local-header-wrap"
                     data-testid="combined-local-section-header"
                   >
@@ -2637,14 +2696,7 @@ onUnmounted(() => {
                     @select="selectCategoryTab"
                   />
                 </div>
-                <TransitionGroup
-                  tag="div"
-                  name="list"
-                  class="tour-groups-list"
-                  @before-leave="pinLeavingElementRect"
-                  @after-leave="clearLeavingElementRect"
-                  @leave-cancelled="clearLeavingElementRect"
-                >
+                <AnimatedList tag="div" class="tour-groups-list">
                   <section
                     class="group category-group"
                     :class="{
@@ -2684,19 +2736,18 @@ onUnmounted(() => {
                         {{ grp.category }}
                       </h3>
                       <!-- Nicht-Touren (Kategorie-Modus): Standard-Grid oder kompakte Liste (#928) -->
-                      <TransitionGroup
+                      <AnimatedList
                         tag="div"
-                        name="list"
                         class="grid cards"
                         :class="{ 'is-list-mode': spotViewMode === 'list' }"
-                        @before-leave="pinLeavingElementRect"
-                        @after-leave="clearLeavingElementRect"
-                        @leave-cancelled="clearLeavingElementRect"
                       >
                         <template v-for="(item, index) in grp.items" :key="`spot-${item.spot.id}`">
                           <SpotCard
                             :ref="(el) => setSpotRef(item.spot.id, el, null)"
                             class="staggered-spot"
+                            :class="{
+                              'is-morph-target-hidden': morphingTargetSpotIds.has(item.spot.id),
+                            }"
                             :style="[
                               { '--stagger-idx': index, '--stagger-total': grp.items.length },
                             ]"
@@ -2716,10 +2767,10 @@ onUnmounted(() => {
                             @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
                           />
                         </template>
-                      </TransitionGroup>
+                      </AnimatedList>
                     </template>
                   </section>
-                </TransitionGroup>
+                </AnimatedList>
                 <Transition name="fade">
                   <div
                     v-if="!spotGroups.length && !showCombinedSearchSections"
@@ -2808,6 +2859,7 @@ onUnmounted(() => {
                   :search-error="nearbySearch.searchError.value"
                   :active-place-key="nearbySearch.activePlaceKey.value"
                   :saving-place-keys="nearbySearch.savingKeys.value"
+                  :morphing-leaving-keys="morphingLeavingKeys"
                   :query="searchQuery"
                   @select="onSelectNearbyPlace"
                   @quick-save="onQuickSaveNearbyPlace"
@@ -4036,10 +4088,16 @@ onUnmounted(() => {
   color: var(--color-text);
 }
 
-:deep(.staggered-spot.is-morph-arriving) {
-  position: relative;
-  z-index: 20;
+.tour-list-screen.is-morph-transfer-active {
+  --duration-list: 0.58s;
+  --transition-list:
+    opacity 0.34s var(--ease-standard), transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-list-height: height 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:deep(.staggered-spot.is-morph-target-hidden) {
+  opacity: 0 !important;
   transition: none !important;
-  will-change: transform, opacity;
+  pointer-events: none;
 }
 </style>

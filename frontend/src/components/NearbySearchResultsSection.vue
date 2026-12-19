@@ -34,6 +34,7 @@ const props = withDefaults(
     searchError: CapturedError | null;
     activePlaceKey: string | null;
     savingPlaceKeys: Set<string>;
+    morphingLeavingKeys?: ReadonlySet<string>;
     query: string;
     hasLocalResults?: boolean;
   }>(),
@@ -70,12 +71,11 @@ function setRowRef(key: string, el: unknown) {
   }
 }
 
-function getRowRect(key: string): DOMRect | null {
-  const el = rowElements.get(key);
-  return el ? el.getBoundingClientRect() : null;
+function getRowElement(key: string): HTMLElement | null {
+  return rowElements.get(key) ?? null;
 }
 
-defineExpose({ getRowRect });
+defineExpose({ getRowElement });
 
 function isReducedMotion(): boolean {
   return (
@@ -189,151 +189,155 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
       </div>
     </Alert>
 
-    <!-- Trefferliste -->
-    <AnimatedList
-      v-else-if="results.length > 0"
-      tag="div"
-      class="nearby-results-list"
-      aria-label="Gefundene neue Orte"
-    >
-      <Card
-        v-for="(place, index) in results"
-        :key="place.key"
-        :ref="(el) => setRowRef(place.key, el)"
-        interactive
-        :button-role="false"
-        :map-focused="place.key === activePlaceKey"
-        class="nearby-place-card"
-        data-testid="nearby-place-row"
-      >
-        <div class="nearby-card-header">
-          <button
-            type="button"
-            class="nearby-row-main"
-            :aria-pressed="place.key === activePlaceKey"
-            @click="emit('select', place)"
-          >
-            <span class="nearby-pin-number" aria-hidden="true">
-              {{ index + 1 }}
-            </span>
-            <span class="nearby-row-content">
-              <span class="nearby-row-title">{{ place.name }}</span>
-              <span
-                v-if="place.formatted_address"
-                class="nearby-row-address"
-                :class="{ 'is-expanded': place.key === activePlaceKey }"
-              >
-                {{ place.formatted_address }}
-              </span>
-              <span
-                v-if="
-                  place.category ||
-                  place.vegan ||
-                  place.wheelchair ||
-                  formatBookingSummary(place) ||
-                  place.providerLabel
-                "
-                class="nearby-row-badges"
-              >
-                <CategoryChip
-                  v-if="place.category"
-                  :category="place.category"
-                  :size="11"
-                  translucent
-                />
-                <SpotVeganBadge v-if="place.vegan" :vegan="place.vegan" size="sm" />
-                <SpotWheelchairBadge
-                  v-if="place.wheelchair"
-                  :wheelchair="place.wheelchair"
-                  size="sm"
-                />
-                <Badge v-if="formatBookingSummary(place)" variant="primary" size="sm" translucent>
-                  {{ formatBookingSummary(place) }}
-                </Badge>
-                <Badge v-else-if="place.providerLabel" variant="default" size="sm">
-                  {{ place.providerLabel }}
-                </Badge>
-              </span>
-            </span>
-          </button>
-
-          <div v-if="place.key !== activePlaceKey" class="nearby-row-quick-action">
-            <Button
-              v-if="requiresDialogAction(place)"
-              variant="tonal"
-              size="sm"
-              class="nearby-adopt-btn"
-              data-testid="nearby-place-customize-btn"
-              @click="emit('customize', place)"
+    <!-- Trefferliste + sanft einblendender Leer-Zustand -->
+    <template v-else>
+      <AnimatedList tag="div" class="nearby-results-list" aria-label="Gefundene neue Orte">
+        <Card
+          v-for="(place, index) in results"
+          :key="place.key"
+          :ref="(el) => setRowRef(place.key, el)"
+          interactive
+          :button-role="false"
+          :map-focused="place.key === activePlaceKey"
+          class="nearby-place-card"
+          :class="{ 'is-morph-leaving': morphingLeavingKeys?.has(place.key) }"
+          data-testid="nearby-place-row"
+        >
+          <div class="nearby-card-header">
+            <button
+              type="button"
+              class="nearby-row-main"
+              :aria-pressed="place.key === activePlaceKey"
+              @click="emit('select', place)"
             >
-              <span>Übernehmen</span>
-            </Button>
-            <IconButton
-              v-else
-              variant="tonal"
-              size="sm"
-              :icon="ACTION_ICONS.add"
-              :disabled="savingPlaceKeys.has(place.key)"
-              aria-label="Als Spot speichern"
-              title="Direkt speichern"
-              data-testid="nearby-place-quick-save-btn"
-              @click="emit('quick-save', place)"
-            />
-          </div>
-        </div>
-
-        <CollapseTransition>
-          <div v-if="place.key === activePlaceKey" class="nearby-card-expanded">
-            <div class="nearby-card-expanded-inner">
-              <ButtonGroup align="stretch" no-margin class="nearby-card-expanded-actions">
-                <Button
-                  v-if="requiresDialogAction(place)"
-                  variant="primary"
-                  size="sm"
-                  :icon="ACTION_ICONS.edit"
-                  data-testid="nearby-place-customize-btn"
-                  @click="emit('customize', place)"
+              <span class="nearby-pin-number" aria-hidden="true">
+                {{ index + 1 }}
+              </span>
+              <span class="nearby-row-content">
+                <span class="nearby-row-title">{{ place.name }}</span>
+                <span
+                  v-if="place.formatted_address"
+                  class="nearby-row-address"
+                  :class="{ 'is-expanded': place.key === activePlaceKey }"
                 >
-                  Übernehmen…
-                </Button>
-                <template v-else>
+                  {{ place.formatted_address }}
+                </span>
+                <span
+                  v-if="
+                    place.category ||
+                    place.vegan ||
+                    place.wheelchair ||
+                    formatBookingSummary(place) ||
+                    place.providerLabel
+                  "
+                  class="nearby-row-badges"
+                >
+                  <CategoryChip
+                    v-if="place.category"
+                    :category="place.category"
+                    :size="11"
+                    translucent
+                  />
+                  <SpotVeganBadge v-if="place.vegan" :vegan="place.vegan" size="sm" />
+                  <SpotWheelchairBadge
+                    v-if="place.wheelchair"
+                    :wheelchair="place.wheelchair"
+                    size="sm"
+                  />
+                  <Badge v-if="formatBookingSummary(place)" variant="primary" size="sm" translucent>
+                    {{ formatBookingSummary(place) }}
+                  </Badge>
+                  <Badge v-else-if="place.providerLabel" variant="default" size="sm">
+                    {{ place.providerLabel }}
+                  </Badge>
+                </span>
+              </span>
+            </button>
+
+            <div v-if="place.key !== activePlaceKey" class="nearby-row-quick-action">
+              <Button
+                v-if="requiresDialogAction(place)"
+                variant="tonal"
+                size="sm"
+                class="nearby-adopt-btn"
+                data-testid="nearby-place-customize-btn"
+                @click="emit('customize', place)"
+              >
+                <span>Übernehmen</span>
+              </Button>
+              <IconButton
+                v-else
+                variant="tonal"
+                size="sm"
+                :icon="ACTION_ICONS.add"
+                :disabled="savingPlaceKeys.has(place.key)"
+                aria-label="Als Spot speichern"
+                title="Direkt speichern"
+                data-testid="nearby-place-quick-save-btn"
+                @click="emit('quick-save', place)"
+              />
+            </div>
+          </div>
+
+          <CollapseTransition>
+            <div v-if="place.key === activePlaceKey" class="nearby-card-expanded">
+              <div class="nearby-card-expanded-inner">
+                <ButtonGroup align="stretch" no-margin class="nearby-card-expanded-actions">
                   <Button
-                    variant="secondary"
+                    v-if="requiresDialogAction(place)"
+                    variant="primary"
                     size="sm"
                     :icon="ACTION_ICONS.edit"
                     data-testid="nearby-place-customize-btn"
                     @click="emit('customize', place)"
                   >
-                    Anpassen…
+                    Übernehmen…
                   </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    :icon="ACTION_ICONS.add"
-                    :loading="savingPlaceKeys.has(place.key)"
-                    data-testid="nearby-place-quick-save-btn"
-                    @click="emit('quick-save', place)"
-                  >
-                    Speichern
-                  </Button>
-                </template>
-              </ButtonGroup>
+                  <template v-else>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      :icon="ACTION_ICONS.edit"
+                      data-testid="nearby-place-customize-btn"
+                      @click="emit('customize', place)"
+                    >
+                      Anpassen…
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      :icon="ACTION_ICONS.add"
+                      :loading="savingPlaceKeys.has(place.key)"
+                      data-testid="nearby-place-quick-save-btn"
+                      @click="emit('quick-save', place)"
+                    >
+                      Speichern
+                    </Button>
+                  </template>
+                </ButtonGroup>
+              </div>
             </div>
-          </div>
-        </CollapseTransition>
-      </Card>
-    </AnimatedList>
+          </CollapseTransition>
+        </Card>
+      </AnimatedList>
 
-    <!-- Leerer Trefferzustand -->
-    <EmptyState v-else-if="hasSearched">
-      <template v-if="hasLocalResults">
-        Keine weiteren neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem Bereich
-        gefunden.
-      </template>
-      <template v-else>
-        Keine neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem Bereich gefunden.
-      </template>
-    </EmptyState>
+      <CollapseTransition>
+        <div v-if="hasSearched && results.length === 0" class="nearby-empty-wrap">
+          <div class="nearby-empty-inner">
+            <EmptyState>
+              <template v-if="hasLocalResults">
+                Keine weiteren neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem
+                Bereich gefunden.
+              </template>
+              <template v-else>
+                Keine neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem Bereich
+                gefunden.
+              </template>
+            </EmptyState>
+          </div>
+        </div>
+      </CollapseTransition>
+    </template>
 
     <!-- Pagination -->
     <div v-if="hasMore && !isOffline && !searchError" class="nearby-load-more-wrap">
@@ -404,6 +408,16 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   flex-direction: column;
   align-items: stretch;
   gap: 0;
+}
+
+.nearby-place-card.is-morph-leaving {
+  opacity: 0 !important;
+  transition: none !important;
+  pointer-events: none;
+}
+
+.nearby-empty-inner {
+  padding-top: var(--space-1);
 }
 
 .nearby-card-header {

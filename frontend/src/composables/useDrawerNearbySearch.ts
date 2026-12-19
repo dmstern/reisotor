@@ -92,6 +92,7 @@ export interface UseDrawerNearbySearchOptions {
   veganFilter?: Ref<PlaceVeganFilter>;
   wheelchairFilter?: Ref<PlaceWheelchairFilter>;
   onResultsReady?: (places: DrawerNearbyPlace[], reason: DrawerSearchCameraReason) => void;
+  onSpotSaved?: (placeKey: string, spot: Spot) => void;
 }
 
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -1237,6 +1238,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
         });
 
         registerSavedSpot(place.key, created.id);
+        options.onSpotSaved?.(place.key, created);
         drawers.touchLocations();
         showToast({ message: `„${created.title}“ gespeichert`, type: 'success' });
 

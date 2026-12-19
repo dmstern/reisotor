@@ -99,7 +99,7 @@ export function clearLeavingElementRect(el: Element): void {
 }
 
 const HEIGHT_DIFF_EPSILON_PX = 1;
-const HEIGHT_CLEANUP_FALLBACK_MS = 450;
+const HEIGHT_CLEANUP_FALLBACK_MS = 800;
 const HEIGHT_TRANSITION_CLASS = 'animated-list--height-transitioning';
 
 export function prefersReducedMotion(): boolean {

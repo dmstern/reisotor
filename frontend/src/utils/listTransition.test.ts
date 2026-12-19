@@ -246,7 +246,7 @@ describe('createListHeightController', () => {
     await Promise.resolve();
 
     expect(container.classList.contains('animated-list--height-transitioning')).toBe(true);
-    vi.advanceTimersByTime(500);
+    vi.advanceTimersByTime(850);
 
     expect(container.classList.contains('animated-list--height-transitioning')).toBe(false);
     expect(container.style.height).toBe('');

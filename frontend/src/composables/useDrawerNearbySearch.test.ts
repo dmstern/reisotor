@@ -726,4 +726,50 @@ describe('useDrawerNearbySearch', () => {
     expect(externalVegan.value).toBe('only');
     scope.stop();
   });
+
+  it('invokes onSpotSaved synchronously during quickSavePlace', async () => {
+    const spotsStore = useSpotsStore();
+    const createdSpot = createSpot({
+      id: 99,
+      trip_id: 7,
+      title: 'Café Sync',
+      lat: 38.711,
+      lng: -9.141,
+    });
+    vi.spyOn(spotsStore, 'create').mockImplementation(async () => {
+      spotsStore.spots = [...spotsStore.spots, createdSpot];
+      return createdSpot;
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(createFetchJsonResponse({}));
+
+    const onSpotSaved = vi.fn();
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query: ref(''),
+        enabled: computed(() => true),
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+        onSpotSaved,
+      })
+    )!;
+
+    const place: DrawerNearbyPlace = {
+      key: 'osm:sync-1',
+      id: 'osm:sync-1',
+      name: 'Café Sync',
+      formatted_address: 'Rua 1',
+      lat: 38.711,
+      lng: -9.141,
+      source: 'search',
+      imageUrl: 'https://example.com/photo.jpg',
+    };
+
+    const result = await search.quickSavePlace(place);
+    expect(result?.id).toBe(99);
+    expect(onSpotSaved).toHaveBeenCalledTimes(1);
+    expect(onSpotSaved).toHaveBeenCalledWith('osm:sync-1', createdSpot);
+    scope.stop();
+  });
 });
