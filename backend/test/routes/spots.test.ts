@@ -380,6 +380,59 @@ describe('spots route coordinate preservation', () => {
       ).toBe(true);
     });
 
+    it('limits returned photos when limit=1 and safely clamps invalid limits', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            text: () =>
+              Promise.resolve(
+                `<div id="resitem-0">
+                  <a data-origurl="https://upload.wikimedia.org/wikipedia/commons/photo1.jpg"
+                     data-referenceurl="https://example.com/photo1">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/photo1.jpg" />
+                    <p class="tile-title">Ort 1</p>
+                  </a>
+                </div>
+                <div id="resitem-1">
+                  <a data-origurl="https://upload.wikimedia.org/wikipedia/commons/photo2.jpg"
+                     data-referenceurl="https://example.com/photo2">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/photo2.jpg" />
+                    <p class="tile-title">Ort 2</p>
+                  </a>
+                </div>`
+              ),
+            json: () => Promise.resolve({ query: { pages: [] } }),
+          })
+        )
+      );
+
+      const limitedRes = await app.inject({
+        method: 'GET',
+        url: '/api/spots/preview?name=LimitOrt&lat=48.2&lng=16.3&limit=1',
+        headers: { cookie },
+      });
+      expect(limitedRes.statusCode).toBe(200);
+      expect(limitedRes.json().images.length).toBeLessThanOrEqual(1);
+
+      const zeroRes = await app.inject({
+        method: 'GET',
+        url: '/api/spots/preview?name=ZeroLimitOrt&lat=48.2&lng=16.3&limit=0',
+        headers: { cookie },
+      });
+      expect(zeroRes.statusCode).toBe(200);
+      expect(zeroRes.json().images.length).toBeLessThanOrEqual(1);
+
+      const invalidRes = await app.inject({
+        method: 'GET',
+        url: '/api/spots/preview?name=InvalidLimitOrt&lat=48.2&lng=16.3&limit=abc',
+        headers: { cookie },
+      });
+      expect(invalidRes.statusCode).toBe(200);
+      expect(Array.isArray(invalidRes.json().images)).toBe(true);
+    });
+
     it('resolves booking link preview with accommodation fields (issue #607)', async () => {
       const mockBookingHtml = `
         <!DOCTYPE html>

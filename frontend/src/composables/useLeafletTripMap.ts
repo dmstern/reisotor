@@ -12,11 +12,17 @@ import {
   arcRoute,
   cachedEmojiPin,
   cachedImagePin,
+  cachedNumberedPreviewPin,
   compassPin,
   getRouteColor,
   LEAFLET_ATTRIBUTION_PREFIX,
   parseRouteGeometry,
 } from '../utils/mapRoute';
+import type {
+  DrawerNearbyPlace,
+  DrawerSearchBounds,
+  DrawerSearchCameraReason,
+} from './useDrawerNearbySearch';
 import type { IconDef } from '../utils/icon';
 import { IconFlag, IconFlagFilled, IconTarget } from '@tabler/icons-vue';
 import { useDrawersStore } from '../stores/drawers';
@@ -93,6 +99,7 @@ export function trackPlaybackIcon(): leaflet.DivIcon {
 export interface UseLeafletTripMapOptions {
   coveredBottomPx?: Ref<number | undefined>;
   coveredLeftPx?: Ref<number | undefined>;
+  calendarOffsetPx?: Ref<number | undefined>;
   tourRoleFilter?: Ref<string[] | undefined>;
   travelItems: ComputedRef<TravelItem[]>;
   points: ComputedRef<MapPoint[]>;
@@ -115,8 +122,13 @@ export interface UseLeafletTripMapOptions {
   currentBearing: Ref<number>;
   users: Ref<User[]>;
   trackPlaybackProgress: Ref<number>;
+  searchPreviewPlaces?: Ref<DrawerNearbyPlace[] | undefined>;
+  activePreviewPlaceKey?: Ref<string | null | undefined>;
   onPointClick: (point: MapPoint) => void;
   onSelectExcursionTrack?: (trackId: number) => void;
+  onSelectPreviewPlace?: (placeKey: string) => void;
+  onClearPreviewPlace?: () => void;
+  onViewportChange?: (bounds: DrawerSearchBounds) => void;
 }
 
 export interface FitBoundsPaddingOptions {
@@ -141,6 +153,20 @@ const FOCUS_LOCATION_ZOOM = 16;
 const FOCUS_POINT_ZOOM = 15;
 const MARKER_TOOLTIP_OFFSET_Y = -18;
 const TRACK_ENDPOINT_TOOLTIP_OFFSET_Y = -28;
+const PREVIEW_PIN_TOOLTIP_OFFSET_Y = -30;
+const PREVIEW_PIN_ACTIVE_TOOLTIP_OFFSET_Y = -36;
+const PREVIEW_PIN_Z_INDEX = 950;
+const PREVIEW_PIN_ACTIVE_Z_INDEX = 1150;
+const FOCUSED_SPOT_Z_INDEX = 1100;
+const MIN_VISIBLE_MAP_HEIGHT_PX = 80;
+const MIN_VISIBLE_MAP_WIDTH_PX = 80;
+const PARTIAL_SHEET_FALLBACK_RATIO = 0.46;
+const KM_PER_DEGREE_LAT = 111.32;
+const DEG_TO_RAD = Math.PI / 180;
+const MIN_COS_LAT = 0.1;
+const PREVIEW_PIN_ACCENT_COLOR = 'var(--color-primary, #9141ac)';
+const PREVIEW_PIN_ACTIVE_COLOR = 'var(--color-primary-dark, #7a2f95)';
+const PREVIEW_PIN_TEXT_COLOR = 'var(--color-primary-contrast, #ffffff)';
 
 export function calcFitBoundsPadding(params: {
   isPhotos: boolean;
@@ -211,20 +237,24 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
   let positionsLayer: leaflet.LayerGroup | null = null;
   let tracksLayer: leaflet.LayerGroup | null = null;
   let trackPlaybackLayer: leaflet.LayerGroup | null = null;
+  let searchPreviewLayer: leaflet.LayerGroup | null = null;
+  const searchPreviewMarkers = new Map<string, leaflet.Marker>();
   let playbackMarker: leaflet.Marker | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let isProgrammaticMove = false;
 
   function iconFor(point: MapPoint) {
-    const isLarge =
-      point.key === drawers.mapFocusKey ||
-      (point.origin === 'location' && point.key === 'photo-location');
+    const isFocused = point.key === drawers.mapFocusKey;
+    const isLarge = isFocused || (point.origin === 'location' && point.key === 'photo-location');
 
     if (point.imageUrl) {
-      return cachedImagePin(point.imageUrl, point.color, isLarge, point.dateBadge);
+      return cachedImagePin(point.imageUrl, point.color, isLarge, {
+        dateBadge: point.dateBadge,
+        pulsing: isFocused,
+      });
     }
 
-    return cachedEmojiPin(point.icon, point.color, isLarge);
+    return cachedEmojiPin(point.icon, point.color, isLarge, isFocused);
   }
 
   function centerOnPoint(latlng: leaflet.LatLngExpression, zoom: number) {
@@ -522,8 +552,13 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     for (const point of options.visiblePoints.value) {
       const latlng: leaflet.LatLngExpression = [point.lat, point.lng];
       latLngs.push(latlng);
+      const isFocused = point.key === drawers.mapFocusKey;
       const marker = leaflet
-        .marker(latlng, { icon: iconFor(point), title: point.title })
+        .marker(latlng, {
+          icon: iconFor(point),
+          title: point.title,
+          zIndexOffset: isFocused ? FOCUSED_SPOT_Z_INDEX : 0,
+        })
         .addTo(markersLayer)
         .on('click', () => options.onPointClick(point));
       marker.bindTooltip(point.title, {
@@ -937,6 +972,190 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     return map?.getBounds();
   }
 
+  function getVisibleSearchBounds(): DrawerSearchBounds | null {
+    if (!map) {
+      return null;
+    }
+
+    const mapSize = map.getSize();
+
+    if (!mapSize || mapSize.x <= 0 || mapSize.y <= 0) {
+      return null;
+    }
+
+    const coveredLeft = Math.max(
+      options.coveredLeftPx?.value ?? 0,
+      options.calendarOffsetPx?.value ?? 0
+    );
+    const rawBottom = Math.max(0, options.coveredBottomPx?.value ?? 0);
+    const effectiveBottom =
+      mapSize.y - rawBottom < MIN_VISIBLE_MAP_HEIGHT_PX
+        ? Math.round(mapSize.y * PARTIAL_SHEET_FALLBACK_RATIO)
+        : rawBottom;
+
+    const minX = Math.min(
+      Math.max(0, coveredLeft),
+      Math.max(0, mapSize.x - MIN_VISIBLE_MAP_WIDTH_PX)
+    );
+    const maxX = mapSize.x;
+    const minY = 0;
+    const maxY = Math.max(MIN_VISIBLE_MAP_HEIGHT_PX, mapSize.y - effectiveBottom);
+
+    const corners = [
+      map.containerPointToLatLng([minX, minY]),
+      map.containerPointToLatLng([maxX, minY]),
+      map.containerPointToLatLng([minX, maxY]),
+      map.containerPointToLatLng([maxX, maxY]),
+    ];
+    const lats = corners.map((corner) => corner.lat);
+    const lngs = corners.map((corner) => corner.lng);
+    const south = Math.min(...lats);
+    const north = Math.max(...lats);
+    const west = Math.min(...lngs);
+    const east = Math.max(...lngs);
+    const centerLat = (south + north) / 2;
+    const centerLng = (west + east) / 2;
+    const latSpanKm = (north - south) * KM_PER_DEGREE_LAT;
+    const cosLat = Math.max(Math.cos(centerLat * DEG_TO_RAD), MIN_COS_LAT);
+    const lngSpanKm = (east - west) * KM_PER_DEGREE_LAT * cosLat;
+
+    return {
+      south,
+      west,
+      north,
+      east,
+      center: { lat: centerLat, lng: centerLng },
+      zoom: map.getZoom(),
+      latSpanKm,
+      lngSpanKm,
+    };
+  }
+
+  function renderSearchPreviewMarkers() {
+    if (!map || !searchPreviewLayer) {
+      return;
+    }
+
+    searchPreviewLayer.clearLayers();
+    searchPreviewMarkers.clear();
+
+    const places = options.searchPreviewPlaces?.value;
+
+    if (!places?.length) {
+      return;
+    }
+
+    const activeKey = options.activePreviewPlaceKey?.value ?? null;
+
+    for (const [index, place] of places.entries()) {
+      if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) {
+        continue;
+      }
+
+      const isActive = place.key === activeKey;
+      const pinColor = isActive ? PREVIEW_PIN_ACTIVE_COLOR : PREVIEW_PIN_ACCENT_COLOR;
+      const extraClasses = ['search-preview-marker'];
+
+      if (isActive) {
+        extraClasses.push('search-preview-marker--active');
+      }
+
+      const marker = leaflet
+        .marker([place.lat, place.lng], {
+          icon: cachedNumberedPreviewPin(index + 1, {
+            color: pinColor,
+            textColor: PREVIEW_PIN_TEXT_COLOR,
+            extraClass: extraClasses.join(' '),
+            pulsing: isActive,
+          }),
+          title: place.name,
+          alt: place.name,
+          zIndexOffset: isActive ? PREVIEW_PIN_ACTIVE_Z_INDEX : PREVIEW_PIN_Z_INDEX,
+        })
+        .addTo(searchPreviewLayer);
+
+      if (isActive) {
+        marker.bindTooltip(place.name, {
+          permanent: true,
+          direction: 'top',
+          offset: [0, PREVIEW_PIN_ACTIVE_TOOLTIP_OFFSET_Y],
+          opacity: 0.96,
+          className: 'map-marker-tooltip map-marker-tooltip--active-preview',
+        });
+      } else {
+        marker.bindTooltip(place.category ? `${place.name} · ${place.category}` : place.name, {
+          direction: 'top',
+          offset: [0, PREVIEW_PIN_TOOLTIP_OFFSET_Y],
+          opacity: 0.95,
+          className: 'map-marker-tooltip',
+        });
+      }
+
+      marker.on('click', (event: leaflet.LeafletMouseEvent) => {
+        leaflet.DomEvent?.stopPropagation?.(event);
+        options.onSelectPreviewPlace?.(place.key);
+      });
+
+      searchPreviewMarkers.set(place.key, marker);
+    }
+  }
+
+  function focusPreviewPlace(placeKey: string) {
+    if (!map) {
+      return;
+    }
+
+    const place = options.searchPreviewPlaces?.value?.find((item) => item.key === placeKey);
+
+    if (!place || !Number.isFinite(place.lat) || !Number.isFinite(place.lng)) {
+      return;
+    }
+
+    const targetZoom = Math.max(map.getZoom(), FOCUS_POINT_ZOOM);
+    centerOnPoint([place.lat, place.lng], targetZoom);
+  }
+
+  function syncSearchPreviewCamera(places: DrawerNearbyPlace[], reason: DrawerSearchCameraReason) {
+    if (!map) {
+      return;
+    }
+
+    const validPlaces = places.filter(
+      (place) => Number.isFinite(place.lat) && Number.isFinite(place.lng)
+    );
+
+    if (validPlaces.length === 0) {
+      return;
+    }
+
+    const visible = getVisibleSearchBounds();
+    const anyInVisible =
+      visible !== null &&
+      validPlaces.some(
+        (place) =>
+          place.lat >= visible.south &&
+          place.lat <= visible.north &&
+          place.lng >= visible.west &&
+          place.lng <= visible.east
+      );
+
+    if ((reason === 'debounce' || reason === 'area') && anyInVisible) {
+      return;
+    }
+
+    if (validPlaces.length === 1) {
+      centerOnPoint([validPlaces[0].lat, validPlaces[0].lng], FOCUS_POINT_ZOOM);
+      return;
+    }
+
+    fitBoundsWithCoveredBottom(
+      leaflet.latLngBounds(
+        validPlaces.map((place): leaflet.LatLngExpression => [place.lat, place.lng])
+      ),
+      { maxZoom: DEFAULT_FIT_MAX_ZOOM }
+    );
+  }
+
   function initMap(mapEl: HTMLElement) {
     const { center: defaultCenter, zoom: defaultZoom } = getDefaultMapCenterAndZoom(
       tripStore.currentTrip
@@ -971,11 +1190,13 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
 
     routesLayer = leaflet.layerGroup().addTo(map);
     markersLayer = leaflet.layerGroup().addTo(map);
+    searchPreviewLayer = leaflet.layerGroup().addTo(map);
     positionsLayer = leaflet.layerGroup().addTo(map);
     tracksLayer = leaflet.layerGroup().addTo(map);
     trackPlaybackLayer = leaflet.layerGroup().addTo(map);
 
     renderMarkers();
+    renderSearchPreviewMarkers();
     renderRoutes();
     renderPositions();
     renderTracks();
@@ -991,6 +1212,10 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
       fitAll();
     }
 
+    map.on('click', () => {
+      options.onClearPreviewPlace?.();
+    });
+
     map.on('rotate', () => {
       options.currentBearing.value = map!.getBearing();
       renderPositions();
@@ -1002,6 +1227,11 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
       }
 
       checkFocusOutOfBounds();
+      const visibleBounds = getVisibleSearchBounds();
+
+      if (visibleBounds) {
+        options.onViewportChange?.(visibleBounds);
+      }
     });
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -1028,6 +1258,8 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     map?.remove();
     map = null;
     markersLayer = null;
+    searchPreviewLayer = null;
+    searchPreviewMarkers.clear();
     routesLayer = null;
     positionsLayer = null;
     tracksLayer = null;
@@ -1039,6 +1271,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     destroyMap,
     setBearing,
     getBounds,
+    getVisibleSearchBounds,
     centerOnPoint,
     fitBoundsWithCoveredBottom,
     checkFocusOutOfBounds,
@@ -1049,6 +1282,9 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     fitAccommodations,
     fitAllPhotos,
     renderMarkers,
+    renderSearchPreviewMarkers,
+    focusPreviewPlace,
+    syncSearchPreviewCamera,
     renderRoutes,
     renderTracks,
     renderPositions,

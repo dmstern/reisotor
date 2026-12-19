@@ -40,6 +40,7 @@ import { useLiveSyncStore } from '../stores/liveSync';
 import { useTripStore } from '../stores/trip';
 import { useAuthStore } from '../stores/auth';
 import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
+import type { PlaceVeganFilter, PlaceWheelchairFilter } from './usePlaceSearch';
 import {
   buildSpotStatusMap,
   extractSpotScheduledDates,
@@ -125,6 +126,9 @@ export interface UseExcursionsFilterOptions {
   spotAccommodationDistances?:
     | Ref<Map<number, SpotAccommodationDistanceInfo>>
     | ComputedRef<Map<number, SpotAccommodationDistanceInfo>>;
+  veganFilter?: Ref<PlaceVeganFilter>;
+  wheelchairFilter?: Ref<PlaceWheelchairFilter>;
+  nearbyMatchedSpotIds?: Ref<ReadonlySet<number>> | ComputedRef<ReadonlySet<number>>;
 }
 
 export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
@@ -577,7 +581,9 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       searchQuery.value.trim().length > 0 ||
       categoryFilter.value.length > 0 ||
       statusFilter.value.length > 0 ||
-      tourRoleFilter.value.length > 0
+      tourRoleFilter.value.length > 0 ||
+      (options.veganFilter?.value ?? 'all') !== 'all' ||
+      (options.wheelchairFilter?.value ?? 'all') !== 'all'
     );
   });
 
@@ -623,7 +629,35 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
         }
       }
 
+      const activeVeganFilter = options.veganFilter?.value ?? 'all';
+
+      if (activeVeganFilter === 'only' && item.spot.vegan !== 'only') {
+        return false;
+      }
+
+      if (activeVeganFilter === 'yes' && item.spot.vegan !== 'yes' && item.spot.vegan !== 'only') {
+        return false;
+      }
+
+      const activeWheelchairFilter = options.wheelchairFilter?.value ?? 'all';
+
+      if (activeWheelchairFilter === 'yes' && item.spot.wheelchair !== 'yes') {
+        return false;
+      }
+
+      if (
+        activeWheelchairFilter === 'limited' &&
+        item.spot.wheelchair !== 'limited' &&
+        item.spot.wheelchair !== 'yes'
+      ) {
+        return false;
+      }
+
       if (searchQuery.value.trim()) {
+        if (options.nearbyMatchedSpotIds?.value.has(item.spot.id)) {
+          return true;
+        }
+
         const query = searchQuery.value.trim().toLowerCase();
         const title = itemTitle(item).toLowerCase();
         const category = itemCategory(item).toLowerCase();

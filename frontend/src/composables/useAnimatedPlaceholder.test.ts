@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, nextTick } from 'vue';
-import { useAnimatedPlaceholder } from './useAnimatedPlaceholder';
+import {
+  DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES,
+  useAnimatedPlaceholder,
+} from './useAnimatedPlaceholder';
 
 describe('useAnimatedPlaceholder', () => {
   beforeEach(() => {
@@ -94,5 +97,14 @@ describe('useAnimatedPlaceholder', () => {
     expect(placeholder.value).toBe('B');
     vi.advanceTimersByTime(10);
     expect(placeholder.value).toBe('Bo');
+  });
+
+  it('provides drawer spot placeholder phrases with Spots/Orte and link hints', () => {
+    expect(DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES[0]).toContain('Spots');
+    expect(DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES).toContain(
+      'Google Maps- oder Apple Maps-Link einfügen...'
+    );
+    expect(DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES).toContain('Booking.com-Link einfügen...');
+    expect(DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES).toContain('Airbnb-Link einfügen...');
   });
 });

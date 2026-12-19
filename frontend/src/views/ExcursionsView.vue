@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import type {
@@ -14,6 +14,11 @@ import { deriveTravelItems } from '../utils/deriveTravelItems';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { buildSpotScheduledDatesMap } from '../utils/spotStatus';
 import { clearLeavingElementRect, pinLeavingElementRect } from '../utils/listTransition';
+import {
+  captureMorphSourceSnapshot,
+  runSpotMorphFlight,
+  type MorphSourceSnapshot,
+} from '../utils/spotMorphFlight';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useSpotsStore } from '../stores/spots';
@@ -47,6 +52,8 @@ import InfoPopover from '../components/primitives/InfoPopover.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import Badge from '../components/primitives/Badge.vue';
 import Accordion from '../components/primitives/Accordion.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
+import CollapseTransition from '../components/primitives/CollapseTransition.vue';
 
 // Subkomponenten (Phase 2: UI-Dekomposition & Deduplizierung, #446)
 import TabBar, { type TabBarItem } from '../components/TabBar.vue';
@@ -56,6 +63,7 @@ import SpotFormModal from '../components/SpotFormModal.vue';
 import ExcursionFormModal from '../components/ExcursionFormModal.vue';
 import TrackEditModal from '../components/TrackEditModal.vue';
 import TourSpotAssignDropdown from '../components/TourSpotAssignDropdown.vue';
+import NearbySearchResultsSection from '../components/NearbySearchResultsSection.vue';
 
 // Composables extrahiert im Rahmen von Phase 1 (Logik- & State-Entflechtung, #446)
 import { useExcursionsLayout } from '../composables/useExcursionsLayout';
@@ -69,6 +77,16 @@ import { useTourSerpentine } from '../composables/useTourSerpentine';
 import { useExcursionTracks } from '../composables/useExcursionTracks';
 import { useExcursionSocial } from '../composables/useExcursionSocial';
 import { useAccommodationDistances } from '../composables/useAccommodationDistances';
+import {
+  shouldOpenAccommodationDialog,
+  toSpotInitialPlace,
+  useDrawerNearbySearch,
+  type DrawerNearbyPlace,
+} from '../composables/useDrawerNearbySearch';
+import type { SpotInitialPlace } from '../composables/useSpotForm';
+import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
+import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
+import { DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES } from '../composables/useAnimatedPlaceholder';
 
 const auth = useAuthStore();
 const tripStore = useTripStore();
@@ -121,9 +139,15 @@ const spotScheduledDatesPreview = computed(() =>
   buildSpotScheduledDatesMap(spotsStore.spots, excursionsStore.excursions, scheduleStore.items)
 );
 
-const { spotAccommodationDistances } = useAccommodationDistances({
-  spotScheduledDates: spotScheduledDatesPreview,
-});
+const { spotAccommodationDistances, getDistanceForCoords, fetchRouteForCoords } =
+  useAccommodationDistances({
+    spotScheduledDates: spotScheduledDatesPreview,
+  });
+
+const nearbyVeganFilter = ref<PlaceVeganFilter>('all');
+const nearbyWheelchairFilter = ref<PlaceWheelchairFilter>('all');
+const nearbyMatchedSpotIds = shallowRef<ReadonlySet<number>>(new Set());
+const nearbySearchSectionRef = ref<InstanceType<typeof NearbySearchResultsSection> | null>(null);
 
 const filter = useExcursionsFilter({
   route,
@@ -132,6 +156,9 @@ const filter = useExcursionsFilter({
   highlightedSpotIds,
   highlightedExcursionIds,
   spotAccommodationDistances,
+  veganFilter: nearbyVeganFilter,
+  wheelchairFilter: nearbyWheelchairFilter,
+  nearbyMatchedSpotIds,
 });
 const {
   spotViewMode,
@@ -163,11 +190,13 @@ const hasActiveFilterChips = computed(
   () =>
     categoryFilter.value.length > 0 ||
     statusFilter.value.length > 0 ||
-    tourRoleFilter.value.length > 0
+    tourRoleFilter.value.length > 0 ||
+    (groupMode.value === 'category' &&
+      (nearbySearch.isVeganFilterActive.value || nearbySearch.isWheelchairFilterActive.value))
 );
 
 const SEARCH_PLACEHOLDER_BY_MODE = {
-  category: 'Spots suchen...',
+  category: 'Spots, Orte oder Links suchen…',
   tours: 'Touren suchen...',
   tracks: 'Tracks suchen...',
 } as const;
@@ -206,29 +235,324 @@ const detailBackLabel = computed(() => {
   return 'Alle Touren';
 });
 
-const canShowSearch = computed(
+const canShowSearch = computed(() => {
+  if (groupMode.value === 'tracks' || isDetailOpen.value) {
+    return false;
+  }
+
+  if (groupMode.value === 'category') {
+    return true;
+  }
+
+  return filterCategoryOptions.value.length > 0 || excursionsStore.excursions.length > 0;
+});
+
+const fallbackSearchCenter = computed(() => {
+  const trip = tripStore.currentTrip;
+
+  if (
+    trip?.lat != null &&
+    trip?.lng != null &&
+    Number.isFinite(trip.lat) &&
+    Number.isFinite(trip.lng)
+  ) {
+    return { lat: trip.lat, lng: trip.lng };
+  }
+
+  const firstAccommodation = spotsStore.spots.find(
+    (spot) =>
+      spot.category === 'Unterkunft' &&
+      spot.lat != null &&
+      spot.lng != null &&
+      Number.isFinite(spot.lat) &&
+      Number.isFinite(spot.lng)
+  );
+
+  if (firstAccommodation) {
+    return { lat: firstAccommodation.lat as number, lng: firstAccommodation.lng as number };
+  }
+
+  return null;
+});
+
+const isSpotsTabActive = computed(() => groupMode.value === 'category');
+
+const isSpotsTabSearchEnabled = computed(() => isSpotsTabActive.value && !isDetailOpen.value);
+
+const nearbySearch = useDrawerNearbySearch({
+  query: searchQuery,
+  enabled: isSpotsTabActive,
+  paused: isDetailOpen,
+  tripId,
+  getVisibleBounds: () => tripMapRef.value?.getVisibleSearchBounds() ?? null,
+  fallbackCenter: fallbackSearchCenter,
+  veganFilter: nearbyVeganFilter,
+  wheelchairFilter: nearbyWheelchairFilter,
+  onResultsReady: (places, reason) => {
+    tripMapRef.value?.syncSearchPreviewCamera(places, reason);
+  },
+  onSpotSaved: (placeKey, created) => {
+    startSpotMorphTransfer(placeKey, created);
+  },
+});
+
+watch(
+  () => nearbySearch.matchedSavedSpotIds.value,
+  (ids) => {
+    nearbyMatchedSpotIds.value = ids;
+  },
+  { immediate: true }
+);
+
+watch(
+  () => drawers.mapFocusKey,
+  (key) => {
+    if (key) {
+      nearbySearch.activePlaceKey.value = null;
+    }
+  }
+);
+
+const nearbyPlaceDistances = computed<Map<string, SpotAccommodationDistanceInfo>>(() => {
+  const map = new Map<string, SpotAccommodationDistanceInfo>();
+
+  for (const place of nearbySearch.unsavedResults.value) {
+    const dist = getDistanceForCoords(place.lat, place.lng, place.category);
+
+    if (dist) {
+      map.set(place.key, dist);
+    }
+  }
+
+  return map;
+});
+
+watch(
+  () => nearbySearch.activePlaceKey.value,
+  (key) => {
+    if (!key) {
+      return;
+    }
+
+    const place = nearbySearch.unsavedResults.value.find((item) => item.key === key);
+
+    if (place) {
+      void fetchRouteForCoords(place.lat, place.lng, place.category);
+    }
+  }
+);
+
+const showCombinedSearchSections = computed(
+  () => groupMode.value === 'category' && nearbySearch.isCombinedSearchActive.value
+);
+
+const localSpotsMatchedCount = computed(() =>
+  spotGroups.value.reduce((total, grp) => total + grp.items.length, 0)
+);
+
+const isSearchOrAttributeFilterActive = computed(
   () =>
-    groupMode.value !== 'tracks' &&
-    !isDetailOpen.value &&
-    (filterCategoryOptions.value.length > 0 || excursionsStore.excursions.length > 0)
+    searchQuery.value.trim().length > 0 ||
+    (groupMode.value === 'category' && nearbySearch.isAnyAttributeFilterActive.value)
+);
+
+const isDrawerSearchCollapsed = computed(
+  () =>
+    isSheetOverlayMode.value &&
+    sheetState.value !== 'full' &&
+    !(sheetState.value === 'partial' && isSearchOrAttributeFilterActive.value)
 );
 
 const isCollapsedSearchVisible = computed(
   () => isSheetOverlayMode.value && sheetState.value === 'collapsed' && canShowSearch.value
 );
 
+const searchPlaceholderPhrases = computed(() =>
+  groupMode.value === 'category' && !isDrawerSearchCollapsed.value
+    ? DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES
+    : []
+);
+
 const searchFilterBarRef = ref<InstanceType<typeof SearchFilterBar> | null>(null);
 
 const activeSearchAndFilterCount = computed(() => {
+  const nearbyAttrCount =
+    groupMode.value === 'category'
+      ? (nearbySearch.veganFilter.value !== 'all' ? 1 : 0) +
+        (nearbySearch.wheelchairFilter.value !== 'all' ? 1 : 0)
+      : 0;
   return (
     categoryFilter.value.length +
     statusFilter.value.length +
     tourRoleFilter.value.length +
+    nearbyAttrCount +
     (sortMode.value !== 'date' ? 1 : 0) +
     (groupMode.value === 'category' && spotGroupBy.value !== 'none' ? 1 : 0) +
     (searchQuery.value.trim() ? 1 : 0)
   );
 });
+
+function resetAllFiltersAndSearch() {
+  clearAllFilters();
+  nearbySearch.resetFilters();
+}
+
+function onSearchSubmit() {
+  if (groupMode.value === 'category') {
+    nearbySearch.submitSearch();
+  }
+
+  if (isSheetOverlayMode.value) {
+    searchFilterBarRef.value?.blurInput();
+
+    if (sheetState.value === 'full') {
+      sheetState.value = 'partial';
+    }
+  }
+}
+
+const pendingMorphSnapshots = new Map<
+  string,
+  { snapshot: MorphSourceSnapshot; hadLocalResults: boolean }
+>();
+const morphingLeavingKeys = ref<Set<string>>(new Set());
+const morphingTargetSpotIds = ref<Set<number>>(new Set());
+const activeMorphCount = ref(0);
+const activeMorphCleanups = new Set<() => void>();
+const combinedLocalHeaderRef = ref<HTMLElement | null>(null);
+let isViewUnmounted = false;
+
+function startSpotMorphTransfer(placeKey: string, spot: Spot) {
+  const entry = pendingMorphSnapshots.get(placeKey);
+  pendingMorphSnapshots.delete(placeKey);
+
+  if (!entry) {
+    return;
+  }
+
+  const nextLeaving = new Set(morphingLeavingKeys.value);
+  nextLeaving.add(placeKey);
+  morphingLeavingKeys.value = nextLeaving;
+
+  const nextTargets = new Set(morphingTargetSpotIds.value);
+  nextTargets.add(spot.id);
+  morphingTargetSpotIds.value = nextTargets;
+
+  activeMorphCount.value += 1;
+
+  let morphEnded = false;
+  let cancelFlight: (() => void) | null = null;
+
+  const revealTarget = () => {
+    const afterTargets = new Set(morphingTargetSpotIds.value);
+
+    if (afterTargets.delete(spot.id)) {
+      morphingTargetSpotIds.value = afterTargets;
+    }
+  };
+
+  const finishMorph = () => {
+    if (morphEnded) {
+      return;
+    }
+
+    morphEnded = true;
+
+    if (cancelFlight) {
+      activeMorphCleanups.delete(cancelFlight);
+      cancelFlight = null;
+    }
+
+    revealTarget();
+
+    const afterLeaving = new Set(morphingLeavingKeys.value);
+    afterLeaving.delete(placeKey);
+    morphingLeavingKeys.value = afterLeaving;
+
+    activeMorphCount.value = Math.max(0, activeMorphCount.value - 1);
+  };
+
+  void nextTick().then(() => {
+    if (isViewUnmounted) {
+      finishMorph();
+      return;
+    }
+
+    const targetEl = getSpotElement(spot.id, null);
+
+    if (!targetEl) {
+      finishMorph();
+      return;
+    }
+
+    let headerDelta = 0;
+
+    if (!entry.hadLocalResults && combinedLocalHeaderRef.value) {
+      const headerEl = combinedLocalHeaderRef.value;
+      headerDelta = Math.max(0, headerEl.scrollHeight - headerEl.getBoundingClientRect().height);
+    }
+
+    cancelFlight = runSpotMorphFlight({
+      source: entry.snapshot,
+      targetEl,
+      clipContainerEl: spotsColBodyEl.value,
+      targetTopOffsetPx: headerDelta,
+      onRevealTarget: revealTarget,
+      onComplete: finishMorph,
+    });
+
+    if (!morphEnded && cancelFlight) {
+      activeMorphCleanups.add(cancelFlight);
+    }
+  });
+}
+
+function onSelectNearbyPlace(place: DrawerNearbyPlace) {
+  drawers.mapFocusKey = null;
+  nearbySearch.activePlaceKey.value = place.key;
+  tripMapRef.value?.focusPreviewPlace(place.key);
+
+  if (isSheetOverlayMode.value && sheetState.value === 'full') {
+    sheetState.value = 'partial';
+  }
+}
+
+function onSelectPreviewPlaceFromMap(placeKey: string) {
+  drawers.mapFocusKey = null;
+  nearbySearch.activePlaceKey.value = placeKey;
+
+  if (isSheetOverlayMode.value && sheetState.value === 'collapsed') {
+    sheetState.value = 'partial';
+  }
+}
+
+function onClearPreviewPlaceFromMap() {
+  nearbySearch.activePlaceKey.value = null;
+}
+
+async function onQuickSaveNearbyPlace(place: DrawerNearbyPlace) {
+  if (shouldOpenAccommodationDialog(place)) {
+    openSpotFormFromNearbyPlace(place);
+    return;
+  }
+
+  const snapshot = captureMorphSourceSnapshot(
+    nearbySearchSectionRef.value?.getRowElement(place.key) ?? null
+  );
+
+  if (snapshot) {
+    pendingMorphSnapshots.set(place.key, {
+      snapshot,
+      hadLocalResults: localSpotsMatchedCount.value > 0,
+    });
+  }
+
+  const created = await nearbySearch.quickSavePlace(place);
+
+  if (!created) {
+    pendingMorphSnapshots.delete(place.key);
+  }
+}
 
 const SHEET_EXPAND_FOCUS_DELAY_MS = 320;
 let expandSearchTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -590,16 +914,48 @@ const showSpotModal = ref(false);
 const editingSpot = ref<Spot | null>(null);
 const defaultSpotCategory = ref<string | undefined>(undefined);
 const defaultSpotTourTitle = ref<string | undefined>(undefined);
+const initialSpotPlace = ref<SpotInitialPlace | null>(null);
 const pendingTourIdForNewSpot = ref<number | null>(null);
 const pendingAddSpotToExcursionForm = ref(false);
+const pendingNearbyPlaceKey = ref<string | null>(null);
 
 function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
   editingSpot.value = null;
+  initialSpotPlace.value = null;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotCategory.value =
     initialCategory ?? (isAccommodationFilterActive.value ? 'Unterkunft' : undefined);
   defaultSpotTourTitle.value = initialTourTitle;
   pendingTourIdForNewSpot.value = null;
   pendingAddSpotToExcursionForm.value = false;
+  showSpotModal.value = true;
+}
+
+function openSpotFormFromNearbyPlace(place: DrawerNearbyPlace) {
+  editingSpot.value = null;
+  const resolvedPhoto = nearbySearch.resolvePreviewPhotoUrl(place);
+  initialSpotPlace.value = toSpotInitialPlace({
+    ...place,
+    imageUrl: resolvedPhoto ?? place.imageUrl,
+  });
+  defaultSpotCategory.value =
+    place.category || (place.source === 'booking_link' ? 'Unterkunft' : undefined);
+  defaultSpotTourTitle.value = undefined;
+  pendingTourIdForNewSpot.value = null;
+  pendingAddSpotToExcursionForm.value = false;
+  pendingNearbyPlaceKey.value = place.key;
+
+  const snapshot = captureMorphSourceSnapshot(
+    nearbySearchSectionRef.value?.getRowElement(place.key) ?? null
+  );
+
+  if (snapshot) {
+    pendingMorphSnapshots.set(place.key, {
+      snapshot,
+      hadLocalResults: localSpotsMatchedCount.value > 0,
+    });
+  }
+
   showSpotModal.value = true;
 }
 
@@ -611,6 +967,8 @@ function startEditSpot(spot: Spot | number) {
     editingSpot.value = spot;
   }
 
+  initialSpotPlace.value = null;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotTourTitle.value = undefined;
   pendingTourIdForNewSpot.value = null;
   pendingAddSpotToExcursionForm.value = false;
@@ -624,9 +982,15 @@ watch(showSpotModal, (isOpen) => {
     return;
   }
 
+  if (pendingNearbyPlaceKey.value) {
+    pendingMorphSnapshots.delete(pendingNearbyPlaceKey.value);
+  }
+
   pendingAddSpotToExcursionForm.value = false;
   pendingTourIdForNewSpot.value = null;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotTourTitle.value = undefined;
+  initialSpotPlace.value = null;
 });
 
 async function onAddExistingSpotToTour(excursion: Excursion, spotId: number) {
@@ -663,6 +1027,7 @@ async function onAddExistingSpotToTour(excursion: Excursion, spotId: number) {
 function onCreateSpotForTourCard(excursion: Excursion) {
   pendingTourIdForNewSpot.value = excursion.id;
   pendingAddSpotToExcursionForm.value = false;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotTourTitle.value = excursion.title;
   editingSpot.value = null;
   defaultSpotCategory.value = undefined;
@@ -672,6 +1037,7 @@ function onCreateSpotForTourCard(excursion: Excursion) {
 function onCreateSpotFromExcursionModal() {
   pendingAddSpotToExcursionForm.value = true;
   pendingTourIdForNewSpot.value = null;
+  pendingNearbyPlaceKey.value = null;
   defaultSpotTourTitle.value = undefined;
   editingSpot.value = null;
   defaultSpotCategory.value = undefined;
@@ -681,6 +1047,13 @@ function onCreateSpotFromExcursionModal() {
 async function onSpotCreated(spot: Spot) {
   const isFromExcursionForm = pendingAddSpotToExcursionForm.value;
   const tourId = pendingTourIdForNewSpot.value;
+  const nearbyKey = pendingNearbyPlaceKey.value;
+
+  if (nearbyKey) {
+    pendingNearbyPlaceKey.value = null;
+    nearbySearch.registerSavedSpot(nearbyKey, spot.id);
+    startSpotMorphTransfer(nearbyKey, spot);
+  }
 
   if (isFromExcursionForm) {
     excursionFormModalRef.value?.addSpotIdToActiveForm(spot.id);
@@ -1681,9 +2054,17 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  isViewUnmounted = true;
   window.removeEventListener('keydown', onDetailKeydown);
   clearExpandSearchTimeout();
   clearTourLineTimeouts();
+
+  for (const cleanup of Array.from(activeMorphCleanups)) {
+    cleanup();
+  }
+
+  activeMorphCleanups.clear();
+  pendingMorphSnapshots.clear();
 
   drawers.mapFocusKey = null;
   drawers.mapFocusExcursionId = null;
@@ -1851,7 +2232,12 @@ onUnmounted(() => {
           </div>
           <div class="sheet-handle-actions">
             <IconButton
-              v-if="sheetState !== 'collapsed' && sheetState !== 'full' && canShowSearch"
+              v-if="
+                sheetState !== 'collapsed' &&
+                sheetState !== 'full' &&
+                canShowSearch &&
+                isDrawerSearchCollapsed
+              "
               variant="ghost"
               size="md"
               :active="activeSearchAndFilterCount > 0"
@@ -2064,8 +2450,8 @@ onUnmounted(() => {
           <div
             v-if="canShowSearch"
             class="drawer-search-accordion"
-            :class="{ 'is-collapsed': isSheetOverlayMode && sheetState !== 'full' }"
-            :inert="isSheetOverlayMode && sheetState !== 'full'"
+            :class="{ 'is-collapsed': isDrawerSearchCollapsed }"
+            :inert="isDrawerSearchCollapsed"
           >
             <div class="drawer-search-accordion-inner">
               <div class="filter-bar">
@@ -2079,8 +2465,15 @@ onUnmounted(() => {
                   v-model:status-filter="statusFilter"
                   v-model:tour-role-filter="tourRoleFilter"
                   :show-spot-display-options="groupMode === 'category'"
+                  :show-place-attribute-filters="groupMode === 'category'"
+                  :vegan-filter="nearbyVeganFilter"
+                  :wheelchair-filter="nearbyWheelchairFilter"
                   :category-options="filterCategoryOptions"
                   :search-placeholder="searchPlaceholder"
+                  :placeholder-phrases="searchPlaceholderPhrases"
+                  @update:vegan-filter="nearbySearch.setVeganFilter"
+                  @update:wheelchair-filter="nearbySearch.setWheelchairFilter"
+                  @submit-search="onSearchSubmit"
                 />
 
                 <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
@@ -2133,6 +2526,36 @@ onUnmounted(() => {
                       <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
                       {{ tourRoleLabel(role) }}
                     </Badge>
+                    <Badge
+                      v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
+                      key="attr-vegan"
+                      variant="success"
+                      size="sm"
+                      closable
+                      close-title="Vegan-Filter entfernen"
+                      close-aria-label="Vegan-Filter entfernen"
+                      class="filter-chip"
+                      @close="nearbySearch.setVeganFilter('all')"
+                    >
+                      <AppIcon :icon="ACTION_ICONS.vegan" :size="13" group="actions" />
+                      {{ nearbyVeganFilter === 'only' ? 'Rein vegan' : 'Vegane Optionen' }}
+                    </Badge>
+                    <Badge
+                      v-if="groupMode === 'category' && nearbySearch.isWheelchairFilterActive.value"
+                      key="attr-wheelchair"
+                      variant="primary"
+                      size="sm"
+                      closable
+                      close-title="Barrierefreiheit-Filter entfernen"
+                      close-aria-label="Barrierefreiheit-Filter entfernen"
+                      class="filter-chip"
+                      @close="nearbySearch.setWheelchairFilter('all')"
+                    >
+                      <AppIcon :icon="ACTION_ICONS.wheelchair" :size="13" group="actions" />
+                      {{
+                        nearbyWheelchairFilter === 'yes' ? 'Barrierefrei' : 'Teilweise barrierefrei'
+                      }}
+                    </Badge>
                   </TransitionGroup>
                 </Accordion>
               </div>
@@ -2145,6 +2568,7 @@ onUnmounted(() => {
             v-model:spot="editingSpot"
             :default-category="defaultSpotCategory"
             :default-tour-title="defaultSpotTourTitle"
+            :initial-place="initialSpotPlace"
             :trip-id="tripId"
             :users="users"
             :spot-scheduled-dates="spotScheduledDates"
@@ -2296,7 +2720,29 @@ onUnmounted(() => {
                 </TourDetailView>
               </div>
 
-              <div v-else key="list-view" class="tour-list-screen">
+              <div
+                v-else
+                key="list-view"
+                class="tour-list-screen"
+                :class="{ 'is-morph-transfer-active': activeMorphCount > 0 }"
+              >
+                <CollapseTransition>
+                  <div
+                    v-if="showCombinedSearchSections && localSpotsMatchedCount > 0"
+                    ref="combinedLocalHeaderRef"
+                    class="combined-local-header-wrap"
+                    data-testid="combined-local-section-header"
+                  >
+                    <div class="combined-local-header">
+                      <h3 class="combined-section-title">
+                        <span>In deiner Reise</span>
+                        <Badge variant="default" size="sm">
+                          {{ localSpotsMatchedCount }}
+                        </Badge>
+                      </h3>
+                    </div>
+                  </div>
+                </CollapseTransition>
                 <!-- Klassische Tab-Navigation bei aktiver Spot-Gruppierung -->
                 <div
                   v-if="groupMode === 'category' && spotGroupBy !== 'none' && spotGroups.length > 1"
@@ -2311,14 +2757,7 @@ onUnmounted(() => {
                     @select="selectCategoryTab"
                   />
                 </div>
-                <TransitionGroup
-                  tag="div"
-                  name="list"
-                  class="tour-groups-list"
-                  @before-leave="pinLeavingElementRect"
-                  @after-leave="clearLeavingElementRect"
-                  @leave-cancelled="clearLeavingElementRect"
-                >
+                <AnimatedList tag="div" class="tour-groups-list">
                   <section
                     class="group category-group"
                     :class="{
@@ -2358,19 +2797,18 @@ onUnmounted(() => {
                         {{ grp.category }}
                       </h3>
                       <!-- Nicht-Touren (Kategorie-Modus): Standard-Grid oder kompakte Liste (#928) -->
-                      <TransitionGroup
+                      <AnimatedList
                         tag="div"
-                        name="list"
                         class="grid cards"
                         :class="{ 'is-list-mode': spotViewMode === 'list' }"
-                        @before-leave="pinLeavingElementRect"
-                        @after-leave="clearLeavingElementRect"
-                        @leave-cancelled="clearLeavingElementRect"
                       >
                         <template v-for="(item, index) in grp.items" :key="`spot-${item.spot.id}`">
                           <SpotCard
                             :ref="(el) => setSpotRef(item.spot.id, el, null)"
                             class="staggered-spot"
+                            :class="{
+                              'is-morph-target-hidden': morphingTargetSpotIds.has(item.spot.id),
+                            }"
                             :style="[
                               { '--stagger-idx': index, '--stagger-total': grp.items.length },
                             ]"
@@ -2390,12 +2828,15 @@ onUnmounted(() => {
                             @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
                           />
                         </template>
-                      </TransitionGroup>
+                      </AnimatedList>
                     </template>
                   </section>
-                </TransitionGroup>
+                </AnimatedList>
                 <Transition name="fade">
-                  <div v-if="!spotGroups.length" class="empty-state-wrap">
+                  <div
+                    v-if="!spotGroups.length && !showCombinedSearchSections"
+                    class="empty-state-wrap"
+                  >
                     <EmptyState
                       v-if="
                         isAccommodationFilterActive && !searchQuery.trim() && !statusFilter.length
@@ -2458,13 +2899,39 @@ onUnmounted(() => {
                       variant="secondary"
                       size="sm"
                       class="clear-filters-btn"
-                      @click="clearAllFilters"
+                      @click="resetAllFiltersAndSearch"
                     >
                       <AppIcon :icon="ACTION_ICONS.close" :size="13" group="actions" />
                       <span>Filter zurücksetzen</span>
                     </Button>
                   </div>
                 </Transition>
+
+                <NearbySearchResultsSection
+                  v-if="showCombinedSearchSections"
+                  ref="nearbySearchSectionRef"
+                  :results="nearbySearch.unsavedResults.value"
+                  :has-local-results="localSpotsMatchedCount > 0"
+                  :is-searching="nearbySearch.isSearching.value"
+                  :is-loading-more="nearbySearch.isLoadingMore.value"
+                  :has-more="nearbySearch.hasMore.value"
+                  :has-searched="nearbySearch.hasSearched.value"
+                  :is-offline="nearbySearch.isOfflineError.value"
+                  :search-error="nearbySearch.searchError.value"
+                  :active-place-key="nearbySearch.activePlaceKey.value"
+                  :saving-place-keys="nearbySearch.savingKeys.value"
+                  :morphing-leaving-keys="morphingLeavingKeys"
+                  :preview-photos="nearbySearch.previewPhotoByKey.value"
+                  :loading-photo-keys="nearbySearch.loadingPhotoKeys.value"
+                  :place-distances="nearbyPlaceDistances"
+                  :query="searchQuery"
+                  @select="onSelectNearbyPlace"
+                  @quick-save="onQuickSaveNearbyPlace"
+                  @customize="openSpotFormFromNearbyPlace"
+                  @load-more="nearbySearch.loadMore"
+                  @retry="nearbySearch.retrySearch"
+                  @report-error="nearbySearch.reportSearchError"
+                />
               </div>
             </Transition>
           </template>
@@ -2519,9 +2986,17 @@ onUnmounted(() => {
           :covered-bottom-px="mapCoveredBottomPx"
           :sheet-overlay-mode="isSheetOverlayMode"
           :covered-left-px="mapCoveredLeftPx"
+          :search-preview-places="isSpotsTabSearchEnabled ? nearbySearch.unsavedResults.value : []"
+          :active-preview-place-key="nearbySearch.activePlaceKey.value"
+          :show-search-in-area-button="nearbySearch.showSearchInAreaButton.value"
+          :is-searching-area="nearbySearch.isSearching.value"
           @focus-spot="onFocusSpotFromMap"
           @focus-excursion="onFocusExcursionFromMap"
           @edit-excursion="startEditExcursion"
+          @select-preview-place="onSelectPreviewPlaceFromMap"
+          @clear-preview-place="onClearPreviewPlaceFromMap"
+          @search-in-area="nearbySearch.searchInCurrentArea"
+          @viewport-change="nearbySearch.onMapViewportChange"
         />
       </div>
     </div>
@@ -3658,5 +4133,36 @@ onUnmounted(() => {
 .tour-group-card {
   scroll-margin-top: calc(var(--space-2) + var(--category-nav-clearance));
   margin-bottom: 0;
+}
+
+.combined-local-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.combined-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.tour-list-screen.is-morph-transfer-active {
+  --duration-list: 0.56s;
+  --transition-list:
+    opacity 0.3s var(--ease-standard), transform 0.56s cubic-bezier(0.32, 0.72, 0, 1);
+  --transition-list-height: height 0.56s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:deep(.staggered-spot.is-morph-target-hidden) {
+  opacity: 0 !important;
+  transform: none !important;
+  transition: none !important;
+  pointer-events: none;
 }
 </style>

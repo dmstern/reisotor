@@ -37,6 +37,7 @@ export interface SpotFormData {
   contact?: string;
   amount?: number;
   paid_by_user_id?: number | null;
+  link?: string | null;
   dates?: { date: string; done?: boolean | number }[];
   diary_ids?: number[];
   done?: boolean;

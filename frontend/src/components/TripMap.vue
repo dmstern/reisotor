@@ -19,6 +19,9 @@ import { useMapPhotos } from '../composables/useMapPhotos';
 import { useMapPoints, type MapPoint } from '../composables/useMapPoints';
 import { useMapLiveLocation } from '../composables/useMapLiveLocation';
 import { useLeafletTripMap } from '../composables/useLeafletTripMap';
+import type { DrawerNearbyPlace, DrawerSearchBounds } from '../composables/useDrawerNearbySearch';
+import { ACTION_ICONS } from '../utils/actionIcons';
+import Button from './primitives/Button.vue';
 import EmptyState from './primitives/EmptyState.vue';
 import TripMapTools from './TripMapTools.vue';
 import TripMapFocusBanner from './TripMapFocusBanner.vue';
@@ -34,12 +37,20 @@ const props = defineProps<{
   coveredBottomPx?: number;
   coveredLeftPx?: number;
   sheetOverlayMode?: boolean;
+  searchPreviewPlaces?: DrawerNearbyPlace[];
+  activePreviewPlaceKey?: string | null;
+  showSearchInAreaButton?: boolean;
+  isSearchingArea?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'focus-spot', spotId: number): void;
   (e: 'focus-excursion', excursionId: number): void;
   (e: 'edit-excursion', excursion: Excursion): void;
+  (e: 'select-preview-place', placeKey: string): void;
+  (e: 'clear-preview-place'): void;
+  (e: 'search-in-area'): void;
+  (e: 'viewport-change', bounds: DrawerSearchBounds): void;
 }>();
 
 const router = useRouter();
@@ -230,6 +241,7 @@ const {
 const leafletTripMap = useLeafletTripMap({
   coveredBottomPx: toRef(props, 'coveredBottomPx'),
   coveredLeftPx: toRef(props, 'coveredLeftPx'),
+  calendarOffsetPx: calendarOffset,
   tourRoleFilter: toRef(props, 'tourRoleFilter'),
   travelItems,
   points,
@@ -252,13 +264,32 @@ const leafletTripMap = useLeafletTripMap({
   currentBearing: liveLocation.currentBearing,
   users,
   trackPlaybackProgress,
+  searchPreviewPlaces: toRef(props, 'searchPreviewPlaces'),
+  activePreviewPlaceKey: toRef(props, 'activePreviewPlaceKey'),
   onPointClick: handlePointClick,
   onSelectExcursionTrack: selectExcursionTrack,
+  onSelectPreviewPlace: (placeKey) => emit('select-preview-place', placeKey),
+  onClearPreviewPlace: () => emit('clear-preview-place'),
+  onViewportChange: (bounds) => emit('viewport-change', bounds),
 });
 
-const { fitAll, fitVacation, fitHome, fitAccommodations, focusCategory } = leafletTripMap;
+const {
+  fitAll,
+  fitVacation,
+  fitHome,
+  fitAccommodations,
+  focusCategory,
+  getVisibleSearchBounds,
+  focusPreviewPlace,
+  syncSearchPreviewCamera,
+} = leafletTripMap;
 
-defineExpose({ focusCategory });
+defineExpose({
+  focusCategory,
+  getVisibleSearchBounds,
+  focusPreviewPlace,
+  syncSearchPreviewCamera,
+});
 
 function handlePointClick(point: MapPoint) {
   if (point.origin === 'location') {
@@ -573,6 +604,12 @@ watch(
 );
 
 watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
+
+watch(
+  () => [props.searchPreviewPlaces, props.activePreviewPlaceKey],
+  () => leafletTripMap.renderSearchPreviewMarkers(),
+  { deep: true }
+);
 </script>
 
 <template>
@@ -612,6 +649,22 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
         @set-orientation-mode="setMapOrientationMode"
       />
       <TripMapStatusPills />
+      <Transition name="search-area-fade">
+        <div v-if="showSearchInAreaButton" class="search-in-area-anchor">
+          <Button
+            variant="floating"
+            shape="pill"
+            size="sm"
+            :icon="ACTION_ICONS.search"
+            :loading="isSearchingArea"
+            class="search-in-area-btn"
+            data-testid="search-in-area-btn"
+            @click="emit('search-in-area')"
+          >
+            <span>In diesem Bereich suchen</span>
+          </Button>
+        </div>
+      </Transition>
       <TripMapFocusBanner
         :focused-excursion="focusedExcursion"
         :focused-date="drawers.mapFocusDate"
@@ -699,7 +752,7 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
       :editable="false"
     />
 
-    <EmptyState v-if="!points.length">
+    <EmptyState v-if="!points.length && !searchPreviewPlaces?.length">
       Noch keine Orte mit Koordinaten hinterlegt. Füge bei Unterkunft, Reise-Einträgen oder Spots
       einen Maps-Link (Google/Apple) hinzu, damit sie hier erscheinen.
     </EmptyState>
@@ -965,6 +1018,54 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
     bottom: calc(var(--navbar-bottom-offset, 0px) + var(--space-4));
   }
 }
+
+.search-in-area-anchor {
+  position: absolute;
+  top: var(--fit-btn-top-inset, var(--space-3));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1005;
+}
+
+@container trip-map (min-width: 720px) {
+  .search-in-area-anchor {
+    left: calc(50% + var(--spots-col-right-px, 0px) / 2);
+  }
+}
+
+.karte.sheet-overlay-mode .search-in-area-anchor {
+  left: calc(50% + var(--calendar-offset, 0px) / 2);
+}
+
+.search-in-area-btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.search-area-fade-enter-active,
+.search-area-fade-leave-active {
+  transition:
+    opacity var(--duration-fast, 0.18s) ease,
+    transform var(--duration-fast, 0.18s) ease;
+}
+
+.search-area-fade-enter-from,
+.search-area-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-area-fade-enter-active,
+  .search-area-fade-leave-active {
+    transition: opacity var(--duration-fast, 0.18s) ease;
+  }
+
+  .search-area-fade-enter-from,
+  .search-area-fade-leave-to {
+    transform: translateX(-50%);
+  }
+}
 </style>
 
 <!-- Bewusst NICHT scoped: pulsingEmojiPin() (utils/mapRoute.ts) fügt sein Markup per innerHTML in
@@ -974,6 +1075,14 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
 <style>
 .map-pulse-ring {
   animation: map-pulse-ring 2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-pulse-ring {
+    animation: none;
+    opacity: 0.32;
+    transform: scale(1.18);
+  }
 }
 
 @keyframes map-pulse-ring {
@@ -1048,5 +1157,25 @@ watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
   backdrop-filter: blur(4px);
   pointer-events: none;
   z-index: 10;
+}
+
+.search-preview-marker {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+.search-preview-marker--active .candidate-map-pin {
+  --candidate-pin-scale: 1.18;
+  --candidate-pin-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.leaflet-tooltip.map-marker-tooltip--active-preview {
+  font-weight: 700;
+  border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-border));
+  box-shadow: var(--shadow-md);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

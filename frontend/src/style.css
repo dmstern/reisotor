@@ -1328,6 +1328,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Leaflet setzt standardmäßig "Helvetica Neue"/Arial auf .leaflet-container.
+   Höhere Spezifität via body sorgt unabhängig von der CSS-Chunk-Ladereihenfolge für Fira Sans. */
+body .leaflet-container,
+body .leaflet-popup-content,
+body .leaflet-tooltip {
+  font-family: var(--font-sans);
+}
+
 body.resizing-col,
 body.resizing-col * {
   user-select: none !important;

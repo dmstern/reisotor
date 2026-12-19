@@ -415,6 +415,24 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     return rows.map((row) => serializeSpot(row, datesMap.get(Number(row.id)) ?? []));
   });
 
+  const DEFAULT_PREVIEW_PHOTO_LIMIT = 10;
+  const MIN_PREVIEW_PHOTO_LIMIT = 1;
+  const MAX_PREVIEW_PHOTO_LIMIT = 10;
+
+  function parsePreviewPhotoLimit(rawLimit?: string): number {
+    if (rawLimit == null) {
+      return DEFAULT_PREVIEW_PHOTO_LIMIT;
+    }
+
+    const parsed = Number.parseInt(rawLimit, 10);
+
+    if (!Number.isFinite(parsed)) {
+      return DEFAULT_PREVIEW_PHOTO_LIMIT;
+    }
+
+    return Math.min(Math.max(parsed, MIN_PREVIEW_PHOTO_LIMIT), MAX_PREVIEW_PHOTO_LIMIT);
+  }
+
   // SECURITY AUDIT (Sentinel): Live-Vorschau (Titel/Foto) für ExcursionsView.vue's Spot-Anlegen-Formular,
   // sobald ein Maps-Link eingetippt wurde. Dieser Endpunkt erfordert zwar Authentifizierung (via requireAuth in app.ts),
   // hat aber bewusst keinen trip_id-Bezug, da er lediglich ein öffentliches Vorschau-Snippet aus einem Link auflöst
@@ -428,9 +446,11 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       city?: string;
       category?: string;
       variant?: string;
+      limit?: string;
     };
   }>('/spots/preview', async (req) => {
-    const { maps_link, name, lat, lng, city, category, variant } = req.query;
+    const { maps_link, name, lat, lng, city, category, variant, limit } = req.query;
+    const photoLimit = parsePreviewPhotoLimit(limit);
 
     const parsedLat = lat != null ? parseFloat(lat) : undefined;
     const parsedLng = lng != null ? parseFloat(lng) : undefined;
@@ -597,7 +617,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
           category: previewCategory || undefined,
           isBanner,
         },
-        10
+        photoLimit
       );
 
       for (const photo of photos) {
