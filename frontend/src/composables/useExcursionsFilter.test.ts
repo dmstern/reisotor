@@ -125,54 +125,6 @@ describe('useExcursionsFilter', () => {
     expect(filter.filteredSpotItems.value[0].spot.title).toBe('Berggipfel');
   });
 
-  it('formuliert die grammatikalisch passende Bezeichnung der aktiven Filterquelle', () => {
-    const filter = useExcursionsFilter({
-      route: mockRoute,
-      router: mockRouter,
-    });
-
-    filter.searchQuery.value = 'Café';
-    expect(filter.tourFilterReason()).toBe('den Suchfilter');
-
-    filter.clearAllFilters();
-    filter.categoryFilter.value = ['Essen'];
-    expect(filter.tourFilterReason()).toBe('den Kategorie-/Status-Filter');
-
-    filter.searchQuery.value = 'Café';
-    expect(filter.tourFilterReason()).toBe('aktive Filter');
-  });
-
-  it('ermittelt getTourTotalSpotsCount und Filter-Status für Touren', () => {
-    const spotsStore = useSpotsStore();
-    spotsStore.spots = [
-      createMockSpot({ id: 1, trip_id: 1, title: 'Spot A', category: 'Kultur' }),
-      createMockSpot({ id: 2, trip_id: 1, title: 'Spot B', category: 'Kultur' }),
-    ];
-
-    const filter = useExcursionsFilter({
-      route: mockRoute,
-      router: mockRouter,
-    });
-
-    const excursion = createMockExcursion({
-      id: 100,
-      trip_id: 1,
-      title: 'Stadtrundgang',
-      spot_ids: [1, 2],
-    });
-
-    expect(filter.getTourTotalSpotsCount(excursion)).toBe(2);
-
-    // Keine aktiven Filter -> nicht gefiltert
-    expect(filter.isTourPartiallyFiltered(excursion, 1)).toBe(false);
-
-    filter.categoryFilter.value = ['Natur'];
-    // 0 von 2 Spots sichtbar mit aktivem Filter -> AllSpotsFiltered
-    expect(filter.isTourAllSpotsFiltered(excursion, 0)).toBe(true);
-    // 1 von 2 Spots sichtbar mit aktivem Filter -> PartiallyFiltered
-    expect(filter.isTourPartiallyFiltered(excursion, 1)).toBe(true);
-  });
-
   it('übernimmt group=spots und group=category aus der Route-Query und schaltet auf die Spotansicht (category)', () => {
     const route = {
       path: '/trip/1/excursions',
@@ -796,5 +748,150 @@ describe('useExcursionsFilter', () => {
     wheelchairFilter.value = 'all';
     filter.searchQuery.value = 'time out markte';
     expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([2]);
+  });
+
+  it('filtert im Touren-Modus direkt nach Tour-Status, Tour-Typ und Suche ohne einzelne Spots auszublenden', () => {
+    const spotsStore = useSpotsStore();
+    const excursionsStore = useExcursionsStore();
+
+    spotsStore.spots = [
+      createMockSpot({
+        id: 1,
+        trip_id: 1,
+        title: 'Dom',
+        category: 'Kultur',
+        vegan: null,
+        wheelchair: null,
+      }),
+      createMockSpot({
+        id: 2,
+        trip_id: 1,
+        title: 'Bistro',
+        category: 'Restaurant',
+        vegan: 'only',
+        wheelchair: 'yes',
+      }),
+      createMockSpot({
+        id: 3,
+        trip_id: 1,
+        title: 'Bahnhof',
+        category: 'Transport',
+        vegan: null,
+        wheelchair: null,
+      }),
+    ];
+
+    excursionsStore.excursions = [
+      createMockExcursion({
+        id: 10,
+        trip_id: 1,
+        title: 'Altstadt-Runde',
+        note: 'Gemütlicher Spaziergang',
+        date: '2026-07-01',
+        done: 0,
+        role: null,
+        spot_ids: [1, 2],
+      }),
+      createMockExcursion({
+        id: 11,
+        trip_id: 1,
+        title: 'Spontane Idee',
+        note: null,
+        date: null,
+        done: 0,
+        role: null,
+        spot_ids: [2],
+      }),
+      createMockExcursion({
+        id: 12,
+        trip_id: 1,
+        title: 'Anreise per Zug',
+        note: 'ICE',
+        date: '2026-06-30',
+        done: 1,
+        role: 'arrival',
+        spot_ids: [3],
+      }),
+    ];
+
+    const veganFilter = ref<'all' | 'yes' | 'only'>('only');
+    const wheelchairFilter = ref<'all' | 'yes' | 'limited'>('yes');
+
+    const filter = useExcursionsFilter({
+      route: mockRoute,
+      router: mockRouter,
+      veganFilter,
+      wheelchairFilter,
+    });
+
+    filter.groupMode.value = 'tours';
+    // Spot-only Filter (Kategorie, Vegan, Barrierefreiheit) dürfen Touren und hasActiveFilters nicht beeinflussen
+    filter.categoryFilter.value = ['Natur'];
+    expect(filter.hasActiveFilters.value).toBe(false);
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual([
+      'Anreise per Zug',
+      'Altstadt-Runde',
+      'Spontane Idee',
+    ]);
+    expect(filter.spotGroups.value[1].items.map((item) => item.spot.id)).toEqual([1, 2]);
+
+    // Status-Filter auf Touren
+    filter.statusFilter.value = ['planned'];
+    expect(filter.hasActiveFilters.value).toBe(true);
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual(['Altstadt-Runde']);
+
+    filter.statusFilter.value = ['unplanned'];
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual(['Spontane Idee']);
+
+    filter.statusFilter.value = ['done'];
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual(['Anreise per Zug']);
+
+    // Tour-Typ-Filter
+    filter.statusFilter.value = [];
+    filter.tourRoleFilter.value = ['arrival'];
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual(['Anreise per Zug']);
+
+    // Suche nach Stations-Spot findet Tour und behält ALLE Stationen der Tour bei
+    filter.tourRoleFilter.value = [];
+    filter.searchQuery.value = 'Dom';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual(['Altstadt-Runde']);
+    expect(filter.spotGroups.value[0].items.map((item) => item.spot.id)).toEqual([1, 2]);
+
+    // Suche nach Tour-Notiz
+    filter.searchQuery.value = 'Spaziergang';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual(['Altstadt-Runde']);
+
+    // Spot-only Sortiermodi ('distance', 'likes') fallen im Touren-Modus auf 'date' zurück
+    filter.searchQuery.value = '';
+    filter.sortMode.value = 'distance';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual([
+      'Anreise per Zug',
+      'Altstadt-Runde',
+      'Spontane Idee',
+    ]);
+
+    filter.sortMode.value = 'likes';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual([
+      'Anreise per Zug',
+      'Altstadt-Runde',
+      'Spontane Idee',
+    ]);
+
+    filter.sortMode.value = 'alpha';
+    expect(filter.spotGroups.value.map((grp) => grp.category)).toEqual([
+      'Altstadt-Runde',
+      'Anreise per Zug',
+      'Spontane Idee',
+    ]);
+
+    // clearAllFilters im Touren-Modus setzt Touren-Filter zurück, behält aber categoryFilter bei
+    filter.searchQuery.value = 'Altstadt';
+    filter.statusFilter.value = ['planned'];
+    filter.tourRoleFilter.value = ['excursion'];
+    filter.clearAllFilters();
+    expect(filter.searchQuery.value).toBe('');
+    expect(filter.statusFilter.value).toEqual([]);
+    expect(filter.tourRoleFilter.value).toEqual([]);
+    expect(filter.categoryFilter.value).toEqual(['Natur']);
   });
 });

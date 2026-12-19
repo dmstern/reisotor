@@ -24,6 +24,13 @@ export type FilterSectionKey =
 
 const IME_PROCESS_KEY_CODE = 229;
 
+const ALL_SORT_OPTIONS: readonly { value: SpotSortMode; label: string }[] = [
+  { value: 'date', label: 'Nach Datum' },
+  { value: 'alpha', label: 'Alphabetisch' },
+  { value: 'likes', label: 'Nach Likes' },
+  { value: 'distance', label: 'Nach Entfernung' },
+];
+
 const SORT_SHORT_LABELS: Record<SpotSortMode, string> = {
   date: 'Datum',
   alpha: 'A–Z',
@@ -60,10 +67,12 @@ const props = withDefaults(
     searchPlaceholder?: string;
     placeholderPhrases?: string[];
     sortMode?: SpotSortMode;
+    sortOptions?: readonly SpotSortMode[];
     spotViewMode?: SpotViewMode;
     spotGroupBy?: SpotGroupBy;
     showSpotDisplayOptions?: boolean;
     showPlaceAttributeFilters?: boolean;
+    showCategoryFilter?: boolean;
     veganFilter?: PlaceVeganFilter;
     wheelchairFilter?: PlaceWheelchairFilter;
     categoryFilter?: string[];
@@ -76,10 +85,12 @@ const props = withDefaults(
     searchPlaceholder: 'Spots oder Touren suchen...',
     placeholderPhrases: () => [],
     sortMode: 'date',
+    sortOptions: () => ['date', 'alpha', 'likes', 'distance'],
     spotViewMode: 'list',
     spotGroupBy: 'none',
     showSpotDisplayOptions: false,
     showPlaceAttributeFilters: false,
+    showCategoryFilter: true,
     veganFilter: 'all',
     wheelchairFilter: 'all',
     categoryFilter: () => [],
@@ -158,7 +169,7 @@ const isWheelchairActive = computed(() =>
 
 const activeFilterCount = computed(() => {
   return (
-    (props.categoryFilter?.length || 0) +
+    (props.showCategoryFilter ? props.categoryFilter?.length || 0 : 0) +
     (props.statusFilter?.length || 0) +
     (props.tourRoleFilter?.length || 0) +
     (isVeganActive.value ? 1 : 0) +
@@ -166,9 +177,17 @@ const activeFilterCount = computed(() => {
   );
 });
 
-const isSortActive = computed(() => props.sortMode !== 'date');
+const effectiveSortMode = computed<SpotSortMode>(() => {
+  if (props.sortOptions.includes(props.sortMode)) {
+    return props.sortMode;
+  }
 
-const activeSortShortLabel = computed(() => SORT_SHORT_LABELS[props.sortMode ?? 'date']);
+  return props.sortOptions[0] ?? 'date';
+});
+
+const isSortActive = computed(() => effectiveSortMode.value !== 'date');
+
+const activeSortShortLabel = computed(() => SORT_SHORT_LABELS[effectiveSortMode.value]);
 
 const isGroupByActive = computed(() =>
   Boolean(props.showSpotDisplayOptions && props.spotGroupBy !== 'none')
@@ -225,15 +244,14 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
     hint: activeSortShortLabel.value,
     hintActive: isSortActive.value,
     defaultExpanded: true,
-    options: [
-      { value: 'date', label: 'Nach Datum', selected: props.sortMode === 'date' },
-      { value: 'alpha', label: 'Alphabetisch', selected: props.sortMode === 'alpha' },
-      { value: 'likes', label: 'Nach Likes', selected: props.sortMode === 'likes' },
-      { value: 'distance', label: 'Nach Entfernung', selected: props.sortMode === 'distance' },
-    ],
+    options: ALL_SORT_OPTIONS.filter((opt) => props.sortOptions.includes(opt.value)).map((opt) => ({
+      value: opt.value,
+      label: opt.label,
+      selected: effectiveSortMode.value === opt.value,
+    })),
   });
 
-  if (props.categoryOptions.length > 0) {
+  if (props.showCategoryFilter && props.categoryOptions.length > 0) {
     sections.push({
       key: 'spots',
       title: 'Kategorie',
@@ -423,10 +441,16 @@ function selectViewMode(mode: SpotViewMode) {
 }
 
 function clearFilters() {
-  emit('update:categoryFilter', []);
+  if (props.showCategoryFilter) {
+    emit('update:categoryFilter', []);
+  }
+
   emit('update:statusFilter', []);
   emit('update:tourRoleFilter', []);
-  emit('update:sortMode', 'date');
+
+  if (isSortActive.value) {
+    emit('update:sortMode', 'date');
+  }
 
   if (props.showSpotDisplayOptions) {
     emit('update:spotGroupBy', 'none');
