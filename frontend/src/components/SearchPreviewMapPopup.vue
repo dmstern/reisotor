@@ -49,7 +49,7 @@ const requiresDialogAction = computed(
       <div class="search-preview-popup-title">{{ place.name }}</div>
       <IconButton
         variant="ghost"
-        size="xs"
+        size="sm"
         :icon="ACTION_ICONS.close"
         aria-label="Schließen"
         title="Schließen"
