@@ -323,7 +323,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
           <template v-if="savedPlaceKeys.has(place.key)">
             <IconButton
               variant="ghost"
-              size="xs"
+              size="sm"
               :icon="ACTION_ICONS.edit"
               aria-label="Gespeicherten Spot bearbeiten"
               title="Bearbeiten"
@@ -332,7 +332,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
             />
             <IconButton
               variant="ghost"
-              size="xs"
+              size="sm"
               :icon="ACTION_ICONS.scrollRight"
               aria-label="Spot-Details öffnen"
               title="Details öffnen"
@@ -357,7 +357,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
           <template v-else>
             <IconButton
               variant="ghost"
-              size="xs"
+              size="sm"
               :icon="ACTION_ICONS.edit"
               aria-label="Anpassen…"
               title="Anpassen…"
@@ -366,7 +366,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
             />
             <IconButton
               variant="tonal"
-              size="xs"
+              size="sm"
               :icon="ACTION_ICONS.add"
               :disabled="savingPlaceKeys.has(place.key)"
               aria-label="Als Spot speichern"
@@ -487,7 +487,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-md);
   text-align: left;
   color: inherit;
