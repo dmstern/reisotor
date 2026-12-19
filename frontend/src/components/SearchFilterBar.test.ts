@@ -341,4 +341,60 @@ describe('SearchFilterBar', () => {
     expect(c2.querySelector('input')?.placeholder).toBe('Spots, Orte oder Links suchen…');
     cleanUp2();
   });
+
+  it('hides category filter and spot-only sort options in tour mode', async () => {
+    const onUpdateCategory = vi.fn();
+    const onUpdateStatus = vi.fn();
+    const onUpdateSort = vi.fn();
+
+    const { container, cleanUp } = mountBar(
+      {
+        showSpotDisplayOptions: false,
+        showPlaceAttributeFilters: false,
+        showCategoryFilter: false,
+        sortOptions: ['date', 'alpha'],
+        sortMode: 'distance',
+        categoryFilter: ['Kultur'],
+        categoryOptions: ['Kultur', 'Natur'],
+        statusFilter: ['planned'],
+      },
+      {
+        'onUpdate:categoryFilter': onUpdateCategory,
+        'onUpdate:statusFilter': onUpdateStatus,
+        'onUpdate:sortMode': onUpdateSort,
+      }
+    );
+
+    // Nur statusFilter ('planned') zählt; categoryFilter und sortMode 'distance' werden im Tour-Modus ignoriert
+    const badge = container.querySelector('.active-badge');
+    expect(badge?.textContent).toBe('1');
+
+    const filterBtn = container.querySelector<HTMLButtonElement>('.bar-icon-btn');
+    filterBtn?.click();
+    await nextTick();
+
+    const headers = document.querySelectorAll<HTMLButtonElement>('.popover-section-toggle');
+    const headerTitles = Array.from(headers).map(
+      (header) => header.querySelector('.popover-section-title')?.textContent
+    );
+    expect(headerTitles).toEqual(['Sortieren nach', 'Status', 'Tour']);
+
+    const items = Array.from(document.querySelectorAll('.dropdown-item')).map((item) =>
+      item.textContent?.trim()
+    );
+    expect(items).toContain('Nach Datum');
+    expect(items).toContain('Alphabetisch');
+    expect(items).not.toContain('Nach Likes');
+    expect(items).not.toContain('Nach Entfernung');
+    expect(items).not.toContain('Kultur');
+
+    const resetBtn = document.querySelector<HTMLButtonElement>('.clear-filters-btn');
+    expect(resetBtn).not.toBeNull();
+    resetBtn?.click();
+    expect(onUpdateCategory).not.toHaveBeenCalled();
+    expect(onUpdateSort).not.toHaveBeenCalled();
+    expect(onUpdateStatus).toHaveBeenCalledWith([]);
+
+    cleanUp();
+  });
 });

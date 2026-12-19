@@ -98,6 +98,18 @@ function isValidPreferencesPayload(raw: unknown): raw is TripUserPreferences {
   );
 }
 
+export function resolveExcursionStatus(excursion: Excursion): SpotStatusFilter {
+  if (excursion.done) {
+    return 'done';
+  }
+
+  if (excursion.date) {
+    return 'planned';
+  }
+
+  return 'unplanned';
+}
+
 export function buildSpotAttributeSearchText(spot: Pick<Spot, 'vegan' | 'wheelchair'>): string {
   const parts: string[] = [];
 
@@ -577,6 +589,14 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   );
 
   const hasActiveFilters = computed(() => {
+    if (groupMode.value === 'tours') {
+      return (
+        searchQuery.value.trim().length > 0 ||
+        statusFilter.value.length > 0 ||
+        tourRoleFilter.value.length > 0
+      );
+    }
+
     return (
       searchQuery.value.trim().length > 0 ||
       categoryFilter.value.length > 0 ||
@@ -709,33 +729,56 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
           : tourRoleFilter.value.includes('excursion');
       };
 
-      const matchingExcursions = excursionsStore.excursions.filter((ex) =>
-        isTourRoleMatch(ex.role)
-      );
-      const matchingTitles = new Set(matchingExcursions.map((e) => e.title));
-
-      for (const item of filteredSpotItems.value) {
-        const keys = tourTitlesForItem(item).filter((tourTitle) => matchingTitles.has(tourTitle));
-
-        for (const key of keys) {
-          const list = groups.get(key) ?? [];
-          list.push(item);
-          groups.set(key, list);
+      const isTourStatusMatch = (excursion: Excursion) => {
+        if (!statusFilter.value.length) {
+          return true;
         }
+
+        return statusFilter.value.includes(resolveExcursionStatus(excursion));
+      };
+
+      const spotItemById = new Map<number, SpotsGroupItem>();
+
+      for (const item of allSpotItems.value) {
+        spotItemById.set(item.spot.id, item);
       }
 
       const query = searchQuery.value.trim().toLowerCase();
 
-      for (const ex of matchingExcursions) {
-        if (!groups.has(ex.title)) {
-          if (
-            !query ||
-            ex.title.toLowerCase().includes(query) ||
-            (ex.note ?? '').toLowerCase().includes(query)
-          ) {
-            groups.set(ex.title, []);
+      for (const excursion of excursionsStore.excursions) {
+        if (!isTourRoleMatch(excursion.role) || !isTourStatusMatch(excursion)) {
+          continue;
+        }
+
+        if (query) {
+          const matchesTitle = excursion.title.toLowerCase().includes(query);
+          const matchesNote = (excursion.note ?? '').toLowerCase().includes(query);
+          const matchesStation = excursion.spot_ids.some((spotId) =>
+            spotItemById.get(spotId)?.spot.title.toLowerCase().includes(query)
+          );
+
+          if (!matchesTitle && !matchesNote && !matchesStation) {
+            continue;
           }
         }
+
+        const stationItems: SpotsGroupItem[] = [];
+        const seenSpotIds = new Set<number>();
+
+        for (const spotId of excursion.spot_ids) {
+          if (seenSpotIds.has(spotId)) {
+            continue;
+          }
+
+          const item = spotItemById.get(spotId);
+
+          if (item) {
+            seenSpotIds.add(spotId);
+            stationItems.push(item);
+          }
+        }
+
+        groups.set(excursion.title, stationItems);
       }
     } else {
       for (const item of filteredSpotItems.value) {
@@ -867,47 +910,6 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     sortedCategoryKeys(allSpotItems.value.map(itemCategory))
   );
 
-  function getTourTotalSpotsCount(excursion: Excursion): number {
-    if (!excursion.spot_ids.length) {
-      return 0;
-    }
-
-    const count = spotsStore.spots.filter((spot) => excursion.spot_ids.includes(spot.id)).length;
-    return count > 0 ? count : excursion.spot_ids.length;
-  }
-
-  function isTourAllSpotsFiltered(excursion: Excursion, itemsCount: number): boolean {
-    return itemsCount === 0 && getTourTotalSpotsCount(excursion) > 0 && hasActiveFilters.value;
-  }
-
-  function isTourPartiallyFiltered(excursion: Excursion, itemsCount: number): boolean {
-    const total = getTourTotalSpotsCount(excursion);
-    return itemsCount > 0 && itemsCount < total && hasActiveFilters.value;
-  }
-
-  function tourFilterReason(): string {
-    const hasSearch = searchQuery.value.trim().length > 0;
-    const hasCategoryOrStatus = categoryFilter.value.length > 0 || statusFilter.value.length > 0;
-
-    if (hasCategoryOrStatus && !hasSearch) {
-      return 'den Kategorie-/Status-Filter';
-    }
-
-    if (hasSearch && !hasCategoryOrStatus) {
-      return 'den Suchfilter';
-    }
-
-    return 'aktive Filter';
-  }
-
-  function tourPartialFilteredPrefix(excursion: Excursion, itemsCount: number): string {
-    const total = getTourTotalSpotsCount(excursion);
-    const hiddenCount = total - itemsCount;
-    const countText =
-      hiddenCount === 1 ? 'Ein Spot dieser Tour ist' : 'Einige Spots dieser Tour sind';
-    return `${countText} gerade durch ${tourFilterReason()} ausgeblendet – `;
-  }
-
   return {
     spotViewMode,
     spotGroupBy,
@@ -942,11 +944,6 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     filterCategoryOptions,
     excursionForGroupTitle,
     tourTitlesForItem,
-    getTourTotalSpotsCount,
-    isTourAllSpotsFiltered,
-    isTourPartiallyFiltered,
-    tourFilterReason,
-    tourPartialFilteredPrefix,
     markSeenForGroupMode,
   };
 }

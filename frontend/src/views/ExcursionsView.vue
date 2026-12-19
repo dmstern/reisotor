@@ -8,6 +8,7 @@ import type {
   ExcursionLike,
   IdeaRole,
   Spot,
+  SpotSortMode,
   User,
 } from '../api/types';
 import { deriveTravelItems } from '../utils/deriveTravelItems';
@@ -188,7 +189,7 @@ const {
 
 const hasActiveFilterChips = computed(
   () =>
-    categoryFilter.value.length > 0 ||
+    (groupMode.value === 'category' && categoryFilter.value.length > 0) ||
     statusFilter.value.length > 0 ||
     tourRoleFilter.value.length > 0 ||
     (groupMode.value === 'category' &&
@@ -244,7 +245,7 @@ const canShowSearch = computed(() => {
     return true;
   }
 
-  return filterCategoryOptions.value.length > 0 || excursionsStore.excursions.length > 0;
+  return excursionsStore.excursions.length > 0 || hasActiveFilters.value;
 });
 
 const fallbackSearchCenter = computed(() => {
@@ -373,21 +374,31 @@ const searchPlaceholderPhrases = computed(() =>
     : []
 );
 
+const SPOT_SORT_MODES: readonly SpotSortMode[] = ['date', 'alpha', 'likes', 'distance'];
+const TOUR_SORT_MODES: readonly SpotSortMode[] = ['date', 'alpha'];
+
+const availableSortModes = computed(() =>
+  groupMode.value === 'tours' ? TOUR_SORT_MODES : SPOT_SORT_MODES
+);
+
 const searchFilterBarRef = ref<InstanceType<typeof SearchFilterBar> | null>(null);
 
 const activeSearchAndFilterCount = computed(() => {
-  const nearbyAttrCount =
-    groupMode.value === 'category'
-      ? (nearbySearch.veganFilter.value !== 'all' ? 1 : 0) +
-        (nearbySearch.wheelchairFilter.value !== 'all' ? 1 : 0)
-      : 0;
+  const isSpotsMode = groupMode.value === 'category';
+  const nearbyAttrCount = isSpotsMode
+    ? (nearbySearch.veganFilter.value !== 'all' ? 1 : 0) +
+      (nearbySearch.wheelchairFilter.value !== 'all' ? 1 : 0)
+    : 0;
+  const isSortActive =
+    availableSortModes.value.includes(sortMode.value) && sortMode.value !== 'date';
+
   return (
-    categoryFilter.value.length +
+    (isSpotsMode ? categoryFilter.value.length : 0) +
     statusFilter.value.length +
     tourRoleFilter.value.length +
     nearbyAttrCount +
-    (sortMode.value !== 'date' ? 1 : 0) +
-    (groupMode.value === 'category' && spotGroupBy.value !== 'none' ? 1 : 0) +
+    (isSortActive ? 1 : 0) +
+    (isSpotsMode && spotGroupBy.value !== 'none' ? 1 : 0) +
     (searchQuery.value.trim() ? 1 : 0)
   );
 });
@@ -2464,8 +2475,10 @@ onUnmounted(() => {
                   v-model:category-filter="categoryFilter"
                   v-model:status-filter="statusFilter"
                   v-model:tour-role-filter="tourRoleFilter"
+                  :sort-options="availableSortModes"
                   :show-spot-display-options="groupMode === 'category'"
                   :show-place-attribute-filters="groupMode === 'category'"
+                  :show-category-filter="groupMode === 'category'"
                   :vegan-filter="nearbyVeganFilter"
                   :wheelchair-filter="nearbyWheelchairFilter"
                   :category-options="filterCategoryOptions"
@@ -2486,7 +2499,7 @@ onUnmounted(() => {
                     @leave-cancelled="clearLeavingElementRect"
                   >
                     <Badge
-                      v-for="cat in categoryFilter"
+                      v-for="cat in groupMode === 'category' ? categoryFilter : []"
                       :key="`cat-${cat}`"
                       variant="primary"
                       size="sm"
@@ -2980,8 +2993,8 @@ onUnmounted(() => {
       <div class="map-col">
         <TripMap
           ref="tripMapRef"
-          :category-filter="categoryFilter"
-          :status-filter="statusFilter"
+          :category-filter="groupMode === 'category' ? categoryFilter : []"
+          :status-filter="groupMode === 'category' ? statusFilter : []"
           :tour-role-filter="tourRoleFilter"
           :covered-bottom-px="mapCoveredBottomPx"
           :sheet-overlay-mode="isSheetOverlayMode"
