@@ -100,7 +100,7 @@ _\*`T4`-Umsetzung:_ Bei vollständig ausformuliertem Plan reicht `4 Hydrogen (Hi
    > - **Stufe:** _[Stufe & Label]_ | **Setup:** _[Modell + Thinking]_ | **Bereich:** _[1 Zeile]_
    > - **👉 Nächster Schritt:** _[„Setup passt – ich lege los“ ODER „Bitte auf **<Ziel-Modell>** wechseln und kurz ‚weiter‘ schreiben“]_
 4. **Leitprinzipien:** Start-Low-and-Escalate (`4 Hydrogen Low`); kein Wechsel bei `T1`/`T2`; dynamische Eskalation nach 2 Fehlversuchen ohne Label-Drift; neue selbst erstellte Issues immer mit `--label "🚦️ complexity:<...>"`.
-5. **Scope-Cap & Refinement-Gate:** Kombiniert eine Aufgabe **DB-Migration + API + Store + größere UI-Umbauten** (`> 8–10` Dateien) oder trägt das Issue noch `⚠️ needs-refinement` mit offenen UX-Zuständen (z. B. neues Layout-/Aufklapp-Verhalten), im Kompass explizit **Split (Backend/State vs. UI) oder `T4`** empfehlen und offene UX-Fragen (2–3 Punkte) vor Implementierungsstart klären – statt einen > 100-Schritte-`T3`-Orchestrator durchlaufen zu lassen.
+5. **Scope-Cap & Refinement-Gate (`T3` & `T4`):** Sobald eine Aufgabe voraussichtlich `> 8–10` Dateien, `> ~800` LoC oder **Logik/State/Map-Layer + größere neue UI** in einem PR bündelt (oder `⚠️ needs-refinement` mit offenen UX-Zuständen trägt), im Kompass explizit vor Context-Creep warnen, einen **Split in 2–3 eigenständige Phasen/PRs** empfehlen und offene UX-Fragen vor Implementierungsstart klären.
 
 ## PR-Workflow
 

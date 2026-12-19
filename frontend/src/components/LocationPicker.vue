@@ -989,7 +989,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2-5);
+  padding: var(--space-1) var(--space-md);
   background: var(--color-surface-glass, var(--color-surface));
   backdrop-filter: var(--backdrop-blur-md);
   border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border-divider));
