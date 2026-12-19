@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { api } from '../api/client';
 import type { Spot } from '../api/types';
 import { useConnectivityStore } from '../stores/connectivity';
+import { useSpotsStore } from '../stores/spots';
 import {
   findMatchingSavedSpot,
   isViewportSignificantlyMoved,
@@ -648,6 +649,81 @@ describe('useDrawerNearbySearch', () => {
     await nextTick();
     expect(search.results.value).toEqual([]);
     expect(search.hasSearched.value).toBe(false);
+    scope.stop();
+  });
+
+  it('deduplicates saved spots via unsavedResults & matchedSavedSpotIds and clears activePlaceKey on registerSavedSpot', async () => {
+    const spotsStore = useSpotsStore();
+    spotsStore.spots = [
+      createSpot({
+        id: 11,
+        trip_id: 7,
+        title: 'Time Out Market',
+        lat: 38.7071,
+        lng: -9.1459,
+        maps_link: 'https://www.google.com/maps/search/?api=1&query=38.7071,-9.1459',
+      }),
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createFetchJsonResponse([
+        {
+          id: 'osm:saved-1',
+          name: 'Time Out Market',
+          formatted_address: 'Av. 24 de Julho 49',
+          lat: 38.7071,
+          lng: -9.1459,
+        },
+        {
+          id: 'osm:new-2',
+          name: 'Café Gelo',
+          formatted_address: 'Praça Dom Pedro IV 64',
+          lat: 38.7138,
+          lng: -9.1394,
+        },
+      ])
+    );
+
+    const query = ref('');
+    const externalVegan = ref<'all' | 'yes' | 'only'>('all');
+    const externalWheelchair = ref<'all' | 'yes' | 'limited'>('all');
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled: computed(() => true),
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+        veganFilter: externalVegan,
+        wheelchairFilter: externalWheelchair,
+      })
+    )!;
+
+    query.value = 'market';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+
+    expect(search.matchedSavedSpotIds.value.has(11)).toBe(true);
+    expect(search.unsavedResults.value.map((place) => place.key)).toEqual(['osm:new-2']);
+
+    search.activePlaceKey.value = 'osm:new-2';
+    spotsStore.spots = [
+      ...spotsStore.spots,
+      createSpot({
+        id: 22,
+        trip_id: 7,
+        title: 'Café Gelo',
+        lat: 38.7138,
+        lng: -9.1394,
+      }),
+    ];
+    search.registerSavedSpot('osm:new-2', 22);
+    expect(search.activePlaceKey.value).toBeNull();
+    expect(search.unsavedResults.value).toEqual([]);
+
+    search.setVeganFilter('only');
+    expect(externalVegan.value).toBe('only');
     scope.stop();
   });
 });

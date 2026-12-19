@@ -29,7 +29,6 @@ import TripMapStatusPills from './TripMapStatusPills.vue';
 import TripMapDockTeleport from './TripMapDockTeleport.vue';
 import TravelDetailDialog from './TravelDetailDialog.vue';
 import TrackPlayback from './TrackPlayback.vue';
-import SearchPreviewMapPopup from './SearchPreviewMapPopup.vue';
 
 const props = defineProps<{
   categoryFilter?: string[];
@@ -40,8 +39,6 @@ const props = defineProps<{
   sheetOverlayMode?: boolean;
   searchPreviewPlaces?: DrawerNearbyPlace[];
   activePreviewPlaceKey?: string | null;
-  savedPreviewPlaceKeys?: Set<string>;
-  savingPreviewPlaceKeys?: Set<string>;
   showSearchInAreaButton?: boolean;
   isSearchingArea?: boolean;
 }>();
@@ -51,10 +48,7 @@ const emit = defineEmits<{
   (e: 'focus-excursion', excursionId: number): void;
   (e: 'edit-excursion', excursion: Excursion): void;
   (e: 'select-preview-place', placeKey: string): void;
-  (e: 'save-preview-place', place: DrawerNearbyPlace): void;
-  (e: 'customize-preview-place', place: DrawerNearbyPlace): void;
-  (e: 'edit-saved-preview-place', place: DrawerNearbyPlace): void;
-  (e: 'open-saved-preview-place', place: DrawerNearbyPlace): void;
+  (e: 'clear-preview-place'): void;
   (e: 'search-in-area'): void;
   (e: 'viewport-change', bounds: DrawerSearchBounds): void;
 }>();
@@ -272,10 +266,10 @@ const leafletTripMap = useLeafletTripMap({
   trackPlaybackProgress,
   searchPreviewPlaces: toRef(props, 'searchPreviewPlaces'),
   activePreviewPlaceKey: toRef(props, 'activePreviewPlaceKey'),
-  savedPreviewPlaceKeys: toRef(props, 'savedPreviewPlaceKeys'),
   onPointClick: handlePointClick,
   onSelectExcursionTrack: selectExcursionTrack,
   onSelectPreviewPlace: (placeKey) => emit('select-preview-place', placeKey),
+  onClearPreviewPlace: () => emit('clear-preview-place'),
   onViewportChange: (bounds) => emit('viewport-change', bounds),
 });
 
@@ -612,32 +606,9 @@ watch(
 watch(trackPlaybackProgress, () => leafletTripMap.updateTrackPlaybackMarker());
 
 watch(
-  () => [props.searchPreviewPlaces, props.activePreviewPlaceKey, props.savedPreviewPlaceKeys],
+  () => [props.searchPreviewPlaces, props.activePreviewPlaceKey],
   () => leafletTripMap.renderSearchPreviewMarkers(),
   { deep: true }
-);
-
-const openPreviewPopupPlace = computed(() => {
-  const key = leafletTripMap.openPreviewPopup.value?.placeKey;
-
-  if (!key) {
-    return null;
-  }
-
-  return props.searchPreviewPlaces?.find((place) => place.key === key) ?? null;
-});
-
-watch(
-  () => [
-    leafletTripMap.openPreviewPopup.value?.hostEl,
-    openPreviewPopupPlace.value,
-    props.savedPreviewPlaceKeys,
-    props.savingPreviewPlaceKeys,
-  ],
-  () => {
-    void nextTick(() => leafletTripMap.updateOpenPreviewPopup());
-  },
-  { flush: 'post', deep: true }
 );
 </script>
 
@@ -785,22 +756,6 @@ watch(
       Noch keine Orte mit Koordinaten hinterlegt. Füge bei Unterkunft, Reise-Einträgen oder Spots
       einen Maps-Link (Google/Apple) hinzu, damit sie hier erscheinen.
     </EmptyState>
-
-    <Teleport
-      v-if="leafletTripMap.openPreviewPopup.value?.hostEl && openPreviewPopupPlace"
-      :to="leafletTripMap.openPreviewPopup.value.hostEl"
-    >
-      <SearchPreviewMapPopup
-        :place="openPreviewPopupPlace"
-        :saved="savedPreviewPlaceKeys?.has(openPreviewPopupPlace.key) ?? false"
-        :saving="savingPreviewPlaceKeys?.has(openPreviewPopupPlace.key) ?? false"
-        @save="emit('save-preview-place', openPreviewPopupPlace)"
-        @customize="emit('customize-preview-place', openPreviewPopupPlace)"
-        @edit-saved="emit('edit-saved-preview-place', openPreviewPopupPlace)"
-        @open-saved="emit('open-saved-preview-place', openPreviewPopupPlace)"
-        @close="leafletTripMap.closeOpenPreviewPopup()"
-      />
-    </Teleport>
   </div>
 </template>
 
@@ -1122,6 +1077,14 @@ watch(
   animation: map-pulse-ring 2s ease-out infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .map-pulse-ring {
+    animation: none;
+    opacity: 0.32;
+    transform: scale(1.18);
+  }
+}
+
 @keyframes map-pulse-ring {
   0% {
     transform: scale(0.6);
@@ -1207,27 +1170,12 @@ watch(
   --candidate-pin-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
-.search-preview-leaflet-popup .leaflet-popup-content-wrapper {
-  background: transparent;
-  color: inherit;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  padding: 0;
-}
-
-.search-preview-leaflet-popup .leaflet-popup-content {
-  margin: 0;
-  width: auto !important;
-}
-
-.search-preview-leaflet-popup .leaflet-popup-tip-container {
-  margin-top: -1px;
-}
-
-.search-preview-leaflet-popup .leaflet-popup-tip {
-  background: var(--color-surface);
-  border: var(--border-width, 1px) solid var(--color-border);
-  box-shadow: var(--shadow-sm);
+.leaflet-tooltip.map-marker-tooltip--active-preview {
+  font-weight: 700;
+  border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-border));
+  box-shadow: var(--shadow-md);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

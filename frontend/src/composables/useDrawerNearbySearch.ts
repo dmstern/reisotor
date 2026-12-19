@@ -89,6 +89,8 @@ export interface UseDrawerNearbySearchOptions {
   tripId: number;
   getVisibleBounds: () => DrawerSearchBounds | null;
   fallbackCenter: ComputedRef<{ lat: number; lng: number } | null>;
+  veganFilter?: Ref<PlaceVeganFilter>;
+  wheelchairFilter?: Ref<PlaceWheelchairFilter>;
   onResultsReady?: (places: DrawerNearbyPlace[], reason: DrawerSearchCameraReason) => void;
 }
 
@@ -316,8 +318,8 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
   const { showToast } = useToast();
   const { notifyError, openErrorFeedback } = useErrorNotifier();
 
-  const veganFilter = ref<PlaceVeganFilter>('all');
-  const wheelchairFilter = ref<PlaceWheelchairFilter>('all');
+  const veganFilter = options.veganFilter ?? ref<PlaceVeganFilter>('all');
+  const wheelchairFilter = options.wheelchairFilter ?? ref<PlaceWheelchairFilter>('all');
 
   const isVeganFilterActive = computed(() => veganFilter.value !== 'all');
   const isWheelchairFilterActive = computed(() => wheelchairFilter.value !== 'all');
@@ -753,7 +755,8 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
       pendingSubmitCamera = false;
 
       if (mapped.length > 0) {
-        options.onResultsReady?.(mapped, effectiveReason);
+        const cameraPlaces = unsavedResults.value.length > 0 ? unsavedResults.value : mapped;
+        options.onResultsReady?.(cameraPlaces, effectiveReason);
         lastSearchedBounds = options.getVisibleBounds() ?? snapshotBounds;
       }
     } catch (err: unknown) {
@@ -882,7 +885,8 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     }
 
     if (results.value.length > 0) {
-      options.onResultsReady?.(results.value, 'submit');
+      const cameraPlaces = unsavedResults.value.length > 0 ? unsavedResults.value : results.value;
+      options.onResultsReady?.(cameraPlaces, 'submit');
       return;
     }
 
@@ -1087,6 +1091,34 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     return next;
   });
 
+  const matchedSavedSpotIds = computed(() => {
+    const next = new Set<number>();
+
+    for (const place of results.value) {
+      const saved = getSavedSpotForPlace(place);
+
+      if (saved !== null) {
+        next.add(saved.id);
+      }
+    }
+
+    return next;
+  });
+
+  const unsavedResults = computed(() =>
+    results.value.filter((place) => !savedPlaceKeys.value.has(place.key))
+  );
+
+  function registerSavedSpot(placeKey: string, spotId: number) {
+    const nextSavedMap = new Map(savedSpotIdByKey.value);
+    nextSavedMap.set(placeKey, spotId);
+    savedSpotIdByKey.value = nextSavedMap;
+
+    if (activePlaceKey.value === placeKey) {
+      activePlaceKey.value = null;
+    }
+  }
+
   async function enrichSavedSpotCoverPhoto(createdSpot: Spot, place: DrawerNearbyPlace) {
     try {
       const params = new URLSearchParams();
@@ -1204,9 +1236,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
           wheelchair: place.wheelchair ?? null,
         });
 
-        const nextSavedMap = new Map(savedSpotIdByKey.value);
-        nextSavedMap.set(place.key, created.id);
-        savedSpotIdByKey.value = nextSavedMap;
+        registerSavedSpot(place.key, created.id);
         drawers.touchLocations();
         showToast({ message: `„${created.title}“ gespeichert`, type: 'success' });
 
@@ -1257,6 +1287,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     isKeywordVeganActive,
     isKeywordWheelchairActive,
     results,
+    unsavedResults,
     isSearching,
     isLoadingMore,
     hasMore,
@@ -1268,6 +1299,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     lastSearchSource,
     savingKeys,
     savedPlaceKeys,
+    matchedSavedSpotIds,
     isCombinedSearchActive,
     showSearchInAreaButton,
     submitSearch,
@@ -1280,6 +1312,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     resetFilters,
     resetSearch,
     getSavedSpotForPlace,
+    registerSavedSpot,
     isPlaceSaved,
     isPlaceSaving,
     quickSavePlace,

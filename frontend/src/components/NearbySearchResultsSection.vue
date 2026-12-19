@@ -5,66 +5,51 @@ import {
   type DrawerNearbyPlace,
 } from '../composables/useDrawerNearbySearch';
 import type { CapturedError } from '../composables/useErrorNotifier';
-import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { formatDate } from '../utils/dateFormat';
 import { formatEuroAmount } from '../utils/tourCosts';
 import AppIcon from './AppIcon.vue';
 import CategoryChip from './CategoryChip.vue';
-import SegmentedToggle from './SegmentedToggle.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
 import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
 import Alert from './primitives/Alert.vue';
 import AnimatedList from './primitives/AnimatedList.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
 import Card from './primitives/Card.vue';
+import CollapseTransition from './primitives/CollapseTransition.vue';
 import EmptyState from './primitives/EmptyState.vue';
 import IconButton from './primitives/IconButton.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 
-const props = defineProps<{
-  results: DrawerNearbyPlace[];
-  isSearching: boolean;
-  isLoadingMore: boolean;
-  hasMore: boolean;
-  hasSearched: boolean;
-  isOffline: boolean;
-  searchError: CapturedError | null;
-  veganFilter: PlaceVeganFilter;
-  wheelchairFilter: PlaceWheelchairFilter;
-  isKeywordVeganActive: boolean;
-  isKeywordWheelchairActive: boolean;
-  activePlaceKey: string | null;
-  savedPlaceKeys: Set<string>;
-  savingPlaceKeys: Set<string>;
-  query: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    results: DrawerNearbyPlace[];
+    isSearching: boolean;
+    isLoadingMore: boolean;
+    hasMore: boolean;
+    hasSearched: boolean;
+    isOffline: boolean;
+    searchError: CapturedError | null;
+    activePlaceKey: string | null;
+    savingPlaceKeys: Set<string>;
+    query: string;
+    hasLocalResults?: boolean;
+  }>(),
+  {
+    hasLocalResults: false,
+  }
+);
 
 const emit = defineEmits<{
-  (e: 'update:veganFilter', value: PlaceVeganFilter): void;
-  (e: 'update:wheelchairFilter', value: PlaceWheelchairFilter): void;
   (e: 'select', place: DrawerNearbyPlace): void;
   (e: 'quick-save', place: DrawerNearbyPlace): void;
   (e: 'customize', place: DrawerNearbyPlace): void;
-  (e: 'edit-saved', place: DrawerNearbyPlace): void;
-  (e: 'open-saved', place: DrawerNearbyPlace): void;
   (e: 'load-more'): void;
   (e: 'retry'): void;
   (e: 'report-error'): void;
 }>();
-
-const VEGAN_FILTER_OPTIONS = [
-  { value: 'all', label: 'Alle' },
-  { value: 'yes', label: 'Optionen', icon: ACTION_ICONS.vegan },
-  { value: 'only', label: 'Rein vegan', icon: ACTION_ICONS.vegan },
-];
-
-const WHEELCHAIR_FILTER_OPTIONS = [
-  { value: 'all', label: 'Alle' },
-  { value: 'limited', label: 'Teilweise', icon: ACTION_ICONS.wheelchair },
-  { value: 'yes', label: 'Barrierefrei', icon: ACTION_ICONS.wheelchair },
-];
 
 const rowElements = new Map<string, HTMLElement>();
 const sectionEl = ref<HTMLElement | null>(null);
@@ -85,15 +70,12 @@ function setRowRef(key: string, el: unknown) {
   }
 }
 
-function onSelectVeganFilter(val: string) {
-  const next: PlaceVeganFilter = val === 'only' || val === 'yes' ? val : 'all';
-  emit('update:veganFilter', next);
+function getRowRect(key: string): DOMRect | null {
+  const el = rowElements.get(key);
+  return el ? el.getBoundingClientRect() : null;
 }
 
-function onSelectWheelchairFilter(val: string) {
-  const next: PlaceWheelchairFilter = val === 'yes' || val === 'limited' ? val : 'all';
-  emit('update:wheelchairFilter', next);
-}
+defineExpose({ getRowRect });
 
 function isReducedMotion(): boolean {
   return (
@@ -152,6 +134,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   <section
     ref="sectionEl"
     class="nearby-search-section"
+    :class="{ 'has-top-divider': hasLocalResults }"
     aria-label="Neue Orte"
     data-testid="nearby-search-section"
   >
@@ -168,35 +151,6 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
         decorative
         class="nearby-header-spinner"
       />
-    </div>
-
-    <!-- Kompakte Attribut-Filter (Vegan & Barrierefrei) via SegmentedToggle-Primitive -->
-    <div class="nearby-attribute-filters">
-      <div class="nearby-filter-row nearby-filter-row--vegan">
-        <SegmentedToggle
-          :model-value="veganFilter"
-          :options="VEGAN_FILTER_OPTIONS"
-          size="sm"
-          auto-width
-          role="group"
-          aria-label="Veganes Angebot filtern"
-          data-testid="nearby-vegan-chips"
-          @update:model-value="onSelectVeganFilter"
-        />
-      </div>
-
-      <div class="nearby-filter-row nearby-filter-row--wheelchair">
-        <SegmentedToggle
-          :model-value="wheelchairFilter"
-          :options="WHEELCHAIR_FILTER_OPTIONS"
-          size="sm"
-          auto-width
-          role="group"
-          aria-label="Barrierefreiheit filtern"
-          data-testid="nearby-wheelchair-chips"
-          @update:model-value="onSelectWheelchairFilter"
-        />
-      </div>
     </div>
 
     <!-- Offline-Hinweis -->
@@ -250,100 +204,62 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
         :button-role="false"
         :map-focused="place.key === activePlaceKey"
         class="nearby-place-card"
-        :class="{ 'is-saved': savedPlaceKeys.has(place.key) }"
         data-testid="nearby-place-row"
       >
-        <button
-          type="button"
-          class="nearby-row-main"
-          :aria-pressed="place.key === activePlaceKey"
-          @click="emit('select', place)"
-        >
-          <span
-            class="nearby-pin-number"
-            :class="{ 'is-saved': savedPlaceKeys.has(place.key) }"
-            aria-hidden="true"
+        <div class="nearby-card-header">
+          <button
+            type="button"
+            class="nearby-row-main"
+            :aria-pressed="place.key === activePlaceKey"
+            @click="emit('select', place)"
           >
-            {{ index + 1 }}
-          </span>
-          <span class="nearby-row-content">
-            <span class="nearby-row-title">{{ place.name }}</span>
-            <span v-if="place.formatted_address" class="nearby-row-address">
-              {{ place.formatted_address }}
+            <span class="nearby-pin-number" aria-hidden="true">
+              {{ index + 1 }}
             </span>
-            <span
-              v-if="
-                savedPlaceKeys.has(place.key) ||
-                place.category ||
-                place.vegan ||
-                place.wheelchair ||
-                formatBookingSummary(place) ||
-                place.providerLabel
-              "
-              class="nearby-row-badges"
-            >
-              <Badge
-                v-if="savedPlaceKeys.has(place.key)"
-                variant="success"
-                size="sm"
-                class="nearby-saved-badge"
-                data-testid="nearby-place-saved-badge"
+            <span class="nearby-row-content">
+              <span class="nearby-row-title">{{ place.name }}</span>
+              <span
+                v-if="place.formatted_address"
+                class="nearby-row-address"
+                :class="{ 'is-expanded': place.key === activePlaceKey }"
               >
-                <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" aria-hidden="true" />
-                <span>Gespeichert</span>
-              </Badge>
-              <CategoryChip
-                v-if="place.category"
-                :category="place.category"
-                :size="11"
-                translucent
-              />
-              <SpotVeganBadge v-if="place.vegan" :vegan="place.vegan" size="sm" />
-              <SpotWheelchairBadge
-                v-if="place.wheelchair"
-                :wheelchair="place.wheelchair"
-                size="sm"
-              />
-              <Badge v-if="formatBookingSummary(place)" variant="primary" size="sm" translucent>
-                {{ formatBookingSummary(place) }}
-              </Badge>
-              <Badge v-else-if="place.providerLabel" variant="default" size="sm">
-                {{ place.providerLabel }}
-              </Badge>
+                {{ place.formatted_address }}
+              </span>
+              <span
+                v-if="
+                  place.category ||
+                  place.vegan ||
+                  place.wheelchair ||
+                  formatBookingSummary(place) ||
+                  place.providerLabel
+                "
+                class="nearby-row-badges"
+              >
+                <CategoryChip
+                  v-if="place.category"
+                  :category="place.category"
+                  :size="11"
+                  translucent
+                />
+                <SpotVeganBadge v-if="place.vegan" :vegan="place.vegan" size="sm" />
+                <SpotWheelchairBadge
+                  v-if="place.wheelchair"
+                  :wheelchair="place.wheelchair"
+                  size="sm"
+                />
+                <Badge v-if="formatBookingSummary(place)" variant="primary" size="sm" translucent>
+                  {{ formatBookingSummary(place) }}
+                </Badge>
+                <Badge v-else-if="place.providerLabel" variant="default" size="sm">
+                  {{ place.providerLabel }}
+                </Badge>
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
 
-        <div
-          class="nearby-row-actions"
-          :class="{
-            'is-single': !savedPlaceKeys.has(place.key) && requiresDialogAction(place),
-          }"
-        >
-          <template v-if="savedPlaceKeys.has(place.key)">
-            <IconButton
-              variant="ghost"
-              size="sm"
-              :icon="ACTION_ICONS.edit"
-              aria-label="Gespeicherten Spot bearbeiten"
-              title="Bearbeiten"
-              data-testid="nearby-place-edit-saved-btn"
-              @click="emit('edit-saved', place)"
-            />
-            <IconButton
-              variant="ghost"
-              size="sm"
-              :icon="ACTION_ICONS.scrollRight"
-              aria-label="Spot-Details öffnen"
-              title="Details öffnen"
-              class="nearby-open-details-btn"
-              data-testid="nearby-place-open-saved-btn"
-              @click="emit('open-saved', place)"
-            />
-          </template>
-
-          <template v-else-if="requiresDialogAction(place)">
+          <div v-if="place.key !== activePlaceKey" class="nearby-row-quick-action">
             <Button
+              v-if="requiresDialogAction(place)"
               variant="tonal"
               size="sm"
               class="nearby-adopt-btn"
@@ -352,19 +268,8 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
             >
               <span>Übernehmen</span>
             </Button>
-          </template>
-
-          <template v-else>
             <IconButton
-              variant="ghost"
-              size="sm"
-              :icon="ACTION_ICONS.edit"
-              aria-label="Anpassen…"
-              title="Anpassen…"
-              data-testid="nearby-place-customize-btn"
-              @click="emit('customize', place)"
-            />
-            <IconButton
+              v-else
               variant="tonal"
               size="sm"
               :icon="ACTION_ICONS.add"
@@ -374,14 +279,60 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
               data-testid="nearby-place-quick-save-btn"
               @click="emit('quick-save', place)"
             />
-          </template>
+          </div>
         </div>
+
+        <CollapseTransition>
+          <div v-if="place.key === activePlaceKey" class="nearby-card-expanded">
+            <div class="nearby-card-expanded-inner">
+              <ButtonGroup align="stretch" no-margin class="nearby-card-expanded-actions">
+                <Button
+                  v-if="requiresDialogAction(place)"
+                  variant="primary"
+                  size="sm"
+                  :icon="ACTION_ICONS.edit"
+                  data-testid="nearby-place-customize-btn"
+                  @click="emit('customize', place)"
+                >
+                  Übernehmen…
+                </Button>
+                <template v-else>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    :icon="ACTION_ICONS.edit"
+                    data-testid="nearby-place-customize-btn"
+                    @click="emit('customize', place)"
+                  >
+                    Anpassen…
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    :icon="ACTION_ICONS.add"
+                    :loading="savingPlaceKeys.has(place.key)"
+                    data-testid="nearby-place-quick-save-btn"
+                    @click="emit('quick-save', place)"
+                  >
+                    Speichern
+                  </Button>
+                </template>
+              </ButtonGroup>
+            </div>
+          </div>
+        </CollapseTransition>
       </Card>
     </AnimatedList>
 
     <!-- Leerer Trefferzustand -->
     <EmptyState v-else-if="hasSearched">
-      Keine neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem Bereich gefunden.
+      <template v-if="hasLocalResults">
+        Keine weiteren neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem Bereich
+        gefunden.
+      </template>
+      <template v-else>
+        Keine neuen Orte für „{{ query.trim() || 'aktuelle Filter' }}“ in diesem Bereich gefunden.
+      </template>
     </EmptyState>
 
     <!-- Pagination -->
@@ -406,6 +357,9 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.nearby-search-section.has-top-divider {
   margin-top: var(--space-4);
   padding-top: var(--space-3);
   @include divider-engraved('top');
@@ -432,29 +386,6 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   font-variant-numeric: tabular-nums;
 }
 
-.nearby-attribute-filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-}
-
-.nearby-filter-row {
-  display: flex;
-  align-items: center;
-}
-
-.nearby-filter-row :deep(.segmented-toggle) {
-  width: 100%;
-}
-
-.nearby-filter-row--vegan :deep(.segmented-option.active) {
-  color: var(--color-success-dark, var(--color-success));
-}
-
-.nearby-filter-row--wheelchair :deep(.segmented-option.active) {
-  color: var(--color-primary-dark, var(--color-primary));
-}
-
 .nearby-loading-row {
   display: inline-flex;
   align-items: center;
@@ -470,12 +401,15 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 .nearby-place-card {
   --card-padding: var(--space-md);
   display: flex;
+  flex-direction: column;
   align-items: stretch;
-  gap: var(--space-sm);
+  gap: 0;
 }
 
-.nearby-place-card.is-saved {
-  border-color: color-mix(in srgb, var(--color-success) 38%, var(--color-border));
+.nearby-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
 }
 
 .nearby-row-main {
@@ -518,10 +452,6 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   transition: background-color 0.2s ease;
 }
 
-.nearby-pin-number.is-saved {
-  background: var(--color-success);
-}
-
 .nearby-row-content {
   display: flex;
   flex-direction: column;
@@ -550,6 +480,13 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   white-space: nowrap;
 }
 
+.nearby-row-address.is-expanded {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
 .nearby-row-badges {
   display: flex;
   flex-wrap: wrap;
@@ -558,39 +495,25 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   margin-top: 2px;
 }
 
-.nearby-row-actions {
+.nearby-row-quick-action {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: space-between;
-  align-self: stretch;
-  gap: var(--space-2);
+  align-items: center;
   flex-shrink: 0;
 }
 
-.nearby-row-actions.is-single {
-  justify-content: center;
+.nearby-card-expanded-inner {
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  @include divider-engraved('top');
 }
 
-.nearby-saved-badge {
+.nearby-card-expanded-actions :deep(.btn) {
   white-space: nowrap;
-}
-
-.nearby-open-details-btn {
-  color: var(--color-text-muted);
-  transition:
-    color 0.2s ease,
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @include can-hover {
   .nearby-place-card:hover .nearby-row-title {
     color: var(--color-primary-dark);
-  }
-
-  .nearby-place-card:hover .nearby-open-details-btn {
-    color: var(--color-primary);
-    transform: translateX(2px);
   }
 }
 
@@ -602,16 +525,17 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 
 @media (prefers-reduced-motion: reduce) {
   .nearby-pin-number,
-  .nearby-row-title,
-  .nearby-open-details-btn {
+  .nearby-row-title {
     transition: none;
-    transform: none !important;
   }
 }
 
 @include media-down('mobile-compact') {
   .nearby-place-card {
     --card-padding: var(--space-sm);
+  }
+
+  .nearby-card-header {
     gap: var(--space-1-5);
   }
 
@@ -623,6 +547,9 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 @include container-spots-col-down('mobile-compact') {
   .nearby-place-card {
     --card-padding: var(--space-sm);
+  }
+
+  .nearby-card-header {
     gap: var(--space-1-5);
   }
 

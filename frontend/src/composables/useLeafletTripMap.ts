@@ -1,4 +1,4 @@
-import { ref, type ComputedRef, type Ref } from 'vue';
+import { type ComputedRef, type Ref } from 'vue';
 import leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-rotate';
@@ -124,10 +124,10 @@ export interface UseLeafletTripMapOptions {
   trackPlaybackProgress: Ref<number>;
   searchPreviewPlaces?: Ref<DrawerNearbyPlace[] | undefined>;
   activePreviewPlaceKey?: Ref<string | null | undefined>;
-  savedPreviewPlaceKeys?: Ref<Set<string> | undefined>;
   onPointClick: (point: MapPoint) => void;
   onSelectExcursionTrack?: (trackId: number) => void;
   onSelectPreviewPlace?: (placeKey: string) => void;
+  onClearPreviewPlace?: () => void;
   onViewportChange?: (bounds: DrawerSearchBounds) => void;
 }
 
@@ -154,8 +154,10 @@ const FOCUS_POINT_ZOOM = 15;
 const MARKER_TOOLTIP_OFFSET_Y = -18;
 const TRACK_ENDPOINT_TOOLTIP_OFFSET_Y = -28;
 const PREVIEW_PIN_TOOLTIP_OFFSET_Y = -30;
+const PREVIEW_PIN_ACTIVE_TOOLTIP_OFFSET_Y = -36;
 const PREVIEW_PIN_Z_INDEX = 950;
 const PREVIEW_PIN_ACTIVE_Z_INDEX = 1150;
+const FOCUSED_SPOT_Z_INDEX = 1100;
 const MIN_VISIBLE_MAP_HEIGHT_PX = 80;
 const MIN_VISIBLE_MAP_WIDTH_PX = 80;
 const PARTIAL_SHEET_FALLBACK_RATIO = 0.46;
@@ -164,11 +166,7 @@ const DEG_TO_RAD = Math.PI / 180;
 const MIN_COS_LAT = 0.1;
 const PREVIEW_PIN_ACCENT_COLOR = 'var(--color-primary, #9141ac)';
 const PREVIEW_PIN_ACTIVE_COLOR = 'var(--color-primary-dark, #7a2f95)';
-const PREVIEW_PIN_SAVED_COLOR = 'var(--color-success, #2e7d32)';
 const PREVIEW_PIN_TEXT_COLOR = 'var(--color-primary-contrast, #ffffff)';
-const PREVIEW_POPUP_AUTOPAN_PADDING_X = 16;
-const PREVIEW_POPUP_AUTOPAN_PADDING_TOP = 72;
-const PREVIEW_POPUP_MAX_WIDTH = 320;
 
 export function calcFitBoundsPadding(params: {
   isPhotos: boolean;
@@ -241,22 +239,22 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
   let trackPlaybackLayer: leaflet.LayerGroup | null = null;
   let searchPreviewLayer: leaflet.LayerGroup | null = null;
   const searchPreviewMarkers = new Map<string, leaflet.Marker>();
-  let lastRenderedActivePreviewKey: string | null = null;
-  const openPreviewPopup = ref<{ placeKey: string; hostEl: HTMLElement } | null>(null);
   let playbackMarker: leaflet.Marker | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let isProgrammaticMove = false;
 
   function iconFor(point: MapPoint) {
-    const isLarge =
-      point.key === drawers.mapFocusKey ||
-      (point.origin === 'location' && point.key === 'photo-location');
+    const isFocused = point.key === drawers.mapFocusKey;
+    const isLarge = isFocused || (point.origin === 'location' && point.key === 'photo-location');
 
     if (point.imageUrl) {
-      return cachedImagePin(point.imageUrl, point.color, isLarge, point.dateBadge);
+      return cachedImagePin(point.imageUrl, point.color, isLarge, {
+        dateBadge: point.dateBadge,
+        pulsing: isFocused,
+      });
     }
 
-    return cachedEmojiPin(point.icon, point.color, isLarge);
+    return cachedEmojiPin(point.icon, point.color, isLarge, isFocused);
   }
 
   function centerOnPoint(latlng: leaflet.LatLngExpression, zoom: number) {
@@ -554,8 +552,13 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     for (const point of options.visiblePoints.value) {
       const latlng: leaflet.LatLngExpression = [point.lat, point.lng];
       latLngs.push(latlng);
+      const isFocused = point.key === drawers.mapFocusKey;
       const marker = leaflet
-        .marker(latlng, { icon: iconFor(point), title: point.title })
+        .marker(latlng, {
+          icon: iconFor(point),
+          title: point.title,
+          zIndexOffset: isFocused ? FOCUSED_SPOT_Z_INDEX : 0,
+        })
         .addTo(markersLayer)
         .on('click', () => options.onPointClick(point));
       marker.bindTooltip(point.title, {
@@ -1028,38 +1031,10 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     };
   }
 
-  function updateOpenPreviewPopup() {
-    const current = openPreviewPopup.value;
-
-    if (!current) {
-      return;
-    }
-
-    const marker = searchPreviewMarkers.get(current.placeKey);
-    marker?.getPopup()?.update();
-  }
-
-  function closeOpenPreviewPopup() {
-    const current = openPreviewPopup.value;
-
-    if (!current) {
-      return;
-    }
-
-    const marker = searchPreviewMarkers.get(current.placeKey);
-    marker?.closePopup();
-    openPreviewPopup.value = null;
-  }
-
   function renderSearchPreviewMarkers() {
     if (!map || !searchPreviewLayer) {
       return;
     }
-
-    const previousActiveMarker = lastRenderedActivePreviewKey
-      ? searchPreviewMarkers.get(lastRenderedActivePreviewKey)
-      : undefined;
-    const wasActivePopupOpen = previousActiveMarker?.isPopupOpen?.() ?? false;
 
     searchPreviewLayer.clearLayers();
     searchPreviewMarkers.clear();
@@ -1067,13 +1042,10 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     const places = options.searchPreviewPlaces?.value;
 
     if (!places?.length) {
-      lastRenderedActivePreviewKey = null;
-      openPreviewPopup.value = null;
       return;
     }
 
     const activeKey = options.activePreviewPlaceKey?.value ?? null;
-    const savedKeys = options.savedPreviewPlaceKeys?.value;
 
     for (const [index, place] of places.entries()) {
       if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) {
@@ -1081,83 +1053,51 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
       }
 
       const isActive = place.key === activeKey;
-      const isSaved = savedKeys?.has(place.key) ?? false;
-
-      let pinColor = PREVIEW_PIN_ACCENT_COLOR;
-
-      if (isSaved) {
-        pinColor = PREVIEW_PIN_SAVED_COLOR;
-      } else if (isActive) {
-        pinColor = PREVIEW_PIN_ACTIVE_COLOR;
-      }
-
+      const pinColor = isActive ? PREVIEW_PIN_ACTIVE_COLOR : PREVIEW_PIN_ACCENT_COLOR;
       const extraClasses = ['search-preview-marker'];
 
       if (isActive) {
         extraClasses.push('search-preview-marker--active');
       }
 
-      if (isSaved) {
-        extraClasses.push('search-preview-marker--saved');
-      }
-
       const marker = leaflet
         .marker([place.lat, place.lng], {
-          icon: cachedNumberedPreviewPin(
-            index + 1,
-            pinColor,
-            PREVIEW_PIN_TEXT_COLOR,
-            extraClasses.join(' ')
-          ),
+          icon: cachedNumberedPreviewPin(index + 1, {
+            color: pinColor,
+            textColor: PREVIEW_PIN_TEXT_COLOR,
+            extraClass: extraClasses.join(' '),
+            pulsing: isActive,
+          }),
           title: place.name,
           alt: place.name,
           zIndexOffset: isActive ? PREVIEW_PIN_ACTIVE_Z_INDEX : PREVIEW_PIN_Z_INDEX,
         })
         .addTo(searchPreviewLayer);
 
-      marker.bindTooltip(place.category ? `${place.name} · ${place.category}` : place.name, {
-        direction: 'top',
-        offset: [0, PREVIEW_PIN_TOOLTIP_OFFSET_Y],
-        opacity: 0.95,
-        className: 'map-marker-tooltip',
-      });
-
-      const popupHostEl = document.createElement('div');
-      popupHostEl.className = 'search-preview-popup-host';
-      leaflet.DomEvent?.disableClickPropagation?.(popupHostEl);
-
-      marker.bindPopup(popupHostEl, {
-        closeButton: false,
-        maxWidth: PREVIEW_POPUP_MAX_WIDTH,
-        offset: [0, PREVIEW_PIN_TOOLTIP_OFFSET_Y],
-        autoPanPaddingTopLeft: [PREVIEW_POPUP_AUTOPAN_PADDING_X, PREVIEW_POPUP_AUTOPAN_PADDING_TOP],
-        className: 'search-preview-leaflet-popup',
-      });
-
-      marker.on('popupopen', () => {
-        openPreviewPopup.value = { placeKey: place.key, hostEl: popupHostEl };
-      });
-
-      marker.on('popupclose', () => {
-        if (openPreviewPopup.value?.hostEl === popupHostEl) {
-          openPreviewPopup.value = null;
-        }
-      });
+      if (isActive) {
+        marker.bindTooltip(place.name, {
+          permanent: true,
+          direction: 'top',
+          offset: [0, PREVIEW_PIN_ACTIVE_TOOLTIP_OFFSET_Y],
+          opacity: 0.96,
+          className: 'map-marker-tooltip map-marker-tooltip--active-preview',
+        });
+      } else {
+        marker.bindTooltip(place.category ? `${place.name} · ${place.category}` : place.name, {
+          direction: 'top',
+          offset: [0, PREVIEW_PIN_TOOLTIP_OFFSET_Y],
+          opacity: 0.95,
+          className: 'map-marker-tooltip',
+        });
+      }
 
       marker.on('click', (event: leaflet.LeafletMouseEvent) => {
         leaflet.DomEvent?.stopPropagation?.(event);
         options.onSelectPreviewPlace?.(place.key);
-        marker.openPopup();
       });
 
       searchPreviewMarkers.set(place.key, marker);
-
-      if (isActive && (activeKey !== lastRenderedActivePreviewKey || wasActivePopupOpen)) {
-        marker.openPopup();
-      }
     }
-
-    lastRenderedActivePreviewKey = activeKey;
   }
 
   function focusPreviewPlace(placeKey: string) {
@@ -1173,8 +1113,6 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
 
     const targetZoom = Math.max(map.getZoom(), FOCUS_POINT_ZOOM);
     centerOnPoint([place.lat, place.lng], targetZoom);
-    const marker = searchPreviewMarkers.get(placeKey);
-    marker?.openPopup();
   }
 
   function syncSearchPreviewCamera(places: DrawerNearbyPlace[], reason: DrawerSearchCameraReason) {
@@ -1274,6 +1212,10 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
       fitAll();
     }
 
+    map.on('click', () => {
+      options.onClearPreviewPlace?.();
+    });
+
     map.on('rotate', () => {
       options.currentBearing.value = map!.getBearing();
       renderPositions();
@@ -1318,8 +1260,6 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     markersLayer = null;
     searchPreviewLayer = null;
     searchPreviewMarkers.clear();
-    lastRenderedActivePreviewKey = null;
-    openPreviewPopup.value = null;
     routesLayer = null;
     positionsLayer = null;
     tracksLayer = null;
@@ -1343,9 +1283,6 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     fitAllPhotos,
     renderMarkers,
     renderSearchPreviewMarkers,
-    openPreviewPopup,
-    updateOpenPreviewPopup,
-    closeOpenPreviewPopup,
     focusPreviewPlace,
     syncSearchPreviewCamera,
     renderRoutes,

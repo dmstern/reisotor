@@ -11,13 +11,15 @@ import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS, type TourRoleFilterOption } from '../utils/travelRole';
 import type { SpotGroupBy, SpotSortMode, SpotStatusFilter, SpotViewMode } from '../api/types';
+import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
 
 export interface SortOption {
   value: SpotSortMode;
   label: string;
 }
 
-export type FilterSectionKey = 'group' | 'sort' | 'spots' | 'status' | 'tours';
+export type FilterSectionKey =
+  'group' | 'sort' | 'spots' | 'status' | 'vegan' | 'wheelchair' | 'tours';
 
 const IME_PROCESS_KEY_CODE = 229;
 
@@ -34,6 +36,18 @@ const GROUP_BY_SHORT_LABELS: Record<SpotGroupBy, string> = {
   status: 'Status',
 };
 
+const VEGAN_SHORT_LABELS: Record<PlaceVeganFilter, string> = {
+  all: 'Alle',
+  yes: 'Optionen',
+  only: 'Rein vegan',
+};
+
+const WHEELCHAIR_SHORT_LABELS: Record<PlaceWheelchairFilter, string> = {
+  all: 'Alle',
+  limited: 'Teilweise',
+  yes: 'Barrierefrei',
+};
+
 const VIEW_MODE_OPTIONS = [
   { value: 'cards', label: 'Karten', icon: ACTION_ICONS.viewCards },
   { value: 'list', label: 'Liste', icon: ACTION_ICONS.viewList },
@@ -47,6 +61,9 @@ const props = withDefaults(
     spotViewMode?: SpotViewMode;
     spotGroupBy?: SpotGroupBy;
     showSpotDisplayOptions?: boolean;
+    showPlaceAttributeFilters?: boolean;
+    veganFilter?: PlaceVeganFilter;
+    wheelchairFilter?: PlaceWheelchairFilter;
     categoryFilter?: string[];
     categoryOptions?: string[];
     statusFilter?: SpotStatusFilter[] | undefined;
@@ -59,6 +76,9 @@ const props = withDefaults(
     spotViewMode: 'list',
     spotGroupBy: 'none',
     showSpotDisplayOptions: false,
+    showPlaceAttributeFilters: false,
+    veganFilter: 'all',
+    wheelchairFilter: 'all',
     categoryFilter: () => [],
     categoryOptions: () => [],
     statusFilter: () => [],
@@ -74,6 +94,8 @@ const emit = defineEmits<{
   (e: 'update:categoryFilter', value: string[]): void;
   (e: 'update:statusFilter', value: SpotStatusFilter[]): void;
   (e: 'update:tourRoleFilter', value: TourRoleFilterOption[]): void;
+  (e: 'update:veganFilter', value: PlaceVeganFilter): void;
+  (e: 'update:wheelchairFilter', value: PlaceWheelchairFilter): void;
   (e: 'submit-search'): void;
 }>();
 
@@ -106,11 +128,21 @@ function groupIconDef(category: string) {
   return spotCategoryMeta(category).tabler;
 }
 
+const isVeganActive = computed(() =>
+  Boolean(props.showPlaceAttributeFilters && props.veganFilter !== 'all')
+);
+
+const isWheelchairActive = computed(() =>
+  Boolean(props.showPlaceAttributeFilters && props.wheelchairFilter !== 'all')
+);
+
 const activeFilterCount = computed(() => {
   return (
     (props.categoryFilter?.length || 0) +
     (props.statusFilter?.length || 0) +
-    (props.tourRoleFilter?.length || 0)
+    (props.tourRoleFilter?.length || 0) +
+    (isVeganActive.value ? 1 : 0) +
+    (isWheelchairActive.value ? 1 : 0)
   );
 });
 
@@ -199,52 +231,108 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
     });
   }
 
-  sections.push(
-    {
-      key: 'status',
-      title: 'Status',
-      icon: ACTION_ICONS.done,
-      mode: 'multi',
-      activeCount: props.statusFilter.length,
-      options: [
-        {
-          value: 'planned',
-          label: 'Geplant',
-          icon: FORM_FIELD_ICONS.date,
-          iconGroup: 'formFields',
-          selected: props.statusFilter.includes('planned'),
-        },
-        {
-          value: 'unplanned',
-          label: 'Ungeplant',
-          icon: FORM_FIELD_ICONS.note,
-          iconGroup: 'formFields',
-          selected: props.statusFilter.includes('unplanned'),
-        },
-        {
-          value: 'done',
-          label: 'Gemacht',
-          icon: ACTION_ICONS.done,
-          selected: props.statusFilter.includes('done'),
-        },
-      ],
-    },
-    {
-      key: 'tours',
-      title: 'Tour',
-      icon: SECTION_ICON_DEFS.excursions,
-      iconGroup: 'navigation',
-      mode: 'multi',
-      activeCount: props.tourRoleFilter.length,
-      options: TOUR_ROLE_OPTIONS.map((role) => ({
-        value: role,
-        label: TOUR_ROLE_META[role].label,
-        icon: TOUR_ROLE_META[role].tabler,
-        iconGroup: 'categories',
-        selected: props.tourRoleFilter.includes(role),
-      })),
-    }
-  );
+  sections.push({
+    key: 'status',
+    title: 'Status',
+    icon: ACTION_ICONS.done,
+    mode: 'multi',
+    activeCount: props.statusFilter.length,
+    options: [
+      {
+        value: 'planned',
+        label: 'Geplant',
+        icon: FORM_FIELD_ICONS.date,
+        iconGroup: 'formFields',
+        selected: props.statusFilter.includes('planned'),
+      },
+      {
+        value: 'unplanned',
+        label: 'Ungeplant',
+        icon: FORM_FIELD_ICONS.note,
+        iconGroup: 'formFields',
+        selected: props.statusFilter.includes('unplanned'),
+      },
+      {
+        value: 'done',
+        label: 'Gemacht',
+        icon: ACTION_ICONS.done,
+        selected: props.statusFilter.includes('done'),
+      },
+    ],
+  });
+
+  if (props.showPlaceAttributeFilters) {
+    sections.push(
+      {
+        key: 'vegan',
+        title: 'Vegan',
+        icon: ACTION_ICONS.vegan,
+        mode: 'single',
+        hint: VEGAN_SHORT_LABELS[props.veganFilter ?? 'all'],
+        hintActive: isVeganActive.value,
+        activeCount: isVeganActive.value ? 1 : 0,
+        options: [
+          { value: 'all', label: 'Alle', selected: props.veganFilter === 'all' },
+          {
+            value: 'yes',
+            label: 'Vegane Optionen',
+            icon: ACTION_ICONS.vegan,
+            iconGroup: 'actions',
+            selected: props.veganFilter === 'yes',
+          },
+          {
+            value: 'only',
+            label: 'Rein vegan',
+            icon: ACTION_ICONS.vegan,
+            iconGroup: 'actions',
+            selected: props.veganFilter === 'only',
+          },
+        ],
+      },
+      {
+        key: 'wheelchair',
+        title: 'Barrierefreiheit',
+        icon: ACTION_ICONS.wheelchair,
+        mode: 'single',
+        hint: WHEELCHAIR_SHORT_LABELS[props.wheelchairFilter ?? 'all'],
+        hintActive: isWheelchairActive.value,
+        activeCount: isWheelchairActive.value ? 1 : 0,
+        options: [
+          { value: 'all', label: 'Alle', selected: props.wheelchairFilter === 'all' },
+          {
+            value: 'limited',
+            label: 'Teilweise barrierefrei',
+            icon: ACTION_ICONS.wheelchair,
+            iconGroup: 'actions',
+            selected: props.wheelchairFilter === 'limited',
+          },
+          {
+            value: 'yes',
+            label: 'Barrierefrei',
+            icon: ACTION_ICONS.wheelchair,
+            iconGroup: 'actions',
+            selected: props.wheelchairFilter === 'yes',
+          },
+        ],
+      }
+    );
+  }
+
+  sections.push({
+    key: 'tours',
+    title: 'Tour',
+    icon: SECTION_ICON_DEFS.excursions,
+    iconGroup: 'navigation',
+    mode: 'multi',
+    activeCount: props.tourRoleFilter.length,
+    options: TOUR_ROLE_OPTIONS.map((role) => ({
+      value: role,
+      label: TOUR_ROLE_META[role].label,
+      icon: TOUR_ROLE_META[role].tabler,
+      iconGroup: 'categories',
+      selected: props.tourRoleFilter.includes(role),
+    })),
+  });
 
   return sections;
 });
@@ -297,6 +385,14 @@ function onFilterSelect(payload: { sectionKey: string; value: string }) {
     toggleCategory(payload.value);
   } else if (payload.sectionKey === 'status') {
     toggleStatus(payload.value as SpotStatusFilter);
+  } else if (payload.sectionKey === 'vegan') {
+    const next: PlaceVeganFilter =
+      payload.value === 'only' || payload.value === 'yes' ? payload.value : 'all';
+    emit('update:veganFilter', next);
+  } else if (payload.sectionKey === 'wheelchair') {
+    const next: PlaceWheelchairFilter =
+      payload.value === 'yes' || payload.value === 'limited' ? payload.value : 'all';
+    emit('update:wheelchairFilter', next);
   } else if (payload.sectionKey === 'tours') {
     toggleTourRole(payload.value as TourRoleFilterOption);
   }
@@ -314,6 +410,11 @@ function clearFilters() {
 
   if (props.showSpotDisplayOptions) {
     emit('update:spotGroupBy', 'none');
+  }
+
+  if (props.showPlaceAttributeFilters) {
+    emit('update:veganFilter', 'all');
+    emit('update:wheelchairFilter', 'all');
   }
 }
 </script>

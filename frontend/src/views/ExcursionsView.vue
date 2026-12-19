@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import type {
@@ -13,7 +13,11 @@ import type {
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { buildSpotScheduledDatesMap } from '../utils/spotStatus';
-import { clearLeavingElementRect, pinLeavingElementRect } from '../utils/listTransition';
+import {
+  clearLeavingElementRect,
+  pinLeavingElementRect,
+  prefersReducedMotion,
+} from '../utils/listTransition';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useSpotsStore } from '../stores/spots';
@@ -47,6 +51,7 @@ import InfoPopover from '../components/primitives/InfoPopover.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import Badge from '../components/primitives/Badge.vue';
 import Accordion from '../components/primitives/Accordion.vue';
+import CollapseTransition from '../components/primitives/CollapseTransition.vue';
 
 // Subkomponenten (Phase 2: UI-Dekomposition & Deduplizierung, #446)
 import TabBar, { type TabBarItem } from '../components/TabBar.vue';
@@ -77,6 +82,7 @@ import {
   type DrawerNearbyPlace,
 } from '../composables/useDrawerNearbySearch';
 import type { SpotInitialPlace } from '../composables/useSpotForm';
+import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
 
 const auth = useAuthStore();
 const tripStore = useTripStore();
@@ -133,6 +139,11 @@ const { spotAccommodationDistances } = useAccommodationDistances({
   spotScheduledDates: spotScheduledDatesPreview,
 });
 
+const nearbyVeganFilter = ref<PlaceVeganFilter>('all');
+const nearbyWheelchairFilter = ref<PlaceWheelchairFilter>('all');
+const nearbyMatchedSpotIds = shallowRef<ReadonlySet<number>>(new Set());
+const nearbySearchSectionRef = ref<InstanceType<typeof NearbySearchResultsSection> | null>(null);
+
 const filter = useExcursionsFilter({
   route,
   router,
@@ -140,6 +151,9 @@ const filter = useExcursionsFilter({
   highlightedSpotIds,
   highlightedExcursionIds,
   spotAccommodationDistances,
+  veganFilter: nearbyVeganFilter,
+  wheelchairFilter: nearbyWheelchairFilter,
+  nearbyMatchedSpotIds,
 });
 const {
   spotViewMode,
@@ -171,7 +185,9 @@ const hasActiveFilterChips = computed(
   () =>
     categoryFilter.value.length > 0 ||
     statusFilter.value.length > 0 ||
-    tourRoleFilter.value.length > 0
+    tourRoleFilter.value.length > 0 ||
+    (groupMode.value === 'category' &&
+      (nearbySearch.isVeganFilterActive.value || nearbySearch.isWheelchairFilterActive.value))
 );
 
 const SEARCH_PLACEHOLDER_BY_MODE = {
@@ -265,10 +281,29 @@ const nearbySearch = useDrawerNearbySearch({
   tripId,
   getVisibleBounds: () => tripMapRef.value?.getVisibleSearchBounds() ?? null,
   fallbackCenter: fallbackSearchCenter,
+  veganFilter: nearbyVeganFilter,
+  wheelchairFilter: nearbyWheelchairFilter,
   onResultsReady: (places, reason) => {
     tripMapRef.value?.syncSearchPreviewCamera(places, reason);
   },
 });
+
+watch(
+  () => nearbySearch.matchedSavedSpotIds.value,
+  (ids) => {
+    nearbyMatchedSpotIds.value = ids;
+  },
+  { immediate: true }
+);
+
+watch(
+  () => drawers.mapFocusKey,
+  (key) => {
+    if (key) {
+      nearbySearch.activePlaceKey.value = null;
+    }
+  }
+);
 
 const showCombinedSearchSections = computed(
   () => groupMode.value === 'category' && nearbySearch.isCombinedSearchActive.value
@@ -333,7 +368,69 @@ function onSearchSubmit() {
   }
 }
 
+const MORPH_ARRIVAL_MAX_DELTA_PX = 480;
+const MORPH_ARRIVAL_DURATION_MS = 400;
+
+function animateSpotMorphArrival(spotId: number, sourceRect: DOMRect | null) {
+  if (!sourceRect || prefersReducedMotion()) {
+    return;
+  }
+
+  const targetEl = getSpotElement(spotId, null);
+
+  if (!targetEl || typeof targetEl.animate !== 'function') {
+    return;
+  }
+
+  const targetRect = targetEl.getBoundingClientRect();
+  const rawDx = sourceRect.left - targetRect.left;
+  const rawDy = sourceRect.top - targetRect.top;
+
+  if (Math.abs(rawDx) < 2 && Math.abs(rawDy) < 2) {
+    return;
+  }
+
+  const dx = Math.max(-MORPH_ARRIVAL_MAX_DELTA_PX, Math.min(MORPH_ARRIVAL_MAX_DELTA_PX, rawDx));
+  const dy = Math.max(-MORPH_ARRIVAL_MAX_DELTA_PX, Math.min(MORPH_ARRIVAL_MAX_DELTA_PX, rawDy));
+
+  targetEl.classList.add('is-morph-arriving');
+
+  const cleanup = () => {
+    targetEl.classList.remove('is-morph-arriving');
+  };
+
+  try {
+    const anim = targetEl.animate(
+      [
+        {
+          transform: `translate(${dx}px, ${dy}px) scale(0.985)`,
+          backgroundColor: 'var(--color-surface)',
+          borderRadius: 'var(--radius-md)',
+          boxShadow: 'var(--shadow-md)',
+          opacity: 0.96,
+        },
+        {
+          transform: 'translate(0, 0) scale(1)',
+          backgroundColor: 'transparent',
+          borderRadius: 'var(--radius-sm)',
+          boxShadow: 'none',
+          opacity: 1,
+        },
+      ],
+      {
+        duration: MORPH_ARRIVAL_DURATION_MS,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      }
+    );
+    anim.onfinish = cleanup;
+    anim.oncancel = cleanup;
+  } catch {
+    cleanup();
+  }
+}
+
 function onSelectNearbyPlace(place: DrawerNearbyPlace) {
+  drawers.mapFocusKey = null;
   nearbySearch.activePlaceKey.value = place.key;
   tripMapRef.value?.focusPreviewPlace(place.key);
 
@@ -343,6 +440,7 @@ function onSelectNearbyPlace(place: DrawerNearbyPlace) {
 }
 
 function onSelectPreviewPlaceFromMap(placeKey: string) {
+  drawers.mapFocusKey = null;
   nearbySearch.activePlaceKey.value = placeKey;
 
   if (isSheetOverlayMode.value && sheetState.value === 'collapsed') {
@@ -350,38 +448,23 @@ function onSelectPreviewPlaceFromMap(placeKey: string) {
   }
 }
 
-function onQuickSaveNearbyPlace(place: DrawerNearbyPlace) {
+function onClearPreviewPlaceFromMap() {
+  nearbySearch.activePlaceKey.value = null;
+}
+
+async function onQuickSaveNearbyPlace(place: DrawerNearbyPlace) {
   if (shouldOpenAccommodationDialog(place)) {
     openSpotFormFromNearbyPlace(place);
     return;
   }
 
-  void nearbySearch.quickSavePlace(place);
-}
+  const sourceRect = nearbySearchSectionRef.value?.getRowRect(place.key) ?? null;
+  const created = await nearbySearch.quickSavePlace(place);
 
-function onEditSavedNearbyPlace(place: DrawerNearbyPlace) {
-  const savedSpot = nearbySearch.getSavedSpotForPlace(place);
-
-  if (!savedSpot) {
-    openSpotFormFromNearbyPlace(place);
-    return;
+  if (created) {
+    await nextTick();
+    animateSpotMorphArrival(created.id, sourceRect);
   }
-
-  startEditSpot(savedSpot);
-}
-
-function onOpenSavedNearbyPlace(place: DrawerNearbyPlace) {
-  const savedSpot = nearbySearch.getSavedSpotForPlace(place);
-
-  if (!savedSpot) {
-    return;
-  }
-
-  if (isSheetOverlayMode.value && sheetState.value === 'collapsed') {
-    sheetState.value = 'partial';
-  }
-
-  void openSpotDetail(savedSpot.id, { excursionId: null });
 }
 
 const SHEET_EXPAND_FOCUS_DELAY_MS = 320;
@@ -747,6 +830,8 @@ const defaultSpotTourTitle = ref<string | undefined>(undefined);
 const initialSpotPlace = ref<SpotInitialPlace | null>(null);
 const pendingTourIdForNewSpot = ref<number | null>(null);
 const pendingAddSpotToExcursionForm = ref(false);
+const pendingNearbyPlaceKey = ref<string | null>(null);
+const pendingNearbyPlaceRect = ref<DOMRect | null>(null);
 
 function openSpotForm(initialCategory?: string, initialTourTitle?: string) {
   editingSpot.value = null;
@@ -767,6 +852,8 @@ function openSpotFormFromNearbyPlace(place: DrawerNearbyPlace) {
   defaultSpotTourTitle.value = undefined;
   pendingTourIdForNewSpot.value = null;
   pendingAddSpotToExcursionForm.value = false;
+  pendingNearbyPlaceKey.value = place.key;
+  pendingNearbyPlaceRect.value = nearbySearchSectionRef.value?.getRowRect(place.key) ?? null;
   showSpotModal.value = true;
 }
 
@@ -794,6 +881,8 @@ watch(showSpotModal, (isOpen) => {
 
   pendingAddSpotToExcursionForm.value = false;
   pendingTourIdForNewSpot.value = null;
+  pendingNearbyPlaceKey.value = null;
+  pendingNearbyPlaceRect.value = null;
   defaultSpotTourTitle.value = undefined;
   initialSpotPlace.value = null;
 });
@@ -850,6 +939,16 @@ function onCreateSpotFromExcursionModal() {
 async function onSpotCreated(spot: Spot) {
   const isFromExcursionForm = pendingAddSpotToExcursionForm.value;
   const tourId = pendingTourIdForNewSpot.value;
+  const nearbyKey = pendingNearbyPlaceKey.value;
+  const nearbyRect = pendingNearbyPlaceRect.value;
+
+  if (nearbyKey) {
+    pendingNearbyPlaceKey.value = null;
+    pendingNearbyPlaceRect.value = null;
+    nearbySearch.registerSavedSpot(nearbyKey, spot.id);
+    await nextTick();
+    animateSpotMorphArrival(spot.id, nearbyRect);
+  }
 
   if (isFromExcursionForm) {
     excursionFormModalRef.value?.addSpotIdToActiveForm(spot.id);
@@ -2253,8 +2352,13 @@ onUnmounted(() => {
                   v-model:status-filter="statusFilter"
                   v-model:tour-role-filter="tourRoleFilter"
                   :show-spot-display-options="groupMode === 'category'"
+                  :show-place-attribute-filters="groupMode === 'category'"
+                  :vegan-filter="nearbyVeganFilter"
+                  :wheelchair-filter="nearbyWheelchairFilter"
                   :category-options="filterCategoryOptions"
                   :search-placeholder="searchPlaceholder"
+                  @update:vegan-filter="nearbySearch.setVeganFilter"
+                  @update:wheelchair-filter="nearbySearch.setWheelchairFilter"
                   @submit-search="onSearchSubmit"
                 />
 
@@ -2307,6 +2411,36 @@ onUnmounted(() => {
                     >
                       <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
                       {{ tourRoleLabel(role) }}
+                    </Badge>
+                    <Badge
+                      v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
+                      key="attr-vegan"
+                      variant="success"
+                      size="sm"
+                      closable
+                      close-title="Vegan-Filter entfernen"
+                      close-aria-label="Vegan-Filter entfernen"
+                      class="filter-chip"
+                      @close="nearbySearch.setVeganFilter('all')"
+                    >
+                      <AppIcon :icon="ACTION_ICONS.vegan" :size="13" group="actions" />
+                      {{ nearbyVeganFilter === 'only' ? 'Rein vegan' : 'Vegane Optionen' }}
+                    </Badge>
+                    <Badge
+                      v-if="groupMode === 'category' && nearbySearch.isWheelchairFilterActive.value"
+                      key="attr-wheelchair"
+                      variant="primary"
+                      size="sm"
+                      closable
+                      close-title="Barrierefreiheit-Filter entfernen"
+                      close-aria-label="Barrierefreiheit-Filter entfernen"
+                      class="filter-chip"
+                      @close="nearbySearch.setWheelchairFilter('all')"
+                    >
+                      <AppIcon :icon="ACTION_ICONS.wheelchair" :size="13" group="actions" />
+                      {{
+                        nearbyWheelchairFilter === 'yes' ? 'Barrierefrei' : 'Teilweise barrierefrei'
+                      }}
                     </Badge>
                   </TransitionGroup>
                 </Accordion>
@@ -2473,25 +2607,22 @@ onUnmounted(() => {
               </div>
 
               <div v-else key="list-view" class="tour-list-screen">
-                <div
-                  v-if="showCombinedSearchSections"
-                  class="combined-local-header"
-                  data-testid="combined-local-section-header"
-                >
-                  <h3 class="combined-section-title">
-                    <span>In deiner Reise</span>
-                    <Badge v-if="localSpotsMatchedCount > 0" variant="default" size="sm">
-                      {{ localSpotsMatchedCount }}
-                    </Badge>
-                  </h3>
-                  <p v-if="!spotGroups.length" class="combined-local-empty-hint">
-                    {{
-                      spotsStore.spots.length > 0
-                        ? 'Keine passenden Spots in deiner Reise.'
-                        : 'Noch keine Spots in deiner Reise gespeichert.'
-                    }}
-                  </p>
-                </div>
+                <CollapseTransition>
+                  <div
+                    v-if="showCombinedSearchSections && localSpotsMatchedCount > 0"
+                    class="combined-local-header-wrap"
+                    data-testid="combined-local-section-header"
+                  >
+                    <div class="combined-local-header">
+                      <h3 class="combined-section-title">
+                        <span>In deiner Reise</span>
+                        <Badge variant="default" size="sm">
+                          {{ localSpotsMatchedCount }}
+                        </Badge>
+                      </h3>
+                    </div>
+                  </div>
+                </CollapseTransition>
                 <!-- Klassische Tab-Navigation bei aktiver Spot-Gruppierung -->
                 <div
                   v-if="groupMode === 'category' && spotGroupBy !== 'none' && spotGroups.length > 1"
@@ -2666,28 +2797,21 @@ onUnmounted(() => {
 
                 <NearbySearchResultsSection
                   v-if="showCombinedSearchSections"
-                  :results="nearbySearch.results.value"
+                  ref="nearbySearchSectionRef"
+                  :results="nearbySearch.unsavedResults.value"
+                  :has-local-results="localSpotsMatchedCount > 0"
                   :is-searching="nearbySearch.isSearching.value"
                   :is-loading-more="nearbySearch.isLoadingMore.value"
                   :has-more="nearbySearch.hasMore.value"
                   :has-searched="nearbySearch.hasSearched.value"
                   :is-offline="nearbySearch.isOfflineError.value"
                   :search-error="nearbySearch.searchError.value"
-                  :vegan-filter="nearbySearch.veganFilter.value"
-                  :wheelchair-filter="nearbySearch.wheelchairFilter.value"
-                  :is-keyword-vegan-active="nearbySearch.isKeywordVeganActive.value"
-                  :is-keyword-wheelchair-active="nearbySearch.isKeywordWheelchairActive.value"
                   :active-place-key="nearbySearch.activePlaceKey.value"
-                  :saved-place-keys="nearbySearch.savedPlaceKeys.value"
                   :saving-place-keys="nearbySearch.savingKeys.value"
                   :query="searchQuery"
-                  @update:vegan-filter="nearbySearch.setVeganFilter"
-                  @update:wheelchair-filter="nearbySearch.setWheelchairFilter"
                   @select="onSelectNearbyPlace"
                   @quick-save="onQuickSaveNearbyPlace"
                   @customize="openSpotFormFromNearbyPlace"
-                  @edit-saved="onEditSavedNearbyPlace"
-                  @open-saved="onOpenSavedNearbyPlace"
                   @load-more="nearbySearch.loadMore"
                   @retry="nearbySearch.retrySearch"
                   @report-error="nearbySearch.reportSearchError"
@@ -2746,20 +2870,15 @@ onUnmounted(() => {
           :covered-bottom-px="mapCoveredBottomPx"
           :sheet-overlay-mode="isSheetOverlayMode"
           :covered-left-px="mapCoveredLeftPx"
-          :search-preview-places="isSpotsTabSearchEnabled ? nearbySearch.results.value : []"
+          :search-preview-places="isSpotsTabSearchEnabled ? nearbySearch.unsavedResults.value : []"
           :active-preview-place-key="nearbySearch.activePlaceKey.value"
-          :saved-preview-place-keys="nearbySearch.savedPlaceKeys.value"
-          :saving-preview-place-keys="nearbySearch.savingKeys.value"
           :show-search-in-area-button="nearbySearch.showSearchInAreaButton.value"
           :is-searching-area="nearbySearch.isSearching.value"
           @focus-spot="onFocusSpotFromMap"
           @focus-excursion="onFocusExcursionFromMap"
           @edit-excursion="startEditExcursion"
           @select-preview-place="onSelectPreviewPlaceFromMap"
-          @save-preview-place="onQuickSaveNearbyPlace"
-          @customize-preview-place="openSpotFormFromNearbyPlace"
-          @edit-saved-preview-place="onEditSavedNearbyPlace"
-          @open-saved-preview-place="onOpenSavedNearbyPlace"
+          @clear-preview-place="onClearPreviewPlaceFromMap"
           @search-in-area="nearbySearch.searchInCurrentArea"
           @viewport-change="nearbySearch.onMapViewportChange"
         />
@@ -3917,9 +4036,10 @@ onUnmounted(() => {
   color: var(--color-text);
 }
 
-.combined-local-empty-hint {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
+:deep(.staggered-spot.is-morph-arriving) {
+  position: relative;
+  z-index: 20;
+  transition: none !important;
+  will-change: transform, opacity;
 }
 </style>

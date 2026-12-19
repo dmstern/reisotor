@@ -254,4 +254,57 @@ describe('SearchFilterBar', () => {
     expect(blurSpy).toHaveBeenCalledTimes(1);
     cleanUp();
   });
+
+  it('renders Vegan and Barrierefreiheit sections when showPlaceAttributeFilters is true and counts them', async () => {
+    const onUpdateVegan = vi.fn();
+    const onUpdateWheelchair = vi.fn();
+
+    const { container, cleanUp } = mountBar(
+      {
+        showPlaceAttributeFilters: true,
+        veganFilter: 'only',
+        wheelchairFilter: 'limited',
+      },
+      {
+        'onUpdate:veganFilter': onUpdateVegan,
+        'onUpdate:wheelchairFilter': onUpdateWheelchair,
+      }
+    );
+
+    const badge = container.querySelector('.active-badge');
+    expect(badge?.textContent).toBe('2');
+
+    const filterBtn = container.querySelector<HTMLButtonElement>('.bar-icon-btn');
+    filterBtn?.click();
+    await nextTick();
+
+    const headers = document.querySelectorAll<HTMLButtonElement>('.popover-section-toggle');
+    const headerTitles = Array.from(headers).map(
+      (header) => header.querySelector('.popover-section-title')?.textContent
+    );
+    expect(headerTitles).toEqual(['Sortieren nach', 'Status', 'Vegan', 'Barrierefreiheit', 'Tour']);
+
+    // Beide aktiven Sektionen starten automatisch aufgeklappt
+    expect(headers[2].getAttribute('aria-expanded')).toBe('true');
+    expect(headers[3].getAttribute('aria-expanded')).toBe('true');
+
+    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('.dropdown-item'));
+    const veganOptionsBtn = items.find((item) => item.textContent?.includes('Vegane Optionen'));
+    const wheelchairYesBtn = items.find((item) => item.textContent?.trim() === 'Barrierefrei');
+    expect(veganOptionsBtn).toBeDefined();
+    expect(wheelchairYesBtn).toBeDefined();
+
+    veganOptionsBtn?.click();
+    wheelchairYesBtn?.click();
+    expect(onUpdateVegan).toHaveBeenCalledWith('yes');
+    expect(onUpdateWheelchair).toHaveBeenCalledWith('yes');
+
+    const resetBtn = document.querySelector<HTMLButtonElement>('.clear-filters-btn');
+    expect(resetBtn).not.toBeNull();
+    resetBtn?.click();
+    expect(onUpdateVegan).toHaveBeenCalledWith('all');
+    expect(onUpdateWheelchair).toHaveBeenCalledWith('all');
+
+    cleanUp();
+  });
 });

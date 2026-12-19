@@ -58,15 +58,24 @@ const COMPASS_PIN_ICON_FONT = 16;
 const CANDIDATE_PIN_SIZE = 32;
 const CANDIDATE_PIN_FONT_SIZE = 13;
 const ARC_CURVE_OFFSET_FACTOR = 0.15;
+const FOCUS_PULSE_INSET_PX = 10;
 
-export function emojiPin(icon: MarkerGlyph, color: string, large = false) {
+function focusPulseRingHtml(color: string): string {
+  const safeColor = escapeHtmlAttr(color);
+  return `<div class="map-pulse-ring map-focus-pulse-ring" style="position:absolute;inset:-${FOCUS_PULSE_INSET_PX}px;border-radius:var(--radius-pill,9999px);background:${safeColor};pointer-events:none;"></div>`;
+}
+
+export function emojiPin(icon: MarkerGlyph, color: string, large = false, pulsing = false) {
   const size = large ? EMOJI_PIN_LARGE_SIZE : EMOJI_PIN_DEFAULT_SIZE;
   const fontSize = large ? EMOJI_PIN_LARGE_FONT : EMOJI_PIN_DEFAULT_FONT;
-  return leaflet.divIcon({
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};
+  const pinHtml = `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};
       transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;
       box-shadow:0 2px 6px rgba(0,0,0,.35);border:2px solid white;">
-      <span style="transform:rotate(45deg);">${markerGlyphHtml(icon, fontSize)}</span></div>`,
+      <span style="transform:rotate(45deg);">${markerGlyphHtml(icon, fontSize)}</span></div>`;
+  return leaflet.divIcon({
+    html: pulsing
+      ? `<div style="position:relative;width:${size}px;height:${size}px;">${focusPulseRingHtml(color)}${pinHtml}</div>`
+      : pinHtml,
     className: '',
     iconSize: [size, size],
     iconAnchor: [size / 2, size],
@@ -76,14 +85,14 @@ export function emojiPin(icon: MarkerGlyph, color: string, large = false) {
 
 const iconCache = new Map<string, leaflet.DivIcon>();
 
-export function cachedEmojiPin(icon: MarkerGlyph, color: string, large = false) {
+export function cachedEmojiPin(icon: MarkerGlyph, color: string, large = false, pulsing = false) {
   const iconStyle = useIconStyleStore();
   const identity = typeof icon === 'string' ? `emoji:${icon}` : `def:${icon.id}`;
-  const key = `${identity}|${iconStyle.styleForGroup('categories')}|${color}|${large}`;
+  const key = `${identity}|${iconStyle.styleForGroup('categories')}|${color}|${large}|${pulsing}`;
   let cached = iconCache.get(key);
 
   if (!cached) {
-    cached = emojiPin(icon, color, large);
+    cached = emojiPin(icon, color, large, pulsing);
     iconCache.set(key, cached);
   }
 
@@ -93,12 +102,20 @@ export function cachedEmojiPin(icon: MarkerGlyph, color: string, large = false) 
 const DEFAULT_CANDIDATE_PIN_COLOR = 'var(--color-primary, #9141ac)';
 const DEFAULT_CANDIDATE_PIN_TEXT_COLOR = 'var(--color-primary-contrast, #ffffff)';
 
-export function numberedPreviewPin(
-  number: number,
-  color = DEFAULT_CANDIDATE_PIN_COLOR,
-  textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR,
-  extraClass = ''
-) {
+export interface NumberedPreviewPinOptions {
+  color?: string;
+  textColor?: string;
+  extraClass?: string;
+  pulsing?: boolean;
+}
+
+export function numberedPreviewPin(number: number, options: NumberedPreviewPinOptions = {}) {
+  const {
+    color = DEFAULT_CANDIDATE_PIN_COLOR,
+    textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR,
+    extraClass = '',
+    pulsing = false,
+  } = options;
   const size = CANDIDATE_PIN_SIZE;
   const label = escapeHtmlAttr(String(number));
   const safeColor = escapeHtmlAttr(color);
@@ -106,13 +123,16 @@ export function numberedPreviewPin(
   const className = extraClass
     ? `location-candidate-marker ${extraClass}`
     : 'location-candidate-marker';
-  return leaflet.divIcon({
-    html: `<div class="candidate-map-pin" style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${safeColor};color:${safeTextColor};
+  const pinHtml = `<div class="candidate-map-pin" style="position:relative;width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${safeColor};color:${safeTextColor};
       transform:rotate(-45deg) scale(var(--candidate-pin-scale, 1));display:flex;align-items:center;justify-content:center;
       box-shadow:var(--candidate-pin-shadow, 0 2px 6px rgba(0,0,0,.35));border:2px solid #ffffff;
       font-family:var(--font-sans,sans-serif);font-size:${CANDIDATE_PIN_FONT_SIZE}px;font-weight:700;
       font-variant-numeric:tabular-nums;line-height:1;">
-      <span style="transform:rotate(45deg);">${label}</span></div>`,
+      <span style="transform:rotate(45deg);">${label}</span></div>`;
+  return leaflet.divIcon({
+    html: pulsing
+      ? `<div style="position:relative;width:${size}px;height:${size}px;">${focusPulseRingHtml(color)}${pinHtml}</div>`
+      : pinHtml,
     className,
     iconSize: [size, size],
     iconAnchor: [size / 2, size],
@@ -122,17 +142,18 @@ export function numberedPreviewPin(
 
 const candidateIconCache = new Map<string, leaflet.DivIcon>();
 
-export function cachedNumberedPreviewPin(
-  number: number,
-  color = DEFAULT_CANDIDATE_PIN_COLOR,
-  textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR,
-  extraClass = ''
-) {
-  const key = `${number}|${color}|${textColor}|${extraClass}`;
+export function cachedNumberedPreviewPin(number: number, options: NumberedPreviewPinOptions = {}) {
+  const {
+    color = DEFAULT_CANDIDATE_PIN_COLOR,
+    textColor = DEFAULT_CANDIDATE_PIN_TEXT_COLOR,
+    extraClass = '',
+    pulsing = false,
+  } = options;
+  const key = `${number}|${color}|${textColor}|${extraClass}|${pulsing}`;
   let cached = candidateIconCache.get(key);
 
   if (!cached) {
-    cached = numberedPreviewPin(number, color, textColor);
+    cached = numberedPreviewPin(number, { color, textColor, extraClass, pulsing });
     candidateIconCache.set(key, cached);
   }
 
@@ -151,12 +172,34 @@ function escapeHtmlAttr(str: string): string {
 // EXIF-GPS-Metadaten). Baut auf derselben markanten Teardrop-Pin-Silhouette auf wie emojiPin(),
 // bettet das Foto aber als runden Zuschnitt im Pin-Kopf ein (inkl. 🖼️-Fallback, falls das Bild noch lädt
 // oder nicht verfügbar ist).
+export interface ImagePinOptions {
+  dateBadge?: string | null;
+  pulsing?: boolean;
+}
+
+function resolveImagePinOptions(
+  dateBadgeOrOptions?: string | ImagePinOptions | null
+): Required<ImagePinOptions> {
+  if (dateBadgeOrOptions && typeof dateBadgeOrOptions === 'object') {
+    return {
+      dateBadge: dateBadgeOrOptions.dateBadge ?? null,
+      pulsing: Boolean(dateBadgeOrOptions.pulsing),
+    };
+  }
+
+  return {
+    dateBadge: dateBadgeOrOptions ?? null,
+    pulsing: false,
+  };
+}
+
 export function imagePin(
   imageUrl: string,
   color: string,
   large = false,
-  dateBadge?: string | null
+  dateBadgeOrOptions?: string | ImagePinOptions | null
 ) {
+  const { dateBadge, pulsing } = resolveImagePinOptions(dateBadgeOrOptions);
   const size = large ? IMAGE_PIN_LARGE_SIZE : IMAGE_PIN_DEFAULT_SIZE;
   const thumbSize = large ? IMAGE_PIN_LARGE_THUMB : IMAGE_PIN_DEFAULT_THUMB;
   const fallbackSize = large ? IMAGE_PIN_LARGE_FALLBACK_FONT : IMAGE_PIN_DEFAULT_FALLBACK_FONT;
@@ -164,9 +207,11 @@ export function imagePin(
   const badgeHtml = dateBadge
     ? `<span class="photo-pin-date-badge">${escapeHtmlAttr(dateBadge)}</span>`
     : '';
+  const pulseHtml = pulsing ? focusPulseRingHtml(color) : '';
   return leaflet.divIcon({
     html: `<div class="photo-map-pin-container" style="position:relative;width:${size}px;height:${size}px;display:flex;justify-content:center;">
-      <div class="photo-map-pin ${large ? 'photo-map-pin--large' : ''}" style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};
+      ${pulseHtml}
+      <div class="photo-map-pin ${large ? 'photo-map-pin--large' : ''}" style="position:relative;width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};
         transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;
         box-shadow:0 3px 10px rgba(0,0,0,.4);border:2.5px solid white;">
         <div style="transform:rotate(45deg);width:${thumbSize}px;height:${thumbSize}px;border-radius:50%;overflow:hidden;
@@ -190,13 +235,14 @@ export function cachedImagePin(
   imageUrl: string,
   color: string,
   large = false,
-  dateBadge?: string | null
+  dateBadgeOrOptions?: string | ImagePinOptions | null
 ) {
-  const key = `${imageUrl}|${color}|${large}|${dateBadge ?? ''}`;
+  const { dateBadge, pulsing } = resolveImagePinOptions(dateBadgeOrOptions);
+  const key = `${imageUrl}|${color}|${large}|${dateBadge ?? ''}|${pulsing}`;
   let cached = imageIconCache.get(key);
 
   if (!cached) {
-    cached = imagePin(imageUrl, color, large, dateBadge);
+    cached = imagePin(imageUrl, color, large, { dateBadge, pulsing });
     imageIconCache.set(key, cached);
   }
 

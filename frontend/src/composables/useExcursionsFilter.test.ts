@@ -737,4 +737,64 @@ describe('useExcursionsFilter', () => {
     filter.searchQuery.value = 'rollstuhlgerecht';
     expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1, 2]);
   });
+
+  it('filtert eigene Spots nach veganFilter/wheelchairFilter und behält nearbyMatchedSpotIds bei Tippfehlern', () => {
+    const spotsStore = useSpotsStore();
+    spotsStore.spots = [
+      createMockSpot({
+        id: 1,
+        trip_id: 1,
+        title: 'Grüner Garten',
+        category: 'Restaurant',
+        vegan: 'only',
+        wheelchair: 'yes',
+      }),
+      createMockSpot({
+        id: 2,
+        trip_id: 1,
+        title: 'Markthalle',
+        category: 'Restaurant',
+        vegan: 'yes',
+        wheelchair: 'limited',
+      }),
+      createMockSpot({
+        id: 3,
+        trip_id: 1,
+        title: 'Steakhouse',
+        category: 'Restaurant',
+        vegan: null,
+        wheelchair: null,
+      }),
+    ];
+
+    const veganFilter = ref<'all' | 'yes' | 'only'>('all');
+    const wheelchairFilter = ref<'all' | 'yes' | 'limited'>('all');
+    const nearbyMatchedSpotIds = ref<ReadonlySet<number>>(new Set([2]));
+
+    const filter = useExcursionsFilter({
+      route: mockRoute,
+      router: mockRouter,
+      veganFilter,
+      wheelchairFilter,
+      nearbyMatchedSpotIds,
+    });
+
+    veganFilter.value = 'only';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1]);
+    expect(filter.hasActiveFilters.value).toBe(true);
+
+    veganFilter.value = 'yes';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1, 2]);
+
+    veganFilter.value = 'all';
+    wheelchairFilter.value = 'yes';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1]);
+
+    wheelchairFilter.value = 'limited';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([1, 2]);
+
+    wheelchairFilter.value = 'all';
+    filter.searchQuery.value = 'time out markte';
+    expect(filter.filteredSpotItems.value.map((item) => item.spot.id)).toEqual([2]);
+  });
 });
