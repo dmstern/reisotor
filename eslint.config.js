@@ -532,7 +532,9 @@ export default tseslint.config(
     },
     rules: {
       'max-depth': ['warn', 4],
-      complexity: ['warn', 15],
+      // Grenzwert 30 statt 15: fängt echte Monolithen/God-Functions ab, ohne flache Guard-Clause-Logik
+      // künstlich zu zerhacken (Verschachtelung wird bereits durch max-depth: 4 & prefer-early-return begrenzt).
+      complexity: ['warn', 30],
       'max-params': ['warn', 4],
       'no-nested-ternary': 'warn',
       'readability/prefer-early-return': ['warn', { minStatements: 3 }],
