@@ -397,8 +397,7 @@
   --transition-fast: var(--duration-fast) var(--ease-standard);
   --transition-base: var(--duration-base) var(--ease-standard);
   --transition-list:
-    opacity var(--duration-base) var(--ease-standard),
-    transform var(--duration-list) var(--ease-out);
+    opacity var(--duration-base) var(--ease-out), transform var(--duration-list) var(--ease-out);
   --transition-list-height: height var(--duration-list) var(--ease-out);
   --transition-fade:
     opacity var(--duration-base) var(--ease-standard), transform 0.24s var(--ease-out);
@@ -1527,10 +1526,27 @@ button {
   transition: var(--transition-list);
 }
 
+/* Im zentralen <AnimatedList>-Primitive müssen die Übergangs-Klassen zuverlässig über
+   komponenten-lokale Scoped-Styles gewinnen (z. B. .checkable-list-item--done { opacity: 0.6 },
+   .trash-row.is-loading { opacity: 0.5 }, eigene transition:-Regeln auf Items oder die
+   forwards-Fill-Animation von .animate-cascade), damit ausblendende Einträge immer weich auf
+   opacity: 0 ausfaden statt am Ende abrupt zu verschwinden. */
+.animated-list > .list-move,
+.animated-list > .list-enter-active,
+.animated-list > .list-leave-active {
+  transition: var(--transition-list) !important;
+}
+
 .list-enter-from,
 .list-leave-to {
   opacity: 0;
   transform: translateY(-6px) scale(0.98);
+}
+
+.animated-list > .list-enter-from,
+.animated-list > .list-leave-to {
+  opacity: 0 !important;
+  transform: translateY(-6px) scale(0.98) !important;
 }
 
 /* Wichtig für FLIP-Animationen beim Entfernen aus TransitionGroup: Das sich ausblendende Element
@@ -1545,6 +1561,10 @@ button {
   z-index: 0;
 }
 
+.animated-list > .list-leave-active {
+  animation: none;
+}
+
 /* In Multi-Column-Layouts (.masonry) erzeugt position: absolute einen Containing Block über alle
    Spalten hinweg, wodurch gelöschte Karten quer über alle Spalten flackern.
    Daher für .masonry statisch halten und sanft ausblenden/herunterskalieren (TRK3-04). */
@@ -1554,8 +1574,8 @@ button {
 }
 
 .masonry > .list-leave-to {
-  opacity: 0;
-  transform: scale(0.95);
+  opacity: 0 !important;
+  transform: scale(0.95) !important;
 }
 
 .fade-enter-active,
@@ -1595,12 +1615,15 @@ button {
   .list-move,
   .list-enter-active,
   .list-leave-active,
+  .animated-list > .list-move,
+  .animated-list > .list-enter-active,
+  .animated-list > .list-leave-active,
   .animated-list--height-transitioning,
   .fade-enter-active,
   .fade-leave-active,
   .collapse-transition-enter-active,
   .collapse-transition-leave-active {
-    transition: none;
+    transition: none !important;
   }
 }
 
