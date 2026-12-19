@@ -53,6 +53,8 @@ const emit = defineEmits<{
   (e: 'select-preview-place', placeKey: string): void;
   (e: 'save-preview-place', place: DrawerNearbyPlace): void;
   (e: 'customize-preview-place', place: DrawerNearbyPlace): void;
+  (e: 'edit-saved-preview-place', place: DrawerNearbyPlace): void;
+  (e: 'open-saved-preview-place', place: DrawerNearbyPlace): void;
   (e: 'search-in-area'): void;
   (e: 'viewport-change', bounds: DrawerSearchBounds): void;
 }>();
@@ -794,6 +796,8 @@ watch(
         :saving="savingPreviewPlaceKeys?.has(openPreviewPopupPlace.key) ?? false"
         @save="emit('save-preview-place', openPreviewPopupPlace)"
         @customize="emit('customize-preview-place', openPreviewPopupPlace)"
+        @edit-saved="emit('edit-saved-preview-place', openPreviewPopupPlace)"
+        @open-saved="emit('open-saved-preview-place', openPreviewPopupPlace)"
         @close="leafletTripMap.closeOpenPreviewPopup()"
       />
     </Teleport>

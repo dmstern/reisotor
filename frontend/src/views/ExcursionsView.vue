@@ -254,13 +254,14 @@ const fallbackSearchCenter = computed(() => {
   return null;
 });
 
-const isSpotsTabSearchEnabled = computed(
-  () => groupMode.value === 'category' && !isDetailOpen.value
-);
+const isSpotsTabActive = computed(() => groupMode.value === 'category');
+
+const isSpotsTabSearchEnabled = computed(() => isSpotsTabActive.value && !isDetailOpen.value);
 
 const nearbySearch = useDrawerNearbySearch({
   query: searchQuery,
-  enabled: isSpotsTabSearchEnabled,
+  enabled: isSpotsTabActive,
+  paused: isDetailOpen,
   tripId,
   getVisibleBounds: () => tripMapRef.value?.getVisibleSearchBounds() ?? null,
   fallbackCenter: fallbackSearchCenter,
@@ -356,6 +357,31 @@ function onQuickSaveNearbyPlace(place: DrawerNearbyPlace) {
   }
 
   void nearbySearch.quickSavePlace(place);
+}
+
+function onEditSavedNearbyPlace(place: DrawerNearbyPlace) {
+  const savedSpot = nearbySearch.getSavedSpotForPlace(place);
+
+  if (!savedSpot) {
+    openSpotFormFromNearbyPlace(place);
+    return;
+  }
+
+  startEditSpot(savedSpot);
+}
+
+function onOpenSavedNearbyPlace(place: DrawerNearbyPlace) {
+  const savedSpot = nearbySearch.getSavedSpotForPlace(place);
+
+  if (!savedSpot) {
+    return;
+  }
+
+  if (isSheetOverlayMode.value && sheetState.value === 'collapsed') {
+    sheetState.value = 'partial';
+  }
+
+  void openSpotDetail(savedSpot.id, { excursionId: null });
 }
 
 const SHEET_EXPAND_FOCUS_DELAY_MS = 320;
@@ -2660,6 +2686,8 @@ onUnmounted(() => {
                   @select="onSelectNearbyPlace"
                   @quick-save="onQuickSaveNearbyPlace"
                   @customize="openSpotFormFromNearbyPlace"
+                  @edit-saved="onEditSavedNearbyPlace"
+                  @open-saved="onOpenSavedNearbyPlace"
                   @load-more="nearbySearch.loadMore"
                   @retry="nearbySearch.retrySearch"
                   @report-error="nearbySearch.reportSearchError"
@@ -2730,6 +2758,8 @@ onUnmounted(() => {
           @select-preview-place="onSelectPreviewPlaceFromMap"
           @save-preview-place="onQuickSaveNearbyPlace"
           @customize-preview-place="openSpotFormFromNearbyPlace"
+          @edit-saved-preview-place="onEditSavedNearbyPlace"
+          @open-saved-preview-place="onOpenSavedNearbyPlace"
           @search-in-area="nearbySearch.searchInCurrentArea"
           @viewport-change="nearbySearch.onMapViewportChange"
         />

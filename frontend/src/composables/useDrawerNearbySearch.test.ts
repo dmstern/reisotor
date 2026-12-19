@@ -590,4 +590,64 @@ describe('useDrawerNearbySearch', () => {
     expect(search.showSearchInAreaButton.value).toBe(false);
     scope.stop();
   });
+
+  it('preserves results and skips re-fetch when paused and resumed with same query', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createFetchJsonResponse([
+        {
+          id: 'osm:pause-1',
+          name: 'Pause Café',
+          formatted_address: 'Hauptstraße 10',
+          lat: 52.521,
+          lng: 13.411,
+        },
+      ])
+    );
+
+    const query = ref('');
+    const enabled = ref(true);
+    const paused = ref(false);
+    const scope = effectScope();
+    const search = scope.run(() =>
+      useDrawerNearbySearch({
+        query,
+        enabled: computed(() => enabled.value),
+        paused: computed(() => paused.value),
+        tripId: 7,
+        getVisibleBounds: () => createBounds(),
+        fallbackCenter: computed(() => null),
+      })
+    )!;
+
+    query.value = 'cafe';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(search.results.value).toHaveLength(1);
+    expect(search.hasSearched.value).toBe(true);
+
+    // Pause (e.g. opening SpotDetailView) keeps results and hides area pill
+    search.onMapViewportChange(createBounds({ zoom: 16 }));
+    expect(search.showSearchInAreaButton.value).toBe(true);
+    paused.value = true;
+    await nextTick();
+    expect(search.results.value).toHaveLength(1);
+    expect(search.hasSearched.value).toBe(true);
+    expect(search.showSearchInAreaButton.value).toBe(false);
+
+    // Resume (closing SpotDetailView) keeps results without re-fetching
+    paused.value = false;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(search.results.value).toHaveLength(1);
+    expect(search.showSearchInAreaButton.value).toBe(true);
+
+    // Disabling (switching away from Spots tab) still clears everything
+    enabled.value = false;
+    await nextTick();
+    expect(search.results.value).toEqual([]);
+    expect(search.hasSearched.value).toBe(false);
+    scope.stop();
+  });
 });

@@ -24,6 +24,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'save'): void;
   (e: 'customize'): void;
+  (e: 'edit-saved'): void;
+  (e: 'open-saved'): void;
   (e: 'close'): void;
 }>();
 
@@ -64,12 +66,34 @@ const requiresDialogAction = computed(
       <SpotWheelchairBadge v-if="place.wheelchair" :wheelchair="place.wheelchair" size="sm" />
     </div>
 
-    <div v-if="saved" class="search-preview-popup-actions">
-      <Badge variant="success" size="sm" data-testid="preview-popup-saved-badge">
-        <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" aria-hidden="true" />
-        <span>Gespeichert</span>
-      </Badge>
-    </div>
+    <template v-if="saved">
+      <div class="search-preview-popup-saved-row">
+        <Badge variant="success" size="sm" data-testid="preview-popup-saved-badge">
+          <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" aria-hidden="true" />
+          <span>Gespeichert</span>
+        </Badge>
+      </div>
+      <ButtonGroup align="start" no-margin class="search-preview-popup-actions">
+        <Button
+          variant="primary"
+          size="sm"
+          :icon="ACTION_ICONS.scrollRight"
+          data-testid="preview-popup-open-saved-btn"
+          @click.stop="emit('open-saved')"
+        >
+          Details
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          :icon="ACTION_ICONS.edit"
+          data-testid="preview-popup-edit-saved-btn"
+          @click.stop="emit('edit-saved')"
+        >
+          Bearbeiten
+        </Button>
+      </ButtonGroup>
+    </template>
 
     <ButtonGroup
       v-else-if="requiresDialogAction"
@@ -159,6 +183,12 @@ const requiresDialogAction = computed(
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+}
+
+.search-preview-popup-saved-row {
+  display: flex;
+  align-items: center;
+  margin-top: var(--space-1);
 }
 
 .search-preview-popup-actions {

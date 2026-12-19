@@ -85,6 +85,7 @@ interface SpotPreviewResponse {
 export interface UseDrawerNearbySearchOptions {
   query: Ref<string>;
   enabled: ComputedRef<boolean>;
+  paused?: ComputedRef<boolean>;
   tripId: number;
   getVisibleBounds: () => DrawerSearchBounds | null;
   fallbackCenter: ComputedRef<{ lat: number; lng: number } | null>;
@@ -350,6 +351,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
   const showSearchInAreaButton = computed(
     () =>
       options.enabled.value &&
+      !options.paused?.value &&
       isAreaDirty.value &&
       !isSearching.value &&
       lastSearchSource.value === 'search'
@@ -786,6 +788,10 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
       return;
     }
 
+    if (options.paused?.value) {
+      return;
+    }
+
     const classification = classifyLocationInput(options.query.value);
 
     if (classification.type === 'maps_link') {
@@ -836,18 +842,32 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  watch([() => options.query.value, () => options.enabled.value], ([, enabled], [, wasEnabled]) => {
-    if (!enabled) {
-      resetEmptyState();
-      return;
-    }
+  watch(
+    [() => options.query.value, () => options.enabled.value, () => Boolean(options.paused?.value)],
+    ([newQuery, enabled, paused], [oldQuery, wasEnabled, wasPaused]) => {
+      if (!enabled) {
+        resetEmptyState();
+        return;
+      }
 
-    const justEnabled = enabled && wasEnabled === false;
-    triggerSearch(justEnabled, 'debounce');
-  });
+      if (paused) {
+        clearPendingSearch();
+        isSearching.value = false;
+        isLoadingMore.value = false;
+        return;
+      }
+
+      if (wasPaused && wasEnabled && newQuery === oldQuery) {
+        return;
+      }
+
+      const justEnabled = enabled && wasEnabled === false;
+      triggerSearch(justEnabled, 'debounce');
+    }
+  );
 
   function submitSearch() {
-    if (!options.enabled.value) {
+    if (!options.enabled.value || options.paused?.value) {
       return;
     }
 
@@ -872,7 +892,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
   }
 
   function searchInCurrentArea() {
-    if (!options.enabled.value) {
+    if (!options.enabled.value || options.paused?.value) {
       return;
     }
 
@@ -887,6 +907,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
   async function loadMore() {
     if (
       !options.enabled.value ||
+      options.paused?.value ||
       !connectivityStore.isOnline ||
       isLoadingMore.value ||
       isSearching.value ||
@@ -984,6 +1005,7 @@ export function useDrawerNearbySearch(options: UseDrawerNearbySearchOptions) {
   function onMapViewportChange(bounds: DrawerSearchBounds) {
     if (
       !options.enabled.value ||
+      options.paused?.value ||
       lastSearchSource.value !== 'search' ||
       !hasSearched.value ||
       isSearching.value ||

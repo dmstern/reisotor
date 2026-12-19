@@ -47,6 +47,8 @@ const emit = defineEmits<{
   (e: 'select', place: DrawerNearbyPlace): void;
   (e: 'quick-save', place: DrawerNearbyPlace): void;
   (e: 'customize', place: DrawerNearbyPlace): void;
+  (e: 'edit-saved', place: DrawerNearbyPlace): void;
+  (e: 'open-saved', place: DrawerNearbyPlace): void;
   (e: 'load-more'): void;
   (e: 'retry'): void;
   (e: 'report-error'): void;
@@ -271,6 +273,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
             </span>
             <span
               v-if="
+                savedPlaceKeys.has(place.key) ||
                 place.category ||
                 place.vegan ||
                 place.wheelchair ||
@@ -279,6 +282,16 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
               "
               class="nearby-row-badges"
             >
+              <Badge
+                v-if="savedPlaceKeys.has(place.key)"
+                variant="success"
+                size="sm"
+                class="nearby-saved-badge"
+                data-testid="nearby-place-saved-badge"
+              >
+                <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" aria-hidden="true" />
+                <span>Gespeichert</span>
+              </Badge>
               <CategoryChip
                 v-if="place.category"
                 :category="place.category"
@@ -302,16 +315,27 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
         </button>
 
         <div class="nearby-row-actions">
-          <Badge
-            v-if="savedPlaceKeys.has(place.key)"
-            variant="success"
-            size="sm"
-            class="nearby-saved-badge"
-            data-testid="nearby-place-saved-badge"
-          >
-            <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" aria-hidden="true" />
-            <span>Gespeichert</span>
-          </Badge>
+          <template v-if="savedPlaceKeys.has(place.key)">
+            <IconButton
+              variant="ghost"
+              size="sm"
+              :icon="ACTION_ICONS.edit"
+              aria-label="Gespeicherten Spot bearbeiten"
+              title="Bearbeiten"
+              data-testid="nearby-place-edit-saved-btn"
+              @click="emit('edit-saved', place)"
+            />
+            <IconButton
+              variant="ghost"
+              size="sm"
+              :icon="ACTION_ICONS.scrollRight"
+              aria-label="Spot-Details öffnen"
+              title="Details öffnen"
+              class="nearby-open-details-btn"
+              data-testid="nearby-place-open-saved-btn"
+              @click="emit('open-saved', place)"
+            />
+          </template>
 
           <template v-else-if="requiresDialogAction(place)">
             <Button
@@ -442,7 +466,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   --card-padding: var(--space-md);
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-sm);
 }
 
 .nearby-place-card.is-saved {
@@ -458,8 +482,8 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-md);
   text-align: left;
   color: inherit;
   font-family: inherit;
@@ -477,8 +501,8 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius-pill);
   background: var(--color-primary);
   color: var(--color-primary-contrast, #ffffff);
@@ -486,7 +510,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
-  margin-top: 2px;
+  transition: background-color 0.2s ease;
 }
 
 .nearby-pin-number.is-saved {
@@ -496,22 +520,25 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
 .nearby-row-content {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
   flex: 1;
 }
 
 .nearby-row-title {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-md);
   font-weight: 600;
+  line-height: var(--line-height-snug);
   color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color 0.2s ease;
 }
 
 .nearby-row-address {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
   color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -522,7 +549,7 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-1-5);
   margin-top: 2px;
 }
 
@@ -537,23 +564,58 @@ function requiresDialogAction(place: DrawerNearbyPlace): boolean {
   white-space: nowrap;
 }
 
+.nearby-open-details-btn {
+  color: var(--color-text-muted);
+  transition:
+    color 0.2s ease,
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@include can-hover {
+  .nearby-place-card:hover .nearby-row-title {
+    color: var(--color-primary-dark);
+  }
+
+  .nearby-place-card:hover .nearby-open-details-btn {
+    color: var(--color-primary);
+    transform: translateX(2px);
+  }
+}
+
 .nearby-load-more-wrap {
   display: flex;
   justify-content: center;
   padding-top: var(--space-1);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .nearby-pin-number,
+  .nearby-row-title,
+  .nearby-open-details-btn {
+    transition: none;
+    transform: none !important;
+  }
+}
+
 @include media-down('mobile-compact') {
   .nearby-place-card {
-    --card-padding: var(--space-2);
+    --card-padding: var(--space-sm);
     gap: var(--space-1-5);
+  }
+
+  .nearby-row-main {
+    gap: var(--space-sm);
   }
 }
 
 @include container-spots-col-down('mobile-compact') {
   .nearby-place-card {
-    --card-padding: var(--space-2);
+    --card-padding: var(--space-sm);
     gap: var(--space-1-5);
+  }
+
+  .nearby-row-main {
+    gap: var(--space-sm);
   }
 }
 </style>
