@@ -2300,6 +2300,7 @@ function hasNonEmptyRichText(note: string | null | undefined): boolean {
   return note.replace(/<[^>]*>/g, '').trim() !== '' || /<img\b/i.test(note);
 }
 
+// eslint-disable-next-line complexity -- Historische DB-Migration bewusst nicht künstlich zerlegen (Regressionsrisiko)
 const migrateCalendarLinks800 = db.transaction(() => {
   interface IdeaScheduleRow {
     id: number;
