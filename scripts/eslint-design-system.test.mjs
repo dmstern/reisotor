@@ -51,6 +51,16 @@ vueRuleTester.run(
         code: `<template><div class="card" /></template><style scoped>.card { border-radius: var(--radius-huge); }</style>`,
         errors: [{ messageId: 'undefinedToken', data: { token: '--radius-huge' } }],
       },
+      {
+        filename: 'frontend/src/components/DemoCard.vue',
+        code: `<template><div class="card" /></template><style scoped>.card { padding: var(--space-2-); }</style>`,
+        errors: [{ messageId: 'undefinedToken', data: { token: '--space-2-' } }],
+      },
+      {
+        filename: 'frontend/src/components/DemoCard.vue',
+        code: `<template><div class="card" /></template><style scoped>.card { background: url(https://example.com/bg.png); padding: var(--space-bogus); }</style>`,
+        errors: [{ messageId: 'undefinedToken', data: { token: '--space-bogus' } }],
+      },
     ],
   }
 );

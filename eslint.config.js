@@ -137,7 +137,7 @@ const readabilityPlugin = {
 function maskCssComments(cssText) {
   return cssText
     .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
-    .replace(/\/\/[^\n]*/g, (comment) => ' '.repeat(comment.length));
+    .replace(/(?<!:)\/\/[^\n]*/g, (comment) => ' '.repeat(comment.length));
 }
 
 function extractStyleBlocks(text) {
@@ -243,7 +243,7 @@ const designSystemPlugin = {
               }
             }
 
-            const varRegex = /var\(\s*(--(?:space|radius)-[a-z0-9-]+)\b/g;
+            const varRegex = /var\(\s*(--(?:space|radius)-[a-z0-9-]+)(?![a-zA-Z0-9_-])/g;
 
             for (const block of blocks) {
               let varMatch;

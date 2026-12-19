@@ -70,6 +70,8 @@ const HELP_EXIT_CODE = 0;
 const ERROR_EXIT_CODE = 1;
 const MIN_ARGS_COUNT = 2;
 const TRIVIAL_UI_DIFF_LINE_LIMIT = 15;
+const NUMSTAT_MIN_COLUMNS = 3;
+const DECIMAL_RADIX = 10;
 const UI_FILE_PATTERN = /^frontend\/src\/.*\.(?:vue|scss|css)$/;
 const INTERNAL_COMMIT_TITLE_PATTERN =
   /^(?:chore|docs|ci|build|test|style|refactor)(?:\([^)]*\))?:/i;
@@ -110,7 +112,7 @@ export function classifyPrManualTest({ files = [], title = '', uiChangedLines = 
   const isInternalTitle = INTERNAL_COMMIT_TITLE_PATTERN.test(title.trim());
   const isSmallUiDiff = uiChangedLines !== null && uiChangedLines <= TRIVIAL_UI_DIFF_LINE_LIMIT;
 
-  if (isInternalTitle && (uiChangedLines === null || isSmallUiDiff)) {
+  if (isInternalTitle && isSmallUiDiff) {
     return {
       needsManualTest: false,
       reason:
@@ -125,37 +127,86 @@ export function classifyPrManualTest({ files = [], title = '', uiChangedLines = 
 }
 
 /**
- * Count changed lines in UI files from a unified diff string.
+ * Sum changed lines in UI files from GitHub PR file metadata (`additions` + `deletions`).
  */
-function countUiChangedLinesFromDiff(diffText) {
-  if (!diffText) {
+export function countUiChangedLinesFromPrFiles(prFiles = []) {
+  if (!Array.isArray(prFiles)) {
     return 0;
   }
 
-  const lines = diffText.split('\n');
-  let inUiFile = false;
   let changedLines = 0;
 
-  for (const line of lines) {
-    if (line.startsWith('diff --git ')) {
-      const fileMatch = / b\/(.+)$/.exec(line);
-      inUiFile = Boolean(fileMatch && UI_FILE_PATTERN.test(fileMatch[1]));
+  for (const fileItem of prFiles) {
+    if (!fileItem?.path || !UI_FILE_PATTERN.test(fileItem.path)) {
       continue;
     }
 
-    if (!inUiFile) {
+    changedLines += (fileItem.additions ?? 0) + (fileItem.deletions ?? 0);
+  }
+
+  return changedLines;
+}
+
+/**
+ * Sum changed lines in UI files from `git diff --numstat --no-renames` output.
+ */
+export function countUiChangedLinesFromNumstat(numstatOutput = '') {
+  if (!numstatOutput) {
+    return 0;
+  }
+
+  let changedLines = 0;
+
+  for (const line of numstatOutput.split('\n')) {
+    if (!line.trim()) {
       continue;
     }
 
-    if (
-      (line.startsWith('+') && !line.startsWith('+++')) ||
-      (line.startsWith('-') && !line.startsWith('---'))
-    ) {
-      changedLines += 1;
+    const parts = line.split('\t');
+
+    if (parts.length < NUMSTAT_MIN_COLUMNS) {
+      continue;
+    }
+
+    const [rawAdded, rawDeleted, ...rest] = parts;
+    const filePath = rest.join('\t');
+
+    if (!UI_FILE_PATTERN.test(filePath)) {
+      continue;
+    }
+
+    const added = Number.parseInt(rawAdded, DECIMAL_RADIX);
+    const deleted = Number.parseInt(rawDeleted, DECIMAL_RADIX);
+
+    if (!Number.isNaN(added)) {
+      changedLines += added;
+    }
+
+    if (!Number.isNaN(deleted)) {
+      changedLines += deleted;
     }
   }
 
   return changedLines;
+}
+
+/**
+ * Select the first non-internal commit subject from branch history, or fall back to the first subject.
+ */
+export function selectBranchTitle(commitSubjects = []) {
+  const nonEmptySubjects = (Array.isArray(commitSubjects) ? commitSubjects : [])
+    .map((subject) => (typeof subject === 'string' ? subject.trim() : ''))
+    .filter(Boolean);
+
+  if (nonEmptySubjects.length === 0) {
+    return '';
+  }
+
+  const featureOrFixSubject = nonEmptySubjects.find(
+    (subject) => !INTERNAL_COMMIT_TITLE_PATTERN.test(subject)
+  );
+
+  return featureOrFixSubject ?? nonEmptySubjects[0];
 }
 
 /**
@@ -260,7 +311,7 @@ function parseSetArguments(args) {
 
   if (!prNumber || prNumber.startsWith('--')) {
     throw new Error(
-      'Missing PR number. Usage: set <pr> [--review needed|needs-polish|reviewed] [--manual-test needed|done|none] [--discussed true|false] [--ready true|false]'
+      'Missing PR number. Usage: set <pr> [--review needed|needs-polish|reviewed] [--manual-test needed|done|none|auto] [--discussed true|false] [--ready true|false]'
     );
   }
 
@@ -369,19 +420,19 @@ function applyFlagDiff({ currentNames, labelName, desiredState, toAdd, toRemove 
 }
 
 function resolveAutoManualTest(prData, currentNames, manualTestLabelMap) {
-  const filePaths = (prData.files ?? []).map((fileItem) => fileItem.path);
-  const diffText = runGh(['pr', 'diff', String(prData.number)]);
+  if (currentNames.has(manualTestLabelMap.done)) {
+    return null;
+  }
+
+  const prFiles = prData.files ?? [];
+  const filePaths = prFiles.map((fileItem) => fileItem.path);
   const classification = classifyPrManualTest({
     files: filePaths,
     title: prData.title ?? '',
-    uiChangedLines: countUiChangedLinesFromDiff(diffText),
+    uiChangedLines: countUiChangedLinesFromPrFiles(prFiles),
   });
 
-  if (!classification.needsManualTest) {
-    return 'none';
-  }
-
-  return currentNames.has(manualTestLabelMap.done) ? null : 'needed';
+  return classification.needsManualTest ? 'needed' : 'none';
 }
 
 /**
@@ -581,25 +632,31 @@ function recommendLabels(args) {
 
   let files = [];
   let title = '';
-  let diffText = '';
+  let uiChangedLines = 0;
 
   if (prNumber) {
     const prData = runGhJson(['pr', 'view', prNumber, '--json', 'title,files']);
-    files = (prData.files ?? []).map((fileItem) => fileItem.path);
+    const prFiles = prData.files ?? [];
+    files = prFiles.map((fileItem) => fileItem.path);
     title = prData.title ?? '';
-    diffText = runGh(['pr', 'diff', prNumber]);
+    uiChangedLines = countUiChangedLinesFromPrFiles(prFiles);
   } else {
     const diffRange = 'origin/main...HEAD';
     const rawFiles = runGit(['diff', '--name-only', diffRange]);
     files = rawFiles ? rawFiles.split('\n') : [];
-    title = runGit(['log', '-1', '--pretty=%s']);
-    diffText = runGit(['diff', diffRange]);
+    const rawSubjects = runGit(['log', '--format=%s', 'origin/main..HEAD']);
+    const commitSubjects = rawSubjects
+      ? rawSubjects.split('\n')
+      : [runGit(['log', '-1', '--pretty=%s'])];
+    title = selectBranchTitle(commitSubjects);
+    const numstatOutput = runGit(['diff', '--numstat', '--no-renames', diffRange]);
+    uiChangedLines = countUiChangedLinesFromNumstat(numstatOutput);
   }
 
   const classification = classifyPrManualTest({
     files,
     title,
-    uiChangedLines: countUiChangedLinesFromDiff(diffText),
+    uiChangedLines,
   });
 
   const recommended = [CODE_REVIEW_LABELS.needed.name];
