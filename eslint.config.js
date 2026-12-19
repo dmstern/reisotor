@@ -1,5 +1,6 @@
 import tseslint from 'typescript-eslint';
 import pluginVue from 'eslint-plugin-vue';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const vuejsAccessibility = require('eslint-plugin-vuejs-accessibility');
@@ -133,6 +134,245 @@ const readabilityPlugin = {
   },
 };
 
+function maskCssComments(cssText) {
+  return cssText
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
+    .replace(/(?<!:)\/\/[^\n]*/g, (comment) => ' '.repeat(comment.length));
+}
+
+function extractStyleBlocks(text) {
+  const blocks = [];
+  const styleRegex = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  let styleMatch;
+
+  while ((styleMatch = styleRegex.exec(text)) !== null) {
+    const styleContent = styleMatch[1];
+    blocks.push({
+      maskedContent: maskCssComments(styleContent),
+      startIndex: styleMatch.index + styleMatch[0].indexOf('>') + 1,
+    });
+  }
+
+  return blocks;
+}
+
+function loadDefinedDesignTokens() {
+  const styleCssPath = new URL('./frontend/src/style.css', import.meta.url);
+  const styleCssText = maskCssComments(fs.readFileSync(styleCssPath, 'utf8'));
+  const tokenDefRegex = /(--(?:space|radius)-[a-z0-9-]+)\s*:/g;
+  const tokens = new Set();
+  let match;
+
+  while ((match = tokenDefRegex.exec(styleCssText)) !== null) {
+    tokens.add(match[1]);
+  }
+
+  return tokens;
+}
+
+function findMatchingParenIndex(text, openIndex) {
+  let depth = 0;
+
+  for (let i = openIndex; i < text.length; i += 1) {
+    const ch = text[i];
+
+    if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+
+      if (depth === 0) {
+        return i;
+      }
+    }
+  }
+
+  return -1;
+}
+
+function getStaticStringArg(node) {
+  if (!node) {
+    return null;
+  }
+
+  if (node.type === 'Literal' && typeof node.value === 'string') {
+    return node.value;
+  }
+
+  if (node.type === 'TemplateLiteral' && node.expressions.length === 0) {
+    return node.quasis[0]?.value?.cooked ?? null;
+  }
+
+  return null;
+}
+
+const definedDesignTokens = loadDefinedDesignTokens();
+
+const designSystemPlugin = {
+  rules: {
+    'no-undefined-token': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description:
+            'Disallow references to undefined --space-* or --radius-* tokens in Vue <style> blocks.',
+        },
+        messages: {
+          undefinedToken:
+            'Undefined design token "{{token}}". Use a token defined in frontend/src/style.css or define it locally.',
+        },
+      },
+      create(context) {
+        return {
+          Program() {
+            const text = context.sourceCode.getText();
+            const blocks = extractStyleBlocks(text);
+
+            if (blocks.length === 0) {
+              return;
+            }
+
+            const localTokens = new Set();
+            const defRegex = /(--(?:space|radius)-[a-z0-9-]+)\s*:/g;
+
+            for (const block of blocks) {
+              let defMatch;
+
+              while ((defMatch = defRegex.exec(block.maskedContent)) !== null) {
+                localTokens.add(defMatch[1]);
+              }
+            }
+
+            const varRegex = /var\(\s*(--(?:space|radius)-[a-z0-9-]+)(?![a-zA-Z0-9_-])/g;
+
+            for (const block of blocks) {
+              let varMatch;
+
+              while ((varMatch = varRegex.exec(block.maskedContent)) !== null) {
+                const tokenName = varMatch[1];
+
+                if (definedDesignTokens.has(tokenName) || localTokens.has(tokenName)) {
+                  continue;
+                }
+
+                const tokenOffset = varMatch.index + varMatch[0].indexOf(tokenName);
+                const startLoc = context.sourceCode.getLocFromIndex(block.startIndex + tokenOffset);
+                const endLoc = context.sourceCode.getLocFromIndex(
+                  block.startIndex + tokenOffset + tokenName.length
+                );
+                context.report({
+                  loc: { start: startLoc, end: endLoc },
+                  messageId: 'undefinedToken',
+                  data: { token: tokenName },
+                });
+              }
+            }
+          },
+        };
+      },
+    },
+    'no-squircle-in-concentric-parent': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description:
+            'Disallow passing a *-squircle radius variable to concentric-parent(), which would apply --squircle-factor twice.',
+        },
+        messages: {
+          squircleInConcentricParent:
+            'Do not pass a *-squircle radius ({{token}}) to concentric-parent(); it applies --squircle-factor a second time. Pass the base --radius-* token instead.',
+        },
+      },
+      create(context) {
+        return {
+          Program() {
+            const text = context.sourceCode.getText();
+            const blocks = extractStyleBlocks(text);
+            const includeRegex = /@include\s+concentric-parent\s*\(/g;
+
+            for (const block of blocks) {
+              let includeMatch;
+
+              while ((includeMatch = includeRegex.exec(block.maskedContent)) !== null) {
+                const openParenIndex = includeMatch.index + includeMatch[0].length - 1;
+                const closeParenIndex = findMatchingParenIndex(block.maskedContent, openParenIndex);
+
+                if (closeParenIndex === -1) {
+                  continue;
+                }
+
+                const argsSlice = block.maskedContent.slice(openParenIndex + 1, closeParenIndex);
+                const squircleMatch = /(--[a-z0-9-]*squircle[a-z0-9-]*)/i.exec(argsSlice);
+
+                if (!squircleMatch) {
+                  continue;
+                }
+
+                const token = squircleMatch[1];
+                const tokenOffset = openParenIndex + 1 + squircleMatch.index;
+                const startLoc = context.sourceCode.getLocFromIndex(block.startIndex + tokenOffset);
+                const endLoc = context.sourceCode.getLocFromIndex(
+                  block.startIndex + tokenOffset + token.length
+                );
+                context.report({
+                  loc: { start: startLoc, end: endLoc },
+                  messageId: 'squircleInConcentricParent',
+                  data: { token },
+                });
+              }
+            }
+          },
+        };
+      },
+    },
+    'no-imperative-button': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description:
+            "Disallow document.createElement('button') in frontend production code; use <Teleport> + UI primitives instead.",
+        },
+        messages: {
+          noImperativeButton:
+            "Do not create buttons imperatively via document.createElement('button'). Use <Teleport> + UI primitives instead.",
+        },
+      },
+      create(context) {
+        return {
+          CallExpression(node) {
+            if (node.callee.type !== 'MemberExpression' || node.callee.computed) {
+              return;
+            }
+
+            if (
+              node.callee.object.type !== 'Identifier' ||
+              node.callee.object.name !== 'document'
+            ) {
+              return;
+            }
+
+            if (
+              node.callee.property.type !== 'Identifier' ||
+              node.callee.property.name !== 'createElement'
+            ) {
+              return;
+            }
+
+            const tagName = getStaticStringArg(node.arguments[0]);
+
+            if (tagName && tagName.toLowerCase() === 'button') {
+              context.report({
+                node,
+                messageId: 'noImperativeButton',
+              });
+            }
+          },
+        };
+      },
+    },
+  },
+};
+
 const motionPlugin = {
   rules: {
     'prefer-animated-list': {
@@ -256,6 +496,7 @@ export default tseslint.config(
     plugins: {
       'css-prefix': cssPrefixPlugin,
       motion: motionPlugin,
+      'design-system': designSystemPlugin,
     },
     languageOptions: {
       parserOptions: {
@@ -266,6 +507,17 @@ export default tseslint.config(
       'css-prefix/no-manual-webkit-prefix': 'error',
       'motion/prefer-animated-list': 'warn',
       'motion/no-max-height-transition': 'warn',
+      'design-system/no-undefined-token': 'error',
+      'design-system/no-squircle-in-concentric-parent': 'error',
+    },
+  },
+  {
+    files: ['frontend/src/**/*.ts', 'frontend/src/**/*.vue'],
+    plugins: {
+      'design-system': designSystemPlugin,
+    },
+    rules: {
+      'design-system/no-imperative-button': 'error',
     },
   },
   {
@@ -385,6 +637,7 @@ export default tseslint.config(
       'readability/prefer-early-return': 'off',
       'id-length': 'off',
       'no-nested-ternary': 'off',
+      'design-system/no-imperative-button': 'off',
     },
   },
   // Demo- und Seed-Fixture-Dateien enthalten Beispieldaten (Koordinaten, Preise, IDs)
@@ -415,4 +668,4 @@ export default tseslint.config(
   }
 );
 
-export { motionPlugin, readabilityPlugin };
+export { designSystemPlugin, motionPlugin, readabilityPlugin };

@@ -27,7 +27,7 @@ Führe eine reine Komplexitäts- und Modell-Einschätzung durch, **ohne die Aufg
 | 🔴 **T4 · Kritisch** (`complexity:high`)   | Neues Subsystem, DB-Migration, Auth/Security, Root-Cause-Bug | **Plan/Review:** `4 Carbon (Medium/High)`<br>**Code:** `4 Neon (Medium)` _oder_ `4 Hydrogen (High)` | Bewusster Wechsel nach freigegebenem Plan.                        | Immer frischer Review-Chat auf Planungsniveau.     |
 
 - **Quota-Fallback:** `Claude Sonnet 5.5 (Medium)` ≈ T3, `Claude Opus 5.5 (Medium)` ≈ T4.
-- **Scope-Cap & Refinement-Gate:** Kombiniert ein `T3`-Kandidat **DB-Migration + API + Store + größere UI-Umbauten** (`> 8–10` Dateien) oder trägt das Issue noch `⚠️ needs-refinement` mit offenen UX-Zuständen, im Kompass explizit **Split (Backend/State vs. UI) oder `T4`** empfehlen (erst kurzes UX-Refinement → Plan-Chat → frischer Execution-Chat nach Plan-zu-Code-Reset), statt einen > 100-Schritte-`T3`-Orchestrator laufen zu lassen.
+- **Scope-Cap & Refinement-Gate (`T3` & `T4`):** Sobald eine Aufgabe voraussichtlich `> 8–10` Dateien, `> ~800` LoC oder **Logik/State/Map-Layer + größere neue UI** in einem PR bündelt (oder `⚠️ needs-refinement` mit offenen UX-Zuständen trägt), im Kompass explizit vor Context-Creep warnen und einen **Split in 2–3 eigenständige Phasen/PRs** (z. B. Logik/State vs. UI) empfehlen – statt einen > 100-Schritte-PR in einem Rutsch zu bauen.
 - **Review-Schwelle:** `T1`/`T2` kein zweiter Chat; `T3`-Orchestrator macht **kein** Auto-Review → frischer Diff-Chat (`gh pr diff <nr>`) nur bei Risiko-Signalen (`>8–10` Dateien / `>300` LoC / Security / Sanitizing / Optimistic State & Concurrency / DB-Migration / Auth); `T4` immer frischer Review-Chat.
 
 ## Pflicht-Output (genau dieses kompakte Format)
