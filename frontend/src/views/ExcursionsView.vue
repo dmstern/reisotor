@@ -435,6 +435,14 @@ function startSpotMorphTransfer(placeKey: string, spot: Spot) {
   let morphEnded = false;
   let cancelFlight: (() => void) | null = null;
 
+  const revealTarget = () => {
+    const afterTargets = new Set(morphingTargetSpotIds.value);
+
+    if (afterTargets.delete(spot.id)) {
+      morphingTargetSpotIds.value = afterTargets;
+    }
+  };
+
   const finishMorph = () => {
     if (morphEnded) {
       return;
@@ -447,9 +455,7 @@ function startSpotMorphTransfer(placeKey: string, spot: Spot) {
       cancelFlight = null;
     }
 
-    const afterTargets = new Set(morphingTargetSpotIds.value);
-    afterTargets.delete(spot.id);
-    morphingTargetSpotIds.value = afterTargets;
+    revealTarget();
 
     const afterLeaving = new Set(morphingLeavingKeys.value);
     afterLeaving.delete(placeKey);
@@ -478,6 +484,7 @@ function startSpotMorphTransfer(placeKey: string, spot: Spot) {
       targetEl,
       clipContainerEl: spotsColBodyEl.value,
       targetTopOffsetPx: headerDelta,
+      onRevealTarget: revealTarget,
       onComplete: finishMorph,
     });
 
@@ -4127,14 +4134,15 @@ onUnmounted(() => {
 }
 
 .tour-list-screen.is-morph-transfer-active {
-  --duration-list: 0.58s;
+  --duration-list: 0.56s;
   --transition-list:
-    opacity 0.34s var(--ease-standard), transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
-  --transition-list-height: height 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.3s var(--ease-standard), transform 0.56s cubic-bezier(0.32, 0.72, 0, 1);
+  --transition-list-height: height 0.56s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :deep(.staggered-spot.is-morph-target-hidden) {
   opacity: 0 !important;
+  transform: none !important;
   transition: none !important;
   pointer-events: none;
 }
