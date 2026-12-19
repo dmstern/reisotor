@@ -9,6 +9,7 @@ import PackingAddRow from '../components/PackingAddRow.vue';
 import ListProgressHeader from '../components/ListProgressHeader.vue';
 import ListSettingsMenu from '../components/ListSettingsMenu.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 
 const uiSettings = useUiSettingsStore();
@@ -104,7 +105,7 @@ async function handleEditDelete(id: number) {
           <h3>{{ catGroup.category }}</h3>
           <template v-for="sub in catGroup.subgroups" :key="sub.subcategory ?? '_'">
             <h4 v-if="sub.subcategory" class="subcategory">{{ sub.subcategory }}</h4>
-            <TransitionGroup tag="ul" name="list" class="list">
+            <AnimatedList tag="ul" class="list">
               <PackingItemRow
                 v-for="item in sub.items"
                 :key="item.id"
@@ -113,7 +114,7 @@ async function handleEditDelete(id: number) {
                 @update-counts="updateCounts"
                 @edit="editingItem = $event"
               />
-            </TransitionGroup>
+            </AnimatedList>
           </template>
         </div>
         <div v-if="!list.items.length" class="card empty-card">

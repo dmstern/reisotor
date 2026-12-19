@@ -9,6 +9,7 @@ import Input from './primitives/Input.vue';
 import CornerRemoveButton from './primitives/CornerRemoveButton.vue';
 import Button from './primitives/Button.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
+import AnimatedList from './primitives/AnimatedList.vue';
 import AppIcon from './AppIcon.vue';
 import PremiumBadge from './PremiumBadge.vue';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
@@ -179,7 +180,7 @@ async function removeMember(user: User) {
       <LoadingSpinner size="sm" />
       <span>Mitglieder laden…</span>
     </div>
-    <TransitionGroup v-else tag="ul" name="list" class="member-list">
+    <AnimatedList v-else tag="ul" class="member-list">
       <li v-for="member in members" :key="member.id" class="member-avatar-item">
         <div class="member-avatar-wrap">
           <div class="member-avatar-circle" :title="member.username">
@@ -196,7 +197,7 @@ async function removeMember(user: User) {
         <span class="member-avatar-name" :title="member.username">{{ member.username }}</span>
       </li>
       <li v-if="!members.length" key="empty-members" class="empty">Noch keine Mitglieder.</li>
-    </TransitionGroup>
+    </AnimatedList>
 
     <div class="invite-section" :class="{ 'is-capped': memberCapReached }">
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -238,7 +239,7 @@ async function removeMember(user: User) {
       <LoadingSpinner size="sm" decorative /> Suche läuft…
     </div>
 
-    <TransitionGroup v-else-if="results.length" tag="ul" name="list" class="search-results">
+    <AnimatedList v-else-if="results.length" tag="ul" class="search-results">
       <li v-for="user in results" :key="user.id">
         <div class="search-result-user">
           <div class="search-avatar-circle" aria-hidden="true">
@@ -250,7 +251,7 @@ async function removeMember(user: User) {
           <AppIcon :icon="ACTION_ICONS.userPlus" :size="14" group="actions" /> Einladen
         </Button>
       </li>
-    </TransitionGroup>
+    </AnimatedList>
 
     <p v-else-if="hasSearched && !searching && query.trim().length >= 2" class="hint empty-search">
       Keine registrierten Nutzer:innen für „{{ query.trim() }}“ gefunden.

@@ -21,6 +21,7 @@ import AppIcon from '../components/AppIcon.vue';
 import Button from '../components/primitives/Button.vue';
 import Card from '../components/primitives/Card.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { useBudgetSources } from '../composables/useBudgetSources';
 import { isBudgetQuickstartDismissed, shouldShowBudgetQuickstart } from '../utils/budgetQuickstart';
@@ -193,7 +194,7 @@ function openTransferWithSuggestion(suggestion: SettlementSuggestion) {
             </p>
           </div>
 
-          <TransitionGroup tag="div" name="list" class="pot-grid">
+          <AnimatedList tag="div" class="pot-grid">
             <BudgetPotCard
               v-for="budget in budgetStore.budgets"
               :key="budget.id"
@@ -205,7 +206,7 @@ function openTransferWithSuggestion(suggestion: SettlementSuggestion) {
             <EmptyState v-if="!budgetStore.budgets.length" key="empty">
               Noch keine Budgets angelegt.
             </EmptyState>
-          </TransitionGroup>
+          </AnimatedList>
         </Card>
       </div>
 

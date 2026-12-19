@@ -16,6 +16,7 @@ import SocialRow from '../components/SocialRow.vue';
 import Comments from '../components/Comments.vue';
 import FileAttachments from '../components/FileAttachments.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
 import DraftStatusBar from '../components/DraftStatusBar.vue';
 import DraftBadge from '../components/DraftBadge.vue';
 import PendingSyncBadge from '../components/PendingSyncBadge.vue';
@@ -460,7 +461,7 @@ async function remove(id: number) {
 
     <p v-if="error" class="error">{{ error }}</p>
 
-    <TransitionGroup tag="div" name="list" class="masonry cards">
+    <AnimatedList tag="div" class="masonry cards" :pin-leaving="false" :animate-height="false">
       <Card
         v-for="(note, index) in notes"
         :key="note.id"
@@ -510,7 +511,7 @@ async function remove(id: number) {
           />
         </Accordion>
       </Card>
-    </TransitionGroup>
+    </AnimatedList>
     <EmptyState v-if="!notes.length">Noch keine Notizen.</EmptyState>
 
     <Modal

@@ -5,6 +5,7 @@ import Card from './primitives/Card.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import EmptyState from './primitives/EmptyState.vue';
+import AnimatedList from './primitives/AnimatedList.vue';
 import AppIcon from './AppIcon.vue';
 import WeatherIcon from './WeatherIcon.vue';
 import ScheduleEntryItem from './ScheduleEntryItem.vue';
@@ -94,7 +95,7 @@ defineEmits<{
       </Badge>
     </div>
 
-    <TransitionGroup tag="ul" name="list" class="items">
+    <AnimatedList tag="ul" class="items">
       <ScheduleEntryItem
         v-for="(entry, index) in entries"
         :key="entry.key"
@@ -107,7 +108,7 @@ defineEmits<{
       <EmptyState v-if="!entries.length" key="empty" tag="li">
         Noch keine Termine an diesem Tag.
       </EmptyState>
-    </TransitionGroup>
+    </AnimatedList>
   </Card>
 </template>
 

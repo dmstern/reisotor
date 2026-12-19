@@ -1501,7 +1501,7 @@ button {
 }
 
 /* Wiederverwendbare Übergänge für CRUD-/Sortier-Interaktionen (Batch 7): Elemente per
-   <TransitionGroup name="list"> ein-/ausblenden und beim Umsortieren sanft an ihre neue
+   <AnimatedList> ein-/ausblenden und beim Umsortieren sanft an ihre neue
    Position gleiten lassen; <Transition name="fade"> für einfaches Ein-/Ausblenden ohne Liste.
    Global statt pro Komponente definiert, damit die Übergänge app-weit konsistent bleiben. */
 [class*='list'],
@@ -1548,12 +1548,12 @@ button {
 /* In Multi-Column-Layouts (.masonry) erzeugt position: absolute einen Containing Block über alle
    Spalten hinweg, wodurch gelöschte Karten quer über alle Spalten flackern.
    Daher für .masonry statisch halten und sanft ausblenden/herunterskalieren (TRK3-04). */
-.masonry .list-leave-active {
+.masonry > .list-leave-active {
   position: static;
   width: auto;
 }
 
-.masonry .list-leave-to {
+.masonry > .list-leave-to {
   opacity: 0;
   transform: scale(0.95);
 }

@@ -505,7 +505,7 @@ export default tseslint.config(
     },
     rules: {
       'css-prefix/no-manual-webkit-prefix': 'error',
-      'motion/prefer-animated-list': 'warn',
+      'motion/prefer-animated-list': 'error',
       'motion/no-max-height-transition': 'warn',
       'design-system/no-undefined-token': 'error',
       'design-system/no-squircle-in-concentric-parent': 'error',
