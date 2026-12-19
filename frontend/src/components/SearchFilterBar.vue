@@ -12,6 +12,7 @@ import { spotCategoryMeta } from '../utils/spotCategory';
 import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS, type TourRoleFilterOption } from '../utils/travelRole';
 import type { SpotGroupBy, SpotSortMode, SpotStatusFilter, SpotViewMode } from '../api/types';
 import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
+import { useAnimatedPlaceholder } from '../composables/useAnimatedPlaceholder';
 
 export interface SortOption {
   value: SpotSortMode;
@@ -57,6 +58,7 @@ const props = withDefaults(
   defineProps<{
     searchQuery?: string;
     searchPlaceholder?: string;
+    placeholderPhrases?: string[];
     sortMode?: SpotSortMode;
     spotViewMode?: SpotViewMode;
     spotGroupBy?: SpotGroupBy;
@@ -72,6 +74,7 @@ const props = withDefaults(
   {
     searchQuery: '',
     searchPlaceholder: 'Spots oder Touren suchen...',
+    placeholderPhrases: () => [],
     sortMode: 'date',
     spotViewMode: 'list',
     spotGroupBy: 'none',
@@ -100,6 +103,23 @@ const emit = defineEmits<{
 }>();
 
 const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
+const isSearchFocused = ref(false);
+
+const placeholderPhrases = computed(() => props.placeholderPhrases || []);
+
+const { placeholder: animatedPlaceholder } = useAnimatedPlaceholder(placeholderPhrases, {
+  fallback: () => props.searchPlaceholder,
+  disabled: () =>
+    Boolean(props.searchQuery) || isSearchFocused.value || placeholderPhrases.value.length === 0,
+});
+
+const activePlaceholder = computed(() => {
+  if (placeholderPhrases.value.length > 0 && !isSearchFocused.value && !props.searchQuery) {
+    return animatedPlaceholder.value;
+  }
+
+  return props.searchPlaceholder;
+});
 
 function focusInput() {
   searchInputRef.value?.focus();
@@ -430,10 +450,12 @@ function clearFilters() {
         type="search"
         shape="pill"
         class="search-input"
-        :placeholder="searchPlaceholder"
+        :placeholder="activePlaceholder"
         enterkeyhint="search"
         aria-label="Suchen"
         @update:model-value="emit('update:searchQuery', $event)"
+        @focus="isSearchFocused = true"
+        @blur="isSearchFocused = false"
         @keydown="onSearchKeydown"
       />
       <IconButton

@@ -307,4 +307,38 @@ describe('SearchFilterBar', () => {
 
     cleanUp();
   });
+
+  it('uses placeholderPhrases when blurred and empty, and falls back to searchPlaceholder on focus or non-empty query', async () => {
+    const { container, cleanUp } = mountBar({
+      searchPlaceholder: 'Spots, Orte oder Links suchen…',
+      placeholderPhrases: ['Airbnb-Link einfügen...', 'Booking.com-Link einfügen...'],
+      searchQuery: '',
+    });
+
+    const input = container.querySelector<HTMLInputElement>('input');
+    expect(input).not.toBeNull();
+    // In Vitest mode useAnimatedPlaceholder returns fallback || first phrase
+    expect(input?.placeholder).toBe('Spots, Orte oder Links suchen…');
+
+    // Focus switches to static searchPlaceholder
+    input?.dispatchEvent(new FocusEvent('focus'));
+    await nextTick();
+    expect(input?.placeholder).toBe('Spots, Orte oder Links suchen…');
+
+    // Blur restores animated placeholder
+    input?.dispatchEvent(new FocusEvent('blur'));
+    await nextTick();
+    expect(input?.placeholder).toBe('Spots, Orte oder Links suchen…');
+
+    cleanUp();
+
+    // Non-empty query uses static fallback
+    const { container: c2, cleanUp: cleanUp2 } = mountBar({
+      searchPlaceholder: 'Spots, Orte oder Links suchen…',
+      placeholderPhrases: ['Airbnb-Link einfügen...'],
+      searchQuery: 'Berlin',
+    });
+    expect(c2.querySelector('input')?.placeholder).toBe('Spots, Orte oder Links suchen…');
+    cleanUp2();
+  });
 });

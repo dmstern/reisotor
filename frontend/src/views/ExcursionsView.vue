@@ -86,6 +86,7 @@ import {
 import type { SpotInitialPlace } from '../composables/useSpotForm';
 import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
 import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
+import { DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES } from '../composables/useAnimatedPlaceholder';
 
 const auth = useAuthStore();
 const tripStore = useTripStore();
@@ -364,6 +365,12 @@ const isDrawerSearchCollapsed = computed(
 
 const isCollapsedSearchVisible = computed(
   () => isSheetOverlayMode.value && sheetState.value === 'collapsed' && canShowSearch.value
+);
+
+const searchPlaceholderPhrases = computed(() =>
+  groupMode.value === 'category' && !isDrawerSearchCollapsed.value
+    ? DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES
+    : []
 );
 
 const searchFilterBarRef = ref<InstanceType<typeof SearchFilterBar> | null>(null);
@@ -2463,6 +2470,7 @@ onUnmounted(() => {
                   :wheelchair-filter="nearbyWheelchairFilter"
                   :category-options="filterCategoryOptions"
                   :search-placeholder="searchPlaceholder"
+                  :placeholder-phrases="searchPlaceholderPhrases"
                   @update:vegan-filter="nearbySearch.setVeganFilter"
                   @update:wheelchair-filter="nearbySearch.setWheelchairFilter"
                   @submit-search="onSearchSubmit"

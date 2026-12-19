@@ -11,6 +11,11 @@ export const DEFAULT_SPOT_PLACEHOLDER_PHRASES = [
   'Trivago-Link einfügen...',
 ];
 
+export const DEFAULT_DRAWER_SPOT_PLACEHOLDER_PHRASES = [
+  'Spots, Orte oder Cafés suchen...',
+  ...DEFAULT_SPOT_PLACEHOLDER_PHRASES.slice(1),
+];
+
 export const DEFAULT_ACCOMMODATION_PLACEHOLDER_PHRASES = [
   'Booking.com-Link einfügen...',
   'Airbnb-Link einfügen...',
