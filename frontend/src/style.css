@@ -1738,10 +1738,10 @@ button {
   transition: opacity var(--duration-base) var(--ease-in-out);
 }
 
-.modal-fade-enter-active .modal,
-.modal-fade-leave-active .modal,
-.modal-fade-enter-active .landing-legal-dialog,
-.modal-fade-leave-active .landing-legal-dialog {
+.modal-fade-enter-active > .modal[role],
+.modal-fade-leave-active > .modal[role],
+.modal-fade-enter-active > .landing-legal-dialog[role],
+.modal-fade-leave-active > .landing-legal-dialog[role] {
   transition:
     transform var(--duration-base) var(--ease-in-out),
     opacity var(--duration-base) var(--ease-in-out);
@@ -1752,10 +1752,10 @@ button {
   opacity: 0;
 }
 
-.modal-fade-enter-from .modal,
-.modal-fade-leave-to .modal,
-.modal-fade-enter-from .landing-legal-dialog,
-.modal-fade-leave-to .landing-legal-dialog {
+.modal-fade-enter-from > .modal[role],
+.modal-fade-leave-to > .modal[role],
+.modal-fade-enter-from > .landing-legal-dialog[role],
+.modal-fade-leave-to > .landing-legal-dialog[role] {
   transform: scale(0.95) translateY(8px);
   opacity: 0;
 }
@@ -1766,17 +1766,17 @@ button {
     transition: opacity var(--duration-instant) var(--ease-standard);
   }
 
-  .modal-fade-enter-active .modal,
-  .modal-fade-leave-active .modal,
-  .modal-fade-enter-active .landing-legal-dialog,
-  .modal-fade-leave-active .landing-legal-dialog {
+  .modal-fade-enter-active > .modal[role],
+  .modal-fade-leave-active > .modal[role],
+  .modal-fade-enter-active > .landing-legal-dialog[role],
+  .modal-fade-leave-active > .landing-legal-dialog[role] {
     transition: opacity var(--duration-instant) var(--ease-standard);
   }
 
-  .modal-fade-enter-from .modal,
-  .modal-fade-leave-to .modal,
-  .modal-fade-enter-from .landing-legal-dialog,
-  .modal-fade-leave-to .landing-legal-dialog {
+  .modal-fade-enter-from > .modal[role],
+  .modal-fade-leave-to > .modal[role],
+  .modal-fade-enter-from > .landing-legal-dialog[role],
+  .modal-fade-leave-to > .landing-legal-dialog[role] {
     transform: none;
   }
 }
