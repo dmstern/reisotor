@@ -458,6 +458,8 @@ defineExpose({
             ref="headingMenuRef"
             :class="HEADING_MENU_CLASS"
             :backdrop="true"
+            :auto-focus="false"
+            :restore-focus="false"
             @close="closeHeadingMenu"
             @mousedown.prevent
             @keydown="onHeadingMenuKeydown"

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createApp, h, nextTick, type Component } from 'vue';
+import { createApp, h, nextTick, ref, type Component } from 'vue';
 import { createPinia } from 'pinia';
 import Modal from './Modal.vue';
 
@@ -473,6 +473,122 @@ describe('Modal', () => {
     expect(shiftTabEvent.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(lastBtn);
 
+    cleanUp();
+  });
+
+  it('restores focus to the triggering element when closed via Escape or close button', async () => {
+    const isOpen = ref(false);
+    const pinia = createPinia();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+
+    const app = createApp({
+      render: () =>
+        h('div', [
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'open-modal-trigger',
+              onClick: () => {
+                isOpen.value = true;
+              },
+            },
+            'Dialog öffnen'
+          ),
+          h(
+            Modal,
+            {
+              modelValue: isOpen.value,
+              title: 'Fokus-Test',
+              'onUpdate:modelValue': (v: boolean) => {
+                isOpen.value = v;
+              },
+            },
+            {
+              default: () => h('input', { type: 'text', class: 'modal-input' }),
+            }
+          ),
+        ]),
+    });
+    app.use(pinia);
+    app.mount(container);
+
+    const trigger = container.querySelector('.open-modal-trigger') as HTMLButtonElement;
+    trigger.focus();
+    trigger.click();
+    await nextTick();
+    await nextTick();
+
+    expect(document.activeElement).toBe(document.querySelector('.close-btn'));
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    );
+    await nextTick();
+    await nextTick();
+
+    expect(isOpen.value).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+
+    app.unmount();
+    container.remove();
+  });
+
+  it('ignores Escape when defaultPrevented is already true', async () => {
+    let closed = false;
+    const { cleanUp } = mountTestApp(Modal, {
+      modelValue: true,
+      title: 'Test',
+      'onUpdate:modelValue': (v: boolean) => {
+        if (!v) {
+          closed = true;
+        }
+      },
+    });
+    await nextTick();
+
+    const escEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    escEvent.preventDefault();
+    window.dispatchEvent(escEvent);
+    await nextTick();
+
+    expect(closed).toBe(false);
+    cleanUp();
+  });
+
+  it('restores focus inside the modal when confirmClose is canceled', async () => {
+    const { cleanUp } = mountTestApp(
+      Modal,
+      {
+        modelValue: true,
+        title: 'Bestätigung',
+        confirmClose: true,
+      },
+      {
+        default: () => h('input', { type: 'text', class: 'form-input' }),
+      }
+    );
+    await nextTick();
+
+    const closeBtn = document.querySelector('.close-btn') as HTMLButtonElement;
+    closeBtn.focus();
+    closeBtn.click();
+    await nextTick();
+    await nextTick();
+
+    const cancelBtn = document.querySelector('.confirm-close-actions button') as HTMLButtonElement;
+    expect(document.activeElement).toBe(cancelBtn);
+
+    cancelBtn.click();
+    await nextTick();
+    await nextTick();
+
+    expect(document.activeElement).toBe(closeBtn);
     cleanUp();
   });
 });
