@@ -1146,21 +1146,17 @@ function formatNominatimTaggedAddress(item: NominatimTaggedPlace): string {
   return parts.length > 0 ? parts.join(', ') : item.display_name;
 }
 
-async function fetchNominatimTaggedPlaces(options: {
+function extractNominatimTaggedCity(address?: NominatimTaggedPlace['address']): string | undefined {
+  return address?.city || address?.town || address?.village || address?.hamlet || address?.suburb;
+}
+
+function buildNominatimTaggedUrl(options: {
   query: string;
   lat?: number;
   lng?: number;
   bbox?: BoundingBox;
   lang: string;
-  vegan?: VeganFilterMode;
-  wheelchair?: WheelchairFilterMode;
-}): Promise<{ candidates: TaggedPlaceCandidate[]; excludedIds: Set<string> }> {
-  const emptyResult = { candidates: [] as TaggedPlaceCandidate[], excludedIds: new Set<string>() };
-
-  if (getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') === 'false') {
-    return emptyResult;
-  }
-
+}): URL | null {
   const baseUrl =
     getEffectiveSetting('nominatim_api_url', 'NOMINATIM_API_URL', DEFAULT_NOMINATIM_URL).trim() ||
     DEFAULT_NOMINATIM_URL;
@@ -1169,7 +1165,7 @@ async function fetchNominatimTaggedPlaces(options: {
   try {
     url = new URL(baseUrl);
   } catch {
-    return emptyResult;
+    return null;
   }
 
   url.searchParams.set('q', options.query);
@@ -1199,6 +1195,121 @@ async function fetchNominatimTaggedPlaces(options: {
     url.searchParams.set('viewbox', `${minLon},${maxLat},${maxLon},${minLat}`);
   }
 
+  return url;
+}
+
+function buildTaggedPlaceCandidate(
+  item: NominatimTaggedPlace,
+  place: PlaceSearchResult,
+  category: string | undefined,
+  options: { vegan?: VeganFilterMode }
+): TaggedPlaceCandidate {
+  const veganStatus =
+    extractVeganStatusFromTags(item.extratags) ??
+    (options.vegan && hasVeganNameSignal(place) ? 'yes' : undefined);
+  const wheelchairStatus = extractWheelchairStatusFromTags(item.extratags);
+  const hasWheelchairToilets = hasWheelchairToiletsTag(item.extratags);
+
+  if (veganStatus) {
+    place.vegan = veganStatus;
+  }
+
+  if (wheelchairStatus) {
+    place.wheelchair = wheelchairStatus;
+  }
+
+  const searchMeta = [
+    item.extratags?.cuisine,
+    item.extratags?.['wheelchair:description'],
+    hasWheelchairToilets ? 'toilets:wheelchair' : undefined,
+    category,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  return {
+    place,
+    searchMeta,
+    hasStreetAddress: Boolean(item.address?.road?.trim()),
+    hasWheelchairToilets,
+  };
+}
+
+function mapNominatimTaggedItem(
+  item: NominatimTaggedPlace,
+  options: { vegan?: VeganFilterMode; wheelchair?: WheelchairFilterMode }
+): { candidate?: TaggedPlaceCandidate; excludedId?: string } {
+  const latNum = Number(item.lat);
+  const lngNum = Number(item.lon);
+
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) {
+    return {};
+  }
+
+  const osmTypePrefix = item.osm_type ? item.osm_type.charAt(0).toUpperCase() : undefined;
+  const id = osmTypePrefix && item.osm_id != null ? `${osmTypePrefix}${item.osm_id}` : undefined;
+  const dietVegan = item.extratags?.['diet:vegan']?.trim().toLowerCase();
+  const rawWheelchair = item.extratags?.wheelchair?.trim().toLowerCase();
+
+  if ((options.vegan && dietVegan === 'no') || (options.wheelchair && rawWheelchair === 'no')) {
+    return id ? { excludedId: id } : {};
+  }
+
+  const name = item.name?.trim() || item.display_name?.split(',')[0]?.trim() || '';
+
+  if (!name) {
+    return {};
+  }
+
+  const formattedAddress = formatNominatimTaggedAddress(item) || name;
+  const category = mapOsmToCategory(item.category, item.type) || undefined;
+
+  const place: PlaceSearchResult = {
+    id,
+    name,
+    formatted_address: formattedAddress,
+    address: formattedAddress,
+    lat: latNum,
+    lng: lngNum,
+    category,
+    osmKey: item.category,
+    osmValue: item.type,
+    osmType: osmTypePrefix,
+    city: extractNominatimTaggedCity(item.address),
+    country: item.address?.country,
+    countryCode: item.address?.country_code ? item.address.country_code.toUpperCase() : undefined,
+    postcode: item.address?.postcode,
+  };
+
+  if (isAdministrativeResult(place) || isStreetResult(place)) {
+    return {};
+  }
+
+  return { candidate: buildTaggedPlaceCandidate(item, place, category, options) };
+}
+
+async function fetchNominatimTaggedPlaces(options: {
+  query: string;
+  lat?: number;
+  lng?: number;
+  bbox?: BoundingBox;
+  lang: string;
+  vegan?: VeganFilterMode;
+  wheelchair?: WheelchairFilterMode;
+}): Promise<{ candidates: TaggedPlaceCandidate[]; excludedIds: Set<string> }> {
+  const emptyResult = { candidates: [] as TaggedPlaceCandidate[], excludedIds: new Set<string>() };
+
+  if (getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') === 'false') {
+    return emptyResult;
+  }
+
+  const url = buildNominatimTaggedUrl(options);
+
+  if (!url) {
+    return emptyResult;
+  }
+
   try {
     const response = await fetch(url.toString(), {
       signal: AbortSignal.timeout(NOMINATIM_TIMEOUT_MS),
@@ -1222,94 +1333,13 @@ async function fetchNominatimTaggedPlaces(options: {
     const excludedIds = new Set<string>();
 
     for (const item of data) {
-      const latNum = Number(item.lat);
-      const lngNum = Number(item.lon);
+      const mapped = mapNominatimTaggedItem(item, options);
 
-      if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) {
-        continue;
+      if (mapped.excludedId) {
+        excludedIds.add(mapped.excludedId);
+      } else if (mapped.candidate) {
+        candidates.push(mapped.candidate);
       }
-
-      const osmTypePrefix = item.osm_type ? item.osm_type.charAt(0).toUpperCase() : undefined;
-      const id =
-        osmTypePrefix && item.osm_id != null ? `${osmTypePrefix}${item.osm_id}` : undefined;
-      const dietVegan = item.extratags?.['diet:vegan']?.trim().toLowerCase();
-      const rawWheelchair = item.extratags?.wheelchair?.trim().toLowerCase();
-
-      if ((options.vegan && dietVegan === 'no') || (options.wheelchair && rawWheelchair === 'no')) {
-        if (id) {
-          excludedIds.add(id);
-        }
-
-        continue;
-      }
-
-      const name = item.name?.trim() || item.display_name?.split(',')[0]?.trim() || '';
-
-      if (!name) {
-        continue;
-      }
-
-      const formattedAddress = formatNominatimTaggedAddress(item) || name;
-      const category = mapOsmToCategory(item.category, item.type) || undefined;
-
-      const place: PlaceSearchResult = {
-        id,
-        name,
-        formatted_address: formattedAddress,
-        address: formattedAddress,
-        lat: latNum,
-        lng: lngNum,
-        category,
-        osmKey: item.category,
-        osmValue: item.type,
-        osmType: osmTypePrefix,
-        city:
-          item.address?.city ||
-          item.address?.town ||
-          item.address?.village ||
-          item.address?.hamlet ||
-          item.address?.suburb,
-        country: item.address?.country,
-        countryCode: item.address?.country_code
-          ? item.address.country_code.toUpperCase()
-          : undefined,
-        postcode: item.address?.postcode,
-      };
-
-      if (isAdministrativeResult(place) || isStreetResult(place)) {
-        continue;
-      }
-
-      const veganStatus =
-        extractVeganStatusFromTags(item.extratags) ??
-        (options.vegan && hasVeganNameSignal(place) ? 'yes' : undefined);
-      const wheelchairStatus = extractWheelchairStatusFromTags(item.extratags);
-      const hasWheelchairToilets = hasWheelchairToiletsTag(item.extratags);
-
-      if (veganStatus) {
-        place.vegan = veganStatus;
-      }
-
-      if (wheelchairStatus) {
-        place.wheelchair = wheelchairStatus;
-      }
-
-      const searchMeta = [
-        item.extratags?.cuisine,
-        item.extratags?.['wheelchair:description'],
-        hasWheelchairToilets ? 'toilets:wheelchair' : undefined,
-        category,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-
-      candidates.push({
-        place,
-        searchMeta,
-        hasStreetAddress: Boolean(item.address?.road?.trim()),
-        hasWheelchairToilets,
-      });
     }
 
     return { candidates, excludedIds };

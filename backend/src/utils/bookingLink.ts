@@ -229,290 +229,366 @@ function isLodgingType(typeVal: unknown): boolean {
   return false;
 }
 
+interface LodgingJsonLdMetadata {
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  amount: number | null;
+  currency: string | null;
+  lat: number | null;
+  lng: number | null;
+  checkin: string | null;
+  checkout: string | null;
+  contact: string | null;
+}
+
+function appendSafeImage(rawCandidate: unknown, images: string[]): void {
+  let candidate: unknown = rawCandidate;
+
+  if (rawCandidate && typeof rawCandidate === 'object') {
+    const obj = rawCandidate as Record<string, unknown>;
+    candidate = obj.url ?? obj.contentUrl;
+  }
+
+  if (!candidate || typeof candidate !== 'string') {
+    return;
+  }
+
+  let normalized = candidate;
+
+  if (normalized.startsWith('//')) {
+    normalized = 'https:' + normalized;
+  }
+
+  if (
+    isSafeUrl(normalized) &&
+    !isGenericPlaceholderImage(normalized) &&
+    !images.includes(normalized)
+  ) {
+    images.push(normalized);
+  }
+}
+
+function parseJsonLdGeo(rawGeo: unknown): { lat: number; lng: number } | null {
+  if (!rawGeo || typeof rawGeo !== 'object') {
+    return null;
+  }
+
+  const geo = rawGeo as Record<string, unknown>;
+  const gLat = parseFloat(String(geo.latitude));
+  const gLng = parseFloat(String(geo.longitude));
+
+  if (Number.isFinite(gLat) && Number.isFinite(gLng)) {
+    return { lat: gLat, lng: gLng };
+  }
+
+  return null;
+}
+
+function parseJsonLdOffers(rawOffers: unknown): { amount: number | null; currency: string | null } {
+  const offers = (Array.isArray(rawOffers) ? rawOffers[0] : rawOffers) as
+    Record<string, unknown> | undefined;
+
+  if (!offers) {
+    return { amount: null, currency: null };
+  }
+
+  const amount = parsePrice(offers.price ?? offers.lowPrice);
+  const currency =
+    offers.priceCurrency && typeof offers.priceCurrency === 'string'
+      ? offers.priceCurrency.trim()
+      : null;
+
+  return { amount, currency };
+}
+
+function extractLodgingJsonLdMetadata(
+  lodgingObject: Record<string, unknown> | undefined,
+  images: string[]
+): LodgingJsonLdMetadata {
+  const result: LodgingJsonLdMetadata = {
+    name: null,
+    address: null,
+    city: null,
+    amount: null,
+    currency: null,
+    lat: null,
+    lng: null,
+    checkin: null,
+    checkout: null,
+    contact: null,
+  };
+
+  if (!lodgingObject) {
+    return result;
+  }
+
+  if (lodgingObject.name && typeof lodgingObject.name === 'string') {
+    result.name = cleanAccommodationTitle(lodgingObject.name);
+  }
+
+  if (lodgingObject.image) {
+    const rawImgs = Array.isArray(lodgingObject.image)
+      ? lodgingObject.image
+      : [lodgingObject.image];
+
+    for (const img of rawImgs) {
+      appendSafeImage(img, images);
+    }
+  }
+
+  if (lodgingObject.address) {
+    const parsed = parsePostalAddress(lodgingObject.address as Record<string, unknown> | string);
+    result.address = parsed.address ?? null;
+    result.city = parsed.city ?? null;
+  }
+
+  const geo = parseJsonLdGeo(lodgingObject.geo);
+
+  if (geo) {
+    result.lat = geo.lat;
+    result.lng = geo.lng;
+  }
+
+  if (lodgingObject.offers) {
+    const offers = parseJsonLdOffers(lodgingObject.offers);
+    result.amount = offers.amount;
+    result.currency = offers.currency;
+  }
+
+  if (lodgingObject.checkinTime) {
+    result.checkin = formatTime(lodgingObject.checkinTime);
+  }
+
+  if (lodgingObject.checkoutTime) {
+    result.checkout = formatTime(lodgingObject.checkoutTime);
+  }
+
+  if (lodgingObject.telephone && typeof lodgingObject.telephone === 'string') {
+    result.contact = lodgingObject.telephone.trim();
+  }
+
+  return result;
+}
+
+function extractFallbackAddressFromJsonLd(jsonLdBlocks: Record<string, unknown>[]): {
+  address: string | null;
+  city: string | null;
+} {
+  const postalObj = jsonLdBlocks.find(
+    (obj) =>
+      normalizeSchemaType(String(obj['@type'])) === 'postaladdress' ||
+      (obj.address && typeof obj.address === 'object')
+  );
+
+  if (!postalObj) {
+    return { address: null, city: null };
+  }
+
+  const addrData =
+    normalizeSchemaType(String(postalObj['@type'])) === 'postaladdress'
+      ? postalObj
+      : (postalObj.address as Record<string, unknown>);
+
+  if (!addrData || typeof addrData !== 'object') {
+    return { address: null, city: null };
+  }
+
+  const parsed = parsePostalAddress(addrData);
+  return {
+    address: parsed.address || null,
+    city: parsed.city ? parsed.city.split(',')[0].trim() : null,
+  };
+}
+
+function extractAddressFromMetaTags(html: string): {
+  address: string | null;
+  city: string | null;
+} {
+  const street =
+    extractMetaTag(html, 'business:contact_data:street_address') ||
+    extractMetaTag(html, 'og:street-address');
+  const locality =
+    extractMetaTag(html, 'business:contact_data:locality') ||
+    extractMetaTag(html, 'og:locality') ||
+    extractMetaTag(html, 'geo.placename');
+  const postal =
+    extractMetaTag(html, 'business:contact_data:postal_code') ||
+    extractMetaTag(html, 'og:postal-code');
+  const country =
+    extractMetaTag(html, 'business:contact_data:country_name') ||
+    extractMetaTag(html, 'og:country-name');
+
+  const parts: string[] = [];
+
+  if (street) {
+    parts.push(street);
+  }
+
+  const locParts = [postal, locality].filter(Boolean);
+
+  if (locParts.length > 0) {
+    parts.push(locParts.join(' '));
+  }
+
+  if (country) {
+    parts.push(country);
+  }
+
+  return {
+    address: parts.length > 0 ? parts.join(', ') : null,
+    city: locality || null,
+  };
+}
+
+function extractHtmlCoordinates(html: string): { lat: number | null; lng: number | null } {
+  const stdCoords = extractStandardHtmlCoords(html);
+
+  if (stdCoords.lat != null && stdCoords.lng != null) {
+    return stdCoords;
+  }
+
+  const bookingCoordsMatch =
+    /data-atlas-latlng=["'](-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)["']/i.exec(html) ||
+    /booking\.env\.b_map_center_latitude\s*=\s*['"]?(-?\d+\.\d+)['"]?[\s\S]*?booking\.env\.b_map_center_longitude\s*=\s*['"]?(-?\d+\.\d+)['"]?/i.exec(
+      html
+    ) ||
+    /b_map_center_latitude\s*:\s*['"]?(-?\d+\.\d+)['"]?[\s\S]*?b_map_center_longitude\s*:\s*['"]?(-?\d+\.\d+)['"]?/i.exec(
+      html
+    );
+
+  if (bookingCoordsMatch) {
+    const parsedLat = parseFloat(bookingCoordsMatch[1]);
+    const parsedLng = parseFloat(bookingCoordsMatch[2]);
+
+    if (Number.isFinite(parsedLat) && Number.isFinite(parsedLng)) {
+      return { lat: parsedLat, lng: parsedLng };
+    }
+  }
+
+  const bboxMatch =
+    /data-atlas-bbox=["'](-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)["']/i.exec(html);
+
+  if (bboxMatch) {
+    const lat1 = parseFloat(bboxMatch[1]);
+    const lng1 = parseFloat(bboxMatch[2]);
+    const lat2 = parseFloat(bboxMatch[3]);
+    const lng2 = parseFloat(bboxMatch[4]);
+
+    if (
+      Number.isFinite(lat1) &&
+      Number.isFinite(lat2) &&
+      Number.isFinite(lng1) &&
+      Number.isFinite(lng2)
+    ) {
+      return { lat: (lat1 + lat2) / 2, lng: (lng1 + lng2) / 2 };
+    }
+  }
+
+  return { lat: stdCoords.lat, lng: stdCoords.lng };
+}
+
+function extractTitleFromMeta(html: string): string | null {
+  const ogTitle =
+    extractMetaTag(html, 'og:title') ||
+    extractMetaTag(html, 'twitter:title') ||
+    /<title[^>]*>([^<]+)<\/title>/i.exec(html)?.[1];
+
+  return ogTitle ? cleanAccommodationTitle(ogTitle) : null;
+}
+
+function extractTitleFromUrlPath(url: string): string | null {
+  if (!url) {
+    return null;
+  }
+
+  try {
+    const parsedUrl = new URL(url);
+    const hotelMatch = /\/hotel\/[a-z]{2}\/([^/.]+)/i.exec(parsedUrl.pathname);
+
+    if (hotelMatch) {
+      return cleanAccommodationTitle(hotelMatch[1].replace(/-/g, ' '));
+    }
+
+    const trivagoMatch = /\/(?:srl|hotel)\/([^/?]+)/i.exec(parsedUrl.pathname);
+
+    if (trivagoMatch) {
+      return cleanAccommodationTitle(trivagoMatch[1].replace(/-/g, ' '));
+    }
+  } catch {
+    // Ignoriere Parsing-Fehler
+  }
+
+  return null;
+}
+
+function extractMetaPrice(html: string): { amount: number | null; currency: string | null } {
+  const priceMeta =
+    extractMetaTag(html, 'product:price:amount') || extractMetaTag(html, 'og:price:amount');
+  const currMeta =
+    extractMetaTag(html, 'product:price:currency') || extractMetaTag(html, 'og:price:currency');
+
+  return {
+    amount: priceMeta ? parsePrice(priceMeta) : null,
+    currency: currMeta ? currMeta.trim() : null,
+  };
+}
+
 /** Extrahiert Metadaten aus dem geladenen HTML und der Ziel-URL. */
 export function extractBookingMetadataFromHtml(
   html: string,
   url: string
 ): Partial<AccommodationPreview> {
-  let name: string | null = null;
-  let imageUrl: string | null = null;
   const images: string[] = [];
-  let address: string | null = null;
-  let city: string | null = null;
-  let amount: number | null = null;
-  let currency: string | null = null;
-  let lat: number | null = null;
-  let lng: number | null = null;
-  let checkin: string | null = null;
-  let checkout: string | null = null;
-  let contact: string | null = null;
-
-  // 1. JSON-LD prüfen
   const jsonLdBlocks = extractJsonLdBlocks(html);
   const lodgingObject = jsonLdBlocks.find((b) => isLodgingType(b['@type'])) || jsonLdBlocks[0];
+  const lodging = extractLodgingJsonLdMetadata(lodgingObject, images);
 
-  if (lodgingObject) {
-    if (lodgingObject.name && typeof lodgingObject.name === 'string') {
-      name = cleanAccommodationTitle(lodgingObject.name);
-    }
+  let name = lodging.name || extractTitleFromMeta(html);
+  let address = lodging.address;
+  let city = lodging.city;
+  let amount = lodging.amount;
+  let currency = lodging.currency;
+  let lat = lodging.lat;
+  let lng = lodging.lng;
+  let checkin = lodging.checkin;
+  let checkout = lodging.checkout;
 
-    // Bild(er)
-    if (lodgingObject.image) {
-      const rawImgs = Array.isArray(lodgingObject.image)
-        ? lodgingObject.image
-        : [lodgingObject.image];
-
-      for (const img of rawImgs) {
-        let candidate = typeof img === 'string' ? img : img?.url || img?.contentUrl;
-
-        if (!candidate || typeof candidate !== 'string') {
-          continue;
-        }
-
-        if (candidate.startsWith('//')) {
-          candidate = 'https:' + candidate;
-        }
-
-        if (
-          isSafeUrl(candidate) &&
-          !isGenericPlaceholderImage(candidate) &&
-          !images.includes(candidate)
-        ) {
-          images.push(candidate);
-        }
-      }
-
-      if (images.length > 0 && !imageUrl) {
-        imageUrl = images[0];
-      }
-    }
-
-    // Adresse
-    if (lodgingObject.address) {
-      const parsed = parsePostalAddress(lodgingObject.address as Record<string, unknown> | string);
-
-      if (parsed.address) {
-        address = parsed.address;
-      }
-
-      if (parsed.city) {
-        city = parsed.city;
-      }
-    }
-
-    // Geo-Koordinaten
-    if (lodgingObject.geo && typeof lodgingObject.geo === 'object' && lodgingObject.geo !== null) {
-      const geo = lodgingObject.geo as Record<string, unknown>;
-      const gLat = parseFloat(String(geo.latitude));
-      const gLng = parseFloat(String(geo.longitude));
-
-      if (Number.isFinite(gLat) && Number.isFinite(gLng)) {
-        lat = gLat;
-        lng = gLng;
-      }
-    }
-
-    // Angebote / Preis
-    if (lodgingObject.offers) {
-      const rawOffers = lodgingObject.offers;
-      const offers = (Array.isArray(rawOffers) ? rawOffers[0] : rawOffers) as
-        Record<string, unknown> | undefined;
-
-      if (offers) {
-        const parsed = parsePrice(offers.price ?? offers.lowPrice);
-
-        if (parsed != null) {
-          amount = parsed;
-        }
-
-        if (offers.priceCurrency && typeof offers.priceCurrency === 'string') {
-          currency = offers.priceCurrency.trim();
-        }
-      }
-    }
-
-    // Checkin / Checkout
-    if (lodgingObject.checkinTime) {
-      checkin = formatTime(lodgingObject.checkinTime);
-    }
-
-    if (lodgingObject.checkoutTime) {
-      checkout = formatTime(lodgingObject.checkoutTime);
-    }
-
-    // Kontakt / Telefon
-    if (lodgingObject.telephone && typeof lodgingObject.telephone === 'string') {
-      contact = lodgingObject.telephone.trim();
-    }
-  }
-
-  // 2. OpenGraph & Meta Tags als Ergänzung/Fallback
-  if (!name) {
-    const ogTitle =
-      extractMetaTag(html, 'og:title') ||
-      extractMetaTag(html, 'twitter:title') ||
-      /<title[^>]*>([^<]+)<\/title>/i.exec(html)?.[1];
-
-    if (ogTitle) {
-      name = cleanAccommodationTitle(ogTitle);
-    }
-  }
-
-  // Zusätzliche OpenGraph-Bilder
   const ogImages = [
     ...extractMetaTagsAll(html, 'og:image'),
     ...extractMetaTagsAll(html, 'twitter:image'),
   ];
 
   for (const img of ogImages) {
-    let cleanImg = img;
-
-    if (cleanImg.startsWith('//')) {
-      cleanImg = 'https:' + cleanImg;
-    }
-
-    if (isSafeUrl(cleanImg) && !isGenericPlaceholderImage(cleanImg)) {
-      if (!images.includes(cleanImg)) {
-        images.push(cleanImg);
-      }
-
-      if (!imageUrl) {
-        imageUrl = cleanImg;
-      }
-    }
+    appendSafeImage(img, images);
   }
 
-  // Falls keine Adresse aus einem Haupt-LodgingObject extrahiert wurde,
-  // prüfe ob ein eigenständiges PostalAddress-Objekt im JSON-LD existiert (z. B. bei Trivago):
+  const imageUrl = images[0] ?? null;
+
   if (!address) {
-    const postalObj = jsonLdBlocks.find(
-      (obj) =>
-        normalizeSchemaType(String(obj['@type'])) === 'postaladdress' ||
-        (obj.address && typeof obj.address === 'object')
-    );
+    const fallbackAddr = extractFallbackAddressFromJsonLd(jsonLdBlocks);
+    address = fallbackAddr.address;
 
-    if (postalObj) {
-      const addrData =
-        normalizeSchemaType(String(postalObj['@type'])) === 'postaladdress'
-          ? postalObj
-          : (postalObj.address as Record<string, unknown>);
-
-      if (addrData && typeof addrData === 'object') {
-        const parsed = parsePostalAddress(addrData);
-
-        if (parsed.address) {
-          address = parsed.address;
-        }
-
-        if (parsed.city && !city) {
-          city = parsed.city.split(',')[0].trim();
-        }
-      }
+    if (!city && fallbackAddr.city) {
+      city = fallbackAddr.city;
     }
   }
 
-  // Meta-Adresse & Ort (Fallback)
   if (!address) {
-    const street =
-      extractMetaTag(html, 'business:contact_data:street_address') ||
-      extractMetaTag(html, 'og:street-address');
-    const locality =
-      extractMetaTag(html, 'business:contact_data:locality') ||
-      extractMetaTag(html, 'og:locality') ||
-      extractMetaTag(html, 'geo.placename');
-    const postal =
-      extractMetaTag(html, 'business:contact_data:postal_code') ||
-      extractMetaTag(html, 'og:postal-code');
-    const country =
-      extractMetaTag(html, 'business:contact_data:country_name') ||
-      extractMetaTag(html, 'og:country-name');
+    const metaAddr = extractAddressFromMetaTags(html);
+    address = metaAddr.address;
 
-    const parts: string[] = [];
-
-    if (street) {
-      parts.push(street);
-    }
-
-    const locParts: string[] = [];
-
-    if (postal) {
-      locParts.push(postal);
-    }
-
-    if (locality) {
-      locParts.push(locality);
-
-      if (!city) {
-        city = locality;
-      }
-    }
-
-    if (locParts.length > 0) {
-      parts.push(locParts.join(' '));
-    }
-
-    if (country) {
-      parts.push(country);
-    }
-
-    if (parts.length > 0) {
-      address = parts.join(', ');
+    if (!city && metaAddr.city) {
+      city = metaAddr.city;
     }
   }
 
-  // Standard-HTML-/Meta-Koordinaten
   if (lat == null || lng == null) {
-    const stdCoords = extractStandardHtmlCoords(html);
-    lat = stdCoords.lat;
-    lng = stdCoords.lng;
+    const htmlCoords = extractHtmlCoordinates(html);
+    lat = htmlCoords.lat;
+    lng = htmlCoords.lng;
   }
 
-  // Booking-spezifische HTML Data-Attributes / JS-Variablen für Koordinaten
-  if (lat == null || lng == null) {
-    const bookingCoordsMatch =
-      /data-atlas-latlng=["'](-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)["']/i.exec(html) ||
-      /booking\.env\.b_map_center_latitude\s*=\s*['"]?(-?\d+\.\d+)['"]?[\s\S]*?booking\.env\.b_map_center_longitude\s*=\s*['"]?(-?\d+\.\d+)['"]?/i.exec(
-        html
-      ) ||
-      /b_map_center_latitude\s*:\s*['"]?(-?\d+\.\d+)['"]?[\s\S]*?b_map_center_longitude\s*:\s*['"]?(-?\d+\.\d+)['"]?/i.exec(
-        html
-      );
-
-    if (bookingCoordsMatch) {
-      const parsedLat = parseFloat(bookingCoordsMatch[1]);
-      const parsedLng = parseFloat(bookingCoordsMatch[2]);
-
-      if (Number.isFinite(parsedLat) && Number.isFinite(parsedLng)) {
-        lat = parsedLat;
-        lng = parsedLng;
-      }
-    }
-  }
-
-  // Fallback: data-atlas-bbox (z. B. auf Booking-Karten)
-  if (lat == null || lng == null) {
-    const bboxMatch =
-      /data-atlas-bbox=["'](-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)["']/i.exec(html);
-
-    if (bboxMatch) {
-      const lat1 = parseFloat(bboxMatch[1]);
-      const lng1 = parseFloat(bboxMatch[2]);
-      const lat2 = parseFloat(bboxMatch[3]);
-      const lng2 = parseFloat(bboxMatch[4]);
-
-      if (
-        Number.isFinite(lat1) &&
-        Number.isFinite(lat2) &&
-        Number.isFinite(lng1) &&
-        Number.isFinite(lng2)
-      ) {
-        lat = (lat1 + lat2) / 2;
-        lng = (lng1 + lng2) / 2;
-      }
-    }
-  }
-
-  // Checkin / Checkout Zeiten aus HTML-Text / FAQ extrahieren falls noch nicht gesetzt
   if (!checkin) {
     const ciMatch = /Check-in[^<>\n]{0,60}?(?:ab|von)\s*(\d{1,2}:\d{2})/i.exec(html);
 
@@ -529,43 +605,17 @@ export function extractBookingMetadataFromHtml(
     }
   }
 
-  // Meta-Preise
   if (amount == null) {
-    const priceMeta =
-      extractMetaTag(html, 'product:price:amount') || extractMetaTag(html, 'og:price:amount');
+    const metaPrice = extractMetaPrice(html);
+    amount = metaPrice.amount;
 
-    if (priceMeta) {
-      amount = parsePrice(priceMeta);
-    }
-
-    const currMeta =
-      extractMetaTag(html, 'product:price:currency') || extractMetaTag(html, 'og:price:currency');
-
-    if (currMeta) {
-      currency = currMeta.trim();
+    if (metaPrice.currency) {
+      currency = metaPrice.currency;
     }
   }
 
-  // 3. Fallback: Name aus URL-Pfad extrahieren, falls im HTML nichts gefunden
-  if (!name && url) {
-    try {
-      const parsedUrl = new URL(url);
-      // Booking.com: /hotel/at/hotel-sacher-wien.html
-      const hotelMatch = /\/hotel\/[a-z]{2}\/([^/.]+)/i.exec(parsedUrl.pathname);
-
-      if (hotelMatch) {
-        name = cleanAccommodationTitle(hotelMatch[1].replace(/-/g, ' '));
-      }
-
-      // Trivago: /de/srl/hotel-adlon-kempinski-berlin
-      const trivagoMatch = /\/(?:srl|hotel)\/([^/?]+)/i.exec(parsedUrl.pathname);
-
-      if (!name && trivagoMatch) {
-        name = cleanAccommodationTitle(trivagoMatch[1].replace(/-/g, ' '));
-      }
-    } catch {
-      // Ignoriere Parsing-Fehler
-    }
+  if (!name) {
+    name = extractTitleFromUrlPath(url);
   }
 
   return {
@@ -581,16 +631,17 @@ export function extractBookingMetadataFromHtml(
     lng,
     checkin,
     checkout,
-    contact,
+    contact: lodging.contact,
   };
 }
 
 const MIN_PRICE_CENTS_DIGITS = 3;
+const START_DATE_QUERY_KEYS = ['checkin', 'checkIn', 'check_in', 'arrival', 'from'] as const;
+const END_DATE_QUERY_KEYS = ['checkout', 'checkOut', 'check_out', 'departure', 'to'] as const;
 
-/** Lädt eine Unterkunfts-URL ab, folgt Redirects sicher und extrahiert strukturierte Metadaten. */
-export async function fetchAccommodationPreview(
+function normalizeBookingFetchUrl(
   url: string | null | undefined
-): Promise<AccommodationPreview | null> {
+): { trimmed: string; normalizedUrl: string } | null {
   if (!url) {
     return null;
   }
@@ -606,6 +657,12 @@ export async function fetchAccommodationPreview(
     return null;
   }
 
+  return { trimmed, normalizedUrl };
+}
+
+async function fetchAccommodationHtml(
+  normalizedUrl: string
+): Promise<{ html: string; finalUrl: string }> {
   let isBookingDomain = false;
 
   try {
@@ -620,46 +677,52 @@ export async function fetchAccommodationPreview(
   const secondaryUa = isBookingDomain ? BROWSER_UA : PREVIEW_UA;
 
   const fetchResult = await fetchWithFollowRedirects(normalizedUrl, primaryUa);
-  let finalHtml = fetchResult?.html || '';
+  let html = fetchResult?.html || '';
   let finalUrl = fetchResult?.finalUrl || normalizedUrl;
 
-  // Wenn der primäre Abruf durch eine WAF / Bot-Challenge abgefangen wurde oder leer war:
-  if (!finalHtml || isBotChallenge(finalHtml)) {
+  if (!html || isBotChallenge(html)) {
     const retryResult = await fetchWithFollowRedirects(normalizedUrl, secondaryUa);
 
     if (retryResult?.html && !isBotChallenge(retryResult.html)) {
-      finalHtml = retryResult.html;
+      html = retryResult.html;
       finalUrl = retryResult.finalUrl;
     }
   }
 
-  // Metadaten aus HTML extrahieren (falls Abruf erfolgreich)
-  const meta = finalHtml ? extractBookingMetadataFromHtml(finalHtml, finalUrl) : {};
+  return { html, finalUrl };
+}
 
-  // Checkin-/Checkout-Daten & Preise aus URL-Query-Parametern extrahieren (sowohl aus Original- als auch Ziel-URL)
+function findFirstDateParam(
+  keys: readonly string[],
+  getParam: (name: string) => string | null | undefined
+): string | null {
+  for (const key of keys) {
+    const parsed = parseDateParam(getParam(key));
+
+    if (parsed) {
+      return parsed;
+    }
+  }
+
+  return null;
+}
+
+function extractQueryBookingParams(
+  normalizedUrl: string,
+  finalUrl: string
+): { startDate: string | null; endDate: string | null; priAmount: number | null } {
   let startDate: string | null = null;
   let endDate: string | null = null;
+  let priAmount: number | null = null;
 
   try {
     const origUrl = new URL(normalizedUrl);
     const finalParsed = finalUrl !== normalizedUrl ? new URL(finalUrl) : null;
-
     const getParam = (name: string) =>
       origUrl.searchParams.get(name) || finalParsed?.searchParams.get(name);
 
-    startDate =
-      parseDateParam(getParam('checkin')) ||
-      parseDateParam(getParam('checkIn')) ||
-      parseDateParam(getParam('check_in')) ||
-      parseDateParam(getParam('arrival')) ||
-      parseDateParam(getParam('from'));
-
-    endDate =
-      parseDateParam(getParam('checkout')) ||
-      parseDateParam(getParam('checkOut')) ||
-      parseDateParam(getParam('check_out')) ||
-      parseDateParam(getParam('departure')) ||
-      parseDateParam(getParam('to'));
+    startDate = findFirstDateParam(START_DATE_QUERY_KEYS, getParam);
+    endDate = findFirstDateParam(END_DATE_QUERY_KEYS, getParam);
 
     // Trivago Datumsbereich (;dr-YYYYMMDD-YYYYMMDD)
     if (!startDate || !endDate) {
@@ -667,73 +730,100 @@ export async function fetchAccommodationPreview(
       const drMatch = /;?dr-(\d{4})(\d{2})(\d{2})-(\d{4})(\d{2})(\d{2})/i.exec(searchParam);
 
       if (drMatch) {
-        if (!startDate) {
-          startDate = `${drMatch[1]}-${drMatch[2]}-${drMatch[3]}`;
-        }
-
-        if (!endDate) {
-          endDate = `${drMatch[4]}-${drMatch[5]}-${drMatch[6]}`;
-        }
+        startDate ??= `${drMatch[1]}-${drMatch[2]}-${drMatch[3]}`;
+        endDate ??= `${drMatch[4]}-${drMatch[5]}-${drMatch[6]}`;
       }
     }
 
     // Preis aus Booking sr_pri_blocks extrahieren falls vorhanden (z. B. sr_pri_blocks=...__23409 -> 234.09)
-    if (meta.amount == null) {
-      const priParam = getParam('sr_pri_blocks');
-      const priMatch = priParam ? /__(\d+)(?:$|&)/.exec(priParam) : null;
+    const priParam = getParam('sr_pri_blocks');
+    const priMatch = priParam ? /__(\d+)(?:$|&)/.exec(priParam) : null;
 
-      if (priMatch && priMatch[1].length >= MIN_PRICE_CENTS_DIGITS) {
-        const cents = parseInt(priMatch[1], 10);
+    if (priMatch && priMatch[1].length >= MIN_PRICE_CENTS_DIGITS) {
+      const cents = parseInt(priMatch[1], 10);
 
-        if (!Number.isNaN(cents) && cents > 0) {
-          meta.amount = Math.round((cents / 100) * 100) / 100;
-          meta.currency ||= 'EUR';
-        }
+      if (!Number.isNaN(cents) && cents > 0) {
+        priAmount = Math.round((cents / 100) * 100) / 100;
       }
     }
   } catch {
     // Ignoriere URL-Fehler
   }
 
-  let finalLat = meta.lat ?? null;
-  let finalLng = meta.lng ?? null;
-  let finalAddress = meta.address ?? null;
+  return { startDate, endDate, priAmount };
+}
 
-  // 4. Geocoding-Fallback: Wenn Koordinaten fehlen, aber eine Adresse oder Name+Ort vorhanden ist
-  if ((finalLat == null || finalLng == null) && (finalAddress || (meta.name && meta.city))) {
-    try {
-      const query = finalAddress || `${meta.name}, ${meta.city}`;
-      const searchRes = await searchPlaces({ q: query, limit: 1 });
+async function resolveFallbackGeocode(meta: Partial<AccommodationPreview>): Promise<{
+  lat: number | null;
+  lng: number | null;
+  address: string | null;
+}> {
+  const lat = meta.lat ?? null;
+  const lng = meta.lng ?? null;
+  const address = meta.address ?? null;
 
-      if (searchRes.length > 0) {
-        finalLat = searchRes[0].lat;
-        finalLng = searchRes[0].lng;
-
-        if (!finalAddress && searchRes[0].formatted_address) {
-          finalAddress = searchRes[0].formatted_address;
-        }
-      }
-    } catch {
-      // Geocoding-Fehler stillschweigend ignorieren
-    }
+  if ((lat != null && lng != null) || (!address && !(meta.name && meta.city))) {
+    return { lat, lng, address };
   }
+
+  try {
+    const query = address || `${meta.name}, ${meta.city}`;
+    const searchRes = await searchPlaces({ q: query, limit: 1 });
+
+    if (searchRes.length > 0) {
+      return {
+        lat: searchRes[0].lat,
+        lng: searchRes[0].lng,
+        address: address || searchRes[0].formatted_address || null,
+      };
+    }
+  } catch {
+    // Geocoding-Fehler stillschweigend ignorieren
+  }
+
+  return { lat, lng, address };
+}
+
+/** Lädt eine Unterkunfts-URL ab, folgt Redirects sicher und extrahiert strukturierte Metadaten. */
+export async function fetchAccommodationPreview(
+  url: string | null | undefined
+): Promise<AccommodationPreview | null> {
+  const normalized = normalizeBookingFetchUrl(url);
+
+  if (!normalized) {
+    return null;
+  }
+
+  const { html, finalUrl } = await fetchAccommodationHtml(normalized.normalizedUrl);
+  const meta = html ? extractBookingMetadataFromHtml(html, finalUrl) : {};
+  const queryParams = extractQueryBookingParams(normalized.normalizedUrl, finalUrl);
+
+  let amount = meta.amount ?? null;
+  let currency = meta.currency ?? null;
+
+  if (amount == null && queryParams.priAmount != null) {
+    amount = queryParams.priAmount;
+    currency ||= 'EUR';
+  }
+
+  const geocoded = await resolveFallbackGeocode(meta);
 
   return {
     name: meta.name ?? null,
     imageUrl: meta.imageUrl ?? null,
     images: meta.images ?? [],
     category: 'Unterkunft',
-    address: finalAddress,
+    address: geocoded.address,
     city: meta.city ?? null,
-    amount: meta.amount ?? null,
-    currency: meta.currency ?? null,
-    lat: finalLat,
-    lng: finalLng,
+    amount,
+    currency,
+    lat: geocoded.lat,
+    lng: geocoded.lng,
     checkin: meta.checkin ?? null,
     checkout: meta.checkout ?? null,
-    startDate,
-    endDate,
+    startDate: queryParams.startDate,
+    endDate: queryParams.endDate,
     contact: meta.contact ?? null,
-    sourceUrl: cleanBookingUrl(trimmed),
+    sourceUrl: cleanBookingUrl(normalized.trimmed),
   };
 }
