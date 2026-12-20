@@ -184,8 +184,8 @@ async function findUnreachableInteractiveElements(
         continue;
       }
 
-      // Roving-Tabindex-Zellen im Kalender (-1) sind per Pfeiltasten erreichbar
-      if (el.classList.contains('day') && el.getAttribute('tabindex') === '-1') {
+      // Roving-Tabindex-Zellen im Kalender (-1) und ihre Kinder sind per Pfeiltasten erreichbar
+      if (el.closest('.day[tabindex="-1"]')) {
         continue;
       }
 
@@ -271,26 +271,34 @@ export async function collectKeyboardAuditFindings(
 
   await clearAuditMarkers(page);
 
+  let pendingBodyLossAtTab: number | null = null;
+
   for (let i = 0; i < maxTabs; i++) {
     await page.keyboard.press('Tab');
     const snap = await readActiveElementSnapshot(page);
 
     if (snap.isBody) {
-      if (i > 0) {
-        findings.push({
-          kind: 'body-focus-loss',
-          severity: 'MEDIUM',
-          selector: 'body',
-          label: 'document.body',
-          detail: `Fokus fiel nach Tab #${i + 1} auf <body> zurück.`,
-        });
+      if (i > 0 && pendingBodyLossAtTab === null) {
+        pendingBodyLossAtTab = i + 1;
       }
 
       continue;
     }
 
     if (seenKeys.has(snap.key)) {
+      pendingBodyLossAtTab = null;
       break;
+    }
+
+    if (pendingBodyLossAtTab !== null) {
+      findings.push({
+        kind: 'body-focus-loss',
+        severity: 'MEDIUM',
+        selector: 'body',
+        label: 'document.body',
+        detail: `Fokus fiel nach Tab #${pendingBodyLossAtTab} auf <body> zurück.`,
+      });
+      pendingBodyLossAtTab = null;
     }
 
     seenKeys.add(snap.key);
