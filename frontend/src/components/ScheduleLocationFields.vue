@@ -941,7 +941,7 @@ onBeforeUnmount(() => {
           />
 
           <Teleport to="body" :disabled="!teleport">
-            <Transition name="dropdown-unfold">
+            <Transition :name="flipUp ? 'dropdown-unfold-up' : 'dropdown-unfold'">
               <ul
                 v-if="isDropdownOpen && hasDropdownContent"
                 :id="listboxId"
@@ -1632,36 +1632,6 @@ onBeforeUnmount(() => {
   &.is-flipped {
     transform-origin: bottom center;
   }
-
-  &.is-flipped.dropdown-unfold-enter-active {
-    animation-name: schedule-dropdown-unfold-up;
-  }
-
-  &.is-flipped.dropdown-unfold-leave-active {
-    animation-name: schedule-dropdown-fold-up;
-  }
-}
-
-@keyframes schedule-dropdown-unfold-up {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scaleY(0.68) scaleX(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scaleY(1) scaleX(1);
-  }
-}
-
-@keyframes schedule-dropdown-fold-up {
-  from {
-    opacity: 1;
-    transform: translateY(0) scaleY(1) scaleX(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(4px) scaleY(0.85) scaleX(0.96);
-  }
 }
 
 .schedule-dropdown-divider {
@@ -1868,12 +1838,6 @@ onBeforeUnmount(() => {
   .schedule-dropdown-option:active,
   .schedule-dropdown-load-more:active {
     transform: none;
-  }
-
-  .schedule-location-dropdown.is-flipped.dropdown-unfold-enter-active,
-  .schedule-location-dropdown.is-flipped.dropdown-unfold-leave-active {
-    animation: none;
-    transition: opacity 0.1s ease;
   }
 }
 </style>

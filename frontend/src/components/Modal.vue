@@ -511,29 +511,6 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
     calc(var(--space-4) + env(safe-area-inset-left, 0px));
 }
 
-.modal-fade-enter-active,
-.modal-fade-leave-active {
-  transition: opacity 0.2s ease-in-out;
-}
-
-.modal-fade-enter-active .modal,
-.modal-fade-leave-active .modal {
-  transition:
-    transform 0.2s ease-in-out,
-    opacity 0.2s ease-in-out;
-}
-
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
-}
-
-.modal-fade-enter-from .modal,
-.modal-fade-leave-to .modal {
-  transform: scale(0.95) translateY(8px);
-  opacity: 0;
-}
-
 .modal {
   position: relative;
   container-type: inline-size;

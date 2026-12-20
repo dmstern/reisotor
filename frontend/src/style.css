@@ -1732,6 +1732,55 @@ button {
   }
 }
 
+/* Globale Transition für Dialoge/Modals (Overlay + leichtes Scale/Translate der Dialog-Fläche) */
+.modal-fade-enter-active,
+.modal-fade-leave-active {
+  transition: opacity var(--duration-base) var(--ease-in-out);
+}
+
+.modal-fade-enter-active .modal,
+.modal-fade-leave-active .modal,
+.modal-fade-enter-active .landing-legal-dialog,
+.modal-fade-leave-active .landing-legal-dialog {
+  transition:
+    transform var(--duration-base) var(--ease-in-out),
+    opacity var(--duration-base) var(--ease-in-out);
+}
+
+.modal-fade-enter-from,
+.modal-fade-leave-to {
+  opacity: 0;
+}
+
+.modal-fade-enter-from .modal,
+.modal-fade-leave-to .modal,
+.modal-fade-enter-from .landing-legal-dialog,
+.modal-fade-leave-to .landing-legal-dialog {
+  transform: scale(0.95) translateY(8px);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-fade-enter-active,
+  .modal-fade-leave-active {
+    transition: opacity var(--duration-instant) var(--ease-standard);
+  }
+
+  .modal-fade-enter-active .modal,
+  .modal-fade-leave-active .modal,
+  .modal-fade-enter-active .landing-legal-dialog,
+  .modal-fade-leave-active .landing-legal-dialog {
+    transition: opacity var(--duration-instant) var(--ease-standard);
+  }
+
+  .modal-fade-enter-from .modal,
+  .modal-fade-leave-to .modal,
+  .modal-fade-enter-from .landing-legal-dialog,
+  .modal-fade-leave-to .landing-legal-dialog {
+    transform: none;
+  }
+}
+
 /* Fix for issue #69 */
 p + button,
 p + .btn {

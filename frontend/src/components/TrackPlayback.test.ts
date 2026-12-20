@@ -313,6 +313,8 @@ describe('TrackPlayback', () => {
     await nextTick();
 
     expect(trigger?.textContent?.trim()).toBe('5x');
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    await new Promise((resolve) => setTimeout(resolve, 40));
     expect(popover?.style.display).toBe('none');
 
     const inlineSpeedButtons = container.querySelectorAll<HTMLButtonElement>(
@@ -327,6 +329,8 @@ describe('TrackPlayback', () => {
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await nextTick();
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    await new Promise((resolve) => setTimeout(resolve, 40));
     expect(popover?.style.display).toBe('none');
 
     cleanUp();

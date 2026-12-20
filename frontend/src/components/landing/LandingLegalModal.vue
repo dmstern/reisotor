@@ -110,7 +110,7 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <Transition name="legal-modal-fade">
+    <Transition name="modal-fade">
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <div v-if="modelValue" class="landing-legal-overlay" @click.self="close">
         <div
@@ -212,28 +212,5 @@ onUnmounted(() => {
   overflow-y: auto;
   flex: 1;
   min-height: 0;
-}
-
-.legal-modal-fade-enter-active,
-.legal-modal-fade-leave-active {
-  transition: opacity 0.2s ease-in-out;
-}
-
-.legal-modal-fade-enter-from,
-.legal-modal-fade-leave-to {
-  opacity: 0;
-}
-
-.legal-modal-fade-enter-active .landing-legal-dialog,
-.legal-modal-fade-leave-active .landing-legal-dialog {
-  transition:
-    transform 0.2s ease-in-out,
-    opacity 0.2s ease-in-out;
-}
-
-.legal-modal-fade-enter-from .landing-legal-dialog,
-.legal-modal-fade-leave-to .landing-legal-dialog {
-  transform: scale(0.95) translateY(8px);
-  opacity: 0;
 }
 </style>

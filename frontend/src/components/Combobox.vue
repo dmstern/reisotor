@@ -573,7 +573,7 @@ defineOptions({
       :class="{ open }"
     />
     <Teleport to="body" :disabled="!teleport">
-      <Transition name="dropdown-unfold">
+      <Transition :name="flipUp ? 'dropdown-unfold-up' : 'dropdown-unfold'">
         <div
           v-if="open && (filteredOptions.length || $slots.footer)"
           ref="menuRef"
@@ -789,28 +789,6 @@ defineOptions({
   top: auto;
   bottom: calc(100% + 2px);
   transform-origin: bottom center;
-}
-
-@keyframes dropdown-unfold-up {
-  0% {
-    opacity: 0;
-    transform: translateY(6px) scale(0.96);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.combobox-menu.flip-up.dropdown-unfold-enter-active,
-.combobox.flip-up .dropdown-unfold-enter-active {
-  animation-name: dropdown-unfold-up;
-}
-
-.combobox-menu.flip-up.dropdown-unfold-leave-active,
-.combobox.flip-up .dropdown-unfold-leave-active {
-  animation-name: dropdown-unfold-up;
-  animation-direction: reverse;
 }
 
 .options {
