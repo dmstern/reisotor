@@ -10,6 +10,7 @@ import AppIcon from '../components/AppIcon.vue';
 import Button from '../components/primitives/Button.vue';
 import Card from '../components/primitives/Card.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
@@ -231,7 +232,7 @@ async function emptyTrash() {
     </p>
     <p v-if="error" class="error">{{ error }}</p>
 
-    <TransitionGroup tag="ul" name="list" class="trash-list">
+    <AnimatedList tag="ul" class="trash-list">
       <Card
         tag="li"
         class="trash-row animate-cascade"
@@ -282,7 +283,7 @@ async function emptyTrash() {
           </Button>
         </div>
       </Card>
-    </TransitionGroup>
+    </AnimatedList>
     <EmptyState v-if="!entries.length">
       <AppIcon :icon="ACTION_ICONS.delete" :size="32" group="actions" />
       <p>Der Papierkorb ist leer.</p>

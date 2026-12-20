@@ -18,6 +18,7 @@ import DiaryEditModal from '../components/DiaryEditModal.vue';
 import AttachmentPreviewModal from '../components/AttachmentPreviewModal.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
 import Button from '../components/primitives/Button.vue';
 import AppIcon from '../components/AppIcon.vue';
 
@@ -250,7 +251,7 @@ onMounted(() => {
       </Button>
     </div>
 
-    <TransitionGroup tag="div" name="list" class="entries">
+    <AnimatedList tag="div" class="entries">
       <DiaryEntryCard
         v-for="(entry, index) in entries"
         :id="`entry-${entry.id}`"
@@ -287,7 +288,7 @@ onMounted(() => {
         @toggle-comment-like="toggleCommentLike"
         @update-content="updateEntryContent"
       />
-    </TransitionGroup>
+    </AnimatedList>
 
     <EmptyState v-if="!entries.length">Noch keine Tagebuch-Einträge.</EmptyState>
 

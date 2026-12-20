@@ -18,6 +18,7 @@ import Combobox from '../components/Combobox.vue';
 import Select from '../components/primitives/Select.vue';
 import Divider from '../components/primitives/Divider.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 import ShoppingAddForm from '../components/ShoppingAddForm.vue';
 import ShoppingItemRow from '../components/ShoppingItemRow.vue';
@@ -104,7 +105,7 @@ async function quickAddToGroup(group: Group, label: string) {
       >
         <h2>{{ group.label }}</h2>
         <div class="card group-card">
-          <TransitionGroup tag="ul" name="list" class="list">
+          <AnimatedList tag="ul" class="list">
             <ShoppingItemRow
               v-for="item in group.items"
               :key="item.id"
@@ -124,7 +125,7 @@ async function quickAddToGroup(group: Group, label: string) {
                   : 'Noch keine Einträge.'
               }}
             </EmptyState>
-          </TransitionGroup>
+          </AnimatedList>
 
           <Divider spacing="md" />
 

@@ -3,6 +3,7 @@ import type { BudgetTransfer } from '../api/types';
 import { useBudgetStore } from '../stores/budget';
 import EditButton from './EditButton.vue';
 import Badge from './primitives/Badge.vue';
+import AnimatedList from './primitives/AnimatedList.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { stripHtml } from '../utils/richText';
@@ -14,7 +15,7 @@ const store = useBudgetStore();
 </script>
 
 <template>
-  <TransitionGroup tag="ul" name="list" class="list">
+  <AnimatedList tag="ul" class="list">
     <li
       v-for="t in store.transfers"
       :key="t.id"
@@ -56,7 +57,7 @@ const store = useBudgetStore();
     <li v-if="!store.transfers.length" key="empty" class="empty">
       Noch keine Überweisungen eingetragen.
     </li>
-  </TransitionGroup>
+  </AnimatedList>
 </template>
 
 <style lang="scss" scoped>

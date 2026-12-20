@@ -14,7 +14,6 @@ import type {
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { buildSpotScheduledDatesMap } from '../utils/spotStatus';
-import { clearLeavingElementRect, pinLeavingElementRect } from '../utils/listTransition';
 import {
   captureMorphSourceSnapshot,
   runSpotMorphFlight,
@@ -2493,14 +2492,7 @@ onUnmounted(() => {
                 />
 
                 <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
-                  <TransitionGroup
-                    tag="div"
-                    name="list"
-                    class="filter-chips"
-                    @before-leave="pinLeavingElementRect"
-                    @after-leave="clearLeavingElementRect"
-                    @leave-cancelled="clearLeavingElementRect"
-                  >
+                  <AnimatedList tag="div" class="filter-chips">
                     <Badge
                       v-for="cat in groupMode === 'category' ? categoryFilter : []"
                       :key="`cat-${cat}`"
@@ -2572,7 +2564,7 @@ onUnmounted(() => {
                         nearbyWheelchairFilter === 'yes' ? 'Barrierefrei' : 'Teilweise barrierefrei'
                       }}
                     </Badge>
-                  </TransitionGroup>
+                  </AnimatedList>
                 </Accordion>
               </div>
             </div>

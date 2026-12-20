@@ -8,6 +8,7 @@ import { useTripStore } from '../stores/trip';
 import ReisotorRobot from '../components/ReisotorRobot.vue';
 import Button from '../components/primitives/Button.vue';
 import Card from '../components/primitives/Card.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
 
 const tripStore = useTripStore();
 const destinationLabel = computed(
@@ -139,22 +140,22 @@ function startCheck() {
       </p>
 
       <div v-if="phase === 'scanning'" class="scan-log">
-        <TransitionGroup name="list" tag="ul">
+        <AnimatedList tag="ul">
           <li v-for="(msg, i) in visibleMessages" :key="msg + i">{{ msg }}</li>
-        </TransitionGroup>
+        </AnimatedList>
       </div>
 
       <Transition name="fade">
         <div v-if="phase === 'done'" class="result">
           <p class="score">✅ Sicherheits-Score: 100&nbsp;%</p>
           <p class="result-intro">Der Reisotor hat {{ destinationLabel }} gescannt:</p>
-          <TransitionGroup name="list" tag="ul" class="result-list">
+          <AnimatedList tag="ul" class="result-list">
             <li v-for="r in results" :key="r.label">
               <span class="result-icon">{{ r.icon }}</span>
               <span class="result-label">{{ r.label }}</span>
               <span class="result-verdict">✔️ {{ r.verdict }}</span>
             </li>
-          </TransitionGroup>
+          </AnimatedList>
           <p class="quote">„{{ quote }}“</p>
         </div>
       </Transition>

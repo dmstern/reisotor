@@ -12,6 +12,7 @@ import FilterDropdownMenu, {
 import SegmentedToggle from './SegmentedToggle.vue';
 import Button from './primitives/Button.vue';
 import Badge from './primitives/Badge.vue';
+import AnimatedList from './primitives/AnimatedList.vue';
 import CategoryChip from './CategoryChip.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
@@ -299,7 +300,7 @@ function resetDropdownFilters() {
       />
     </div>
 
-    <TransitionGroup tag="ul" name="list" class="list">
+    <AnimatedList tag="ul" class="list">
       <li
         v-for="item in filteredExpenses"
         :key="item.id"
@@ -361,7 +362,7 @@ function resetDropdownFilters() {
       <li v-else-if="!filteredExpenses.length" key="filtered-empty" class="empty">
         Keine passenden Buchungen für die aktiven Filter.
       </li>
-    </TransitionGroup>
+    </AnimatedList>
   </div>
 </template>
 
