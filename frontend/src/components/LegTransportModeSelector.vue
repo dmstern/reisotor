@@ -89,79 +89,77 @@ function onKeyDown(event: KeyboardEvent) {
     />
 
     <!-- Öffi-Detail-Dropdown (nur wenn ÖPNV ausgewählt ist) -->
-    <Accordion
-      :expanded="category === 'ÖPNV'"
-      class="transit-dropdown-wrapper"
-      inner-class="transit-dropdown-inner"
-    >
-      <FormField icon="category" label="Verkehrsmittel" :modified="transitModified">
-        <div class="transit-picker-wrap">
-          <DropdownMenu
-            block
-            :open="isOpen"
-            aria-label="Verkehrsmittel auswählen"
-            aria-haspopup="listbox"
-            trigger-class="transit-trigger"
-            :modified="transitModified"
-            @toggle="toggle"
-            @keydown="onKeyDown"
-          >
-            <template #label>
-              <div class="transit-trigger-content">
-                <AppIcon
-                  :icon="travelTypeIconDef(transitType)"
-                  group="actions"
-                  force-style="icons"
-                  :size="16"
-                  class="transit-trigger-icon"
-                  aria-hidden="true"
-                />
-                <span class="transit-trigger-label">{{ transitType }}</span>
-              </div>
-            </template>
-
-            <PickerMenu
-              v-if="isOpen"
-              position="absolute"
-              class="transit-menu"
-              role="listbox"
-              aria-label="Verkehrsmittel"
-              @close="close"
+    <Accordion :expanded="category === 'ÖPNV'" class="transit-dropdown-wrapper">
+      <div class="transit-dropdown-inner">
+        <FormField icon="category" label="Verkehrsmittel" :modified="transitModified">
+          <div class="transit-picker-wrap">
+            <DropdownMenu
+              block
+              :open="isOpen"
+              aria-label="Verkehrsmittel auswählen"
+              aria-haspopup="listbox"
+              trigger-class="transit-trigger"
+              :modified="transitModified"
+              @toggle="toggle"
+              @keydown="onKeyDown"
             >
-              <DropdownMenuItem
-                v-for="t in transitOptions"
-                :key="t"
-                :label="t"
-                :icon="travelTypeIconDef(t)"
-                icon-group="actions"
-                icon-force-style="icons"
-                :icon-size="16"
-                :active="transitType === t"
-                :trailing-icon="transitType === t ? ACTION_ICONS.done : undefined"
-                trailing-icon-group="actions"
-                :trailing-icon-size="14"
-                role="option"
-                :aria-selected="transitType === t"
-                @click="selectOption(t)"
-              />
-            </PickerMenu>
-          </DropdownMenu>
+              <template #label>
+                <div class="transit-trigger-content">
+                  <AppIcon
+                    :icon="travelTypeIconDef(transitType)"
+                    group="actions"
+                    force-style="icons"
+                    :size="16"
+                    class="transit-trigger-icon"
+                    aria-hidden="true"
+                  />
+                  <span class="transit-trigger-label">{{ transitType }}</span>
+                </div>
+              </template>
 
-          <!-- Verstecktes Select für Barrierefreiheit, Formulare & Test-Kompatibilität -->
-          <!-- eslint-disable-next-line vuejs-accessibility/no-onchange -->
-          <select
-            :value="transitType"
-            class="transit-select transit-hidden-select"
-            aria-label="Verkehrsmittel"
-            tabindex="-1"
-            @change="onNativeSelectChange"
-          >
-            <option v-for="t in transitOptions" :key="t" :value="t">
-              {{ t }}
-            </option>
-          </select>
-        </div>
-      </FormField>
+              <PickerMenu
+                v-if="isOpen"
+                position="absolute"
+                class="transit-menu"
+                role="listbox"
+                aria-label="Verkehrsmittel"
+                @close="close"
+              >
+                <DropdownMenuItem
+                  v-for="t in transitOptions"
+                  :key="t"
+                  :label="t"
+                  :icon="travelTypeIconDef(t)"
+                  icon-group="actions"
+                  icon-force-style="icons"
+                  :icon-size="16"
+                  :active="transitType === t"
+                  :trailing-icon="transitType === t ? ACTION_ICONS.done : undefined"
+                  trailing-icon-group="actions"
+                  :trailing-icon-size="14"
+                  role="option"
+                  :aria-selected="transitType === t"
+                  @click="selectOption(t)"
+                />
+              </PickerMenu>
+            </DropdownMenu>
+
+            <!-- Verstecktes Select für Barrierefreiheit, Formulare & Test-Kompatibilität -->
+            <!-- eslint-disable-next-line vuejs-accessibility/no-onchange -->
+            <select
+              :value="transitType"
+              class="transit-select transit-hidden-select"
+              aria-label="Verkehrsmittel"
+              tabindex="-1"
+              @change="onNativeSelectChange"
+            >
+              <option v-for="t in transitOptions" :key="t" :value="t">
+                {{ t }}
+              </option>
+            </select>
+          </div>
+        </FormField>
+      </div>
     </Accordion>
   </div>
 </template>
@@ -235,25 +233,25 @@ function onKeyDown(event: KeyboardEvent) {
     margin-top var(--duration-accordion-open) var(--ease-accordion);
 }
 
-.transit-dropdown-wrapper :deep(.transit-dropdown-inner) {
+.transit-dropdown-inner {
   padding: var(--space-1);
   margin: calc(-1 * var(--space-1));
   transition: transform var(--duration-accordion-close) var(--ease-out-expo);
 }
 
-.transit-dropdown-wrapper:not(.is-expanded) :deep(.transit-dropdown-inner) {
+.transit-dropdown-wrapper:not(.is-expanded) .transit-dropdown-inner {
   transform: translateY(-6px);
   pointer-events: none;
 }
 
-.transit-dropdown-wrapper.is-expanded :deep(.transit-dropdown-inner) {
+.transit-dropdown-wrapper.is-expanded .transit-dropdown-inner {
   transform: translateY(0);
   transition: transform var(--duration-accordion-open) var(--ease-out-expo);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .transit-dropdown-wrapper,
-  .transit-dropdown-wrapper :deep(.transit-dropdown-inner) {
+  .transit-dropdown-inner {
     transition: none !important;
     transform: none !important;
   }

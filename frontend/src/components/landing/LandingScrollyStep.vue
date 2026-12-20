@@ -220,12 +220,9 @@ function isRevealed(hIdx: number): boolean {
   border-radius: var(--radius-pill);
   margin: 0 calc(-1 * var(--space-1));
   cursor: pointer;
-  transition:
-    background-color var(--duration-base) var(--ease-standard),
-    color var(--duration-base) var(--ease-standard);
 
   @include can-hover {
-    &:hover {
+    &:hover .step-highlight-inner {
       background-color: var(--color-glass-control-hover);
       color: var(--color-text);
     }
@@ -242,6 +239,10 @@ function isRevealed(hIdx: number): boolean {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border-radius: var(--radius-pill);
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard);
 }
 
 .step-highlight-item.is-revealed {
@@ -253,6 +254,9 @@ function isRevealed(hIdx: number): boolean {
   opacity: 1;
   font-weight: 600;
   color: var(--color-text);
+}
+
+.step-highlight-item.is-current .step-highlight-inner {
   background-color: var(--color-control-active-tint);
 }
 
@@ -352,6 +356,9 @@ function isRevealed(hIdx: number): boolean {
     display: block !important;
     opacity: 1 !important;
     transform: none !important;
+    transition: none !important;
+  }
+  .step-highlight-inner {
     transition: none !important;
   }
   .mobile-device-mockup.inline .screenshot-frame {

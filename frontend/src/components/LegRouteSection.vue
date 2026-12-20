@@ -142,20 +142,21 @@ const resolvedRouteErrorDetails = computed<CapturedError | undefined>(() => {
             :expanded="routeDisplayMode === 'exact'"
             class="route-mode-pane route-mode-pane--exact"
             :class="{ 'is-active': routeDisplayMode === 'exact' }"
-            inner-class="route-mode-pane-inner"
           >
-            <LegRouteAlternatives
-              :routes="calculatedRoutes"
-              :selected-route-index="selectedRouteIndex"
-              :route-preference="routePreference"
-              :fastest-route-index="fastestRouteIndex"
-              :shortest-route-index="shortestRouteIndex"
-              :suggested-route-index="suggestedRouteIndex"
-              :calculated-distance-meters="calculatedDistanceMeters"
-              :calculated-duration-seconds="calculatedDurationSeconds"
-              @select-route="(idx) => emit('selectRoute', idx)"
-              @update:route-preference="(pref) => (routePreference = pref)"
-            />
+            <div class="route-mode-pane-inner">
+              <LegRouteAlternatives
+                :routes="calculatedRoutes"
+                :selected-route-index="selectedRouteIndex"
+                :route-preference="routePreference"
+                :fastest-route-index="fastestRouteIndex"
+                :shortest-route-index="shortestRouteIndex"
+                :suggested-route-index="suggestedRouteIndex"
+                :calculated-distance-meters="calculatedDistanceMeters"
+                :calculated-duration-seconds="calculatedDurationSeconds"
+                @select-route="(idx) => emit('selectRoute', idx)"
+                @update:route-preference="(pref) => (routePreference = pref)"
+              />
+            </div>
           </Accordion>
 
           <!-- Luftlinie: Info-Hinweis -->
@@ -163,12 +164,13 @@ const resolvedRouteErrorDetails = computed<CapturedError | undefined>(() => {
             :expanded="routeDisplayMode === 'direct'"
             class="route-mode-pane route-mode-pane--direct"
             :class="{ 'is-active': routeDisplayMode === 'direct' }"
-            inner-class="route-mode-pane-inner"
           >
-            <div class="route-direct-detail">
-              <span class="route-calc-hint">
-                Gestrichelte Verbindung auf der Karte (ungefähre Luftlinie).
-              </span>
+            <div class="route-mode-pane-inner">
+              <div class="route-direct-detail">
+                <span class="route-calc-hint">
+                  Gestrichelte Verbindung auf der Karte (ungefähre Luftlinie).
+                </span>
+              </div>
             </div>
           </Accordion>
 
@@ -349,12 +351,12 @@ const resolvedRouteErrorDetails = computed<CapturedError | undefined>(() => {
   font-weight: 500;
 }
 
-.route-mode-pane :deep(.route-mode-pane-inner) {
+.route-mode-pane-inner {
   transform: translateY(-4px);
   transition: transform var(--duration-accordion-close) var(--ease-out-expo);
 }
 
-.route-mode-pane.is-expanded :deep(.route-mode-pane-inner) {
+.route-mode-pane.is-expanded .route-mode-pane-inner {
   transform: translateY(0);
   transition: transform var(--duration-accordion-open) var(--ease-out-expo);
 }
@@ -375,7 +377,7 @@ const resolvedRouteErrorDetails = computed<CapturedError | undefined>(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .route-mode-pane :deep(.route-mode-pane-inner),
+  .route-mode-pane-inner,
   .route-calc-hint,
   .route-calc-error-alert {
     transition: none !important;
