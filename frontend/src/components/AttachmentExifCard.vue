@@ -6,6 +6,7 @@ import { formatGeoCoordinates } from '../utils/imageCompression';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import AppIcon from './AppIcon.vue';
 import Button from './primitives/Button.vue';
+import CollapseTransition from './primitives/CollapseTransition.vue';
 import MapsAppPicker from './MapsAppPicker.vue';
 
 const props = withDefaults(
@@ -34,65 +35,63 @@ const { currentMetadata, hasExifMetadata, formatExifDateTime, onShowLocationOnMa
 </script>
 
 <template>
-  <Transition name="exif-card">
-    <div
-      v-if="hasExifMetadata && currentMetadata"
-      class="preview-exif-card"
-      data-testid="preview-exif-card"
-    >
-      <Transition name="exif-content" mode="out-in">
-        <div :key="currentAttachment?.url || String(currentIndex)" class="exif-details">
-          <div v-if="currentMetadata.dateTime" class="exif-item" data-testid="exif-date">
-            <div class="exif-icon-badge" aria-hidden="true">
-              <AppIcon :icon="FORM_FIELD_ICONS.time" :size="16" group="formFields" />
+  <CollapseTransition>
+    <div v-if="hasExifMetadata && currentMetadata" class="preview-exif-card-collapse">
+      <div class="preview-exif-card" data-testid="preview-exif-card">
+        <Transition name="exif-content" mode="out-in">
+          <div :key="currentAttachment?.url || String(currentIndex)" class="exif-details">
+            <div v-if="currentMetadata.dateTime" class="exif-item" data-testid="exif-date">
+              <div class="exif-icon-badge" aria-hidden="true">
+                <AppIcon :icon="FORM_FIELD_ICONS.time" :size="16" group="formFields" />
+              </div>
+              <div class="exif-text">
+                <span class="exif-label">Aufnahmedatum</span>
+                <span class="exif-value">{{ formatExifDateTime(currentMetadata.dateTime) }}</span>
+              </div>
             </div>
-            <div class="exif-text">
-              <span class="exif-label">Aufnahmedatum</span>
-              <span class="exif-value">{{ formatExifDateTime(currentMetadata.dateTime) }}</span>
+
+            <div
+              v-if="currentMetadata.latitude != null && currentMetadata.longitude != null"
+              class="exif-item"
+              data-testid="exif-location"
+            >
+              <div class="exif-icon-badge" aria-hidden="true">
+                <AppIcon :icon="FORM_FIELD_ICONS.location" :size="16" group="formFields" />
+              </div>
+              <div class="exif-text">
+                <span class="exif-label">Standort</span>
+                <span class="exif-value">{{
+                  formatGeoCoordinates(currentMetadata.latitude, currentMetadata.longitude)
+                }}</span>
+              </div>
             </div>
           </div>
+        </Transition>
 
-          <div
-            v-if="currentMetadata.latitude != null && currentMetadata.longitude != null"
-            class="exif-item"
-            data-testid="exif-location"
-          >
-            <div class="exif-icon-badge" aria-hidden="true">
-              <AppIcon :icon="FORM_FIELD_ICONS.location" :size="16" group="formFields" />
-            </div>
-            <div class="exif-text">
-              <span class="exif-label">Standort</span>
-              <span class="exif-value">{{
-                formatGeoCoordinates(currentMetadata.latitude, currentMetadata.longitude)
-              }}</span>
-            </div>
-          </div>
-        </div>
-      </Transition>
-
-      <div
-        v-if="currentMetadata.latitude != null && currentMetadata.longitude != null"
-        class="exif-actions"
-      >
-        <Button
-          variant="secondary"
-          size="sm"
-          class="btn-show-map"
-          :icon="FORM_FIELD_ICONS.maps"
-          @click="onShowLocationOnMap"
+        <div
+          v-if="currentMetadata.latitude != null && currentMetadata.longitude != null"
+          class="exif-actions"
         >
-          Ort auf Karte anzeigen
-        </Button>
-        <MapsAppPicker
-          :lat="currentMetadata.latitude"
-          :lng="currentMetadata.longitude"
-          :title="currentAttachment?.original_name || 'Foto-Standort'"
-          size="sm"
-          variant="secondary"
-        />
+          <Button
+            variant="secondary"
+            size="sm"
+            class="btn-show-map"
+            :icon="FORM_FIELD_ICONS.maps"
+            @click="onShowLocationOnMap"
+          >
+            Ort auf Karte anzeigen
+          </Button>
+          <MapsAppPicker
+            :lat="currentMetadata.latitude"
+            :lng="currentMetadata.longitude"
+            :title="currentAttachment?.original_name || 'Foto-Standort'"
+            size="sm"
+            variant="secondary"
+          />
+        </div>
       </div>
     </div>
-  </Transition>
+  </CollapseTransition>
 </template>
 
 <style lang="scss" scoped>
@@ -116,46 +115,6 @@ const { currentMetadata, hasExifMetadata, formatExifDateTime, onShowLocationOnMa
   }
 }
 
-/* Smooth Transition für den EXIF-Metadaten-Kasten */
-.exif-card-enter-active {
-  transition:
-    opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
-    max-height 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    margin-top 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-    padding-top 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-    padding-bottom 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.25s ease;
-  max-height: 280px;
-  overflow: hidden;
-}
-
-.exif-card-leave-active {
-  transition:
-    opacity 0.22s ease-in,
-    transform 0.22s ease-in,
-    max-height 0.26s cubic-bezier(0.16, 1, 0.3, 1),
-    margin-top 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    padding-top 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    padding-bottom 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.2s ease;
-  max-height: 280px;
-  overflow: hidden;
-}
-
-.exif-card-enter-from,
-.exif-card-leave-to {
-  opacity: 0;
-  transform: translateY(8px) scale(0.99);
-  max-height: 0;
-  margin-top: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-top-width: 0;
-  border-bottom-width: 0;
-  border-color: transparent;
-}
-
 /* Subtle cross-fade for values when switching between attachments */
 .exif-content-enter-active,
 .exif-content-leave-active {
@@ -175,12 +134,9 @@ const { currentMetadata, hasExifMetadata, formatExifDateTime, onShowLocationOnMa
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .exif-card-enter-active,
-  .exif-card-leave-active,
   .exif-content-enter-active,
   .exif-content-leave-active {
     transition: none !important;
-    max-height: none !important;
     transform: none !important;
   }
 }

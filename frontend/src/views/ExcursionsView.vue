@@ -2460,115 +2460,113 @@ onUnmounted(() => {
             @create-spot="onCreateSpotFromExcursionModal"
           />
 
-          <div
+          <Accordion
             v-if="canShowSearch"
+            :expanded="!isDrawerSearchCollapsed"
             class="drawer-search-accordion"
-            :class="{ 'is-collapsed': isDrawerSearchCollapsed }"
-            :inert="isDrawerSearchCollapsed"
+            inner-class="drawer-search-accordion-inner"
           >
-            <div class="drawer-search-accordion-inner">
-              <div class="filter-bar">
-                <SearchFilterBar
-                  ref="searchFilterBarRef"
-                  v-model:search-query="searchQuery"
-                  v-model:spot-view-mode="spotViewMode"
-                  v-model:spot-group-by="spotGroupBy"
-                  v-model:sort-mode="sortMode"
-                  v-model:category-filter="categoryFilter"
-                  v-model:status-filter="statusFilter"
-                  v-model:tour-role-filter="tourRoleFilter"
-                  :sort-options="availableSortModes"
-                  :show-spot-display-options="groupMode === 'category'"
-                  :show-place-attribute-filters="groupMode === 'category'"
-                  :show-category-filter="groupMode === 'category'"
-                  :vegan-filter="nearbyVeganFilter"
-                  :wheelchair-filter="nearbyWheelchairFilter"
-                  :category-options="filterCategoryOptions"
-                  :search-placeholder="searchPlaceholder"
-                  :placeholder-phrases="searchPlaceholderPhrases"
-                  @update:vegan-filter="nearbySearch.setVeganFilter"
-                  @update:wheelchair-filter="nearbySearch.setWheelchairFilter"
-                  @submit-search="onSearchSubmit"
-                />
+            <div class="filter-bar">
+              <SearchFilterBar
+                ref="searchFilterBarRef"
+                v-model:search-query="searchQuery"
+                v-model:spot-view-mode="spotViewMode"
+                v-model:spot-group-by="spotGroupBy"
+                v-model:sort-mode="sortMode"
+                v-model:category-filter="categoryFilter"
+                v-model:status-filter="statusFilter"
+                v-model:tour-role-filter="tourRoleFilter"
+                :sort-options="availableSortModes"
+                :show-spot-display-options="groupMode === 'category'"
+                :show-place-attribute-filters="groupMode === 'category'"
+                :show-category-filter="groupMode === 'category'"
+                :vegan-filter="nearbyVeganFilter"
+                :wheelchair-filter="nearbyWheelchairFilter"
+                :category-options="filterCategoryOptions"
+                :search-placeholder="searchPlaceholder"
+                :placeholder-phrases="searchPlaceholderPhrases"
+                @update:vegan-filter="nearbySearch.setVeganFilter"
+                @update:wheelchair-filter="nearbySearch.setWheelchairFilter"
+                @submit-search="onSearchSubmit"
+              />
 
-                <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
-                  <AnimatedList tag="div" class="filter-chips">
-                    <Badge
-                      v-for="cat in groupMode === 'category' ? categoryFilter : []"
-                      :key="`cat-${cat}`"
-                      variant="primary"
-                      size="sm"
-                      closable
-                      close-aria-label="Filter entfernen"
-                      close-title="Filter entfernen"
-                      class="filter-chip"
-                      @close="removeCategoryFilter(cat)"
-                    >
-                      <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
-                    </Badge>
-                    <Badge
-                      v-for="status in statusFilter"
-                      :key="`status-${status}`"
-                      variant="primary"
-                      size="sm"
-                      closable
-                      close-aria-label="Filter entfernen"
-                      close-title="Filter entfernen"
-                      class="filter-chip"
-                      @close="removeStatusFilter(status)"
-                    >
-                      <AppIcon :icon="STATUS_FILTER_ICON[status]" :size="13" group="actions" />
-                      {{ STATUS_FILTER_LABEL[status] }}
-                    </Badge>
-                    <Badge
-                      v-for="role in tourRoleFilter"
-                      :key="`role-${role}`"
-                      variant="primary"
-                      size="sm"
-                      closable
-                      close-title="Filter entfernen"
-                      close-aria-label="Filter entfernen"
-                      class="filter-chip"
-                      @close="removeTourRoleFilter(role)"
-                    >
-                      <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
-                      {{ tourRoleLabel(role) }}
-                    </Badge>
-                    <Badge
-                      v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
-                      key="attr-vegan"
-                      variant="success"
-                      size="sm"
-                      closable
-                      close-title="Vegan-Filter entfernen"
-                      close-aria-label="Vegan-Filter entfernen"
-                      class="filter-chip"
-                      @close="nearbySearch.setVeganFilter('all')"
-                    >
-                      <AppIcon :icon="ACTION_ICONS.vegan" :size="13" group="actions" />
-                      {{ nearbyVeganFilter === 'only' ? 'Rein vegan' : 'Vegane Optionen' }}
-                    </Badge>
-                    <Badge
-                      v-if="groupMode === 'category' && nearbySearch.isWheelchairFilterActive.value"
-                      key="attr-wheelchair"
-                      variant="primary"
-                      size="sm"
-                      closable
-                      close-title="Barrierefreiheit-Filter entfernen"
-                      close-aria-label="Barrierefreiheit-Filter entfernen"
-                      class="filter-chip"
-                      @close="nearbySearch.setWheelchairFilter('all')"
-                    >
-                      <AppIcon :icon="ACTION_ICONS.wheelchair" :size="13" group="actions" />
-                      {{
-                        nearbyWheelchairFilter === 'yes' ? 'Barrierefrei' : 'Teilweise barrierefrei'
-                      }}
-                    </Badge>
-                  </AnimatedList>
-                </Accordion>
-              </div>
+              <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
+                <AnimatedList tag="div" class="filter-chips">
+                  <Badge
+                    v-for="cat in groupMode === 'category' ? categoryFilter : []"
+                    :key="`cat-${cat}`"
+                    variant="primary"
+                    size="sm"
+                    closable
+                    close-aria-label="Filter entfernen"
+                    close-title="Filter entfernen"
+                    class="filter-chip"
+                    @close="removeCategoryFilter(cat)"
+                  >
+                    <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
+                  </Badge>
+                  <Badge
+                    v-for="status in statusFilter"
+                    :key="`status-${status}`"
+                    variant="primary"
+                    size="sm"
+                    closable
+                    close-aria-label="Filter entfernen"
+                    close-title="Filter entfernen"
+                    class="filter-chip"
+                    @close="removeStatusFilter(status)"
+                  >
+                    <AppIcon :icon="STATUS_FILTER_ICON[status]" :size="13" group="actions" />
+                    {{ STATUS_FILTER_LABEL[status] }}
+                  </Badge>
+                  <Badge
+                    v-for="role in tourRoleFilter"
+                    :key="`role-${role}`"
+                    variant="primary"
+                    size="sm"
+                    closable
+                    close-title="Filter entfernen"
+                    close-aria-label="Filter entfernen"
+                    class="filter-chip"
+                    @close="removeTourRoleFilter(role)"
+                  >
+                    <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
+                    {{ tourRoleLabel(role) }}
+                  </Badge>
+                  <Badge
+                    v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
+                    key="attr-vegan"
+                    variant="success"
+                    size="sm"
+                    closable
+                    close-title="Vegan-Filter entfernen"
+                    close-aria-label="Vegan-Filter entfernen"
+                    class="filter-chip"
+                    @close="nearbySearch.setVeganFilter('all')"
+                  >
+                    <AppIcon :icon="ACTION_ICONS.vegan" :size="13" group="actions" />
+                    {{ nearbyVeganFilter === 'only' ? 'Rein vegan' : 'Vegane Optionen' }}
+                  </Badge>
+                  <Badge
+                    v-if="groupMode === 'category' && nearbySearch.isWheelchairFilterActive.value"
+                    key="attr-wheelchair"
+                    variant="primary"
+                    size="sm"
+                    closable
+                    close-title="Barrierefreiheit-Filter entfernen"
+                    close-aria-label="Barrierefreiheit-Filter entfernen"
+                    class="filter-chip"
+                    @close="nearbySearch.setWheelchairFilter('all')"
+                  >
+                    <AppIcon :icon="ACTION_ICONS.wheelchair" :size="13" group="actions" />
+                    {{
+                      nearbyWheelchairFilter === 'yes' ? 'Barrierefrei' : 'Teilweise barrierefrei'
+                    }}
+                  </Badge>
+                </AnimatedList>
+              </Accordion>
             </div>
-          </div>
+          </Accordion>
 
           <!-- Spot-Formular: Modale Komponente mit useSpotForm (#446) -->
           <SpotFormModal
@@ -3992,9 +3990,6 @@ onUnmounted(() => {
   .recording-pulse-dot {
     animation: none;
   }
-  .drawer-search-accordion {
-    transition: none;
-  }
   .tour-drill-forward-enter-active,
   .tour-drill-forward-leave-active,
   .tour-drill-back-enter-active,
@@ -4067,32 +4062,11 @@ onUnmounted(() => {
    Karte mit Dateninhalt (weiß/--color-surface, z. B. SpotCard.vue). */
 /* Im partial-Zustand des mobilen Bottom-Sheets klappt die Such-/Filterleiste weich ein (#684),
    damit die eigentlichen Spots/Touren direkt sichtbar sind. */
-.drawer-search-accordion {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    grid-template-rows 0.25s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.2s ease;
-  opacity: 1;
-}
-
-.drawer-search-accordion.is-collapsed {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.drawer-search-accordion-inner {
-  min-height: 0;
+.drawer-search-accordion :deep(.drawer-search-accordion-inner) {
   padding-top: var(--space-1-5);
   margin-top: calc(-1 * var(--space-1-5));
   padding-bottom: var(--space-1-5);
   margin-bottom: calc(-1 * var(--space-1-5));
-  overflow: visible;
-}
-
-.drawer-search-accordion.is-collapsed .drawer-search-accordion-inner {
-  overflow: hidden;
 }
 
 .filter-bar {
