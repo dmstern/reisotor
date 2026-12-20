@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { IconCheck } from '@tabler/icons-vue';
 import Kicker from '../primitives/Kicker.vue';
+import CollapseTransition from '../primitives/CollapseTransition.vue';
 import {
   getFeatureDistinctFrames,
   getHighlightText,
@@ -61,31 +62,34 @@ function isRevealed(hIdx: number): boolean {
       </div>
       <p class="step-desc">{{ feature.description }}</p>
       <ul class="step-highlights">
-        <li
-          v-for="(point, hIdx) in feature.highlights"
-          :key="hIdx"
-          class="step-highlight-item"
-          :class="{
-            'is-revealed': isRevealed(hIdx),
-            'is-current': isActive && activeHighlightIndex === hIdx,
-          }"
-          role="button"
-          tabindex="0"
-          @click="emit('selectHighlight', hIdx)"
-          @keydown.enter="emit('selectHighlight', hIdx)"
-        >
-          <div
-            class="check-icon-wrapper"
-            :style="{
-              color: feature.color,
-              background:
-                isActive && activeHighlightIndex === hIdx ? feature.iconBg : 'transparent',
+        <CollapseTransition v-for="(point, hIdx) in feature.highlights" :key="hIdx">
+          <li
+            v-show="isRevealed(hIdx)"
+            class="step-highlight-item"
+            :class="{
+              'is-revealed': isRevealed(hIdx),
+              'is-current': isActive && activeHighlightIndex === hIdx,
             }"
+            role="button"
+            tabindex="0"
+            @click="emit('selectHighlight', hIdx)"
+            @keydown.enter="emit('selectHighlight', hIdx)"
           >
-            <IconCheck :size="18" class="check-icon" />
-          </div>
-          <span class="highlight-text">{{ getHighlightText(point) }}</span>
-        </li>
+            <div class="step-highlight-inner">
+              <div
+                class="check-icon-wrapper"
+                :style="{
+                  color: feature.color,
+                  background:
+                    isActive && activeHighlightIndex === hIdx ? feature.iconBg : 'transparent',
+                }"
+              >
+                <IconCheck :size="18" class="check-icon" />
+              </div>
+              <span class="highlight-text">{{ getHighlightText(point) }}</span>
+            </div>
+          </li>
+        </CollapseTransition>
       </ul>
 
       <!-- Mobile inline screenshot preview (visible < 768px) -->
@@ -210,27 +214,15 @@ function isRevealed(hIdx: number): boolean {
 }
 
 .step-highlight-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   font-weight: 500;
   border-radius: var(--radius-pill);
-  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
   margin: 0 calc(-1 * var(--space-1));
   cursor: pointer;
-  opacity: 0;
-  max-height: 0;
-  overflow: hidden;
-  transform: translateY(12px);
-  pointer-events: none;
   transition:
-    opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    max-height 0.35s ease,
-    background-color 0.25s ease,
-    color 0.25s ease;
+    background-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard);
 
   @include can-hover {
     &:hover {
@@ -245,11 +237,15 @@ function isRevealed(hIdx: number): boolean {
   }
 }
 
+.step-highlight-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+}
+
 .step-highlight-item.is-revealed {
   opacity: 0.85;
-  max-height: 80px;
-  transform: translateY(0);
-  pointer-events: auto;
   color: var(--color-text);
 }
 
@@ -353,8 +349,8 @@ function isRevealed(hIdx: number): boolean {
     transition: none;
   }
   .step-highlight-item {
+    display: block !important;
     opacity: 1 !important;
-    max-height: none !important;
     transform: none !important;
     transition: none !important;
   }

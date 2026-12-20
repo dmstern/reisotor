@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { RouteResult, Spot } from '../api/types';
+import Accordion from './primitives/Accordion.vue';
 import Alert from './primitives/Alert.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
@@ -137,41 +138,39 @@ const resolvedRouteErrorDetails = computed<CapturedError | undefined>(() => {
         <!-- 2. Routen-Suchergebnisse / Luftlinie-Hinweis -->
         <div class="route-card-body">
           <!-- Exakte Route: Routenberechnung & Alternativen -->
-          <div
+          <Accordion
+            :expanded="routeDisplayMode === 'exact'"
             class="route-mode-pane route-mode-pane--exact"
             :class="{ 'is-active': routeDisplayMode === 'exact' }"
-            :inert="routeDisplayMode !== 'exact' ? true : undefined"
+            inner-class="route-mode-pane-inner"
           >
-            <div class="route-mode-pane-inner">
-              <LegRouteAlternatives
-                :routes="calculatedRoutes"
-                :selected-route-index="selectedRouteIndex"
-                :route-preference="routePreference"
-                :fastest-route-index="fastestRouteIndex"
-                :shortest-route-index="shortestRouteIndex"
-                :suggested-route-index="suggestedRouteIndex"
-                :calculated-distance-meters="calculatedDistanceMeters"
-                :calculated-duration-seconds="calculatedDurationSeconds"
-                @select-route="(idx) => emit('selectRoute', idx)"
-                @update:route-preference="(pref) => (routePreference = pref)"
-              />
-            </div>
-          </div>
+            <LegRouteAlternatives
+              :routes="calculatedRoutes"
+              :selected-route-index="selectedRouteIndex"
+              :route-preference="routePreference"
+              :fastest-route-index="fastestRouteIndex"
+              :shortest-route-index="shortestRouteIndex"
+              :suggested-route-index="suggestedRouteIndex"
+              :calculated-distance-meters="calculatedDistanceMeters"
+              :calculated-duration-seconds="calculatedDurationSeconds"
+              @select-route="(idx) => emit('selectRoute', idx)"
+              @update:route-preference="(pref) => (routePreference = pref)"
+            />
+          </Accordion>
 
           <!-- Luftlinie: Info-Hinweis -->
-          <div
+          <Accordion
+            :expanded="routeDisplayMode === 'direct'"
             class="route-mode-pane route-mode-pane--direct"
             :class="{ 'is-active': routeDisplayMode === 'direct' }"
-            :inert="routeDisplayMode !== 'direct' ? true : undefined"
+            inner-class="route-mode-pane-inner"
           >
-            <div class="route-mode-pane-inner">
-              <div class="route-direct-detail">
-                <span class="route-calc-hint">
-                  Gestrichelte Verbindung auf der Karte (ungefähre Luftlinie).
-                </span>
-              </div>
+            <div class="route-direct-detail">
+              <span class="route-calc-hint">
+                Gestrichelte Verbindung auf der Karte (ungefähre Luftlinie).
+              </span>
             </div>
-          </div>
+          </Accordion>
 
           <Alert
             v-if="routeCalculationError"
@@ -350,43 +349,14 @@ const resolvedRouteErrorDetails = computed<CapturedError | undefined>(() => {
   font-weight: 500;
 }
 
-.route-mode-pane {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    grid-template-rows 0.35s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 0.35s;
-}
-
-.route-mode-pane.is-active {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  visibility: visible;
-  transition:
-    grid-template-rows 0.35s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.06s,
-    visibility 0s linear 0s;
-}
-
-.route-mode-pane-inner {
-  min-height: 0;
-  overflow: hidden;
+.route-mode-pane :deep(.route-mode-pane-inner) {
   transform: translateY(-4px);
-  opacity: 0;
-  transition:
-    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--duration-accordion-close) var(--ease-out-expo);
 }
 
-.route-mode-pane.is-active .route-mode-pane-inner {
+.route-mode-pane.is-expanded :deep(.route-mode-pane-inner) {
   transform: translateY(0);
-  opacity: 1;
-  transition:
-    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--duration-accordion-open) var(--ease-out-expo);
 }
 
 .route-calc-error-alert {
@@ -405,8 +375,7 @@ const resolvedRouteErrorDetails = computed<CapturedError | undefined>(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .route-mode-pane,
-  .route-mode-pane-inner,
+  .route-mode-pane :deep(.route-mode-pane-inner),
   .route-calc-hint,
   .route-calc-error-alert {
     transition: none !important;
