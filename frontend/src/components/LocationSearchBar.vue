@@ -486,6 +486,7 @@ defineExpose({
             v-if="hasAnyFilterHeader"
             class="location-dropdown-header"
             data-testid="location-vegan-header"
+            @mousedown.prevent
           >
             <div v-if="showVeganFilter" class="location-filter-row location-filter-row--vegan">
               <SegmentedToggle
@@ -656,8 +657,8 @@ defineExpose({
                 class="location-load-more"
                 :class="{ 'is-loading': isLoadingMore }"
                 :disabled="isLoadingMore"
-                aria-label="Weitere Orte suchen"
-                @mousedown.prevent="emit('loadMore')"
+                :aria-label="isLoadingMore ? 'Weitere Orte werden geladen' : 'Weitere Orte suchen'"
+                @mousedown.prevent
                 @click="emit('loadMore')"
               >
                 <LoadingSpinner

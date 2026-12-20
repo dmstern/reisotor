@@ -343,6 +343,10 @@ watch(
   () => props.modelValue,
   (open) => {
     if (open) {
+      if (typeof window === 'undefined' || typeof document === 'undefined') {
+        return;
+      }
+
       if (!isRegistered) {
         isRegistered = true;
         previouslyFocusedElement =
@@ -375,6 +379,20 @@ watch(
         });
       }
     } else {
+      showConfirmClose.value = false;
+      confirmCloseReturnEl = null;
+
+      if (!isRegistered) {
+        return;
+      }
+
+      if (typeof window === 'undefined' || typeof document === 'undefined') {
+        isRegistered = false;
+        modalStore.unregister(modalId);
+        cleanupScrollObservers();
+        return;
+      }
+
       const modalElBeforeClose = modalRef.value;
       const confirmModalElBeforeClose = confirmModalRef.value;
       const activeBeforeClose = document.activeElement as HTMLElement | null;
@@ -386,30 +404,26 @@ watch(
           modalElBeforeClose?.contains(activeBeforeClose) ||
           confirmModalElBeforeClose?.contains(activeBeforeClose)
         );
-      showConfirmClose.value = false;
-      confirmCloseReturnEl = null;
 
-      if (isRegistered) {
-        isRegistered = false;
-        window.removeEventListener('keydown', handleKeydown);
-        modalStore.unregister(modalId);
-        cleanupScrollObservers();
+      isRegistered = false;
+      window.removeEventListener('keydown', handleKeydown);
+      modalStore.unregister(modalId);
+      cleanupScrollObservers();
 
-        const returnTarget = previouslyFocusedElement;
-        previouslyFocusedElement = null;
+      const returnTarget = previouslyFocusedElement;
+      previouslyFocusedElement = null;
 
-        nextTick(() => {
-          if (
-            shouldRestoreFocusOnClose(
-              wasInsideModalOrBody,
-              modalElBeforeClose,
-              confirmModalElBeforeClose
-            )
-          ) {
-            restoreFocusSafely(returnTarget);
-          }
-        });
-      }
+      nextTick(() => {
+        if (
+          shouldRestoreFocusOnClose(
+            wasInsideModalOrBody,
+            modalElBeforeClose,
+            confirmModalElBeforeClose
+          )
+        ) {
+          restoreFocusSafely(returnTarget);
+        }
+      });
     }
   },
   { immediate: true }
@@ -459,12 +473,19 @@ watch(
 onUnmounted(() => {
   if (isRegistered) {
     isRegistered = false;
-    window.removeEventListener('keydown', handleKeydown);
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      window.removeEventListener('keydown', handleKeydown);
+    }
+
     modalStore.unregister(modalId);
 
     const returnTarget = previouslyFocusedElement;
     previouslyFocusedElement = null;
-    restoreFocusSafely(returnTarget);
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      restoreFocusSafely(returnTarget);
+    }
   }
 
   cleanupScrollObservers();

@@ -186,9 +186,12 @@ async function findUnreachableInteractiveElements(
 
       // Dekorative/inhaltliche Kinder innerhalb einer Card mit besuchtem Fokus-Element (z. B. SpotCard)
       // erben oft cursor:pointer vom Card-Root, sind aber über dessen Titel-Button bedienbar.
+      const isSemanticInteractive = el.matches(
+        'button, a[href], [role="button"], input, select, textarea'
+      );
       const cardAncestor = el.closest('.card');
 
-      if (cardAncestor?.querySelector('[data-kb-audit-visited]')) {
+      if (!isSemanticInteractive && cardAncestor?.querySelector('[data-kb-audit-visited]')) {
         continue;
       }
 

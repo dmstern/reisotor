@@ -55,6 +55,7 @@ const BELL_ICON = { id: 'bell', emoji: '🔔', outline: IconBell, filled: IconBe
 function openChangelog() {
   shouldRestoreFocusOnClose = false;
   close();
+  restoreFocusSafely(resolveBellButtonEl());
   pwaUpdate.openChangelogDialog();
 }
 
@@ -100,8 +101,9 @@ const bellAriaLabel = computed(() => {
 
 function openInstallDialog() {
   shouldRestoreFocusOnClose = false;
-  showInstallDialog.value = true;
   close();
+  restoreFocusSafely(resolveBellButtonEl());
+  showInstallDialog.value = true;
 }
 
 // Domäne → Emoji, rein für die Wiedererkennung in der Liste (dieselben Zuordnungen wie

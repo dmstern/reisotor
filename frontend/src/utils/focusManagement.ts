@@ -70,6 +70,10 @@ export function registerOverlayEscape(onEscape: () => void): () => void {
  * Überspringt den Layout-Box-Check in Umgebungen ohne echtes Layout (z. B. jsdom).
  */
 export function isElementFocusable(el: HTMLElement): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return false;
+  }
+
   if (el.hasAttribute('hidden') || el.closest('[hidden], [inert], [aria-hidden="true"]')) {
     return false;
   }

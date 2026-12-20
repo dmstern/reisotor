@@ -78,7 +78,8 @@ watch(
         previouslyFocusedElement = document.activeElement as HTMLElement | null;
         document.body.style.overflow = 'hidden';
         nextTick(() => {
-          (closeBtnRef.value?.$el as HTMLElement | undefined)?.focus();
+          const closeBtnEl = closeBtnRef.value?.$el as HTMLElement | undefined;
+          (closeBtnEl ?? modalRef.value)?.focus({ preventScroll: true });
         });
       } else {
         document.body.style.overflow = '';
@@ -195,6 +196,10 @@ onUnmounted(() => {
   flex-direction: column;
   position: relative;
   overflow: hidden;
+
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
 
   &::after {
     content: '';
