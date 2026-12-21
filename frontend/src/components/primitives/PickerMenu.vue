@@ -226,29 +226,7 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: var(--z-popover, 1100);
   background: transparent;
-  animation: picker-backdrop-fade 0.15s ease;
-}
-
-@keyframes popover-unfold {
-  0% {
-    opacity: 0;
-    transform: scaleY(0.68) scaleX(0.94) translateY(-6px);
-  }
-  100% {
-    opacity: 1;
-    transform: scaleY(1) scaleX(1) translateY(0);
-  }
-}
-
-@keyframes popover-unfold-up {
-  0% {
-    opacity: 0;
-    transform: scaleY(0.68) scaleX(0.94) translateY(6px);
-  }
-  100% {
-    opacity: 1;
-    transform: scaleY(1) scaleX(1) translateY(0);
-  }
+  animation: picker-backdrop-fade var(--duration-fast) var(--ease-standard);
 }
 
 .picker-menu {
@@ -274,7 +252,7 @@ onBeforeUnmount(() => {
   gap: var(--space-2xs);
   box-sizing: border-box;
   transform-origin: top center;
-  animation: popover-unfold 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: dropdown-unfold var(--duration-base) var(--ease-out-expo);
 
   &:focus:not(:focus-visible) {
     outline: none;
@@ -291,17 +269,17 @@ onBeforeUnmount(() => {
 
 .picker-menu--origin-bottom {
   transform-origin: bottom center;
-  animation-name: popover-unfold-up;
+  animation-name: dropdown-unfold-up;
 }
 
 .picker-menu--origin-bottom-left {
   transform-origin: bottom left;
-  animation-name: popover-unfold-up;
+  animation-name: dropdown-unfold-up;
 }
 
 .picker-menu--origin-bottom-right {
   transform-origin: bottom right;
-  animation-name: popover-unfold-up;
+  animation-name: dropdown-unfold-up;
 }
 
 @media (prefers-reduced-motion: reduce) {

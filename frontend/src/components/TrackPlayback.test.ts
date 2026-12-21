@@ -313,7 +313,8 @@ describe('TrackPlayback', () => {
     await nextTick();
 
     expect(trigger?.textContent?.trim()).toBe('5x');
-    expect(popover?.style.display).toBe('none');
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    await vi.waitFor(() => expect(popover?.style.display).toBe('none'));
 
     const inlineSpeedButtons = container.querySelectorAll<HTMLButtonElement>(
       '.speed-inline-group .speed-btn'
@@ -327,7 +328,8 @@ describe('TrackPlayback', () => {
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await nextTick();
-    expect(popover?.style.display).toBe('none');
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    await vi.waitFor(() => expect(popover?.style.display).toBe('none'));
 
     cleanUp();
   });

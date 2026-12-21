@@ -541,27 +541,29 @@ defineExpose({
           <span class="speed-trigger-label">{{ speed }}x</span>
         </Button>
 
-        <div
-          v-show="showSpeedPopover"
-          class="speed-popover"
-          role="dialog"
-          aria-label="Wiedergabegeschwindigkeit wählen"
-        >
-          <div class="playback-speed-group" role="group" aria-label="Wiedergabegeschwindigkeit">
-            <button
-              v-for="s in SPEEDS"
-              :key="`popover-${s}`"
-              type="button"
-              class="speed-btn"
-              :class="{ active: speed === s }"
-              :aria-pressed="speed === s"
-              :title="`Geschwindigkeit ${s}x`"
-              @click="selectSpeed(s)"
-            >
-              {{ s }}x
-            </button>
+        <Transition name="dropdown-unfold-up">
+          <div
+            v-show="showSpeedPopover"
+            class="speed-popover"
+            role="dialog"
+            aria-label="Wiedergabegeschwindigkeit wählen"
+          >
+            <div class="playback-speed-group" role="group" aria-label="Wiedergabegeschwindigkeit">
+              <button
+                v-for="s in SPEEDS"
+                :key="`popover-${s}`"
+                type="button"
+                class="speed-btn"
+                :class="{ active: speed === s }"
+                :aria-pressed="speed === s"
+                :title="`Geschwindigkeit ${s}x`"
+                @click="selectSpeed(s)"
+              >
+                {{ s }}x
+              </button>
+            </div>
           </div>
-        </div>
+        </Transition>
       </div>
 
       <span class="playback-time" aria-live="off">
@@ -848,6 +850,7 @@ defineExpose({
   bottom: calc(100% + var(--space-2));
   left: 0;
   z-index: var(--z-popover, 1100);
+  transform-origin: bottom left;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
