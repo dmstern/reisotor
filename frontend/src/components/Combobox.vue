@@ -555,7 +555,6 @@ defineOptions({
       class="combobox-clear-btn"
       title="Eingabe leeren"
       aria-label="Eingabe leeren"
-      tabindex="-1"
       @mousedown.prevent="clearInput"
       @click="clearInput"
     >
