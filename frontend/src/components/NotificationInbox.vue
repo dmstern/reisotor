@@ -538,6 +538,11 @@ function dismissPwaInstall() {
   &:focus:not(:focus-visible) {
     outline: none;
   }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+    outline-offset: var(--focus-ring-offset, 2px);
+  }
 }
 
 @include media-down('tablet-sm') {
