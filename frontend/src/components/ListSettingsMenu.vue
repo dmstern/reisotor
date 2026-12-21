@@ -212,7 +212,7 @@ function resetDefaults() {
 
     <Teleport to="body">
       <PickerMenu
-        v-if="open"
+        :open="open"
         ref="menuRef"
         class="list-settings-popover-menu"
         origin="top-right"

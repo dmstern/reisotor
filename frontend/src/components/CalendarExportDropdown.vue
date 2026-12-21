@@ -127,7 +127,7 @@ function downloadIcs() {
     </Button>
     <Teleport to="body">
       <PickerMenu
-        v-if="isOpen"
+        :open="isOpen"
         ref="menuRef"
         class="calendar-export-menu"
         :style="pickerStyle"

@@ -173,7 +173,7 @@ function toggle() {
 
 .caret {
   flex-shrink: 0;
-  transition: var(--transition-caret, transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1));
+  transition: var(--transition-caret, transform 0.32s cubic-bezier(0.34, 1.4, 0.64, 1));
 }
 
 .caret.open {
@@ -190,8 +190,8 @@ function toggle() {
   max-width: 100%;
   transition: var(
     --transition-accordion-close,
-    grid-template-rows 0.26s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.2s ease
+    grid-template-rows 0.36s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.28s ease
   );
   opacity: 0;
   visibility: hidden;
@@ -207,8 +207,8 @@ function toggle() {
   visibility: visible;
   transition: var(
     --transition-accordion-open,
-    grid-template-rows 0.35s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.25s ease
+    grid-template-rows 0.46s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.34s ease
   );
 }
 
@@ -227,7 +227,7 @@ function toggle() {
 
 .collapsible-anim-wrapper.is-open .collapsible-anim-inner {
   overflow: visible;
-  transition: overflow 0s var(--duration-accordion-open, 0.35s) allow-discrete;
+  transition: overflow 0s var(--duration-accordion-open, 0.46s) allow-discrete;
 }
 
 .collapsible-content {

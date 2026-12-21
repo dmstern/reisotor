@@ -125,7 +125,7 @@ onUnmounted(() => {
     </Button>
     <Teleport to="body">
       <PickerMenu
-        v-if="open"
+        :open="open"
         ref="menuRef"
         class="maps-picker-menu"
         :style="menuStyle"

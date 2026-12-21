@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   getFocusableElements,
   registerOverlayEscape,
@@ -12,6 +12,8 @@ defineOptions({
 
 const props = withDefaults(
   defineProps<{
+    /** Sichtbarkeit des Menüs – ermöglicht saubere Ein- und Ausblend-Animationen statt hartem Unmount per v-if */
+    open?: boolean;
     /** Ob ein bildschirmfüllender Backdrop hinter dem Menü gerendert werden soll */
     backdrop?: boolean;
     /** Breitere Variante (252px) für Menüs mit längeren Texten und Zeilenumbruch */
@@ -32,6 +34,7 @@ const props = withDefaults(
     restoreFocus?: boolean;
   }>(),
   {
+    open: true,
     backdrop: true,
     wide: false,
     position: 'fixed',
@@ -49,9 +52,13 @@ const emit = defineEmits<{
 }>();
 
 const menuRef = ref<HTMLElement | null>(null);
+const transitionName = computed(() =>
+  props.origin.startsWith('bottom') ? 'dropdown-unfold-up' : 'dropdown-unfold'
+);
 let previouslyFocusedEl: HTMLElement | null = null;
 let unregisterEscape: (() => void) | null = null;
 let closedByEscape = false;
+let isSessionActive = false;
 
 defineExpose({
   el: menuRef,
@@ -139,7 +146,13 @@ function onMenuKeydown(event: KeyboardEvent) {
   items[nextIdx]?.focus({ preventScroll: true });
 }
 
-onMounted(() => {
+function activateMenuSession() {
+  if (isSessionActive) {
+    return;
+  }
+
+  isSessionActive = true;
+  closedByEscape = false;
   previouslyFocusedEl =
     document.activeElement instanceof HTMLElement ? document.activeElement : null;
   unregisterEscape = registerOverlayEscape(() => {
@@ -149,12 +162,19 @@ onMounted(() => {
 
   if (props.autoFocus) {
     nextTick(() => {
-      focusInitialItem();
+      if (props.open) {
+        focusInitialItem();
+      }
     });
   }
-});
+}
 
-onBeforeUnmount(() => {
+function deactivateMenuSession() {
+  if (!isSessionActive) {
+    return;
+  }
+
+  isSessionActive = false;
   unregisterEscape?.();
   unregisterEscape = null;
 
@@ -176,57 +196,83 @@ onBeforeUnmount(() => {
   if (shouldRestore) {
     restoreFocusSafely(returnTarget);
   }
+}
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (isOpen) {
+      activateMenuSession();
+      return;
+    }
+
+    deactivateMenuSession();
+  },
+  { immediate: true }
+);
+
+onBeforeUnmount(() => {
+  deactivateMenuSession();
 });
 </script>
 
 <template>
-  <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-  <div
-    v-if="backdrop"
-    class="picker-backdrop"
-    aria-hidden="true"
-    :style="backdropZIndex !== undefined ? { zIndex: backdropZIndex } : undefined"
-    @click="emit('close')"
-  />
-  <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-  <div
-    ref="menuRef"
-    v-bind="$attrs"
-    class="picker-menu"
-    :class="[
-      {
-        'picker-menu-wide': wide,
-        'picker-menu--absolute': position === 'absolute',
-      },
-      origin ? `picker-menu--origin-${origin}` : undefined,
-      $attrs.class,
-    ]"
-    :style="[$attrs.style as any, zIndex !== undefined ? { zIndex } : undefined]"
-    :role="role"
-    tabindex="-1"
-    @click.stop
-    @keydown="onMenuKeydown"
-  >
-    <slot />
-  </div>
+  <Transition name="picker-backdrop-fade" appear>
+    <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
+    <div
+      v-if="open && backdrop"
+      class="picker-backdrop"
+      aria-hidden="true"
+      :style="backdropZIndex !== undefined ? { zIndex: backdropZIndex } : undefined"
+      @click="emit('close')"
+    />
+  </Transition>
+  <Transition :name="transitionName" appear>
+    <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
+    <div
+      v-if="open"
+      ref="menuRef"
+      v-bind="$attrs"
+      class="picker-menu"
+      :class="[
+        {
+          'picker-menu-wide': wide,
+          'picker-menu--absolute': position === 'absolute',
+        },
+        origin ? `picker-menu--origin-${origin}` : undefined,
+        $attrs.class,
+      ]"
+      :style="[$attrs.style as any, zIndex !== undefined ? { zIndex } : undefined]"
+      :role="role"
+      tabindex="-1"
+      @click.stop
+      @keydown="onMenuKeydown"
+    >
+      <slot />
+    </div>
+  </Transition>
 </template>
 
 <style lang="scss" scoped>
-@keyframes picker-backdrop-fade {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
 .picker-backdrop {
   position: fixed;
   inset: 0;
   z-index: var(--z-popover, 1100);
   background: transparent;
-  animation: picker-backdrop-fade var(--duration-fast) var(--ease-standard);
+}
+
+.picker-backdrop-fade-enter-active {
+  transition: opacity var(--duration-base) var(--ease-out-expo);
+}
+
+.picker-backdrop-fade-leave-active {
+  transition: opacity var(--duration-exit) var(--ease-in-expo);
+  pointer-events: none;
+}
+
+.picker-backdrop-fade-enter-from,
+.picker-backdrop-fade-leave-to {
+  opacity: 0;
 }
 
 .picker-menu {
@@ -252,7 +298,6 @@ onBeforeUnmount(() => {
   gap: var(--space-2xs);
   box-sizing: border-box;
   transform-origin: top center;
-  animation: dropdown-unfold var(--duration-base) var(--ease-out-expo);
 
   &:focus:not(:focus-visible) {
     outline: none;
@@ -269,25 +314,20 @@ onBeforeUnmount(() => {
 
 .picker-menu--origin-bottom {
   transform-origin: bottom center;
-  animation-name: dropdown-unfold-up;
 }
 
 .picker-menu--origin-bottom-left {
   transform-origin: bottom left;
-  animation-name: dropdown-unfold-up;
 }
 
 .picker-menu--origin-bottom-right {
   transform-origin: bottom right;
-  animation-name: dropdown-unfold-up;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .picker-backdrop {
-    animation: none;
-  }
-  .picker-menu {
-    animation: none;
+  .picker-backdrop-fade-enter-active,
+  .picker-backdrop-fade-leave-active {
+    transition: opacity var(--duration-instant) var(--ease-standard);
   }
 }
 

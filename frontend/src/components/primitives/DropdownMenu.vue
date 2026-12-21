@@ -49,16 +49,19 @@ const emit = defineEmits<{
 const DEFAULT_MENU_WIDTH_PX = 180;
 const DEFAULT_MENU_HEIGHT_PX = 160;
 const DROPDOWN_OFFSET_PX = 4;
+const PORTAL_EXIT_FALLBACK_MS = 600;
 
 const dropdownRef = ref<HTMLElement | null>(null);
 const buttonRef = ref<InstanceType<typeof Button> | HTMLElement | null>(null);
 const portalRef = ref<HTMLElement | null>(null);
+const portalMounted = ref(props.open);
 const menuCoords = ref<{ top: string; left: string; minWidth: string }>({
   top: '0px',
   left: '0px',
   minWidth: '0px',
 });
 let stopObservePosition: (() => void) | null = null;
+let portalCloseToken = 0;
 
 function resolveTriggerEl(): HTMLElement | null {
   return (
@@ -114,21 +117,69 @@ function startPositionObserver() {
   });
 }
 
+async function unmountPortalAfterExit() {
+  const token = ++portalCloseToken;
+
+  await nextTick();
+
+  const portalEl = portalRef.value;
+
+  if (!portalEl || typeof portalEl.querySelectorAll !== 'function') {
+    if (token === portalCloseToken && !props.open) {
+      portalMounted.value = false;
+    }
+
+    return;
+  }
+
+  const animatedNodes = portalEl.querySelectorAll<HTMLElement>('.picker-menu, .picker-backdrop');
+  const animations: Animation[] = [];
+
+  for (const node of animatedNodes) {
+    if (typeof node.getAnimations === 'function') {
+      animations.push(...node.getAnimations());
+    }
+  }
+
+  if (animations.length > 0) {
+    await Promise.race([
+      Promise.allSettled(animations.map((animation) => animation.finished)),
+      new Promise((resolve) => setTimeout(resolve, PORTAL_EXIT_FALLBACK_MS)),
+    ]);
+  }
+
+  if (token === portalCloseToken && !props.open) {
+    portalMounted.value = false;
+  }
+}
+
 watch(
   () => props.open,
   (isOpen) => {
-    if (isOpen && props.teleport) {
-      startPositionObserver();
-      nextTick(() => startPositionObserver());
-    } else {
-      stopObservePosition?.();
-      stopObservePosition = null;
+    if (isOpen) {
+      portalCloseToken++;
+      portalMounted.value = true;
+
+      if (props.teleport) {
+        startPositionObserver();
+        nextTick(() => startPositionObserver());
+      }
+
+      return;
+    }
+
+    stopObservePosition?.();
+    stopObservePosition = null;
+
+    if (portalMounted.value) {
+      void unmountPortalAfterExit();
     }
   },
   { immediate: true }
 );
 
 onBeforeUnmount(() => {
+  portalCloseToken++;
   stopObservePosition?.();
   stopObservePosition = null;
 });
@@ -203,10 +254,10 @@ defineExpose({
     </slot>
     <Teleport to="body" :disabled="!teleport">
       <div
-        v-if="open"
+        v-if="portalMounted"
         ref="portalRef"
         class="dropdown__portal"
-        :class="{ 'is-teleported': teleport }"
+        :class="{ 'is-teleported': teleport, 'is-closing': !open }"
         :style="portalStyle"
       >
         <slot :open="open" :menu-style="portalStyle" />
@@ -234,6 +285,10 @@ defineExpose({
 .dropdown__portal.is-teleported {
   position: fixed;
   z-index: var(--z-popover, 1100);
+}
+
+.dropdown__portal.is-closing {
+  pointer-events: none;
 }
 
 .dropdown__portal :deep(.picker-menu--absolute) {

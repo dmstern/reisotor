@@ -130,7 +130,7 @@ async function toggleMaximize() {
   el.style.transformOrigin = 'top left';
   el.style.transform = `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
   void el.offsetWidth; // Reflow erzwingen, damit die Startposition tatsächlich gerendert wird.
-  el.style.transition = 'transform 0.3s ease';
+  el.style.transition = 'transform var(--duration-slow) var(--ease-out-expo)';
   el.style.transform = 'none';
 
   const cleanup = () => {
@@ -366,14 +366,14 @@ onBeforeUnmount(() => {
   cursor: pointer;
   color: var(--color-text-muted);
   transition:
-    left 0.25s ease,
-    right 0.25s ease,
-    width 0.15s ease,
-    min-height 0.15s ease,
-    transform 0.15s ease,
-    box-shadow 0.15s ease,
-    color 0.15s ease,
-    background-color 0.15s ease;
+    left var(--duration-slow) var(--ease-out-expo),
+    right var(--duration-slow) var(--ease-out-expo),
+    width var(--duration-fast) var(--ease-standard),
+    min-height var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 @include can-hover {
@@ -495,8 +495,8 @@ onBeforeUnmount(() => {
      mit clippen kann. */
   overflow-x: hidden;
   transition:
-    transform 0.25s ease,
-    visibility 0.25s;
+    transform var(--duration-slow) var(--ease-out-expo),
+    visibility var(--duration-slow);
 }
 
 .drawer:not(.open) .drawer-panel {
@@ -687,11 +687,11 @@ onBeforeUnmount(() => {
     border: var(--border-width) solid var(--color-border);
     width: var(--drawer-width);
     transition:
-      width 0.25s ease,
-      margin 0.25s ease,
-      opacity 0.2s ease,
-      visibility 0.25s,
-      box-shadow 0.25s ease;
+      width var(--duration-slow) var(--ease-out-expo),
+      margin var(--duration-slow) var(--ease-out-expo),
+      opacity var(--duration-base) var(--ease-out-expo),
+      visibility var(--duration-slow),
+      box-shadow var(--duration-base) var(--ease-out-expo);
   }
   /* Während des Ziehens am Breiten-Anfasser (onResizeMove) darf width nicht animiert sein, sonst
      hinkt das Panel dem Mauszeiger mit 0.25s Verzögerung hinterher statt 1:1 zu folgen - gleiches

@@ -186,7 +186,7 @@ onUnmounted(() => {
 
     <Teleport to="body">
       <PickerMenu
-        v-if="open"
+        :open="open"
         ref="popupRef"
         origin="top-left"
         class="tour-spot-assign-popup"

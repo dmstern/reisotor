@@ -29,7 +29,7 @@ const emit = defineEmits<{
 
 <template>
   <Teleport to="body">
-    <PickerMenu v-if="open" :class="popoverClass" :style="popoverStyle" @close="emit('close')">
+    <PickerMenu :open="open" :class="popoverClass" :style="popoverStyle" @close="emit('close')">
       <div class="unplanned-popover-content">
         <div class="popover-title-row">
           <AppIcon :icon="ACTION_ICONS.done" :size="14" group="actions" />

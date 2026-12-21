@@ -74,6 +74,7 @@ function selectMode(val: ThemeMode) {
           </template>
 
           <PickerMenu
+            :open="isOpen"
             position="absolute"
             origin="top-left"
             class="theme-picker-menu"

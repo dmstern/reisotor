@@ -46,7 +46,7 @@ export const Default: Story = {
         :icon="ACTION_ICONS.filter"
         @toggle="open = !open"
       >
-        <PickerMenu v-if="open" position="absolute" @close="open = false">
+        <PickerMenu :open="open" position="absolute" @close="open = false">
           <DropdownMenuItem label="Option A" :active="selected === 'Option A'" @click="select('Option A')" />
           <DropdownMenuItem label="Option B" :active="selected === 'Option B'" @click="select('Option B')" />
           <DropdownMenuItem label="Option C" :active="selected === 'Option C'" @click="select('Option C')" />

@@ -42,8 +42,8 @@ withDefaults(defineProps<Props>(), {
   opacity: 0;
   transition: var(
     --transition-accordion-close,
-    grid-template-rows 0.26s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.2s ease
+    grid-template-rows 0.36s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.28s ease
   );
 }
 
@@ -52,8 +52,8 @@ withDefaults(defineProps<Props>(), {
   opacity: 1;
   transition: var(
     --transition-accordion-open,
-    grid-template-rows 0.35s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.25s ease
+    grid-template-rows 0.46s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.34s ease
   );
 }
 
@@ -75,12 +75,12 @@ withDefaults(defineProps<Props>(), {
   min-height: 0;
   overflow: hidden;
   visibility: hidden;
-  transition: visibility 0s var(--duration-accordion-close, 0.26s);
+  transition: visibility 0s var(--duration-accordion-close, 0.36s);
 }
 
 .accordion.is-expanded > .accordion-inner {
   visibility: visible;
-  animation: accordion-reveal-overflow var(--duration-accordion-open, 0.35s) forwards;
+  animation: accordion-reveal-overflow var(--duration-accordion-open, 0.46s) forwards;
   transition: visibility 0s 0s;
 }
 
@@ -88,10 +88,10 @@ withDefaults(defineProps<Props>(), {
 .accordion > .accordion-inner.accordion-stagger > :deep(*),
 .accordion :deep(.staggered-item) {
   transition:
-    opacity 0.2s ease 0s,
-    transform 0.2s ease 0s,
-    background-color var(--transition-fast, 0.15s ease),
-    color var(--transition-fast, 0.15s ease);
+    opacity var(--duration-exit, 0.27s) ease 0s,
+    transform var(--duration-exit, 0.27s) ease 0s,
+    background-color var(--transition-fast, 0.16s ease),
+    color var(--transition-fast, 0.16s ease);
   opacity: 0;
   transform: translateY(-10px) scale(0.98);
 }
@@ -99,17 +99,17 @@ withDefaults(defineProps<Props>(), {
 .accordion.is-expanded > .accordion-inner.accordion-stagger > :deep(*),
 .accordion.is-expanded :deep(.staggered-item) {
   transition:
-    opacity var(--duration-accordion-open, 0.35s)
+    opacity var(--duration-accordion-open, 0.46s)
       var(--ease-accordion-stagger, cubic-bezier(0.16, 1, 0.3, 1)),
-    transform var(--duration-accordion-open, 0.35s)
+    transform var(--duration-accordion-open, 0.46s)
       var(--ease-accordion-stagger, cubic-bezier(0.16, 1, 0.3, 1)),
-    background-color var(--transition-fast, 0.15s ease),
-    color var(--transition-fast, 0.15s ease);
+    background-color var(--transition-fast, 0.16s ease),
+    color var(--transition-fast, 0.16s ease);
   opacity: 1;
   transform: translateY(0) scale(1);
   transition-delay:
-    calc(var(--stagger-idx, 0) * var(--stagger-step-open, 35ms)),
-    calc(var(--stagger-idx, 0) * var(--stagger-step-open, 35ms)), 0s, 0s;
+    calc(var(--stagger-idx, 0) * var(--stagger-step-open, 45ms)),
+    calc(var(--stagger-idx, 0) * var(--stagger-step-open, 45ms)), 0s, 0s;
 }
 
 /* Nth-child Fallback für Listen ohne explizites inline --stagger-idx */

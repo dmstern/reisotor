@@ -118,7 +118,7 @@ function onKeyDown(event: KeyboardEvent) {
               </template>
 
               <PickerMenu
-                v-if="isOpen"
+                :open="isOpen"
                 position="absolute"
                 class="transit-menu"
                 role="listbox"
