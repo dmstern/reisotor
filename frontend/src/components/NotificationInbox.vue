@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch, onUnmounted } from 'vue';
+import { computed, nextTick, ref, watch, onUnmounted, type ComponentPublicInstance } from 'vue';
 import { useRouter } from 'vue-router';
 import { IconBell, IconBellFilled } from '@tabler/icons-vue';
+import {
+  getFocusableElements,
+  registerOverlayEscape,
+  restoreFocusSafely,
+} from '../utils/focusManagement';
 import { useNotificationsStore } from '../stores/notifications';
 import { useDrawersStore } from '../stores/drawers';
 import { usePwaUpdateStore } from '../stores/pwaUpdate';
@@ -35,6 +40,10 @@ const { showToast } = useToast();
 const open = ref(false);
 const showInstallDialog = ref(false);
 const isReloading = ref(false);
+const bellBtnRef = ref<ComponentPublicInstance | HTMLElement | null>(null);
+const dropdownRef = ref<HTMLElement | null>(null);
+let unregisterEscape: (() => void) | null = null;
+let shouldRestoreFocusOnClose = true;
 
 function handleReload() {
   isReloading.value = true;
@@ -44,11 +53,14 @@ function handleReload() {
 const BELL_ICON = { id: 'bell', emoji: '🔔', outline: IconBell, filled: IconBellFilled };
 
 function openChangelog() {
+  shouldRestoreFocusOnClose = false;
   close();
+  restoreFocusSafely(resolveBellButtonEl());
   pwaUpdate.openChangelogDialog();
 }
 
 function openAdminMessages() {
+  shouldRestoreFocusOnClose = false;
   close();
   router.push({ path: '/settings', query: { tab: 'admin' }, hash: '#admin-messages' });
 }
@@ -88,8 +100,10 @@ const bellAriaLabel = computed(() => {
 });
 
 function openInstallDialog() {
-  showInstallDialog.value = true;
+  shouldRestoreFocusOnClose = false;
   close();
+  restoreFocusSafely(resolveBellButtonEl());
+  showInstallDialog.value = true;
 }
 
 // Domäne → Emoji, rein für die Wiedererkennung in der Liste (dieselben Zuordnungen wie
@@ -118,32 +132,68 @@ function close() {
   open.value = false;
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    close();
-  }
+function resolveBellButtonEl(): HTMLElement | null {
+  return (
+    ((bellBtnRef.value as ComponentPublicInstance | null)?.$el as HTMLElement | null) ??
+    (bellBtnRef.value as HTMLElement | null)
+  );
 }
 
 watch(open, (isOpen) => {
   if (isOpen) {
+    shouldRestoreFocusOnClose = true;
+
     if (auth.isAdmin) {
       adminMessages.loadUnreadCount();
     }
 
     window.addEventListener('resize', close, { passive: true });
-    window.addEventListener('keydown', onKeydown);
+    unregisterEscape = registerOverlayEscape(close);
+    nextTick(() => {
+      const focusables = getFocusableElements(dropdownRef.value);
+      (focusables[0] ?? dropdownRef.value)?.focus({ preventScroll: true });
+    });
   } else {
     window.removeEventListener('resize', close);
-    window.removeEventListener('keydown', onKeydown);
+    unregisterEscape?.();
+    unregisterEscape = null;
+
+    if (shouldRestoreFocusOnClose) {
+      const dropdownElBeforeClose = dropdownRef.value;
+      const wasInsideOrBody =
+        !document.activeElement ||
+        document.activeElement === document.body ||
+        document.activeElement === document.documentElement ||
+        Boolean(dropdownElBeforeClose?.contains(document.activeElement));
+
+      nextTick(() => {
+        if (!wasInsideOrBody) {
+          return;
+        }
+
+        const active = document.activeElement as HTMLElement | null;
+        const stillInsideOrBody =
+          !active ||
+          active === document.body ||
+          active === document.documentElement ||
+          Boolean(dropdownElBeforeClose?.contains(active));
+
+        if (stillInsideOrBody) {
+          restoreFocusSafely(resolveBellButtonEl());
+        }
+      });
+    }
   }
 });
 
 onUnmounted(() => {
   window.removeEventListener('resize', close);
-  window.removeEventListener('keydown', onKeydown);
+  unregisterEscape?.();
+  unregisterEscape = null;
 });
 
 async function selectNotification(notification: NotificationItem) {
+  shouldRestoreFocusOnClose = false;
   notifications.markRead(notification.id);
   close();
 
@@ -181,11 +231,14 @@ function dismissPwaInstall() {
   <div class="notification-inbox">
     <div class="bell-btn-wrap">
       <IconButton
+        ref="bellBtnRef"
         variant="glass"
         shape="circle"
         :icon="BELL_ICON"
         title="Benachrichtigungen"
         :aria-label="bellAriaLabel"
+        :aria-expanded="open"
+        aria-haspopup="dialog"
         class="bell-btn"
         @click="toggle"
       />
@@ -203,19 +256,19 @@ function dismissPwaInstall() {
 
     <Teleport to="body">
       <Transition name="fade">
-        <div
-          v-if="open"
-          class="backdrop notification-backdrop"
-          role="button"
-          tabindex="0"
-          aria-label="Benachrichtigungen schließen"
-          @click="close"
-          @keydown.enter.prevent="close"
-          @keydown.space.prevent="close"
-        />
+        <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
+        <div v-if="open" class="backdrop notification-backdrop" aria-hidden="true" @click="close" />
       </Transition>
       <Transition name="dropdown-unfold">
-        <div v-if="open" class="dropdown notification-dropdown" @click.stop>
+        <div
+          v-if="open"
+          ref="dropdownRef"
+          class="dropdown notification-dropdown"
+          role="dialog"
+          aria-label="Benachrichtigungen"
+          tabindex="-1"
+          @click.stop
+        >
           <div class="dropdown-header">
             <span class="dropdown-title">Benachrichtigungen</span>
             <Button
@@ -481,6 +534,10 @@ function dismissPwaInstall() {
   z-index: var(--z-popover, 1100);
   display: flex;
   flex-direction: column;
+
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
 @include media-down('tablet-sm') {

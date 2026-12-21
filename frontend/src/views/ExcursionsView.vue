@@ -2313,6 +2313,7 @@ onUnmounted(() => {
         <div
           class="spots-col-body"
           ref="spotsColBodyEl"
+          :inert="isSheetOverlayMode && sheetState === 'collapsed'"
           @pointerdown="onSheetBodyPointerDown"
           @touchstart.passive="onCancelProgrammaticScroll"
           @wheel.passive="onCancelProgrammaticScroll"

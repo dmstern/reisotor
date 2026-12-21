@@ -101,7 +101,7 @@ async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnaps
     const pathParts: string[] = [];
     let cur: HTMLElement | null = el;
 
-    while (cur && cur !== document.body && pathParts.length < 6) {
+    while (cur && cur !== document.body) {
       const parent = cur.parentElement;
       const idx = parent ? Array.prototype.indexOf.call(parent.children, cur) : 0;
       pathParts.unshift(`${cur.tagName.toLowerCase()}:${idx}`);
@@ -181,6 +181,17 @@ async function findUnreachableInteractiveElements(
       }
 
       if (el.closest('[data-kb-audit-visited]')) {
+        continue;
+      }
+
+      // Dekorative/inhaltliche Kinder innerhalb einer Card mit besuchtem Fokus-Element (z. B. SpotCard)
+      // erben oft cursor:pointer vom Card-Root, sind aber über dessen Titel-Button bedienbar.
+      const isSemanticInteractive = el.matches(
+        'button, a[href], [role="button"], input, select, textarea'
+      );
+      const cardAncestor = el.closest('.card');
+
+      if (!isSemanticInteractive && cardAncestor?.querySelector('[data-kb-audit-visited]')) {
         continue;
       }
 

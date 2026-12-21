@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { LegalConfig } from '../../api/types';
 import { ACTION_ICONS } from '../../utils/actionIcons';
+import { getFocusableElements, restoreFocusSafely } from '../../utils/focusManagement';
 import IconButton from '../primitives/IconButton.vue';
 import LegalContent from '../legal/LegalContent.vue';
 
@@ -30,22 +31,14 @@ function handleTabChange(tab: 'privacy' | 'imprint') {
   bodyRef.value?.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function getFocusableElements(): HTMLElement[] {
-  if (!modalRef.value) {
-    return [];
-  }
-
-  const selector =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  return Array.from(modalRef.value.querySelectorAll<HTMLElement>(selector));
-}
-
 function onKeydown(e: KeyboardEvent) {
-  if (!props.modelValue) {
+  if (!props.modelValue || e.defaultPrevented) {
     return;
   }
 
   if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
     close();
     return;
   }
@@ -54,9 +47,10 @@ function onKeydown(e: KeyboardEvent) {
     return;
   }
 
-  const focusables = getFocusableElements();
+  const focusables = getFocusableElements(modalRef.value);
 
   if (focusables.length === 0) {
+    modalRef.value?.focus({ preventScroll: true });
     e.preventDefault();
     return;
   }
@@ -84,12 +78,16 @@ watch(
         previouslyFocusedElement = document.activeElement as HTMLElement | null;
         document.body.style.overflow = 'hidden';
         nextTick(() => {
-          (closeBtnRef.value?.$el as HTMLElement | undefined)?.focus();
+          const closeBtnEl = closeBtnRef.value?.$el as HTMLElement | undefined;
+          (closeBtnEl ?? modalRef.value)?.focus({ preventScroll: true });
         });
       } else {
         document.body.style.overflow = '';
-        previouslyFocusedElement?.focus?.();
+        const returnTarget = previouslyFocusedElement;
         previouslyFocusedElement = null;
+        nextTick(() => {
+          restoreFocusSafely(returnTarget);
+        });
       }
     }
   }
@@ -105,6 +103,14 @@ onUnmounted(() => {
   if (typeof document !== 'undefined') {
     document.body.style.overflow = '';
   }
+
+  if (!previouslyFocusedElement) {
+    return;
+  }
+
+  const returnTarget = previouslyFocusedElement;
+  previouslyFocusedElement = null;
+  restoreFocusSafely(returnTarget);
 });
 </script>
 
@@ -190,6 +196,10 @@ onUnmounted(() => {
   flex-direction: column;
   position: relative;
   overflow: hidden;
+
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
 
   &::after {
     content: '';

@@ -125,23 +125,10 @@ function handleCreate() {
   newTourTitle.value = '';
 }
 
-function onWindowKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') {
-    return;
-  }
-
-  event.stopPropagation();
-  event.stopImmediatePropagation();
-  close();
-}
-
 watch(open, (isOpen) => {
-  if (isOpen) {
-    window.addEventListener('keydown', onWindowKeydown, true);
-  } else {
+  if (!isOpen) {
     stopObservePopup?.();
     stopObservePopup = null;
-    window.removeEventListener('keydown', onWindowKeydown, true);
   }
 });
 
@@ -149,7 +136,6 @@ onUnmounted(() => {
   isUnmounted = true;
   stopObservePopup?.();
   stopObservePopup = null;
-  window.removeEventListener('keydown', onWindowKeydown, true);
 });
 </script>
 
