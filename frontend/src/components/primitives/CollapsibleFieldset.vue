@@ -190,11 +190,10 @@ function toggle() {
   max-width: 100%;
   transition: var(
     --transition-accordion-close,
-    grid-template-rows 0.36s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.28s ease
+    grid-template-rows 0.26s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.24s cubic-bezier(0.32, 0.72, 0, 1)
   );
   opacity: 0;
-  visibility: hidden;
 }
 
 .collapsible-anim-wrapper:not(.is-open) {
@@ -204,11 +203,10 @@ function toggle() {
 .collapsible-anim-wrapper.is-open {
   grid-template-rows: 1fr;
   opacity: 1;
-  visibility: visible;
   transition: var(
     --transition-accordion-open,
-    grid-template-rows 0.46s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.34s ease
+    grid-template-rows 0.36s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.34s cubic-bezier(0.16, 1, 0.3, 1)
   );
 }
 
@@ -217,17 +215,29 @@ function toggle() {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  visibility: hidden;
+  transform: translateY(-6px);
   /* 4px Padding + -4px Margin reservieren Platz für Fokus-Rahmen von Kind-Elementen (z. B. Input-Felder
      mit 2px outline + 1px outline-offset = 3px), damit diese an den Rändern nicht durch overflow: hidden
      abgeschnitten werden, während der visuelle Inhalt exakt ausgerichtet bleibt. */
   padding: var(--space-xs) 0;
   margin: calc(-1 * var(--space-xs)) 0;
-  transition: overflow 0s 0s;
+  transition:
+    overflow 0s 0s,
+    visibility 0s var(--duration-accordion-close, 0.26s),
+    transform var(--duration-accordion-close, 0.26s)
+      var(--ease-exit, cubic-bezier(0.32, 0.72, 0, 1));
 }
 
 .collapsible-anim-wrapper.is-open .collapsible-anim-inner {
+  visibility: visible;
   overflow: visible;
-  transition: overflow 0s var(--duration-accordion-open, 0.46s) allow-discrete;
+  transform: none;
+  transition:
+    overflow 0s var(--duration-accordion-open, 0.36s) allow-discrete,
+    visibility 0s 0s,
+    transform var(--duration-accordion-open, 0.36s)
+      var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 .collapsible-content {
@@ -246,6 +256,10 @@ function toggle() {
   .collapsible-anim-inner,
   .collapsible-anim-wrapper.is-open .collapsible-anim-inner {
     transition: none !important;
+  }
+
+  .collapsible-anim-inner {
+    transform: none !important;
   }
 }
 </style>

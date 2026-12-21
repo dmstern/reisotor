@@ -376,24 +376,24 @@
   --duration-instant: 0.1s;
   --duration-fast: 0.16s;
   --duration-base: 0.34s;
-  --duration-exit: 0.27s;
+  --duration-exit: 0.24s;
   --duration-list: 0.38s;
   --duration-slow: 0.42s;
-  --duration-accordion-open: 0.46s;
-  --duration-accordion-close: 0.36s;
+  --duration-accordion-open: 0.36s;
+  --duration-accordion-close: 0.26s;
 
   --ease-standard: ease;
   --ease-in: ease-in;
   --ease-in-out: ease-in-out;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  /* Exakte Spiegelkurve von --ease-out-expo für symmetrische Rückwärts-Übergänge */
-  --ease-in-expo: cubic-bezier(0.7, 0, 0.84, 0);
+  /* Reaktionsschnelles, organisches Ausblenden (sofortiger Start ohne Anlauf-Verzögerung) */
+  --ease-exit: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-caret: cubic-bezier(0.34, 1.4, 0.64, 1);
 
   /* Semantische Aliase & zusammengesetzte Transitions */
-  --ease-accordion: var(--ease-sheet);
+  --ease-accordion: var(--ease-out-expo);
   --ease-accordion-stagger: var(--ease-out-expo);
   --stagger-step-open: 45ms;
 
@@ -406,11 +406,11 @@
     opacity var(--duration-base) var(--ease-out-expo),
     transform var(--duration-base) var(--ease-out-expo);
   --transition-accordion-open:
-    grid-template-rows var(--duration-accordion-open) var(--ease-accordion),
-    opacity 0.34s var(--ease-standard);
+    grid-template-rows var(--duration-accordion-open) var(--ease-out-expo),
+    opacity var(--duration-base) var(--ease-out-expo);
   --transition-accordion-close:
-    grid-template-rows var(--duration-accordion-close) var(--ease-accordion),
-    opacity 0.28s var(--ease-standard);
+    grid-template-rows var(--duration-accordion-close) var(--ease-exit),
+    opacity var(--duration-exit) var(--ease-exit);
   --transition-caret: transform 0.32s var(--ease-caret);
 
   --space-2xs: 2px;
@@ -1596,15 +1596,15 @@ button {
 .collapse-transition-enter-active {
   overflow: hidden;
   transition:
-    height var(--duration-accordion-open) var(--ease-accordion),
-    opacity var(--duration-base) var(--ease-standard);
+    height var(--duration-accordion-open) var(--ease-out-expo),
+    opacity var(--duration-base) var(--ease-out-expo);
 }
 
 .collapse-transition-leave-active {
   overflow: hidden;
   transition:
-    height var(--duration-accordion-close) var(--ease-accordion),
-    opacity var(--duration-exit) var(--ease-standard);
+    height var(--duration-accordion-close) var(--ease-exit),
+    opacity var(--duration-exit) var(--ease-exit);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1631,7 +1631,7 @@ button {
   }
 }
 
-/* Globale Transition für Dropdown- und Popover-Menüs (organisches Auffalten per scaleY; beim Schließen exakt rückwärts) */
+/* Globale Transition für Dropdown- und Popover-Menüs (organisches Auffalten per scaleY; beim Schließen reaktionsschnell zurück) */
 @keyframes dropdown-unfold {
   0% {
     opacity: 0;
@@ -1643,12 +1643,23 @@ button {
   }
 }
 
+@keyframes dropdown-fold {
+  0% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.68) scaleX(0.94) translateY(-6px);
+  }
+}
+
 .dropdown-unfold-enter-active {
   animation: dropdown-unfold var(--duration-base) var(--ease-out-expo);
 }
 
 .dropdown-unfold-leave-active {
-  animation: dropdown-unfold var(--duration-exit) var(--ease-out-expo) reverse both;
+  animation: dropdown-fold var(--duration-exit) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -1664,12 +1675,23 @@ button {
   }
 }
 
+@keyframes dropdown-fold-up {
+  0% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.68) scaleX(0.94) translateY(6px);
+  }
+}
+
 .dropdown-unfold-up-enter-active {
   animation: dropdown-unfold-up var(--duration-base) var(--ease-out-expo);
 }
 
 .dropdown-unfold-up-leave-active {
-  animation: dropdown-unfold-up var(--duration-exit) var(--ease-out-expo) reverse both;
+  animation: dropdown-fold-up var(--duration-exit) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -1685,12 +1707,23 @@ button {
   }
 }
 
+@keyframes dropdown-fold-center {
+  0% {
+    opacity: 1;
+    transform: translateX(-50%) scaleY(1) scaleX(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scaleY(0.68) scaleX(0.94) translateY(-6px);
+  }
+}
+
 .dropdown-unfold-center-enter-active {
   animation: dropdown-unfold-center var(--duration-base) var(--ease-out-expo);
 }
 
 .dropdown-unfold-center-leave-active {
-  animation: dropdown-unfold-center var(--duration-exit) var(--ease-out-expo) reverse both;
+  animation: dropdown-fold-center var(--duration-exit) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -1721,7 +1754,7 @@ button {
 }
 
 .modal-fade-leave-active {
-  transition: opacity var(--duration-exit) var(--ease-in-expo);
+  transition: opacity var(--duration-exit) var(--ease-exit);
   pointer-events: none;
 }
 
@@ -1735,8 +1768,8 @@ button {
 .modal-fade-leave-active > .modal[role],
 .modal-fade-leave-active > .landing-legal-dialog[role] {
   transition:
-    transform var(--duration-exit) var(--ease-in-expo),
-    opacity var(--duration-exit) var(--ease-in-expo);
+    transform var(--duration-exit) var(--ease-exit),
+    opacity var(--duration-exit) var(--ease-exit);
 }
 
 .modal-fade-enter-from,

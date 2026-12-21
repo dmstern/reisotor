@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
 }
 
 .picker-backdrop-fade-leave-active {
-  transition: opacity var(--duration-exit) var(--ease-in-expo);
+  transition: opacity var(--duration-exit) var(--ease-exit);
   pointer-events: none;
 }
 
