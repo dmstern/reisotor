@@ -309,6 +309,20 @@ export async function collectKeyboardAuditFindings(
   let tabCount = 0;
 
   await clearAuditMarkers(page);
+  // Sequential Focus Navigation Starting Point auf Dokument-Anfang zurücksetzen
+  // (ein bloßes active.blur() behält den Startpunkt im Browser bei, z. B. nach Drawer-Schließen).
+  await page.evaluate(() => {
+    const hadTabIndex = document.body.hasAttribute('tabindex');
+    const prevTabIndex = document.body.getAttribute('tabindex');
+    document.body.setAttribute('tabindex', '-1');
+    document.body.focus({ preventScroll: true });
+
+    if (hadTabIndex && prevTabIndex !== null) {
+      document.body.setAttribute('tabindex', prevTabIndex);
+    } else {
+      document.body.removeAttribute('tabindex');
+    }
+  });
 
   let pendingBodyLossAtTab: number | null = null;
 
