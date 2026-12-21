@@ -238,8 +238,9 @@ function handleClick(event: MouseEvent) {
 
 .dropdown-item:focus-visible,
 .dropdown-item--multiselect:has(:focus-visible) {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
-  outline-offset: -3px;
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
 }
 
 .dropdown-item.is-active {
