@@ -374,25 +374,28 @@
 
   /* Zentrale Motion-Tokens (Issue #969) */
   --duration-instant: 0.1s;
-  --duration-fast: 0.15s;
-  --duration-base: 0.22s;
-  --duration-list: 0.28s;
-  --duration-slow: 0.3s;
-  --duration-accordion-open: 0.35s;
-  --duration-accordion-close: 0.26s;
+  --duration-fast: 0.16s;
+  --duration-base: 0.34s;
+  --duration-exit: 0.28s;
+  --duration-list: 0.38s;
+  --duration-slow: 0.42s;
+  --duration-accordion-open: 0.36s;
+  --duration-accordion-close: 0.28s;
 
   --ease-standard: ease;
   --ease-in: ease-in;
   --ease-in-out: ease-in-out;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Reaktionsschnelles, organisches Ausblenden (sofortiger Start ohne Anlauf-Verzögerung) */
+  --ease-exit: cubic-bezier(0.32, 0.16, 0.22, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-caret: cubic-bezier(0.34, 1.4, 0.64, 1);
 
   /* Semantische Aliase & zusammengesetzte Transitions */
-  --ease-accordion: var(--ease-sheet);
+  --ease-accordion: var(--ease-out-expo);
   --ease-accordion-stagger: var(--ease-out-expo);
-  --stagger-step-open: 35ms;
+  --stagger-step-open: 45ms;
 
   --transition-fast: var(--duration-fast) var(--ease-standard);
   --transition-base: var(--duration-base) var(--ease-standard);
@@ -400,14 +403,15 @@
     opacity var(--duration-base) var(--ease-out), transform var(--duration-list) var(--ease-out);
   --transition-list-height: height var(--duration-list) var(--ease-out);
   --transition-fade:
-    opacity var(--duration-base) var(--ease-standard), transform 0.24s var(--ease-out);
+    opacity var(--duration-base) var(--ease-out-expo),
+    transform var(--duration-base) var(--ease-out-expo);
   --transition-accordion-open:
-    grid-template-rows var(--duration-accordion-open) var(--ease-accordion),
-    opacity 0.25s var(--ease-standard);
+    grid-template-rows var(--duration-accordion-open) var(--ease-out-expo),
+    opacity var(--duration-base) var(--ease-out-expo);
   --transition-accordion-close:
-    grid-template-rows var(--duration-accordion-close) var(--ease-accordion),
-    opacity 0.2s var(--ease-standard);
-  --transition-caret: transform 0.24s var(--ease-caret);
+    grid-template-rows var(--duration-accordion-close) var(--ease-exit),
+    opacity var(--duration-exit) var(--ease-exit);
+  --transition-caret: transform 0.32s var(--ease-caret);
 
   --space-2xs: 2px;
   --space-xs: 4px;
@@ -1592,15 +1596,15 @@ button {
 .collapse-transition-enter-active {
   overflow: hidden;
   transition:
-    height var(--duration-accordion-open) var(--ease-accordion),
-    opacity 0.25s var(--ease-standard);
+    height var(--duration-accordion-open) var(--ease-out-expo),
+    opacity var(--duration-base) var(--ease-out-expo);
 }
 
 .collapse-transition-leave-active {
   overflow: hidden;
   transition:
-    height var(--duration-accordion-close) var(--ease-accordion),
-    opacity 0.2s var(--ease-standard);
+    height var(--duration-accordion-close) var(--ease-exit),
+    opacity var(--duration-exit) var(--ease-exit);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1627,7 +1631,7 @@ button {
   }
 }
 
-/* Globale Transition für Dropdown- und Popover-Menüs (organisches Auffalten per scaleY) */
+/* Globale Transition für Dropdown- und Popover-Menüs (organisches Auffalten per scaleY; beim Schließen reaktionsschnell zurück) */
 @keyframes dropdown-unfold {
   0% {
     opacity: 0;
@@ -1646,7 +1650,7 @@ button {
   }
   100% {
     opacity: 0;
-    transform: scaleY(0.85) scaleX(0.96) translateY(-4px);
+    transform: scaleY(0.68) scaleX(0.94) translateY(-6px);
   }
 }
 
@@ -1655,7 +1659,8 @@ button {
 }
 
 .dropdown-unfold-leave-active {
-  animation: dropdown-fold var(--duration-fast) var(--ease-in) forwards;
+  animation: dropdown-fold var(--duration-exit) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 /* Nach oben öffnende Dropdown-Variante (z. B. Combobox / Popover bei wenig Platz unten) */
@@ -1677,7 +1682,7 @@ button {
   }
   100% {
     opacity: 0;
-    transform: scaleY(0.85) scaleX(0.96) translateY(4px);
+    transform: scaleY(0.68) scaleX(0.94) translateY(6px);
   }
 }
 
@@ -1686,7 +1691,8 @@ button {
 }
 
 .dropdown-unfold-up-leave-active {
-  animation: dropdown-fold-up var(--duration-fast) var(--ease-in) forwards;
+  animation: dropdown-fold-up var(--duration-exit) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 /* Horizontal zentrierte Dropdown-Variante (z. B. TripSwitcher mit transform: translateX(-50%)) */
@@ -1708,7 +1714,7 @@ button {
   }
   100% {
     opacity: 0;
-    transform: translateX(-50%) scaleY(0.85) scaleX(0.96) translateY(-4px);
+    transform: translateX(-50%) scaleY(0.68) scaleX(0.94) translateY(-6px);
   }
 }
 
@@ -1717,7 +1723,8 @@ button {
 }
 
 .dropdown-unfold-center-leave-active {
-  animation: dropdown-fold-center var(--duration-fast) var(--ease-in) forwards;
+  animation: dropdown-fold-center var(--duration-exit) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1730,21 +1737,35 @@ button {
     animation: none;
     transition: opacity var(--duration-instant) var(--ease-standard);
   }
+
+  .dropdown-unfold-enter-from,
+  .dropdown-unfold-leave-to,
+  .dropdown-unfold-up-enter-from,
+  .dropdown-unfold-up-leave-to,
+  .dropdown-unfold-center-enter-from,
+  .dropdown-unfold-center-leave-to {
+    opacity: 0;
+  }
 }
 
-/* Globale Transition für Dialoge/Modals (Overlay + leichtes Scale/Translate der Dialog-Fläche) */
-.modal-fade-enter-active,
+/* Globale Transition für Dialoge/Modals (Overlay + leichtes Scale/Translate der Dialog-Fläche, symmetrisch rückwärts) */
+.modal-fade-enter-active {
+  transition: opacity var(--duration-base) var(--ease-out-expo);
+}
+
 .modal-fade-leave-active {
-  transition: opacity var(--duration-base) var(--ease-in-out);
+  transition: opacity var(--duration-exit) var(--ease-exit);
+  pointer-events: none;
 }
 
 .modal-fade-enter-active > .modal[role],
+.modal-fade-enter-active > .landing-legal-dialog[role] {
+  transition: transform var(--duration-base) var(--ease-out-expo);
+}
+
 .modal-fade-leave-active > .modal[role],
-.modal-fade-enter-active > .landing-legal-dialog[role],
 .modal-fade-leave-active > .landing-legal-dialog[role] {
-  transition:
-    transform var(--duration-base) var(--ease-in-out),
-    opacity var(--duration-base) var(--ease-in-out);
+  transition: transform var(--duration-exit) var(--ease-exit);
 }
 
 .modal-fade-enter-from,
@@ -1756,8 +1777,7 @@ button {
 .modal-fade-leave-to > .modal[role],
 .modal-fade-enter-from > .landing-legal-dialog[role],
 .modal-fade-leave-to > .landing-legal-dialog[role] {
-  transform: scale(0.95) translateY(8px);
-  opacity: 0;
+  transform: scale(0.93) translateY(12px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1770,7 +1790,7 @@ button {
   .modal-fade-leave-active > .modal[role],
   .modal-fade-enter-active > .landing-legal-dialog[role],
   .modal-fade-leave-active > .landing-legal-dialog[role] {
-    transition: opacity var(--duration-instant) var(--ease-standard);
+    transition: none;
   }
 
   .modal-fade-enter-from > .modal[role],

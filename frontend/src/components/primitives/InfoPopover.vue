@@ -111,21 +111,20 @@ defineExpose({
     </Button>
 
     <Teleport to="body">
-      <template v-if="open">
-        <PickerMenu
-          class="info-popover-menu"
-          role="dialog"
-          :aria-label="ariaLabel || title"
-          :style="menuStyle"
-          :z-index="zIndex"
-          :backdrop-z-index="backdropZIndex"
-          @close="close"
-        >
-          <div class="info-popover-content">
-            <slot :close="close" />
-          </div>
-        </PickerMenu>
-      </template>
+      <PickerMenu
+        :open="open"
+        class="info-popover-menu"
+        role="dialog"
+        :aria-label="ariaLabel || title"
+        :style="menuStyle"
+        :z-index="zIndex"
+        :backdrop-z-index="backdropZIndex"
+        @close="close"
+      >
+        <div class="info-popover-content">
+          <slot :close="close" />
+        </div>
+      </PickerMenu>
     </Teleport>
   </span>
 </template>

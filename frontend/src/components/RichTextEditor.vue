@@ -455,6 +455,7 @@ defineExpose({
             </button>
           </template>
           <PickerMenu
+            :open="headingMenuOpen"
             ref="headingMenuRef"
             :class="HEADING_MENU_CLASS"
             :backdrop="true"

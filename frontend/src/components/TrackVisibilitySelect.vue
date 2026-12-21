@@ -130,7 +130,7 @@ defineOptions({
       </template>
 
       <PickerMenu
-        v-if="isOpen"
+        :open="isOpen"
         position="absolute"
         class="track-visibility-menu"
         role="listbox"

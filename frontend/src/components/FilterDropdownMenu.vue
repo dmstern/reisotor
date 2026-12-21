@@ -122,7 +122,9 @@ function resolveTriggerEl(fallbackTarget?: HTMLElement | null): HTMLElement | nu
 function resolveMenuEl(): HTMLElement | null {
   const menuInstance = filterMenuRef.value as
     (ComponentPublicInstance & { el?: HTMLElement | null }) | null;
-  return menuInstance?.el ?? (menuInstance?.$el as HTMLElement | null) ?? null;
+  const rawEl = menuInstance?.el ?? menuInstance?.$el;
+
+  return rawEl instanceof HTMLElement ? rawEl : null;
 }
 
 function startFilterMenuObserver(fallbackTarget?: HTMLElement | null) {
@@ -187,99 +189,98 @@ onBeforeUnmount(() => {
     />
 
     <Teleport to="body">
-      <template v-if="filterMenuOpen">
-        <PickerMenu
-          ref="filterMenuRef"
-          class="filter-popover-menu"
-          :origin="align === 'left' ? 'top-left' : 'top-right'"
-          :style="filterMenuStyle"
-          @close="filterMenuOpen = false"
-        >
-          <slot name="header" />
+      <PickerMenu
+        :open="filterMenuOpen"
+        ref="filterMenuRef"
+        class="filter-popover-menu"
+        :origin="align === 'left' ? 'top-left' : 'top-right'"
+        :style="filterMenuStyle"
+        @close="filterMenuOpen = false"
+      >
+        <slot name="header" />
 
-          <div v-for="section in sections" :key="section.key" class="popover-section">
-            <Button
-              variant="ghost"
-              size="sm"
-              class="popover-section-header popover-section-toggle"
-              :aria-expanded="isSectionOpen(section.key)"
-              @click="toggleSection(section.key)"
+        <div v-for="section in sections" :key="section.key" class="popover-section">
+          <Button
+            variant="ghost"
+            size="sm"
+            class="popover-section-header popover-section-toggle"
+            :aria-expanded="isSectionOpen(section.key)"
+            @click="toggleSection(section.key)"
+          >
+            <AppIcon
+              :icon="section.icon"
+              :group="section.iconGroup ?? 'actions'"
+              :size="13"
+              class="section-icon"
+            />
+            <span class="popover-section-title">{{ section.title }}</span>
+            <span
+              v-if="section.hint"
+              class="popover-section-hint"
+              :class="{ 'is-active': section.hintActive }"
             >
-              <AppIcon
-                :icon="section.icon"
-                :group="section.iconGroup ?? 'actions'"
-                :size="13"
-                class="section-icon"
-              />
-              <span class="popover-section-title">{{ section.title }}</span>
-              <span
-                v-if="section.hint"
-                class="popover-section-hint"
-                :class="{ 'is-active': section.hintActive }"
-              >
-                {{ section.hint }}
-              </span>
-              <Badge
-                v-if="(section.activeCount ?? 0) > 0"
-                variant="primary"
-                class="section-active-badge"
-              >
-                {{ section.activeCount }}
-              </Badge>
-              <AppIcon
-                :icon="ACTION_ICONS.chevronDown"
-                group="actions"
-                :size="13"
-                class="section-chevron"
-                :class="{ 'is-open': isSectionOpen(section.key) }"
-              />
-            </Button>
-            <Accordion
-              :expanded="isSectionOpen(section.key)"
-              stagger
-              inner-class="popover-options-list"
+              {{ section.hint }}
+            </span>
+            <Badge
+              v-if="(section.activeCount ?? 0) > 0"
+              variant="primary"
+              class="section-active-badge"
             >
-              <template v-for="option in section.options" :key="option.value">
-                <DropdownMenuItem
-                  v-if="section.mode === 'multi'"
-                  multiselect
-                  :class="option.itemClass"
-                  :icon="option.icon"
-                  :icon-group="option.iconGroup"
-                  :label="option.label"
-                  :checked="option.selected"
-                  @update:checked="emit('select', { sectionKey: section.key, value: option.value })"
-                />
-                <DropdownMenuItem
-                  v-else
-                  :class="option.itemClass"
-                  :icon="option.icon"
-                  :icon-group="option.iconGroup"
-                  :label="option.label"
-                  :active="option.selected"
-                  :trailing-icon="option.selected ? ACTION_ICONS.done : undefined"
-                  trailing-icon-group="actions"
-                  :trailing-icon-size="14"
-                  @click="emit('select', { sectionKey: section.key, value: option.value })"
-                />
-              </template>
-            </Accordion>
-          </div>
+              {{ section.activeCount }}
+            </Badge>
+            <AppIcon
+              :icon="ACTION_ICONS.chevronDown"
+              group="actions"
+              :size="13"
+              class="section-chevron"
+              :class="{ 'is-open': isSectionOpen(section.key) }"
+            />
+          </Button>
+          <Accordion
+            :expanded="isSectionOpen(section.key)"
+            stagger
+            inner-class="popover-options-list"
+          >
+            <template v-for="option in section.options" :key="option.value">
+              <DropdownMenuItem
+                v-if="section.mode === 'multi'"
+                multiselect
+                :class="option.itemClass"
+                :icon="option.icon"
+                :icon-group="option.iconGroup"
+                :label="option.label"
+                :checked="option.selected"
+                @update:checked="emit('select', { sectionKey: section.key, value: option.value })"
+              />
+              <DropdownMenuItem
+                v-else
+                :class="option.itemClass"
+                :icon="option.icon"
+                :icon-group="option.iconGroup"
+                :label="option.label"
+                :active="option.selected"
+                :trailing-icon="option.selected ? ACTION_ICONS.done : undefined"
+                trailing-icon-group="actions"
+                :trailing-icon-size="14"
+                @click="emit('select', { sectionKey: section.key, value: option.value })"
+              />
+            </template>
+          </Accordion>
+        </div>
 
-          <div v-if="activeCount > 0" class="popover-footer">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              :icon="ACTION_ICONS.refresh"
-              class="clear-filters-btn"
-              @click="emit('reset')"
-            >
-              <span>{{ resetLabel }}</span>
-            </Button>
-          </div>
-        </PickerMenu>
-      </template>
+        <div v-if="activeCount > 0" class="popover-footer">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            :icon="ACTION_ICONS.refresh"
+            class="clear-filters-btn"
+            @click="emit('reset')"
+          >
+            <span>{{ resetLabel }}</span>
+          </Button>
+        </div>
+      </PickerMenu>
     </Teleport>
   </div>
 </template>
@@ -385,7 +386,7 @@ onBeforeUnmount(() => {
 .section-chevron {
   flex-shrink: 0;
   opacity: 0.7;
-  transition: var(--transition-caret, transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1));
+  transition: var(--transition-caret, transform 0.32s cubic-bezier(0.34, 1.4, 0.64, 1));
 }
 
 .section-chevron.is-open {

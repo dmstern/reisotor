@@ -125,7 +125,9 @@ function resolveTriggerEl(fallbackTarget?: HTMLElement | null): HTMLElement | nu
 function resolveMenuEl(): HTMLElement | null {
   const menuInstance = menuRef.value as
     (ComponentPublicInstance & { el?: HTMLElement | null }) | null;
-  return menuInstance?.el ?? (menuInstance?.$el as HTMLElement | null) ?? null;
+  const rawEl = menuInstance?.el ?? menuInstance?.$el;
+
+  return rawEl instanceof HTMLElement ? rawEl : null;
 }
 
 function startSettingsMenuObserver(fallbackTarget?: HTMLElement | null) {
@@ -212,7 +214,7 @@ function resetDefaults() {
 
     <Teleport to="body">
       <PickerMenu
-        v-if="open"
+        :open="open"
         ref="menuRef"
         class="list-settings-popover-menu"
         origin="top-right"

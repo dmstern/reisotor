@@ -76,7 +76,13 @@ function select(userId: number | null) {
       </IconButton>
     </template>
 
-    <PickerMenu position="absolute" origin="top-right" :aria-label="roleLabel" @close="close">
+    <PickerMenu
+      :open="isOpen"
+      position="absolute"
+      origin="top-right"
+      :aria-label="roleLabel"
+      @close="close"
+    >
       <DropdownMenuItem
         label="Nicht zugewiesen"
         :active="assignedUserId == null"

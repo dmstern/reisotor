@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import TrackVisibilitySelect from './TrackVisibilitySelect.vue';
@@ -84,7 +84,7 @@ describe('TrackVisibilitySelect', () => {
     await nextTick();
 
     expect(selected.value).toBe('shared');
-    expect(document.querySelector('.track-visibility-menu')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.track-visibility-menu')).toBeNull());
 
     cleanUp();
   });

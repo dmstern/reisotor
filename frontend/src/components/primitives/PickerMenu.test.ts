@@ -171,4 +171,61 @@ describe('PickerMenu', () => {
     app.unmount();
     container.remove();
   });
+
+  it('supports persistent :open prop for mount/unmount transitions and immediate Escape focus restore', async () => {
+    const isOpen = ref(false);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+
+    const app = createApp({
+      render: () =>
+        h('div', [
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'persistent-trigger',
+              onClick: () => {
+                isOpen.value = true;
+              },
+            },
+            'Menü öffnen'
+          ),
+          h(
+            PickerMenu,
+            {
+              open: isOpen.value,
+              onClose: () => {
+                isOpen.value = false;
+              },
+            },
+            () => [h('button', { type: 'button', class: 'persistent-item-1' }, 'Erster Eintrag')]
+          ),
+        ]),
+    });
+    app.mount(container);
+    await nextTick();
+
+    expect(document.querySelector('.picker-menu')).toBeNull();
+
+    const trigger = container.querySelector('.persistent-trigger') as HTMLButtonElement;
+    trigger.focus();
+    trigger.click();
+    await nextTick();
+    await nextTick();
+
+    expect(document.querySelector('.picker-menu')).toBeTruthy();
+    expect(document.activeElement).toBe(document.querySelector('.persistent-item-1'));
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    );
+    await nextTick();
+
+    expect(isOpen.value).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+
+    app.unmount();
+    container.remove();
+  });
 });

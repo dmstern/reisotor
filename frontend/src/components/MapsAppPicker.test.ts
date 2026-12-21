@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import MapsAppPicker from './MapsAppPicker.vue';
@@ -43,7 +43,7 @@ describe('MapsAppPicker', () => {
     expect(button).toBeTruthy();
     expect(button?.textContent).toContain('In Maps-App öffnen');
 
-    expect(document.querySelector('.maps-picker-menu')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.maps-picker-menu')).toBeNull());
 
     button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await nextTick();
@@ -128,7 +128,7 @@ describe('MapsAppPicker', () => {
     firstLink?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await nextTick();
 
-    expect(document.querySelector('.maps-picker-menu')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.maps-picker-menu')).toBeNull());
 
     cleanUp();
   });

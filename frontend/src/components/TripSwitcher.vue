@@ -171,7 +171,7 @@ function selectAndClose(id: number) {
 
     <Teleport to="body">
       <PickerMenu
-        v-if="open"
+        :open="open"
         ref="dropdownRef"
         class="dropdown trip-switcher-dropdown"
         :style="dropdownStyle"

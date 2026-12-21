@@ -684,25 +684,24 @@ function handleOpenScheduledDate(date: string) {
               <span>Datum hinzufügen</span>
             </Button>
             <Teleport to="body">
-              <template v-if="addSchedulePopoverOpen">
-                <PickerMenu
-                  class="add-schedule-popover"
-                  :style="addScheduleMenuStyle"
-                  @close="addSchedulePopoverOpen = false"
-                >
-                  <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-                  <label class="add-schedule-label">
-                    <span>Datum auswählen:</span>
-                    <Input
-                      type="date"
-                      v-model="addScheduleDateVal"
-                      class="field-input add-schedule-input"
-                      @change="submitAddSpotToDate"
-                      @keyup.enter="submitAddSpotToDate"
-                    />
-                  </label>
-                </PickerMenu>
-              </template>
+              <PickerMenu
+                :open="addSchedulePopoverOpen"
+                class="add-schedule-popover"
+                :style="addScheduleMenuStyle"
+                @close="addSchedulePopoverOpen = false"
+              >
+                <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+                <label class="add-schedule-label">
+                  <span>Datum auswählen:</span>
+                  <Input
+                    type="date"
+                    v-model="addScheduleDateVal"
+                    class="field-input add-schedule-input"
+                    @change="submitAddSpotToDate"
+                    @keyup.enter="submitAddSpotToDate"
+                  />
+                </label>
+              </PickerMenu>
             </Teleport>
           </div>
         </div>

@@ -302,4 +302,48 @@ describe('computePopoverPosition', () => {
 
     cleanup();
   });
+
+  it('ignores non-element fragment nodes returned by getMenu and falls back to configured dimensions', () => {
+    const triggerEl = {
+      getBoundingClientRect: () => ({
+        left: 100,
+        right: 200,
+        top: 100,
+        bottom: 140,
+        width: 100,
+        height: 40,
+      }),
+    } as unknown as HTMLElement;
+
+    const observedTargets: unknown[] = [];
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(target: unknown) {
+          observedTargets.push(target);
+        }
+        disconnect() {}
+      }
+    );
+
+    const textNode = { nodeType: 3, nodeName: '#text' } as unknown as HTMLElement;
+    const updates: Array<{ top: string; left: string; maxHeight: string }> = [];
+    const cleanup = observePopoverPosition({
+      getTrigger: () => triggerEl,
+      getMenu: () => textNode,
+      menuWidth: 220,
+      menuHeight: 180,
+      align: 'left',
+      offset: 6,
+      onUpdate: (coords) => updates.push(coords),
+    });
+
+    expect(observedTargets).toHaveLength(0);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].top).toBe('146px');
+    expect(updates[0].left).toBe('100px');
+
+    cleanup();
+  });
 });
