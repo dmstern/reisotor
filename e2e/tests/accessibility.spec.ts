@@ -218,5 +218,89 @@ test.describe('Accessibility (a11y)', () => {
         timeout: 10_000,
       });
     });
+
+    test('modal moves focus inside on open and restores focus to trigger on Escape', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/trip/1/excursions');
+      const addBtn = page.locator('.spots-col-body .header .add-button').first();
+      await expect(addBtn).toBeVisible({ timeout: 15_000 });
+
+      await addBtn.focus();
+      await page.keyboard.press('Enter');
+
+      const modal = page.locator('.modal[role="dialog"]');
+      await expect(modal).toBeVisible({ timeout: 10_000 });
+      const focusedInsideModal = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('.modal'))
+      );
+      expect(focusedInsideModal).toBe(true);
+
+      await page.keyboard.press('Escape');
+      await expect(modal).toBeHidden();
+      const activeTag = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        return el ? `${el.tagName.toLowerCase()}.${el.className}` : 'null';
+      });
+      const restoredToAddBtn = await addBtn.evaluate((el) => document.activeElement === el);
+      expect(restoredToAddBtn, `activeElement was ${activeTag}`).toBe(true);
+    });
+
+    test('popover moves focus inside on open and restores focus to trigger on Escape', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/trip/1/excursions');
+      const infoBtn = page
+        .locator('.spots-col-body .header .header-info-popover .info-popover-btn')
+        .first();
+      await expect(infoBtn).toBeVisible({ timeout: 15_000 });
+
+      await infoBtn.focus();
+      await page.keyboard.press('Enter');
+
+      const popover = page.locator('.info-popover-menu');
+      await expect(popover).toBeVisible();
+      const focusedInsidePopover = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('.info-popover-menu'))
+      );
+      expect(focusedInsidePopover).toBe(true);
+
+      await page.keyboard.press('Escape');
+      await expect(popover).toBeHidden();
+      const restoredToInfoBtn = await infoBtn.evaluate((el) => document.activeElement === el);
+      expect(restoredToInfoBtn).toBe(true);
+    });
+
+    test('nested popover inside modal closes only the popover on first Escape', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/trip/1/excursions');
+      const addBtn = page.locator('.spots-col-body .header .add-button').first();
+      await expect(addBtn).toBeVisible({ timeout: 15_000 });
+      await addBtn.click();
+
+      const modal = page.locator('.modal[role="dialog"]');
+      await expect(modal).toBeVisible({ timeout: 10_000 });
+
+      const infoBtn = modal.locator('.search-info-popover .info-popover-btn');
+      await expect(infoBtn).toBeVisible();
+      await infoBtn.focus();
+      await page.keyboard.press('Enter');
+
+      const popup = page.locator('.info-popover-menu');
+      await expect(popup).toBeVisible();
+
+      await page.keyboard.press('Escape');
+      await expect(popup).toBeHidden();
+      await expect(modal).toBeVisible();
+      const restoredToInfoBtn = await infoBtn.evaluate((el) => document.activeElement === el);
+      expect(restoredToInfoBtn).toBe(true);
+
+      await page.keyboard.press('Escape');
+      await expect(modal).toBeHidden();
+    });
   });
 });

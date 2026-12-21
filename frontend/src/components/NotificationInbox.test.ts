@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createApp, h } from 'vue';
+import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { renderToString } from 'vue/server-renderer';
@@ -150,5 +150,43 @@ describe('NotificationInbox', () => {
     expect(html).toContain('unread-badge');
     expect(html).toContain('>3<');
     expect(html).toContain('aria-label="Benachrichtigungen (3 ungelesen)"');
+  });
+
+  it('focuses dropdown on open and restores focus to bell button on Escape', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+
+    const app = createApp({
+      render: () => h(NotificationInbox),
+    });
+    app.use(pinia);
+    app.use(router);
+    app.mount(container);
+
+    const bellBtn = container.querySelector('.bell-btn') as HTMLButtonElement;
+    expect(bellBtn).toBeTruthy();
+    expect(bellBtn.getAttribute('aria-expanded')).toBe('false');
+
+    bellBtn.focus();
+    bellBtn.click();
+    await nextTick();
+    await nextTick();
+
+    expect(bellBtn.getAttribute('aria-expanded')).toBe('true');
+    const dropdown = document.body.querySelector('.notification-dropdown') as HTMLElement;
+    expect(dropdown).toBeTruthy();
+    expect(dropdown.contains(document.activeElement)).toBe(true);
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    );
+    await nextTick();
+    await nextTick();
+
+    expect(bellBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(bellBtn);
+
+    app.unmount();
+    container.remove();
   });
 });

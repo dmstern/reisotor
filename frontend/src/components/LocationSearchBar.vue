@@ -487,7 +487,6 @@ defineExpose({
             class="location-dropdown-header"
             data-testid="location-vegan-header"
             @mousedown.prevent
-            @keydown.escape.stop.prevent="onEscapeFromHeader"
           >
             <div v-if="showVeganFilter" class="location-filter-row location-filter-row--vegan">
               <SegmentedToggle
@@ -498,6 +497,8 @@ defineExpose({
                 role="group"
                 aria-label="Nach veganem Angebot filtern"
                 data-testid="location-vegan-segmented"
+                @mousedown.prevent
+                @keydown.escape.stop.prevent="onEscapeFromHeader"
                 @update:model-value="onSelectVeganFilter"
               />
             </div>
@@ -513,6 +514,8 @@ defineExpose({
                 role="group"
                 aria-label="Nach Barrierefreiheit filtern"
                 data-testid="location-wheelchair-segmented"
+                @mousedown.prevent
+                @keydown.escape.stop.prevent="onEscapeFromHeader"
                 @update:model-value="onSelectWheelchairFilter"
               />
             </div>
@@ -647,28 +650,35 @@ defineExpose({
             <!-- "Weiter suchen" Lazy Loading Meta-Eintrag -->
             <li
               v-if="results.length > 0 && (hasMore || isLoadingMore)"
-              role="button"
-              tabindex="0"
-              class="location-load-more"
-              :class="{ 'is-loading': isLoadingMore }"
-              aria-label="Weitere Orte suchen"
-              @mousedown.prevent="emit('loadMore')"
-              @click="emit('loadMore')"
-              @keydown.enter.prevent="emit('loadMore')"
-              @keydown.space.prevent="emit('loadMore')"
+              class="location-load-more-item"
             >
-              <LoadingSpinner v-if="isLoadingMore" size="sm" decorative class="load-more-spinner" />
-              <AppIcon
-                v-else
-                :icon="ACTION_ICONS.search"
-                :size="14"
-                group="actions"
-                class="load-more-icon"
-                aria-hidden="true"
-              />
-              <span class="load-more-text">
-                {{ isLoadingMore ? 'Weitere Orte werden geladen…' : 'Weitere Orte suchen…' }}
-              </span>
+              <button
+                type="button"
+                class="location-load-more"
+                :class="{ 'is-loading': isLoadingMore }"
+                :disabled="isLoadingMore"
+                :aria-label="isLoadingMore ? 'Weitere Orte werden geladen' : 'Weitere Orte suchen'"
+                @mousedown.prevent
+                @click="emit('loadMore')"
+              >
+                <LoadingSpinner
+                  v-if="isLoadingMore"
+                  size="sm"
+                  decorative
+                  class="load-more-spinner"
+                />
+                <AppIcon
+                  v-else
+                  :icon="ACTION_ICONS.search"
+                  :size="14"
+                  group="actions"
+                  class="load-more-icon"
+                  aria-hidden="true"
+                />
+                <span class="load-more-text">
+                  {{ isLoadingMore ? 'Weitere Orte werden geladen…' : 'Weitere Orte suchen…' }}
+                </span>
+              </button>
             </li>
           </ul>
         </div>
@@ -1166,16 +1176,24 @@ defineExpose({
   display: flex;
 }
 
+.location-load-more-item {
+  list-style: none;
+  margin-top: var(--space-1);
+}
+
 .location-load-more {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  width: 100%;
   min-height: 44px;
   box-sizing: border-box;
   padding: var(--space-2) var(--space-md);
-  margin-top: var(--space-1);
+  border: none;
   border-top: 1px dashed var(--color-surface-glass-border);
+  background: transparent;
+  font-family: inherit;
   cursor: pointer;
   color: var(--color-primary);
   font-size: var(--font-size-xs);

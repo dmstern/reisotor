@@ -69,13 +69,9 @@ for (let i = 0; i < users.length; i++) {
     i === 0 ? 1 : 0,
     0
   );
-  db.prepare('UPDATE users SET icon_settings = ? WHERE username = ?').run(
-    JSON.stringify({
-      groups: { navigation: 'icons', categories: 'emoji', weather: 'icons' },
-      variants: { navigation: 'outline', categories: 'outline', weather: 'outline' },
-    }),
-    user.username
-  );
+  // NULL übernimmt automatisch die aktuellen Frontend-Defaults (stores/iconStyle.ts),
+  // sodass Demo-Accounts nicht hinter Default-Änderungen zurückbleiben.
+  db.prepare('UPDATE users SET icon_settings = NULL WHERE username = ?').run(user.username);
 }
 
 const [user1, user2, user3] = users.map(

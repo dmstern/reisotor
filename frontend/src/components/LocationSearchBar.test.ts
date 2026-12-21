@@ -438,4 +438,41 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     expect(combined.container.textContent).toContain('Vegan- & Barrierefrei-Filter aktiv');
     combined.cleanUp();
   });
+
+  it('emits loadMore only once on mousedown + click on the load-more button', async () => {
+    let loadMoreCount = 0;
+    const { container, cleanUp } = mountLocationSearchBar(
+      {
+        ...defaultProps,
+        isOpen: true,
+        hasMore: true,
+        results: [
+          {
+            id: 'osm:1',
+            name: 'Café Mitte',
+            formatted_address: 'Mitte 1, Berlin',
+            lat: 52.52,
+            lng: 13.4,
+            category: 'Café',
+          },
+        ],
+      },
+      {
+        onLoadMore: () => {
+          loadMoreCount += 1;
+        },
+      }
+    );
+
+    const loadMoreBtn = container.querySelector('.location-load-more') as HTMLButtonElement | null;
+    expect(loadMoreBtn).not.toBeNull();
+    expect(loadMoreBtn!.getAttribute('aria-label')).toBe('Weitere Orte suchen');
+
+    loadMoreBtn!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    loadMoreBtn!.click();
+    await nextTick();
+
+    expect(loadMoreCount).toBe(1);
+    cleanUp();
+  });
 });

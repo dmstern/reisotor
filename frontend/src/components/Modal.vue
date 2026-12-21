@@ -13,6 +13,7 @@ import IconButton from './primitives/IconButton.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { getFocusableElements, restoreFocusSafely } from '../utils/focusManagement';
 import { useModalStore } from '../stores/modal';
 
 const ENTITY_ARTICLES: Record<string, { acc: string; dat: string }> = {
@@ -107,21 +108,27 @@ const resolvedConfirmConfirmLabel = computed(() => {
   return props.confirmCloseMode === 'draft' ? 'Entwurf verwerfen' : 'Änderungen verwerfen';
 });
 
+function cancelConfirmClose() {
+  showConfirmClose.value = false;
+}
+
+function openConfirmClose() {
+  confirmCloseReturnEl =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  showConfirmClose.value = true;
+}
+
 function close() {
   if (!props.closable) {
     return;
   }
 
   if (props.confirmClose) {
-    showConfirmClose.value = true;
+    openConfirmClose();
     return;
   }
 
   emit('update:modelValue', false);
-}
-
-function cancelConfirmClose() {
-  showConfirmClose.value = false;
 }
 
 function acceptConfirmClose() {
@@ -130,23 +137,11 @@ function acceptConfirmClose() {
   emit('update:modelValue', false);
 }
 
-function getFocusableElements(container: HTMLElement | null = modalRef.value): HTMLElement[] {
-  if (!container) {
-    return [];
-  }
-
-  const selector =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  const elements = Array.from(container.querySelectorAll<HTMLElement>(selector));
-  return elements.filter(
-    (el) => el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0
-  );
-}
-
 function trapFocus(e: KeyboardEvent, container: HTMLElement | null) {
   const focusables = getFocusableElements(container);
 
   if (focusables.length === 0) {
+    container?.focus({ preventScroll: true });
     e.preventDefault();
     return;
   }
@@ -167,17 +162,21 @@ function trapFocus(e: KeyboardEvent, container: HTMLElement | null) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (!props.modelValue) {
+  if (!props.modelValue || e.defaultPrevented) {
     return;
   }
 
   if (e.key === 'Escape') {
     if (showConfirmClose.value) {
+      e.preventDefault();
+      e.stopPropagation();
       cancelConfirmClose();
       return;
     }
 
     if (modalStore.isTop(modalId)) {
+      e.preventDefault();
+      e.stopPropagation();
       close();
     }
 
@@ -193,6 +192,8 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 let isRegistered = false;
+let previouslyFocusedElement: HTMLElement | null = null;
+let confirmCloseReturnEl: HTMLElement | null = null;
 
 const modalBodyRef = ref<HTMLDivElement | null>(null);
 const topFadeRef = ref<HTMLDivElement | null>(null);
@@ -320,19 +321,57 @@ function cleanupScrollObservers() {
   bottomFadeRef.value?.classList.remove('is-visible');
 }
 
+function shouldRestoreFocusOnClose(
+  wasInsideModalOrBody: boolean,
+  modalEl: HTMLElement | null,
+  confirmModalEl: HTMLElement | null
+): boolean {
+  if (!wasInsideModalOrBody) {
+    return false;
+  }
+
+  const active = document.activeElement as HTMLElement | null;
+
+  if (!active || active === document.body || active === document.documentElement) {
+    return true;
+  }
+
+  return Boolean(modalEl?.contains(active) || confirmModalEl?.contains(active));
+}
+
 watch(
   () => props.modelValue,
   (open) => {
     if (open) {
+      if (typeof window === 'undefined' || typeof document === 'undefined') {
+        return;
+      }
+
       if (!isRegistered) {
         isRegistered = true;
+        previouslyFocusedElement =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
         modalStore.register(modalId);
         window.addEventListener('keydown', handleKeydown);
         nextTick(() => {
-          const focusables = getFocusableElements();
+          // Falls ein Popover-Menü das Modal geöffnet hat und inzwischen ungemountet wurde,
+          // hat das Popover den Fokus ggf. bereits auf seinen Trigger zurückgelegt.
+          if (
+            previouslyFocusedElement &&
+            !previouslyFocusedElement.isConnected &&
+            document.activeElement instanceof HTMLElement &&
+            document.activeElement !== document.body &&
+            !modalRef.value?.contains(document.activeElement)
+          ) {
+            previouslyFocusedElement = document.activeElement;
+          }
+
+          const focusables = getFocusableElements(modalRef.value);
 
           if (focusables.length > 0) {
-            focusables[0].focus();
+            focusables[0].focus({ preventScroll: true });
+          } else {
+            modalRef.value?.focus({ preventScroll: true });
           }
 
           setupScrollObservers();
@@ -341,13 +380,50 @@ watch(
       }
     } else {
       showConfirmClose.value = false;
+      confirmCloseReturnEl = null;
 
-      if (isRegistered) {
+      if (!isRegistered) {
+        return;
+      }
+
+      if (typeof window === 'undefined' || typeof document === 'undefined') {
         isRegistered = false;
-        window.removeEventListener('keydown', handleKeydown);
         modalStore.unregister(modalId);
         cleanupScrollObservers();
+        return;
       }
+
+      const modalElBeforeClose = modalRef.value;
+      const confirmModalElBeforeClose = confirmModalRef.value;
+      const activeBeforeClose = document.activeElement as HTMLElement | null;
+      const wasInsideModalOrBody =
+        !activeBeforeClose ||
+        activeBeforeClose === document.body ||
+        activeBeforeClose === document.documentElement ||
+        Boolean(
+          modalElBeforeClose?.contains(activeBeforeClose) ||
+          confirmModalElBeforeClose?.contains(activeBeforeClose)
+        );
+
+      isRegistered = false;
+      window.removeEventListener('keydown', handleKeydown);
+      modalStore.unregister(modalId);
+      cleanupScrollObservers();
+
+      const returnTarget = previouslyFocusedElement;
+      previouslyFocusedElement = null;
+
+      nextTick(() => {
+        if (
+          shouldRestoreFocusOnClose(
+            wasInsideModalOrBody,
+            modalElBeforeClose,
+            confirmModalElBeforeClose
+          )
+        ) {
+          restoreFocusSafely(returnTarget);
+        }
+      });
     }
   },
   { immediate: true }
@@ -359,15 +435,25 @@ watch(showConfirmClose, (isOpen) => {
       const focusables = getFocusableElements(confirmModalRef.value);
 
       if (focusables.length > 0) {
-        focusables[0].focus();
+        focusables[0].focus({ preventScroll: true });
+      } else {
+        confirmModalRef.value?.focus({ preventScroll: true });
       }
     });
   } else if (props.modelValue) {
+    const returnEl = confirmCloseReturnEl;
+    confirmCloseReturnEl = null;
     nextTick(() => {
+      if (restoreFocusSafely(returnEl)) {
+        return;
+      }
+
       const focusables = getFocusableElements(modalRef.value);
 
       if (focusables.length > 0) {
-        focusables[0].focus();
+        focusables[0].focus({ preventScroll: true });
+      } else {
+        modalRef.value?.focus({ preventScroll: true });
       }
     });
   }
@@ -387,8 +473,19 @@ watch(
 onUnmounted(() => {
   if (isRegistered) {
     isRegistered = false;
-    window.removeEventListener('keydown', handleKeydown);
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      window.removeEventListener('keydown', handleKeydown);
+    }
+
     modalStore.unregister(modalId);
+
+    const returnTarget = previouslyFocusedElement;
+    previouslyFocusedElement = null;
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      restoreFocusSafely(returnTarget);
+    }
   }
 
   cleanupScrollObservers();
@@ -408,6 +505,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
           :class="[{ 'full-height': fullHeight }, `size-${size}`]"
           role="dialog"
           aria-modal="true"
+          tabindex="-1"
           :aria-labelledby="(title || $slots.title) && !hideHeader ? titleId : undefined"
           :aria-label="
             (!title && !$slots.title) || hideHeader ? ariaLabel || title || 'Dialog' : undefined
@@ -464,6 +562,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
           class="modal confirm-close-dialog"
           role="alertdialog"
           aria-modal="true"
+          tabindex="-1"
           :aria-labelledby="`${modalId}-confirm-title`"
         >
           <div class="modal-head">
@@ -542,6 +641,10 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   transition:
     height 0.35s cubic-bezier(0.34, 1.2, 0.64, 1),
     max-height 0.35s ease;
+
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
 @include media-down('tablet-sm') {

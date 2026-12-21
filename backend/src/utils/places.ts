@@ -96,226 +96,172 @@ export interface PlaceSearchOutcome {
   degraded?: boolean;
 }
 
+function buildOsmValueMap(
+  groups: ReadonlyArray<readonly [readonly string[], string]>
+): Map<string, string> {
+  const map = new Map<string, string>();
+
+  for (const [values, category] of groups) {
+    for (const value of values) {
+      map.set(value, category);
+    }
+  }
+
+  return map;
+}
+
+interface OsmCategoryRule {
+  values: Map<string, string>;
+  fallback?: string;
+}
+
+const OSM_CATEGORY_RULES = new Map<string, OsmCategoryRule>([
+  [
+    'tourism',
+    {
+      values: buildOsmValueMap([
+        [['hotel', 'motel', 'hostel', 'guest_house', 'chalet', 'apartment'], 'Unterkunft'],
+        [['camp_site', 'caravan_site'], 'Campingplatz'],
+        [['museum'], 'Museum'],
+        [['viewpoint'], 'Aussichtspunkt'],
+        [['zoo', 'theme_park'], 'Zoo & Tierpark'],
+        [['attraction'], 'Sehenswürdigkeit'],
+      ]),
+      fallback: 'Ausflugsziel',
+    },
+  ],
+  [
+    'office',
+    {
+      values: buildOsmValueMap([
+        [['advertising', 'graphic_design', 'it', 'web_design', 'media', 'marketing'], 'Agentur'],
+      ]),
+      fallback: 'Unternehmen',
+    },
+  ],
+  [
+    'healthcare',
+    {
+      values: buildOsmValueMap([[['hospital', 'clinic'], 'Krankenhaus & Klinik']]),
+      fallback: 'Gesundheit',
+    },
+  ],
+  [
+    'amenity',
+    {
+      values: buildOsmValueMap([
+        [['restaurant', 'fast_food', 'food_court'], 'Restaurant'],
+        [['cafe'], 'Café'],
+        [['ice_cream'], 'Eiscafé'],
+        [['nightclub'], 'Club'],
+        [['bar'], 'Bar'],
+        [['pub', 'biergarten'], 'Kneipe'],
+        [['cinema'], 'Kino'],
+        [['library'], 'Bibliothek & Buchhandlung'],
+        [['hospital'], 'Krankenhaus & Klinik'],
+        [['pharmacy'], 'Apotheke'],
+        [['dentist', 'doctors', 'clinic'], 'Gesundheit'],
+        [['fuel', 'charging_station'], 'Tankstelle'],
+        [['bank', 'atm'], 'Geldautomat & Bank'],
+        [['place_of_worship'], 'Kirche & Tempel'],
+        [['theatre', 'arts_centre'], 'Theater & Bühne'],
+        [['parking', 'parking_space', 'parking_entrance'], 'Parkplatz'],
+        [['bus_station'], 'Busbahnhof'],
+      ]),
+    },
+  ],
+  [
+    'craft',
+    {
+      values: buildOsmValueMap([[['brewery'], 'Kneipe']]),
+    },
+  ],
+  [
+    'historic',
+    {
+      values: buildOsmValueMap([
+        [
+          ['castle', 'monument', 'memorial', 'ruins', 'archaeological_site', 'city_gate'],
+          'Sehenswürdigkeit',
+        ],
+        [['church'], 'Kirche & Tempel'],
+      ]),
+      fallback: 'Sehenswürdigkeit',
+    },
+  ],
+  [
+    'leisure',
+    {
+      values: buildOsmValueMap([
+        [['park', 'garden'], 'Park & Garten'],
+        [['playground'], 'Spielplatz'],
+        [['sports_centre', 'pitch', 'fitness_centre', 'stadium'], 'Sport & Fitness'],
+        [['nature_reserve'], 'Natur'],
+        [['beach_resort'], 'Strand'],
+        [['water_park', 'miniature_golf'], 'Aktivität'],
+        [['spa', 'sauna'], 'Wellness & Therme'],
+      ]),
+    },
+  ],
+  [
+    'shop',
+    {
+      values: buildOsmValueMap([
+        [['supermarket', 'convenience', 'grocery'], 'Supermarkt'],
+        [['bakery', 'pastry'], 'Bäckerei'],
+        [['books', 'bookstore'], 'Bibliothek & Buchhandlung'],
+      ]),
+      fallback: 'Shop',
+    },
+  ],
+  [
+    'natural',
+    {
+      values: buildOsmValueMap([
+        [['beach'], 'Strand'],
+        [['peak', 'volcano', 'cliff'], 'Aussichtspunkt'],
+        [['wood', 'tree', 'scrub', 'water'], 'Natur'],
+      ]),
+    },
+  ],
+  [
+    'aeroway',
+    {
+      values: buildOsmValueMap([[['aerodrome', 'terminal', 'gate'], 'Flughafen']]),
+    },
+  ],
+  [
+    'railway',
+    {
+      values: buildOsmValueMap([[['station', 'halt', 'subway_entrance'], 'Bahnhof']]),
+    },
+  ],
+  [
+    'highway',
+    {
+      values: buildOsmValueMap([[['bus_stop'], 'Busbahnhof']]),
+    },
+  ],
+  [
+    'place',
+    {
+      values: buildOsmValueMap([[['city', 'town', 'village', 'hamlet', 'island'], 'Ausflugsziel']]),
+    },
+  ],
+]);
+
 export function mapOsmToCategory(osmKey?: string, osmValue?: string): string {
   if (!osmKey || !osmValue) {
     return '';
   }
 
-  if (osmKey === 'tourism') {
-    if (['hotel', 'motel', 'hostel', 'guest_house', 'chalet', 'apartment'].includes(osmValue)) {
-      return 'Unterkunft';
-    }
+  const rule = OSM_CATEGORY_RULES.get(osmKey);
 
-    if (['camp_site', 'caravan_site'].includes(osmValue)) {
-      return 'Campingplatz';
-    }
-
-    if (osmValue === 'museum') {
-      return 'Museum';
-    }
-
-    if (osmValue === 'viewpoint') {
-      return 'Aussichtspunkt';
-    }
-
-    if (['zoo', 'theme_park'].includes(osmValue)) {
-      return 'Zoo & Tierpark';
-    }
-
-    if (osmValue === 'attraction') {
-      return 'Sehenswürdigkeit';
-    }
-
-    return 'Ausflugsziel';
+  if (!rule) {
+    return '';
   }
 
-  if (osmKey === 'office') {
-    if (
-      ['advertising', 'graphic_design', 'it', 'web_design', 'media', 'marketing'].includes(osmValue)
-    ) {
-      return 'Agentur';
-    }
-
-    return 'Unternehmen';
-  }
-
-  if (osmKey === 'healthcare') {
-    if (['hospital', 'clinic'].includes(osmValue)) {
-      return 'Krankenhaus & Klinik';
-    }
-
-    return 'Gesundheit';
-  }
-
-  if (osmKey === 'amenity') {
-    if (['restaurant', 'fast_food', 'food_court'].includes(osmValue)) {
-      return 'Restaurant';
-    }
-
-    if (osmValue === 'cafe') {
-      return 'Café';
-    }
-
-    if (osmValue === 'ice_cream') {
-      return 'Eiscafé';
-    }
-
-    if (osmValue === 'nightclub') {
-      return 'Club';
-    }
-
-    if (osmValue === 'bar') {
-      return 'Bar';
-    }
-
-    if (['pub', 'biergarten'].includes(osmValue)) {
-      return 'Kneipe';
-    }
-
-    if (osmValue === 'cinema') {
-      return 'Kino';
-    }
-
-    if (osmValue === 'library') {
-      return 'Bibliothek & Buchhandlung';
-    }
-
-    if (osmValue === 'hospital') {
-      return 'Krankenhaus & Klinik';
-    }
-
-    if (osmValue === 'pharmacy') {
-      return 'Apotheke';
-    }
-
-    if (['dentist', 'doctors', 'clinic'].includes(osmValue)) {
-      return 'Gesundheit';
-    }
-
-    if (['fuel', 'charging_station'].includes(osmValue)) {
-      return 'Tankstelle';
-    }
-
-    if (['bank', 'atm'].includes(osmValue)) {
-      return 'Geldautomat & Bank';
-    }
-
-    if (osmValue === 'place_of_worship') {
-      return 'Kirche & Tempel';
-    }
-
-    if (['theatre', 'arts_centre'].includes(osmValue)) {
-      return 'Theater & Bühne';
-    }
-
-    if (['parking', 'parking_space', 'parking_entrance'].includes(osmValue)) {
-      return 'Parkplatz';
-    }
-
-    if (osmValue === 'bus_station') {
-      return 'Busbahnhof';
-    }
-  }
-
-  if (osmKey === 'craft' && ['brewery'].includes(osmValue)) {
-    return 'Kneipe';
-  }
-
-  if (osmKey === 'historic') {
-    if (
-      ['castle', 'monument', 'memorial', 'ruins', 'archaeological_site', 'city_gate'].includes(
-        osmValue
-      )
-    ) {
-      return 'Sehenswürdigkeit';
-    }
-
-    if (osmValue === 'church') {
-      return 'Kirche & Tempel';
-    }
-
-    return 'Sehenswürdigkeit';
-  }
-
-  if (osmKey === 'leisure') {
-    if (['park', 'garden'].includes(osmValue)) {
-      return 'Park & Garten';
-    }
-
-    if (osmValue === 'playground') {
-      return 'Spielplatz';
-    }
-
-    if (['sports_centre', 'pitch', 'fitness_centre', 'stadium'].includes(osmValue)) {
-      return 'Sport & Fitness';
-    }
-
-    if (osmValue === 'nature_reserve') {
-      return 'Natur';
-    }
-
-    if (osmValue === 'beach_resort') {
-      return 'Strand';
-    }
-
-    if (['water_park', 'miniature_golf'].includes(osmValue)) {
-      return 'Aktivität';
-    }
-
-    if (['spa', 'sauna'].includes(osmValue)) {
-      return 'Wellness & Therme';
-    }
-  }
-
-  if (osmKey === 'shop') {
-    if (['supermarket', 'convenience', 'grocery'].includes(osmValue)) {
-      return 'Supermarkt';
-    }
-
-    if (['bakery', 'pastry'].includes(osmValue)) {
-      return 'Bäckerei';
-    }
-
-    if (['books', 'bookstore'].includes(osmValue)) {
-      return 'Bibliothek & Buchhandlung';
-    }
-
-    return 'Shop';
-  }
-
-  if (osmKey === 'natural') {
-    if (osmValue === 'beach') {
-      return 'Strand';
-    }
-
-    if (['peak', 'volcano', 'cliff'].includes(osmValue)) {
-      return 'Aussichtspunkt';
-    }
-
-    if (['wood', 'tree', 'scrub', 'water'].includes(osmValue)) {
-      return 'Natur';
-    }
-  }
-
-  if (osmKey === 'aeroway' && ['aerodrome', 'terminal', 'gate'].includes(osmValue)) {
-    return 'Flughafen';
-  }
-
-  if (osmKey === 'railway' && ['station', 'halt', 'subway_entrance'].includes(osmValue)) {
-    return 'Bahnhof';
-  }
-
-  if (osmKey === 'highway' && ['bus_stop'].includes(osmValue)) {
-    return 'Busbahnhof';
-  }
-
-  if (osmKey === 'place') {
-    if (['city', 'town', 'village', 'hamlet', 'island'].includes(osmValue)) {
-      return 'Ausflugsziel';
-    }
-  }
-
-  return '';
+  return rule.values.get(osmValue) ?? rule.fallback ?? '';
 }
 
 export function formatAddress(props: PhotonFeatureProperties): string {
@@ -1405,7 +1351,7 @@ function formatNominatimAddress(item: NominatimPlace): string {
   return parts.length > 0 ? parts.join(', ') : item.display_name;
 }
 
-async function fetchNominatimPlaces(
+function buildNominatimSearchUrl(
   query: string,
   options: {
     lat?: number;
@@ -1414,13 +1360,8 @@ async function fetchNominatimPlaces(
     bounded?: boolean;
     limit?: number;
     lang?: string;
-    signal?: AbortSignal;
-  } = {}
-): Promise<NominatimSearchResponse> {
-  if (getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') === 'false') {
-    return { ok: false, results: [], reason: 'disabled' };
   }
-
+): URL | null {
   const baseUrl =
     getEffectiveSetting(
       'nominatim_api_url',
@@ -1432,7 +1373,7 @@ async function fetchNominatimPlaces(
   try {
     url = new URL(baseUrl);
   } catch {
-    return { ok: false, results: [], reason: 'invalid_url' };
+    return null;
   }
 
   url.searchParams.set('q', query);
@@ -1464,6 +1405,64 @@ async function fetchNominatimPlaces(
     url.searchParams.set('viewbox', `${minLon},${maxLat},${maxLon},${minLat}`);
   }
 
+  return url;
+}
+
+function mapNominatimPlaceToResult(item: NominatimPlace): PlaceSearchResult | null {
+  const latNum = Number(item.lat);
+  const lngNum = Number(item.lon);
+
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) {
+    return null;
+  }
+
+  const name = item.name?.trim() || item.display_name.split(',')[0].trim() || 'Unbekannter Ort';
+  const formattedAddress = formatNominatimAddress(item) || name;
+  const category = mapOsmToCategory(item.category, item.type);
+  const osmTypePrefix = item.osm_type ? item.osm_type.charAt(0).toUpperCase() : undefined;
+  const id = osmTypePrefix && item.osm_id != null ? `${osmTypePrefix}${item.osm_id}` : undefined;
+  const addr = item.address;
+
+  return {
+    id,
+    name,
+    formatted_address: formattedAddress,
+    address: formattedAddress,
+    lat: latNum,
+    lng: lngNum,
+    category: category || undefined,
+    osmKey: item.category,
+    osmValue: item.type,
+    osmType: osmTypePrefix,
+    city: addr?.city || addr?.town || addr?.village || addr?.hamlet || addr?.suburb,
+    country: addr?.country,
+    countryCode: addr?.country_code ? addr.country_code.toUpperCase() : undefined,
+    postcode: addr?.postcode,
+  };
+}
+
+async function fetchNominatimPlaces(
+  query: string,
+  options: {
+    lat?: number;
+    lng?: number;
+    bbox?: BoundingBox;
+    bounded?: boolean;
+    limit?: number;
+    lang?: string;
+    signal?: AbortSignal;
+  } = {}
+): Promise<NominatimSearchResponse> {
+  if (getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') === 'false') {
+    return { ok: false, results: [], reason: 'disabled' };
+  }
+
+  const url = buildNominatimSearchUrl(query, options);
+
+  if (!url) {
+    return { ok: false, results: [], reason: 'invalid_url' };
+  }
+
   try {
     const res = await fetch(url.toString(), {
       signal: options.signal || AbortSignal.timeout(NOMINATIM_TIMEOUT_MS),
@@ -1486,43 +1485,11 @@ async function fetchNominatimPlaces(
     const results: PlaceSearchResult[] = [];
 
     for (const item of data) {
-      const latNum = Number(item.lat);
-      const lngNum = Number(item.lon);
+      const mapped = mapNominatimPlaceToResult(item);
 
-      if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) {
-        continue;
+      if (mapped) {
+        results.push(mapped);
       }
-
-      const name = item.name?.trim() || item.display_name.split(',')[0].trim() || 'Unbekannter Ort';
-      const formattedAddress = formatNominatimAddress(item) || name;
-      const category = mapOsmToCategory(item.category, item.type);
-      const osmTypePrefix = item.osm_type ? item.osm_type.charAt(0).toUpperCase() : undefined;
-      const id =
-        osmTypePrefix && item.osm_id != null ? `${osmTypePrefix}${item.osm_id}` : undefined;
-
-      results.push({
-        id,
-        name,
-        formatted_address: formattedAddress,
-        address: formattedAddress,
-        lat: latNum,
-        lng: lngNum,
-        category: category || undefined,
-        osmKey: item.category,
-        osmValue: item.type,
-        osmType: osmTypePrefix,
-        city:
-          item.address?.city ||
-          item.address?.town ||
-          item.address?.village ||
-          item.address?.hamlet ||
-          item.address?.suburb,
-        country: item.address?.country,
-        countryCode: item.address?.country_code
-          ? item.address.country_code.toUpperCase()
-          : undefined,
-        postcode: item.address?.postcode,
-      });
     }
 
     return { ok: true, results };
@@ -1599,48 +1566,74 @@ async function runNominatimSearchFallback(
   return fetchNominatimPlaces(parsed.cleaned, options);
 }
 
-export async function searchPlacesWithMeta(
-  options: SearchPlacesOptions
-): Promise<PlaceSearchOutcome> {
-  const rawQ = options.q?.trim() ?? '';
+function normalizeSearchPagination(options: SearchPlacesOptions): {
+  limit: number;
+  offset: number;
+  lang: string;
+} {
   const limit =
     options.limit != null && Number.isFinite(options.limit)
       ? Math.min(Math.max(Math.floor(options.limit), 1), MAX_SEARCH_LIMIT)
       : DEFAULT_SEARCH_LIMIT;
+  const offset =
+    options.offset != null && Number.isFinite(options.offset)
+      ? Math.max(Math.floor(options.offset), 0)
+      : 0;
   const lang = options.lang?.trim() || 'de';
+
+  return { limit, offset, lang };
+}
+
+function resolveEffectiveVeganMode(
+  option: SearchPlacesOptions['vegan'],
+  intent: ReturnType<typeof detectVeganIntent>
+): VeganFilterMode | undefined {
+  if (option === 'only' || option === 'yes') {
+    return option;
+  }
+
+  if (option === true || intent.hasVeganKeyword) {
+    return intent.impliedMode ?? 'yes';
+  }
+
+  return undefined;
+}
+
+function resolveEffectiveWheelchairMode(
+  option: SearchPlacesOptions['wheelchair'],
+  intent: ReturnType<typeof detectWheelchairIntent>
+): WheelchairFilterMode | undefined {
+  if (option === 'limited' || option === 'yes') {
+    return option;
+  }
+
+  if (option === true || intent.hasWheelchairKeyword) {
+    return intent.impliedMode ?? 'yes';
+  }
+
+  return undefined;
+}
+
+export async function searchPlacesWithMeta(
+  options: SearchPlacesOptions
+): Promise<PlaceSearchOutcome> {
+  const rawQ = options.q?.trim() ?? '';
+  const { limit, offset, lang } = normalizeSearchPagination(options);
   const { bbox, lat, lng } = normalizeSearchBounds({
     lat: options.lat,
     lng: options.lng,
     bbox: options.bbox,
   });
-  const offset =
-    options.offset != null && Number.isFinite(options.offset)
-      ? Math.max(Math.floor(options.offset), 0)
-      : 0;
 
   const veganIntent = detectVeganIntent(rawQ);
   const wheelchairIntent = detectWheelchairIntent(veganIntent.queryWithoutVegan);
   const cleanedTaggedQuery = wheelchairIntent.queryWithoutWheelchair;
 
-  let effectiveVeganMode: VeganFilterMode | undefined;
-
-  if (options.vegan === 'only') {
-    effectiveVeganMode = 'only';
-  } else if (options.vegan === 'yes') {
-    effectiveVeganMode = 'yes';
-  } else if (options.vegan === true || veganIntent.hasVeganKeyword) {
-    effectiveVeganMode = veganIntent.impliedMode ?? 'yes';
-  }
-
-  let effectiveWheelchairMode: WheelchairFilterMode | undefined;
-
-  if (options.wheelchair === 'limited') {
-    effectiveWheelchairMode = 'limited';
-  } else if (options.wheelchair === 'yes') {
-    effectiveWheelchairMode = 'yes';
-  } else if (options.wheelchair === true || wheelchairIntent.hasWheelchairKeyword) {
-    effectiveWheelchairMode = wheelchairIntent.impliedMode ?? 'yes';
-  }
+  const effectiveVeganMode = resolveEffectiveVeganMode(options.vegan, veganIntent);
+  const effectiveWheelchairMode = resolveEffectiveWheelchairMode(
+    options.wheelchair,
+    wheelchairIntent
+  );
 
   const parsed = parseLocationQuery(cleanedTaggedQuery);
   const hasTaggedFilter = Boolean(effectiveVeganMode || effectiveWheelchairMode);
@@ -1699,6 +1692,160 @@ export async function searchPlacesWithMeta(
   });
 }
 
+function buildPrimaryPhotonUrl(
+  baseUrl: string,
+  params: { query: string; limit: number; lang: string; lat?: number; lng?: number }
+): URL | null {
+  let primaryUrl: URL;
+
+  try {
+    primaryUrl = new URL(baseUrl);
+  } catch {
+    return null;
+  }
+
+  primaryUrl.searchParams.set('q', params.query);
+  primaryUrl.searchParams.set('limit', String(params.limit));
+  primaryUrl.searchParams.set('lang', params.lang);
+
+  if (params.lat != null) {
+    primaryUrl.searchParams.set('lat', String(params.lat));
+  }
+
+  if (params.lng != null) {
+    // CRITICAL: Photon requires 'lon', NOT 'lng'. Photon returns 400 if 'lng' is sent.
+    primaryUrl.searchParams.set('lon', String(params.lng));
+  }
+
+  return primaryUrl;
+}
+
+function hasExactCategoryMatch(results: PlaceSearchResult[], parsed: ParsedLocationQuery): boolean {
+  const category = parsed.category;
+
+  if (!category) {
+    return false;
+  }
+
+  return results.some((candidate) => {
+    const tagMatch = category.tags.some(
+      (tag) => tag.key === candidate.osmKey && (!tag.value || tag.value === candidate.osmValue)
+    );
+    const nameMatch =
+      parsed.cleanedTerms.length === 0 ||
+      parsed.cleanedTerms.some((term) => candidate.name.toLowerCase().includes(term));
+    return tagMatch && nameMatch;
+  });
+}
+
+async function fetchCategoryEnrichmentCandidates(params: {
+  baseUrl: string;
+  rawQ: string;
+  parsed: ParsedLocationQuery;
+  lat?: number;
+  lng?: number;
+  bbox?: BoundingBox;
+  shouldBoundNominatim: boolean;
+  fetchLimit: number;
+  lang: string;
+}): Promise<PlaceSearchResult[]> {
+  const { parsed, baseUrl, rawQ, lat, lng, bbox, shouldBoundNominatim, fetchLimit, lang } = params;
+  const photonTagQuery = parsed.strippedQuery || parsed.cleaned;
+  const photonTagTask =
+    parsed.category && parsed.category.tags.length > 0 && photonTagQuery
+      ? fetchPhotonPlaces(baseUrl, photonTagQuery, {
+          lat,
+          lng,
+          limit: fetchLimit,
+          lang,
+          tags: parsed.category.tags,
+        })
+      : Promise.resolve([]);
+  const nomRawTask = fetchNominatimPlaces(rawQ, {
+    lat,
+    lng,
+    bbox,
+    bounded: shouldBoundNominatim,
+    limit: fetchLimit,
+    lang,
+  });
+  const nomStrippedTask =
+    parsed.strippedQuery && parsed.strippedQuery !== rawQ
+      ? fetchNominatimPlaces(parsed.strippedQuery, { lat, lng, bbox, limit: fetchLimit, lang })
+      : Promise.resolve<NominatimSearchResponse>({ ok: false, results: [] });
+
+  const [photonTagRes, nomRawRes, nomStrippedRes] = await Promise.allSettled([
+    photonTagTask,
+    nomRawTask,
+    nomStrippedTask,
+  ]);
+
+  const enriched: PlaceSearchResult[] = [];
+
+  if (photonTagRes.status === 'fulfilled') {
+    enriched.push(...photonTagRes.value);
+  }
+
+  if (nomRawRes.status === 'fulfilled' && nomRawRes.value.ok) {
+    enriched.push(...nomRawRes.value.results);
+  }
+
+  if (nomStrippedRes.status === 'fulfilled' && nomStrippedRes.value.ok) {
+    enriched.push(...nomStrippedRes.value.results);
+  }
+
+  return enriched;
+}
+
+function deduplicatePlaceCandidates(candidates: PlaceSearchResult[]): PlaceSearchResult[] {
+  const seenIds = new Set<string>();
+  const deduplicated: PlaceSearchResult[] = [];
+
+  for (const place of candidates) {
+    if (place.id && seenIds.has(place.id)) {
+      continue;
+    }
+
+    const isDuplicate = deduplicated.some((existing) => {
+      if (
+        Math.abs(existing.lat - place.lat) < DUPLICATE_COORD_EPSILON_DEG &&
+        Math.abs(existing.lng - place.lng) < DUPLICATE_COORD_EPSILON_DEG
+      ) {
+        const n1 = existing.name.toLowerCase().trim();
+        const n2 = place.name.toLowerCase().trim();
+        return n1 === n2 || n1.includes(n2) || n2.includes(n1);
+      }
+
+      return false;
+    });
+
+    if (isDuplicate) {
+      continue;
+    }
+
+    if (place.id) {
+      seenIds.add(place.id);
+    }
+
+    deduplicated.push(place);
+  }
+
+  return deduplicated;
+}
+
+function shouldUseUncategorizedNominatimFallback(
+  parsed: ParsedLocationQuery,
+  primaryResults: PlaceSearchResult[]
+): boolean {
+  return (
+    !parsed.category &&
+    primaryResults.length === 0 &&
+    !parsed.wantsStreet &&
+    parsed.cleaned.length > 2 &&
+    (parsed.cleaned.includes(' ') || parsed.cleanedTerms.length > 1)
+  );
+}
+
 async function searchStandardPlacesWithMeta(
   options: SearchPlacesOptions
 ): Promise<PlaceSearchOutcome> {
@@ -1708,21 +1855,12 @@ async function searchStandardPlacesWithMeta(
     return { results: [] };
   }
 
-  const limit =
-    options.limit != null && Number.isFinite(options.limit)
-      ? Math.min(Math.max(Math.floor(options.limit), 1), MAX_SEARCH_LIMIT)
-      : DEFAULT_SEARCH_LIMIT;
-  const lang = options.lang?.trim() || 'de';
+  const { limit, offset, lang } = normalizeSearchPagination(options);
   const { bbox, lat, lng } = normalizeSearchBounds({
     lat: options.lat,
     lng: options.lng,
     bbox: options.bbox,
   });
-
-  const offset =
-    options.offset != null && Number.isFinite(options.offset)
-      ? Math.max(Math.floor(options.offset), 0)
-      : 0;
 
   const cacheKey = buildCacheKey(`${rawQ}|off:${offset}`, { lat, lng, bbox, limit, lang });
   const cached = getCachedPlaces(cacheKey);
@@ -1738,25 +1876,16 @@ async function searchStandardPlacesWithMeta(
   const fetchLimit = Math.min(Math.max(limit + offset, 10), MAX_FETCH_LIMIT);
 
   // 1. Primäre Photon-Abfrage (mit bereinigter Suchanfrage, sofern nicht im Cooldown)
-  let primaryUrl: URL;
+  const primaryUrl = buildPrimaryPhotonUrl(baseUrl, {
+    query: parsed.cleaned,
+    limit: offset === 0 ? limit : fetchLimit,
+    lang,
+    lat,
+    lng,
+  });
 
-  try {
-    primaryUrl = new URL(baseUrl);
-  } catch {
+  if (!primaryUrl) {
     return { results: [], error: 'photon:invalid_url' };
-  }
-
-  primaryUrl.searchParams.set('q', parsed.cleaned);
-  primaryUrl.searchParams.set('limit', String(offset === 0 ? limit : fetchLimit));
-  primaryUrl.searchParams.set('lang', lang);
-
-  if (lat != null) {
-    primaryUrl.searchParams.set('lat', String(lat));
-  }
-
-  if (lng != null) {
-    // CRITICAL: Photon requires 'lon', NOT 'lng'. Photon returns 400 if 'lng' is sent.
-    primaryUrl.searchParams.set('lon', String(lng));
   }
 
   const photonSkipped = isPhotonInCooldown(baseUrl);
@@ -1772,23 +1901,7 @@ async function searchStandardPlacesWithMeta(
   let anyProviderSucceeded = !photonFailed;
   let nominatimReason = '';
 
-  // Prüfen, ob Primärabfrage bereits die gesuchte Kategorie + Name gefunden hat (z. B. "Hotel Sacher", "Café Central")
-  const hasExactCategoryInPrimary =
-    parsed.category &&
-    primaryResults.some((candidate) => {
-      if (!parsed.category) {
-        return false;
-      }
-
-      const tagMatch = parsed.category.tags.some(
-        (tag) => tag.key === candidate.osmKey && (!tag.value || tag.value === candidate.osmValue)
-      );
-      const nameMatch =
-        parsed.cleanedTerms.length === 0 ||
-        parsed.cleanedTerms.some((term) => candidate.name.toLowerCase().includes(term));
-      return tagMatch && nameMatch;
-    });
-
+  const hasExactCategoryInPrimary = hasExactCategoryMatch(primaryResults, parsed);
   const shouldBoundNominatim = Boolean(bbox && parsed.category && !parsed.strippedQuery);
 
   // 2. Fallback bei Photon-Ausfall oder sekundäre Strategien (Tag-Filterung & Nominatim-Bereicherung)
@@ -1818,54 +1931,19 @@ async function searchStandardPlacesWithMeta(
       nominatimReason = fallback.reason ?? 'unknown';
     }
   } else if (parsed.category && (!hasExactCategoryInPrimary || offset > 0)) {
-    const photonTagQuery = parsed.strippedQuery || parsed.cleaned;
-    const photonTagTask =
-      parsed.category.tags.length > 0 && photonTagQuery
-        ? fetchPhotonPlaces(baseUrl, photonTagQuery, {
-            lat,
-            lng,
-            limit: fetchLimit,
-            lang,
-            tags: parsed.category.tags,
-          })
-        : Promise.resolve([]);
-    const nomRawTask = fetchNominatimPlaces(rawQ, {
+    const enriched = await fetchCategoryEnrichmentCandidates({
+      baseUrl,
+      rawQ,
+      parsed,
       lat,
       lng,
       bbox,
-      bounded: shouldBoundNominatim,
-      limit: fetchLimit,
+      shouldBoundNominatim,
+      fetchLimit,
       lang,
     });
-    const nomStrippedTask =
-      parsed.strippedQuery && parsed.strippedQuery !== rawQ
-        ? fetchNominatimPlaces(parsed.strippedQuery, { lat, lng, bbox, limit: fetchLimit, lang })
-        : Promise.resolve<NominatimSearchResponse>({ ok: false, results: [] });
-
-    const [photonTagRes, nomRawRes, nomStrippedRes] = await Promise.allSettled([
-      photonTagTask,
-      nomRawTask,
-      nomStrippedTask,
-    ]);
-
-    if (photonTagRes.status === 'fulfilled') {
-      allCandidates.push(...photonTagRes.value);
-    }
-
-    if (nomRawRes.status === 'fulfilled' && nomRawRes.value.ok) {
-      allCandidates.push(...nomRawRes.value.results);
-    }
-
-    if (nomStrippedRes.status === 'fulfilled' && nomStrippedRes.value.ok) {
-      allCandidates.push(...nomStrippedRes.value.results);
-    }
-  } else if (
-    !parsed.category &&
-    primaryResults.length === 0 &&
-    !parsed.wantsStreet &&
-    parsed.cleaned.length > 2 &&
-    (parsed.cleaned.includes(' ') || parsed.cleanedTerms.length > 1)
-  ) {
+    allCandidates.push(...enriched);
+  } else if (shouldUseUncategorizedNominatimFallback(parsed, primaryResults)) {
     // Falls keine Kategorie erkannt wurde, Photon aber 0 Treffer lieferte: Nominatim als Fallback versuchen
     const nomFallback = await fetchNominatimPlaces(parsed.cleaned, {
       lat,
@@ -1880,40 +1958,8 @@ async function searchStandardPlacesWithMeta(
     }
   }
 
-  // 3. Deduplizierung (nach OSM-ID oder geographischer Nähe + Namen)
-  const seenIds = new Set<string>();
-  const deduplicated: PlaceSearchResult[] = [];
-
-  for (const place of allCandidates) {
-    if (place.id && seenIds.has(place.id)) {
-      continue;
-    }
-
-    const isDuplicate = deduplicated.some((existing) => {
-      if (
-        Math.abs(existing.lat - place.lat) < DUPLICATE_COORD_EPSILON_DEG &&
-        Math.abs(existing.lng - place.lng) < DUPLICATE_COORD_EPSILON_DEG
-      ) {
-        const n1 = existing.name.toLowerCase().trim();
-        const n2 = place.name.toLowerCase().trim();
-        return n1 === n2 || n1.includes(n2) || n2.includes(n1);
-      }
-
-      return false;
-    });
-
-    if (isDuplicate) {
-      continue;
-    }
-
-    if (place.id) {
-      seenIds.add(place.id);
-    }
-
-    deduplicated.push(place);
-  }
-
-  // 4. Scoring & Priorisierung
+  // 3. Deduplizierung & 4. Scoring
+  const deduplicated = deduplicatePlaceCandidates(allCandidates);
   const scored = deduplicated.map((place) => ({
     place,
     score: scorePlace(place, parsed, lat, lng),
@@ -2076,13 +2122,7 @@ async function fetchPhotonReverse(
   return { ok: true, result, tripCooldown: false };
 }
 
-async function fetchNominatimReverse(
-  options: ReverseGeocodeOptions
-): Promise<{ ok: boolean; result: ReverseGeocodeResult | null; reason?: string }> {
-  if (getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') === 'false') {
-    return { ok: false, result: null, reason: 'disabled' };
-  }
-
+function buildNominatimReverseUrl(options: ReverseGeocodeOptions): URL | null {
   const nominatimSearchUrl =
     getEffectiveSetting(
       'nominatim_api_url',
@@ -2101,7 +2141,7 @@ async function fetchNominatimReverse(
       url.pathname = `${url.pathname.replace(/\/+$/, '')}/reverse`;
     }
   } catch {
-    return { ok: false, result: null, reason: 'invalid_url' };
+    return null;
   }
 
   url.searchParams.set('lat', String(options.lat));
@@ -2111,6 +2151,72 @@ async function fetchNominatimReverse(
 
   if (options.lang) {
     url.searchParams.set('accept-language', options.lang);
+  }
+
+  return url;
+}
+
+function extractNominatimReverseName(data: NominatimPlace): string {
+  const addr = data.address;
+  const roadName = addr?.road ? [addr.road, addr.house_number].filter(Boolean).join(' ') : '';
+  return (
+    data.name?.trim() || roadName || data.display_name?.split(',')[0]?.trim() || 'Unbekannter Ort'
+  );
+}
+
+function extractNominatimReverseCity(addr?: NominatimPlace['address']): string | undefined {
+  return addr?.city || addr?.town || addr?.village || addr?.hamlet || addr?.municipality;
+}
+
+function mapNominatimReverseResult(
+  data: NominatimPlace,
+  fallbackLat: number,
+  fallbackLng: number
+): ReverseGeocodeResult | null {
+  if (!data || data.error) {
+    return null;
+  }
+
+  const addr = data.address;
+  const name = extractNominatimReverseName(data);
+  const formattedAddress = formatNominatimAddress(data);
+
+  if (!formattedAddress && (!name || name === 'Unbekannter Ort')) {
+    return null;
+  }
+
+  const latNum = Number(data.lat);
+  const lngNum = Number(data.lon);
+
+  return {
+    name,
+    formatted_address: formattedAddress || name,
+    address: formattedAddress || name,
+    lat: Number.isFinite(latNum) ? latNum : fallbackLat,
+    lng: Number.isFinite(lngNum) ? lngNum : fallbackLng,
+    category: mapOsmToCategory(data.category, data.type) || undefined,
+    osmKey: data.category,
+    osmValue: data.type,
+    city: extractNominatimReverseCity(addr),
+    district: addr?.suburb || addr?.quarter,
+    locality: addr?.neighbourhood,
+    state: addr?.state,
+    country: addr?.country,
+    postcode: addr?.postcode,
+  };
+}
+
+async function fetchNominatimReverse(
+  options: ReverseGeocodeOptions
+): Promise<{ ok: boolean; result: ReverseGeocodeResult | null; reason?: string }> {
+  if (getEffectiveSetting('nominatim_enabled', 'NOMINATIM_ENABLED', 'true') === 'false') {
+    return { ok: false, result: null, reason: 'disabled' };
+  }
+
+  const url = buildNominatimReverseUrl(options);
+
+  if (!url) {
+    return { ok: false, result: null, reason: 'invalid_url' };
   }
 
   try {
@@ -2127,44 +2233,7 @@ async function fetchNominatimReverse(
     }
 
     const data = (await res.json()) as NominatimPlace;
-
-    if (!data || data.error) {
-      return { ok: true, result: null };
-    }
-
-    const addr = data.address;
-    const roadName = addr?.road ? [addr.road, addr.house_number].filter(Boolean).join(' ') : '';
-    const name =
-      data.name?.trim() ||
-      roadName ||
-      data.display_name?.split(',')[0]?.trim() ||
-      'Unbekannter Ort';
-    const formattedAddress = formatNominatimAddress(data);
-
-    if (!formattedAddress && (!name || name === 'Unbekannter Ort')) {
-      return { ok: true, result: null };
-    }
-
-    const latNum = Number(data.lat);
-    const lngNum = Number(data.lon);
-    const result: ReverseGeocodeResult = {
-      name,
-      formatted_address: formattedAddress || name,
-      address: formattedAddress || name,
-      lat: Number.isFinite(latNum) ? latNum : options.lat,
-      lng: Number.isFinite(lngNum) ? lngNum : options.lng,
-      category: mapOsmToCategory(data.category, data.type) || undefined,
-      osmKey: data.category,
-      osmValue: data.type,
-      city: addr?.city || addr?.town || addr?.village || addr?.hamlet || addr?.municipality,
-      district: addr?.suburb || addr?.quarter,
-      locality: addr?.neighbourhood,
-      state: addr?.state,
-      country: addr?.country,
-      postcode: addr?.postcode,
-    };
-
-    return { ok: true, result };
+    return { ok: true, result: mapNominatimReverseResult(data, options.lat, options.lng) };
   } catch (err: unknown) {
     return { ok: false, result: null, reason: classifyFetchError(err) };
   }

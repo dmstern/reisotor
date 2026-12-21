@@ -101,7 +101,7 @@ async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnaps
     const pathParts: string[] = [];
     let cur: HTMLElement | null = el;
 
-    while (cur && cur !== document.body && pathParts.length < 6) {
+    while (cur && cur !== document.body) {
       const parent = cur.parentElement;
       const idx = parent ? Array.prototype.indexOf.call(parent.children, cur) : 0;
       pathParts.unshift(`${cur.tagName.toLowerCase()}:${idx}`);
@@ -184,8 +184,19 @@ async function findUnreachableInteractiveElements(
         continue;
       }
 
-      // Roving-Tabindex-Zellen im Kalender (-1) sind per Pfeiltasten erreichbar
-      if (el.classList.contains('day') && el.getAttribute('tabindex') === '-1') {
+      // Dekorative/inhaltliche Kinder innerhalb einer Card mit besuchtem Fokus-Element (z. B. SpotCard)
+      // erben oft cursor:pointer vom Card-Root, sind aber über dessen Titel-Button bedienbar.
+      const isSemanticInteractive = el.matches(
+        'button, a[href], [role="button"], input, select, textarea'
+      );
+      const cardAncestor = el.closest('.card');
+
+      if (!isSemanticInteractive && cardAncestor?.querySelector('[data-kb-audit-visited]')) {
+        continue;
+      }
+
+      // Roving-Tabindex-Zellen im Kalender (-1) und ihre Kinder sind per Pfeiltasten erreichbar
+      if (el.closest('.day[tabindex="-1"]')) {
         continue;
       }
 
@@ -271,26 +282,34 @@ export async function collectKeyboardAuditFindings(
 
   await clearAuditMarkers(page);
 
+  let pendingBodyLossAtTab: number | null = null;
+
   for (let i = 0; i < maxTabs; i++) {
     await page.keyboard.press('Tab');
     const snap = await readActiveElementSnapshot(page);
 
     if (snap.isBody) {
-      if (i > 0) {
-        findings.push({
-          kind: 'body-focus-loss',
-          severity: 'MEDIUM',
-          selector: 'body',
-          label: 'document.body',
-          detail: `Fokus fiel nach Tab #${i + 1} auf <body> zurück.`,
-        });
+      if (i > 0 && pendingBodyLossAtTab === null) {
+        pendingBodyLossAtTab = i + 1;
       }
 
       continue;
     }
 
     if (seenKeys.has(snap.key)) {
+      pendingBodyLossAtTab = null;
       break;
+    }
+
+    if (pendingBodyLossAtTab !== null) {
+      findings.push({
+        kind: 'body-focus-loss',
+        severity: 'MEDIUM',
+        selector: 'body',
+        label: 'document.body',
+        detail: `Fokus fiel nach Tab #${pendingBodyLossAtTab} auf <body> zurück.`,
+      });
+      pendingBodyLossAtTab = null;
     }
 
     seenKeys.add(snap.key);

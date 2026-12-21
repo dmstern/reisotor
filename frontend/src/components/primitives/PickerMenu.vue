@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  getFocusableElements,
+  registerOverlayEscape,
+  restoreFocusSafely,
+} from '../../utils/focusManagement';
 
 defineOptions({
   inheritAttrs: false,
 });
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** Ob ein bildschirmfüllender Backdrop hinter dem Menü gerendert werden soll */
     backdrop?: boolean;
@@ -21,6 +26,10 @@ withDefaults(
     backdropZIndex?: number | string;
     /** ARIA-Rolle für das Menü-Element */
     role?: string;
+    /** Ob beim Öffnen automatisch in das Menü fokussiert werden soll */
+    autoFocus?: boolean;
+    /** Ob beim Schließen der Fokus zum vorherigen Element zurückkehren soll */
+    restoreFocus?: boolean;
   }>(),
   {
     backdrop: true,
@@ -30,6 +39,8 @@ withDefaults(
     zIndex: undefined,
     backdropZIndex: undefined,
     role: 'menu',
+    autoFocus: true,
+    restoreFocus: true,
   }
 );
 
@@ -38,38 +49,146 @@ const emit = defineEmits<{
 }>();
 
 const menuRef = ref<HTMLElement | null>(null);
+let previouslyFocusedEl: HTMLElement | null = null;
+let unregisterEscape: (() => void) | null = null;
+let closedByEscape = false;
 
 defineExpose({
   el: menuRef,
 });
 
-function onWindowKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    emit('close');
+function isTextInputTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
   }
+
+  return Boolean(
+    target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+  );
+}
+
+function focusInitialItem() {
+  const menuEl = menuRef.value;
+
+  if (!menuEl) {
+    return;
+  }
+
+  const active = document.activeElement as HTMLElement | null;
+
+  if (active && menuEl.contains(active) && active !== menuEl) {
+    return;
+  }
+
+  const focusables = getFocusableElements(menuEl);
+  const preferred =
+    focusables.find(
+      (el) =>
+        el.getAttribute('aria-selected') === 'true' ||
+        el.classList.contains('is-active') ||
+        el.classList.contains('active')
+    ) ?? focusables[0];
+
+  if (preferred) {
+    preferred.focus({ preventScroll: true });
+    return;
+  }
+
+  menuEl.focus({ preventScroll: true });
+}
+
+function onMenuKeydown(event: KeyboardEvent) {
+  if (props.role !== 'menu' && props.role !== 'listbox') {
+    return;
+  }
+
+  if (isTextInputTarget(event.target)) {
+    return;
+  }
+
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    return;
+  }
+
+  const menuEl = menuRef.value;
+
+  if (!menuEl) {
+    return;
+  }
+
+  const items = getFocusableElements(menuEl).filter((el) => !isTextInputTarget(el));
+
+  if (items.length === 0) {
+    return;
+  }
+
+  event.preventDefault();
+  const currentIdx = items.indexOf(document.activeElement as HTMLElement);
+  let nextIdx = 0;
+
+  if (event.key === 'Home') {
+    nextIdx = 0;
+  } else if (event.key === 'End') {
+    nextIdx = items.length - 1;
+  } else if (event.key === 'ArrowDown') {
+    nextIdx = currentIdx >= 0 ? (currentIdx + 1) % items.length : 0;
+  } else {
+    nextIdx = currentIdx >= 0 ? (currentIdx - 1 + items.length) % items.length : items.length - 1;
+  }
+
+  items[nextIdx]?.focus({ preventScroll: true });
 }
 
 onMounted(() => {
-  window.addEventListener('keydown', onWindowKeydown);
+  previouslyFocusedEl =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  unregisterEscape = registerOverlayEscape(() => {
+    closedByEscape = true;
+    emit('close');
+  });
+
+  if (props.autoFocus) {
+    nextTick(() => {
+      focusInitialItem();
+    });
+  }
 });
 
-onUnmounted(() => {
-  window.removeEventListener('keydown', onWindowKeydown);
+onBeforeUnmount(() => {
+  unregisterEscape?.();
+  unregisterEscape = null;
+
+  const returnTarget = previouslyFocusedEl;
+  previouslyFocusedEl = null;
+
+  if (!props.restoreFocus || !returnTarget) {
+    return;
+  }
+
+  const active = document.activeElement as HTMLElement | null;
+  const shouldRestore =
+    closedByEscape ||
+    !active ||
+    active === document.body ||
+    active === document.documentElement ||
+    Boolean(menuRef.value?.contains(active));
+
+  if (shouldRestore) {
+    restoreFocusSafely(returnTarget);
+  }
 });
 </script>
 
 <template>
+  <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
   <div
     v-if="backdrop"
     class="picker-backdrop"
-    role="button"
-    tabindex="0"
-    aria-label="Menü schließen"
+    aria-hidden="true"
     :style="backdropZIndex !== undefined ? { zIndex: backdropZIndex } : undefined"
     @click="emit('close')"
-    @keydown.enter.prevent="emit('close')"
-    @keydown.space.prevent="emit('close')"
   />
+  <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
   <div
     ref="menuRef"
     v-bind="$attrs"
@@ -84,7 +203,9 @@ onUnmounted(() => {
     ]"
     :style="[$attrs.style as any, zIndex !== undefined ? { zIndex } : undefined]"
     :role="role"
+    tabindex="-1"
     @click.stop
+    @keydown="onMenuKeydown"
   >
     <slot />
   </div>
@@ -132,6 +253,10 @@ onUnmounted(() => {
   box-sizing: border-box;
   transform-origin: top center;
   animation: dropdown-unfold var(--duration-base) var(--ease-out-expo);
+
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
 .picker-menu--origin-top-left {

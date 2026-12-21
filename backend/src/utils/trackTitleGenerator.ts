@@ -174,6 +174,52 @@ export function inferMovementType(
   return 'drive';
 }
 
+const NATURE_OR_SIGHT_TOURISM_VALUES = new Set([
+  'attraction',
+  'viewpoint',
+  'theme_park',
+  'zoo',
+  'aquarium',
+  'museum',
+]);
+
+const NATURE_OR_SIGHT_HISTORIC_VALUES = new Set([
+  'castle',
+  'monument',
+  'memorial',
+  'ruins',
+  'archaeological_site',
+]);
+
+const NATURE_OR_SIGHT_CATEGORIES = new Set([
+  'Sehenswürdigkeit',
+  'Ausflugsziel',
+  'Park & Garten',
+  'Natur',
+]);
+
+const EXCLUDED_NAME_OSM_KEYS = new Set(['amenity', 'shop', 'highway', 'building']);
+
+function isNatureOrSightPlace(
+  geo: ReverseGeocodeResult,
+  osmKey: string,
+  osmValue: string
+): boolean {
+  if (osmKey === 'leisure' || osmKey === 'natural') {
+    return true;
+  }
+
+  if (osmKey === 'tourism' && NATURE_OR_SIGHT_TOURISM_VALUES.has(osmValue)) {
+    return true;
+  }
+
+  if (osmKey === 'historic' && NATURE_OR_SIGHT_HISTORIC_VALUES.has(osmValue)) {
+    return true;
+  }
+
+  return Boolean(geo.category && NATURE_OR_SIGHT_CATEGORIES.has(geo.category));
+}
+
 /**
  * Filtert irrelevante Details (wie spezifische Restaurant-Namen, Geschäfte oder Hausnummern) heraus
  * und extrahiert den passendsten geographischen Begriff (POI/Park/Natur, Stadtteil, Ort, Stadt).
@@ -188,49 +234,36 @@ export function extractPlaceLabel(geo: ReverseGeocodeResult | null): ExtractedPl
   const name = geo.name?.trim();
 
   // 1. Natur / Parks / Sehenswürdigkeiten / markante Ausflugsziele bevorzugen
-  const isNatureOrSight =
-    osmKey === 'leisure' ||
-    osmKey === 'natural' ||
-    (osmKey === 'tourism' &&
-      ['attraction', 'viewpoint', 'theme_park', 'zoo', 'aquarium', 'museum'].includes(osmValue)) ||
-    (osmKey === 'historic' &&
-      ['castle', 'monument', 'memorial', 'ruins', 'archaeological_site'].includes(osmValue)) ||
-    geo.category === 'Sehenswürdigkeit' ||
-    geo.category === 'Ausflugsziel' ||
-    geo.category === 'Park & Garten' ||
-    geo.category === 'Natur';
-
-  if (isNatureOrSight && name && name !== 'Unbekannter Ort') {
+  if (isNatureOrSightPlace(geo, osmKey, osmValue) && name && name !== 'Unbekannter Ort') {
     return { label: name, kind: osmKey === 'natural' || osmKey === 'leisure' ? 'nature' : 'poi' };
   }
 
-  // 2. Wenn es ein Gewerbe (Restaurant, Café, Shop, Tankstelle etc.) oder eine Wohnstraße ist:
-  // Niemals den Namen des Restaurants für den Titel einer Aufzeichnung verwenden!
-  // Stattdessen Stadtteil, Gemeinde oder Stadt nutzen.
-  const isAmenityOrShopOrStreet =
-    osmKey === 'amenity' || osmKey === 'shop' || osmKey === 'highway' || osmKey === 'building';
-
-  // 3. Stadtteil / Bezirk (z. B. "Kreuzberg", "Belém", "Altona")
+  // 2. Stadtteil / Bezirk (z. B. "Kreuzberg", "Belém", "Altona")
   if (geo.district?.trim()) {
     return { label: geo.district.trim(), kind: 'district' };
   }
 
-  // 4. Ortsteil / Gemeinde (z. B. "Trebbin")
+  // 3. Ortsteil / Gemeinde (z. B. "Trebbin")
   if (geo.locality?.trim()) {
     return { label: geo.locality.trim(), kind: 'city' };
   }
 
-  // 5. Stadt / Gemeinde (z. B. "Berlin", "Hamburg", "Potsdam", "Lisboa")
+  // 4. Stadt / Gemeinde (z. B. "Berlin", "Hamburg", "Potsdam", "Lisboa")
   if (geo.city?.trim()) {
     return { label: geo.city.trim(), kind: 'city' };
   }
 
-  // 6. Name nutzen, sofern es keine reine Wohnstraße mit Hausnummer oder Gewerbe ist
-  if (!isAmenityOrShopOrStreet && name && name !== 'Unbekannter Ort' && !/\d+/.test(name)) {
+  // 5. Name nutzen, sofern es keine reine Wohnstraße mit Hausnummer oder Gewerbe ist
+  if (
+    !EXCLUDED_NAME_OSM_KEYS.has(osmKey) &&
+    name &&
+    name !== 'Unbekannter Ort' &&
+    !/\d+/.test(name)
+  ) {
     return { label: name, kind: 'poi' };
   }
 
-  // 7. Bundesland / Region als letzter Fallback
+  // 6. Bundesland / Region als letzter Fallback
   if (geo.state?.trim()) {
     return { label: geo.state.trim(), kind: 'region' };
   }
@@ -300,6 +333,109 @@ export function formatPrepositionAndPlace(place: ExtractedPlace): string {
   return `in ${name}`;
 }
 
+type TimeOfDay = 'morning' | 'midday' | 'afternoon' | 'evening' | 'night';
+
+type TimeTitleSpec = string | (Partial<Record<TimeOfDay, string>> & { default: string });
+
+const SUNDAY_TITLES: Record<MovementType, TimeTitleSpec> = {
+  hike: 'Sonntagswanderung',
+  bike: { morning: 'Morgendliche Sonntags-Radtour', default: 'Sonntags-Radtour' },
+  drive: 'Sonntagsfahrt',
+  stationary: 'Sonntags-Stopp',
+  walk: {
+    morning: 'Sonntagsspaziergang',
+    midday: 'Sonntagsrunde',
+    evening: 'Abendlicher Sonntagsspaziergang',
+    night: 'Nächtlicher Sonntagsspaziergang',
+    default: 'Sonntagsspaziergang',
+  },
+  generic: {
+    morning: 'Morgendliche Sonntagsrunde',
+    midday: 'Sonntagsrunde',
+    afternoon: 'Sonntagstour',
+    evening: 'Sonntagabend-Runde',
+    default: 'Nächtliche Sonntagsrunde',
+  },
+};
+
+const SATURDAY_TITLES: Record<MovementType, TimeTitleSpec> = {
+  hike: 'Samstagswanderung',
+  bike: { morning: 'Morgendliche Samstags-Radtour', default: 'Samstags-Radtour' },
+  drive: 'Samstagsfahrt',
+  stationary: 'Samstags-Stopp',
+  walk: {
+    evening: 'Abendlicher Samstagsspaziergang',
+    default: 'Samstagsspaziergang',
+  },
+  generic: {
+    morning: 'Morgendliche Samstagsrunde',
+    afternoon: 'Wochenend-Ausflug',
+    evening: 'Samstagabend-Runde',
+    default: 'Samstagsrunde',
+  },
+};
+
+const WEEKDAY_TITLE_PREFIXES: Record<MovementType, TimeTitleSpec> = {
+  hike: 'Wanderung',
+  bike: {
+    morning: 'Morgendliche Radtour',
+    midday: 'Mittags-Radtour',
+    afternoon: 'Nachmittags-Radtour',
+    evening: 'Feierabend-Radtour',
+    night: 'Nächtliche Radtour',
+    default: 'Radtour',
+  },
+  drive: {
+    morning: 'Morgendliche Fahrt',
+    evening: 'Abendfahrt',
+    default: 'Fahrt',
+  },
+  stationary: 'Kurzer Stopp',
+  walk: {
+    morning: 'Morgenspaziergang',
+    midday: 'Mittagsspaziergang',
+    afternoon: 'Nachmittagsspaziergang',
+    evening: 'Abendspaziergang',
+    night: 'Nächtlicher Spaziergang',
+    default: 'Spaziergang',
+  },
+  generic: {
+    morning: 'Morgendliche Tour',
+    midday: 'Mittagsrunde',
+    afternoon: 'Nachmittagstour',
+    evening: 'Feierabendrunde',
+    default: 'Nachttour',
+  },
+};
+
+function getTimeOfDay(hour: number): TimeOfDay {
+  if (hour >= MORNING_START_HOUR && hour < MIDDAY_START_HOUR) {
+    return 'morning';
+  }
+
+  if (hour >= MIDDAY_START_HOUR && hour < AFTERNOON_START_HOUR) {
+    return 'midday';
+  }
+
+  if (hour >= AFTERNOON_START_HOUR && hour < EVENING_START_HOUR) {
+    return 'afternoon';
+  }
+
+  if (hour >= EVENING_START_HOUR && hour < NIGHT_START_HOUR) {
+    return 'evening';
+  }
+
+  return 'night';
+}
+
+function resolveTimeTitle(spec: TimeTitleSpec, timeOfDay: TimeOfDay): string {
+  if (typeof spec === 'string') {
+    return spec;
+  }
+
+  return spec[timeOfDay] ?? spec.default;
+}
+
 /**
  * Erzeugt einen charmanten, abwechslungsreichen Zeit- und Wochentagstitel, wenn kein Standort
  * auf der Karte ermittelt werden kann.
@@ -315,207 +451,18 @@ export function formatTimeBasedTrackTitle(
   }
 
   const dayIndex = date.getDay();
-  const dayName = GERMAN_WEEKDAYS[dayIndex];
-  const hour = date.getHours();
+  const timeOfDay = getTimeOfDay(date.getHours());
 
-  // Tageszeiten
-  const isMorning = hour >= MORNING_START_HOUR && hour < MIDDAY_START_HOUR;
-  const isMidday = hour >= MIDDAY_START_HOUR && hour < AFTERNOON_START_HOUR;
-  const isAfternoon = hour >= AFTERNOON_START_HOUR && hour < EVENING_START_HOUR;
-  const isEvening = hour >= EVENING_START_HOUR && hour < NIGHT_START_HOUR;
-  const isNight = hour >= NIGHT_START_HOUR || hour < MORNING_START_HOUR;
-
-  // Sonntag
   if (dayIndex === 0) {
-    if (movement === 'hike') {
-      return 'Sonntagswanderung';
-    }
-
-    if (movement === 'bike') {
-      return isMorning ? 'Morgendliche Sonntags-Radtour' : 'Sonntags-Radtour';
-    }
-
-    if (movement === 'drive') {
-      return 'Sonntagsfahrt';
-    }
-
-    if (movement === 'stationary') {
-      return 'Sonntags-Stopp';
-    }
-
-    if (movement === 'walk') {
-      if (isMorning) {
-        return 'Sonntagsspaziergang';
-      }
-
-      if (isMidday) {
-        return 'Sonntagsrunde';
-      }
-
-      if (isEvening) {
-        return 'Abendlicher Sonntagsspaziergang';
-      }
-
-      if (isNight) {
-        return 'Nächtlicher Sonntagsspaziergang';
-      }
-
-      return 'Sonntagsspaziergang';
-    }
-
-    // Generic
-    if (isMorning) {
-      return 'Morgendliche Sonntagsrunde';
-    }
-
-    if (isMidday) {
-      return 'Sonntagsrunde';
-    }
-
-    if (isAfternoon) {
-      return 'Sonntagstour';
-    }
-
-    if (isEvening) {
-      return 'Sonntagabend-Runde';
-    }
-
-    return 'Nächtliche Sonntagsrunde';
+    return resolveTimeTitle(SUNDAY_TITLES[movement], timeOfDay);
   }
 
-  // Samstag
   if (dayIndex === SATURDAY_WEEKDAY_INDEX) {
-    if (movement === 'hike') {
-      return 'Samstagswanderung';
-    }
-
-    if (movement === 'bike') {
-      return isMorning ? 'Morgendliche Samstags-Radtour' : 'Samstags-Radtour';
-    }
-
-    if (movement === 'drive') {
-      return 'Samstagsfahrt';
-    }
-
-    if (movement === 'stationary') {
-      return 'Samstags-Stopp';
-    }
-
-    if (movement === 'walk') {
-      if (isMorning) {
-        return 'Samstagsspaziergang';
-      }
-
-      if (isEvening) {
-        return 'Abendlicher Samstagsspaziergang';
-      }
-
-      return 'Samstagsspaziergang';
-    }
-
-    // Generic
-    if (isMorning) {
-      return 'Morgendliche Samstagsrunde';
-    }
-
-    if (isAfternoon) {
-      return 'Wochenend-Ausflug';
-    }
-
-    if (isEvening) {
-      return 'Samstagabend-Runde';
-    }
-
-    return 'Samstagsrunde';
+    return resolveTimeTitle(SATURDAY_TITLES[movement], timeOfDay);
   }
 
-  // Wochentage (Montag bis Freitag)
-  if (movement === 'hike') {
-    return `Wanderung am ${dayName}`;
-  }
-
-  if (movement === 'bike') {
-    if (isMorning) {
-      return `Morgendliche Radtour am ${dayName}`;
-    }
-
-    if (isMidday) {
-      return `Mittags-Radtour am ${dayName}`;
-    }
-
-    if (isAfternoon) {
-      return `Nachmittags-Radtour am ${dayName}`;
-    }
-
-    if (isEvening) {
-      return `Feierabend-Radtour am ${dayName}`;
-    }
-
-    if (isNight) {
-      return `Nächtliche Radtour am ${dayName}`;
-    }
-
-    return `Radtour am ${dayName}`;
-  }
-
-  if (movement === 'drive') {
-    if (isMorning) {
-      return `Morgendliche Fahrt am ${dayName}`;
-    }
-
-    if (isEvening) {
-      return `Abendfahrt am ${dayName}`;
-    }
-
-    return `Fahrt am ${dayName}`;
-  }
-
-  if (movement === 'stationary') {
-    return `Kurzer Stopp am ${dayName}`;
-  }
-
-  if (movement === 'walk') {
-    if (isMorning) {
-      return `Morgenspaziergang am ${dayName}`;
-    }
-
-    if (isMidday) {
-      return `Mittagsspaziergang am ${dayName}`;
-    }
-
-    if (isAfternoon) {
-      return `Nachmittagsspaziergang am ${dayName}`;
-    }
-
-    if (isEvening) {
-      return `Abendspaziergang am ${dayName}`;
-    }
-
-    if (isNight) {
-      return `Nächtlicher Spaziergang am ${dayName}`;
-    }
-
-    return `Spaziergang am ${dayName}`;
-  }
-
-  // Generic
-  if (isMorning) {
-    return `Morgendliche Tour am ${dayName}`;
-  }
-
-  if (isMidday) {
-    return `Mittagsrunde am ${dayName}`;
-  }
-
-  if (isAfternoon) {
-    return `Nachmittagstour am ${dayName}`;
-  }
-
-  if (isEvening) {
-    return `Feierabendrunde am ${dayName}`;
-  }
-
-  return `Nachttour am ${dayName}`;
+  const prefix = resolveTimeTitle(WEEKDAY_TITLE_PREFIXES[movement], timeOfDay);
+  return `${prefix} am ${GERMAN_WEEKDAYS[dayIndex]}`;
 }
 
 /**

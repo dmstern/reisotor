@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, nextTick } from 'vue';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { computePopoverPosition } from '../../utils/popoverPosition';
 import AppIcon from '../AppIcon.vue';
@@ -83,20 +83,6 @@ function close() {
   }
 }
 
-function onEscape(e: KeyboardEvent) {
-  if (e.key === 'Escape' && open.value) {
-    close();
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('keydown', onEscape);
-});
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', onEscape);
-});
-
 defineExpose({
   open,
   close,
@@ -128,6 +114,8 @@ defineExpose({
       <template v-if="open">
         <PickerMenu
           class="info-popover-menu"
+          role="dialog"
+          :aria-label="ariaLabel || title"
           :style="menuStyle"
           :z-index="zIndex"
           :backdrop-z-index="backdropZIndex"
