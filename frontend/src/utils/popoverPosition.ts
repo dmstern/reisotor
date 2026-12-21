@@ -174,6 +174,20 @@ export function measurePopoverDimensions(
   return { width, height };
 }
 
+const ELEMENT_NODE_TYPE = 1;
+
+function isValidPopoverElement(el: HTMLElement | null | undefined): el is HTMLElement {
+  if (!el) {
+    return false;
+  }
+
+  if ('nodeType' in el) {
+    return el.nodeType === ELEMENT_NODE_TYPE;
+  }
+
+  return true;
+}
+
 /**
  * Beobachtet Trigger und geöffnetes Popover-Menü (via ResizeObserver sowie Scroll-/Resize-Events)
  * und führt die Position bei Größenänderungen (z. B. Auf-/Zuklappen von Sektionen) automatisch nach.
@@ -189,7 +203,8 @@ export function observePopoverPosition(config: ObservePopoverPositionConfig): ()
       return;
     }
 
-    const menuEl = config.getMenu();
+    const rawMenuEl = config.getMenu();
+    const menuEl = isValidPopoverElement(rawMenuEl) ? rawMenuEl : null;
 
     if (menuEl && menuEl !== observedMenuEl && typeof ResizeObserver !== 'undefined') {
       resizeObserver?.disconnect();

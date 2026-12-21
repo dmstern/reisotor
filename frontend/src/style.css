@@ -1704,6 +1704,15 @@ button {
     animation: none;
     transition: opacity var(--duration-instant) var(--ease-standard);
   }
+
+  .dropdown-unfold-enter-from,
+  .dropdown-unfold-leave-to,
+  .dropdown-unfold-up-enter-from,
+  .dropdown-unfold-up-leave-to,
+  .dropdown-unfold-center-enter-from,
+  .dropdown-unfold-center-leave-to {
+    opacity: 0;
+  }
 }
 
 /* Globale Transition für Dialoge/Modals (Overlay + leichtes Scale/Translate der Dialog-Fläche, symmetrisch rückwärts) */

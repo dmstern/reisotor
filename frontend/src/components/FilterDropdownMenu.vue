@@ -122,7 +122,9 @@ function resolveTriggerEl(fallbackTarget?: HTMLElement | null): HTMLElement | nu
 function resolveMenuEl(): HTMLElement | null {
   const menuInstance = filterMenuRef.value as
     (ComponentPublicInstance & { el?: HTMLElement | null }) | null;
-  return menuInstance?.el ?? (menuInstance?.$el as HTMLElement | null) ?? null;
+  const rawEl = menuInstance?.el ?? menuInstance?.$el;
+
+  return rawEl instanceof HTMLElement ? rawEl : null;
 }
 
 function startFilterMenuObserver(fallbackTarget?: HTMLElement | null) {

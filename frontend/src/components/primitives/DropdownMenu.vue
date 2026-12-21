@@ -142,10 +142,20 @@ async function unmountPortalAfterExit() {
   }
 
   if (animations.length > 0) {
-    await Promise.race([
-      Promise.allSettled(animations.map((animation) => animation.finished)),
-      new Promise((resolve) => setTimeout(resolve, PORTAL_EXIT_FALLBACK_MS)),
-    ]);
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+    try {
+      await Promise.race([
+        Promise.allSettled(animations.map((animation) => animation.finished)),
+        new Promise<void>((resolve) => {
+          fallbackTimer = setTimeout(resolve, PORTAL_EXIT_FALLBACK_MS);
+        }),
+      ]);
+    } finally {
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+      }
+    }
   }
 
   if (token === portalCloseToken && !props.open) {
