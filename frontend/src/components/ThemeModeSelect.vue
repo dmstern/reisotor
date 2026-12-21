@@ -105,6 +105,7 @@ function selectMode(val: ThemeMode) {
           v-model="theme.mode"
           class="theme-hidden-select"
           aria-label="Erscheinungsbild"
+          aria-hidden="true"
           tabindex="-1"
         >
           <option v-for="option in THEME_MODE_OPTIONS" :key="option.value" :value="option.value">
@@ -130,6 +131,12 @@ function selectMode(val: ThemeMode) {
   border-radius: var(--radius-full);
   corner-shape: round;
   justify-content: center;
+}
+
+.theme-mode-select.icon:focus-within {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo);
 }
 
 .theme-mode-select.icon .icon-face {

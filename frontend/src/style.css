@@ -1395,6 +1395,14 @@ a {
   color: var(--color-primary);
 }
 
+/* 0-Spezifität: einheitliche Fokus-Farbe statt weißem Browser-Standardring für alle übrigen
+   fokussierbaren Elemente (z. B. Popover, Scroll-Container, Dialoge), ohne spezifischere
+   Komponenten-Regeln zu überschreiben. */
+:where(:focus-visible) {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
 a:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);

@@ -63,10 +63,33 @@ async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnaps
 
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
+    const hasOpacity = Number.parseFloat(style.opacity || '1') > 0;
+    const isNativeSelectOverlay =
+      el.tagName === 'SELECT' &&
+      style.position === 'absolute' &&
+      !hasOpacity &&
+      (() => {
+        const parent = el.parentElement;
+
+        if (!parent) {
+          return false;
+        }
+
+        const parentRect = parent.getBoundingClientRect();
+        const parentStyle = window.getComputedStyle(parent);
+
+        return (
+          parentStyle.display !== 'none' &&
+          parentStyle.visibility !== 'hidden' &&
+          Number.parseFloat(parentStyle.opacity || '1') > 0 &&
+          parentRect.width > 0 &&
+          parentRect.height > 0
+        );
+      })();
     const visible =
       style.display !== 'none' &&
       style.visibility !== 'hidden' &&
-      Number.parseFloat(style.opacity || '1') > 0 &&
+      (hasOpacity || isNativeSelectOverlay) &&
       rect.width > 0 &&
       rect.height > 0;
 
@@ -200,6 +223,11 @@ async function findUnreachableInteractiveElements(
         continue;
       }
 
+      // WAI-ARIA Listbox-Optionen (z. B. Combobox) sind per Pfeiltasten + aria-activedescendant bedienbar
+      if (el.closest('[role="listbox"]')) {
+        continue;
+      }
+
       if (el.closest('[inert], [aria-hidden="true"]')) {
         continue;
       }
@@ -281,6 +309,20 @@ export async function collectKeyboardAuditFindings(
   let tabCount = 0;
 
   await clearAuditMarkers(page);
+  // Sequential Focus Navigation Starting Point auf Dokument-Anfang zurücksetzen
+  // (ein bloßes active.blur() behält den Startpunkt im Browser bei, z. B. nach Drawer-Schließen).
+  await page.evaluate(() => {
+    const hadTabIndex = document.body.hasAttribute('tabindex');
+    const prevTabIndex = document.body.getAttribute('tabindex');
+    document.body.setAttribute('tabindex', '-1');
+    document.body.focus({ preventScroll: true });
+
+    if (hadTabIndex && prevTabIndex !== null) {
+      document.body.setAttribute('tabindex', prevTabIndex);
+    } else {
+      document.body.removeAttribute('tabindex');
+    }
+  });
 
   let pendingBodyLossAtTab: number | null = null;
 
