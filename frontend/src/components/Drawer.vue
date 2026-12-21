@@ -499,6 +499,15 @@ onBeforeUnmount(() => {
     visibility 0.25s;
 }
 
+.drawer-panel:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: -3px;
+  box-shadow:
+    var(--focus-ring-halo),
+    inset 0 1px 0 var(--shadow-control-highlight),
+    var(--shadow-md);
+}
+
 .drawer:not(.open) .drawer-panel {
   visibility: hidden;
 }
@@ -692,6 +701,9 @@ onBeforeUnmount(() => {
       opacity 0.2s ease,
       visibility 0.25s,
       box-shadow 0.25s ease;
+  }
+  .drawer-panel:focus-visible {
+    outline-offset: var(--focus-ring-offset, 2px);
   }
   /* Während des Ziehens am Breiten-Anfasser (onResizeMove) darf width nicht animiert sein, sonst
      hinkt das Panel dem Mauszeiger mit 0.25s Verzögerung hinterher statt 1:1 zu folgen - gleiches
