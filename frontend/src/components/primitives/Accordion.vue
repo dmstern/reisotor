@@ -42,8 +42,8 @@ withDefaults(defineProps<Props>(), {
   opacity: 0;
   transition: var(
     --transition-accordion-close,
-    grid-template-rows 0.26s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.24s cubic-bezier(0.32, 0.72, 0, 1)
+    grid-template-rows 0.28s cubic-bezier(0.32, 0.16, 0.22, 1),
+    opacity 0.28s cubic-bezier(0.32, 0.16, 0.22, 1)
   );
 }
 
@@ -77,9 +77,9 @@ withDefaults(defineProps<Props>(), {
   visibility: hidden;
   transform: translateY(-6px);
   transition:
-    visibility 0s var(--duration-accordion-close, 0.26s),
-    transform var(--duration-accordion-close, 0.26s)
-      var(--ease-exit, cubic-bezier(0.32, 0.72, 0, 1));
+    visibility 0s var(--duration-accordion-close, 0.28s),
+    transform var(--duration-accordion-close, 0.28s)
+      var(--ease-exit, cubic-bezier(0.32, 0.16, 0.22, 1));
 }
 
 .accordion.is-expanded > .accordion-inner {
@@ -96,8 +96,8 @@ withDefaults(defineProps<Props>(), {
 .accordion > .accordion-inner.accordion-stagger > :deep(*),
 .accordion :deep(.staggered-item) {
   transition:
-    opacity var(--duration-exit, 0.24s) var(--ease-exit, cubic-bezier(0.32, 0.72, 0, 1)) 0s,
-    transform var(--duration-exit, 0.24s) var(--ease-exit, cubic-bezier(0.32, 0.72, 0, 1)) 0s,
+    opacity var(--duration-exit, 0.28s) var(--ease-exit, cubic-bezier(0.32, 0.16, 0.22, 1)) 0s,
+    transform var(--duration-exit, 0.28s) var(--ease-exit, cubic-bezier(0.32, 0.16, 0.22, 1)) 0s,
     background-color var(--transition-fast, 0.16s ease),
     color var(--transition-fast, 0.16s ease);
   opacity: 0;

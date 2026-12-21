@@ -190,8 +190,8 @@ function toggle() {
   max-width: 100%;
   transition: var(
     --transition-accordion-close,
-    grid-template-rows 0.26s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.24s cubic-bezier(0.32, 0.72, 0, 1)
+    grid-template-rows 0.28s cubic-bezier(0.32, 0.16, 0.22, 1),
+    opacity 0.28s cubic-bezier(0.32, 0.16, 0.22, 1)
   );
   opacity: 0;
 }
@@ -224,9 +224,9 @@ function toggle() {
   margin: calc(-1 * var(--space-xs)) 0;
   transition:
     overflow 0s 0s,
-    visibility 0s var(--duration-accordion-close, 0.26s),
-    transform var(--duration-accordion-close, 0.26s)
-      var(--ease-exit, cubic-bezier(0.32, 0.72, 0, 1));
+    visibility 0s var(--duration-accordion-close, 0.28s),
+    transform var(--duration-accordion-close, 0.28s)
+      var(--ease-exit, cubic-bezier(0.32, 0.16, 0.22, 1));
 }
 
 .collapsible-anim-wrapper.is-open .collapsible-anim-inner {

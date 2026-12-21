@@ -494,25 +494,25 @@ Um CSS-Duplikate, Drift und doppelte Fokusrahmen im Error-/Modified-Zustand zu v
 Zentrale Motion-Tokens in `frontend/src/style.css` (`:root`) – neue Übergänge immer über diese Tokens
 und Primitives aufbauen, keine neuen Magic-Number-Timings oder `max-height`-Transitions erfinden:
 
-| Token                                             | Wert                               | Einsatz                                                                    |
-| ------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------- |
-| `--duration-instant`                              | `0.1s`                             | Reduced-Motion-Fade-Fallback                                               |
-| `--duration-fast`                                 | `0.16s`                            | Mikro-Interaktionen (Hover, Focus, Press)                                  |
-| `--duration-base`                                 | `0.34s`                            | Standard-Einblenden (`fade`, `dropdown-unfold`, `modal-fade`, Listen-Fade) |
-| `--duration-exit`                                 | `0.24s`                            | Reaktionsschnelles Ausblenden (`dropdown-fold*`, `modal-fade`-Leave)       |
-| `--duration-list`                                 | `0.38s`                            | Listen-Transform & Container-Höhen-Transition (`AnimatedList`)             |
-| `--duration-slow`                                 | `0.42s`                            | Größere Bewegungen (Drawers, Sheets)                                       |
-| `--duration-accordion-open` / `-close`            | `0.36s` / `0.26s`                  | Akkordeons & Collapsibles (`Accordion`, `CollapseTransition`)              |
-| `--ease-standard` / `--ease-in` / `--ease-in-out` | `ease` / `ease-in` / `ease-in-out` | Standard-CSS-Transitions                                                   |
-| `--ease-out`                                      | `cubic-bezier(0.22, 1, 0.36, 1)`   | Listen-Bewegung, Container-Höhe                                            |
-| `--ease-out-expo`                                 | `cubic-bezier(0.16, 1, 0.3, 1)`    | Dropdown-/Popover-/Dialog-Einblenden, Drawer, Akkordeons, Glass, Stagger   |
-| `--ease-exit`                                     | `cubic-bezier(0.32, 0.72, 0, 1)`   | Reaktionsschnelles Aus- & Einklappen (sofortiger Start, weicher Auslauf)   |
-| `--ease-sheet`                                    | `cubic-bezier(0.32, 0.72, 0, 1)`   | Drag-Snap (`Drawer`, Bottom-Sheet)                                         |
-| `--ease-caret`                                    | `cubic-bezier(0.34, 1.4, 0.64, 1)` | Caret-/Chevron-Drehung                                                     |
-| `--transition-fast` / `--transition-base`         | `0.16s ease` / `0.34s ease`        | Schnelle & mittlere Standard-Transitions                                   |
-| `--transition-list` / `--transition-list-height`  | Listen-Item & Container-Höhe       | `AnimatedList` & globale `.list-*`-Klassen                                 |
-| `--transition-fade`                               | Opazität + leichtes Scale          | Globale `.fade-*`-Transition                                               |
-| `--transition-accordion-open` / `-close`          | `grid-template-rows` + Opazität    | `Accordion` & `CollapsibleFieldset`                                        |
+| Token                                             | Wert                                | Einsatz                                                                    |
+| ------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------- |
+| `--duration-instant`                              | `0.1s`                              | Reduced-Motion-Fade-Fallback                                               |
+| `--duration-fast`                                 | `0.16s`                             | Mikro-Interaktionen (Hover, Focus, Press)                                  |
+| `--duration-base`                                 | `0.34s`                             | Standard-Einblenden (`fade`, `dropdown-unfold`, `modal-fade`, Listen-Fade) |
+| `--duration-exit`                                 | `0.28s`                             | Reaktionsschnelles Ausblenden (`dropdown-fold*`, `modal-fade`-Leave)       |
+| `--duration-list`                                 | `0.38s`                             | Listen-Transform & Container-Höhen-Transition (`AnimatedList`)             |
+| `--duration-slow`                                 | `0.42s`                             | Größere Bewegungen (Drawers, Sheets)                                       |
+| `--duration-accordion-open` / `-close`            | `0.36s` / `0.28s`                   | Akkordeons & Collapsibles (`Accordion`, `CollapseTransition`)              |
+| `--ease-standard` / `--ease-in` / `--ease-in-out` | `ease` / `ease-in` / `ease-in-out`  | Standard-CSS-Transitions                                                   |
+| `--ease-out`                                      | `cubic-bezier(0.22, 1, 0.36, 1)`    | Listen-Bewegung, Container-Höhe                                            |
+| `--ease-out-expo`                                 | `cubic-bezier(0.16, 1, 0.3, 1)`     | Dropdown-/Popover-/Dialog-Einblenden, Drawer, Akkordeons, Glass, Stagger   |
+| `--ease-exit`                                     | `cubic-bezier(0.32, 0.16, 0.22, 1)` | Reaktionsschnelles Aus- & Einklappen (sofortiger Start, weicher Auslauf)   |
+| `--ease-sheet`                                    | `cubic-bezier(0.32, 0.72, 0, 1)`    | Drag-Snap (`Drawer`, Bottom-Sheet)                                         |
+| `--ease-caret`                                    | `cubic-bezier(0.34, 1.4, 0.64, 1)`  | Caret-/Chevron-Drehung                                                     |
+| `--transition-fast` / `--transition-base`         | `0.16s ease` / `0.34s ease`         | Schnelle & mittlere Standard-Transitions                                   |
+| `--transition-list` / `--transition-list-height`  | Listen-Item & Container-Höhe        | `AnimatedList` & globale `.list-*`-Klassen                                 |
+| `--transition-fade`                               | Opazität + leichtes Scale           | Globale `.fade-*`-Transition                                               |
+| `--transition-accordion-open` / `-close`          | `grid-template-rows` + Opazität     | `Accordion` & `CollapsibleFieldset`                                        |
 
 ### Welche Primitive für welche Animation?
 

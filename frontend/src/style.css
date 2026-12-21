@@ -376,11 +376,11 @@
   --duration-instant: 0.1s;
   --duration-fast: 0.16s;
   --duration-base: 0.34s;
-  --duration-exit: 0.24s;
+  --duration-exit: 0.28s;
   --duration-list: 0.38s;
   --duration-slow: 0.42s;
   --duration-accordion-open: 0.36s;
-  --duration-accordion-close: 0.26s;
+  --duration-accordion-close: 0.28s;
 
   --ease-standard: ease;
   --ease-in: ease-in;
@@ -388,7 +388,7 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   /* Reaktionsschnelles, organisches Ausblenden (sofortiger Start ohne Anlauf-Verzögerung) */
-  --ease-exit: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.32, 0.16, 0.22, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-caret: cubic-bezier(0.34, 1.4, 0.64, 1);
 
@@ -1760,16 +1760,12 @@ button {
 
 .modal-fade-enter-active > .modal[role],
 .modal-fade-enter-active > .landing-legal-dialog[role] {
-  transition:
-    transform var(--duration-base) var(--ease-out-expo),
-    opacity var(--duration-base) var(--ease-out-expo);
+  transition: transform var(--duration-base) var(--ease-out-expo);
 }
 
 .modal-fade-leave-active > .modal[role],
 .modal-fade-leave-active > .landing-legal-dialog[role] {
-  transition:
-    transform var(--duration-exit) var(--ease-exit),
-    opacity var(--duration-exit) var(--ease-exit);
+  transition: transform var(--duration-exit) var(--ease-exit);
 }
 
 .modal-fade-enter-from,
@@ -1782,7 +1778,6 @@ button {
 .modal-fade-enter-from > .landing-legal-dialog[role],
 .modal-fade-leave-to > .landing-legal-dialog[role] {
   transform: scale(0.93) translateY(12px);
-  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1795,7 +1790,7 @@ button {
   .modal-fade-leave-active > .modal[role],
   .modal-fade-enter-active > .landing-legal-dialog[role],
   .modal-fade-leave-active > .landing-legal-dialog[role] {
-    transition: opacity var(--duration-instant) var(--ease-standard);
+    transition: none;
   }
 
   .modal-fade-enter-from > .modal[role],
