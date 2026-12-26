@@ -425,7 +425,9 @@ defineExpose({
         <ToggleSwitchCard
           id="tour-guest-visible"
           v-model="activeExcursionForm.guest_visible"
-          :icon="activeExcursionForm.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+          :icon="
+            activeExcursionForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
+          "
           :modified="isEditTourGuestVisibleModified"
           label="Auch für Gäste sichtbar"
           :description="

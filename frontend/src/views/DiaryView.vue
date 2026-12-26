@@ -119,7 +119,7 @@ const diaryFilterSections = computed<FilterDropdownSection[]>(() => [
   {
     key: 'guestVisibility',
     title: 'Gast-Sichtbarkeit',
-    icon: ACTION_ICONS.show,
+    icon: ACTION_ICONS.guestVisible,
     mode: 'single',
     defaultExpanded: true,
     hint: GUEST_VISIBILITY_FILTER_LABELS[guestVisibilityFilter.value],
@@ -134,14 +134,14 @@ const diaryFilterSections = computed<FilterDropdownSection[]>(() => [
       {
         value: 'guests',
         label: GUEST_VISIBILITY_FILTER_LABELS.guests,
-        icon: ACTION_ICONS.show,
+        icon: ACTION_ICONS.guestVisible,
         iconGroup: 'actions',
         selected: guestVisibilityFilter.value === 'guests',
       },
       {
         value: 'group',
         label: GUEST_VISIBILITY_FILTER_LABELS.group,
-        icon: ACTION_ICONS.hide,
+        icon: ACTION_ICONS.guestHidden,
         iconGroup: 'actions',
         selected: guestVisibilityFilter.value === 'group',
       },
@@ -404,7 +404,11 @@ onMounted(() => {
         @close="guestVisibilityFilter = 'all'"
       >
         <AppIcon
-          :icon="guestVisibilityFilter === 'guests' ? ACTION_ICONS.show : ACTION_ICONS.hide"
+          :icon="
+            guestVisibilityFilter === 'guests'
+              ? ACTION_ICONS.guestVisible
+              : ACTION_ICONS.guestHidden
+          "
           :size="13"
           group="actions"
         />

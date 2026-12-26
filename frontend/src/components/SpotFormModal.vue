@@ -931,7 +931,9 @@ function handleOpenScheduledDate(date: string) {
         <ToggleSwitchCard
           id="spot-guest-visible"
           v-model="activeSpotForm.guest_visible"
-          :icon="activeSpotForm.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+          :icon="
+            activeSpotForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
+          "
           :modified="isEditSpotGuestVisibleModified"
           label="Auch für Gäste sichtbar"
           :description="

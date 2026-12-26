@@ -199,7 +199,7 @@ const stackTooltip = computed(() => {
                 size="sm"
                 class="polaroid-group-only-badge"
               >
-                <AppIcon :icon="ACTION_ICONS.hide" :size="10" group="actions" />
+                <AppIcon :icon="ACTION_ICONS.guestHidden" :size="10" group="actions" />
                 <span>{{ GUEST_VISIBILITY_GROUP_ONLY_LABEL }}</span>
               </Badge>
             </div>
@@ -256,7 +256,9 @@ const stackTooltip = computed(() => {
             size="sm"
             shape="circle"
             :active="!isDiaryImageGuestVisible(item)"
-            :icon="isDiaryImageGuestVisible(item) ? ACTION_ICONS.show : ACTION_ICONS.hide"
+            :icon="
+              isDiaryImageGuestVisible(item) ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
+            "
             :title="
               isDiaryImageGuestVisible(item)
                 ? 'Für Gäste sichtbar – klicken zum Ausblenden'

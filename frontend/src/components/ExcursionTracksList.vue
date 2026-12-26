@@ -173,7 +173,7 @@ onMounted(() => {
               />
               <AppIcon
                 v-else-if="!readOnly && track.visibility === 'guests'"
-                :icon="ACTION_ICONS.show"
+                :icon="ACTION_ICONS.guestVisible"
                 :size="13"
                 group="actions"
                 class="track-visibility-lock"

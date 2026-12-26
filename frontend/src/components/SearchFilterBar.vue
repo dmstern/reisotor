@@ -390,7 +390,7 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
     sections.push({
       key: 'guestVisibility',
       title: 'Gast-Sichtbarkeit',
-      icon: ACTION_ICONS.show,
+      icon: ACTION_ICONS.guestVisible,
       mode: 'single',
       hint: GUEST_VISIBILITY_FILTER_LABELS[props.guestVisibilityFilter ?? 'all'],
       hintActive: isGuestVisibilityActive.value,
@@ -404,14 +404,14 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
         {
           value: 'guests',
           label: GUEST_VISIBILITY_FILTER_LABELS.guests,
-          icon: ACTION_ICONS.show,
+          icon: ACTION_ICONS.guestVisible,
           iconGroup: 'actions',
           selected: props.guestVisibilityFilter === 'guests',
         },
         {
           value: 'group',
           label: GUEST_VISIBILITY_FILTER_LABELS.group,
-          icon: ACTION_ICONS.hide,
+          icon: ACTION_ICONS.guestHidden,
           iconGroup: 'actions',
           selected: props.guestVisibilityFilter === 'group',
         },

@@ -2569,7 +2569,9 @@ onUnmounted(() => {
                   >
                     <AppIcon
                       :icon="
-                        guestVisibilityFilter === 'guests' ? ACTION_ICONS.show : ACTION_ICONS.hide
+                        guestVisibilityFilter === 'guests'
+                          ? ACTION_ICONS.guestVisible
+                          : ACTION_ICONS.guestHidden
                       "
                       :size="13"
                       group="actions"

@@ -154,7 +154,9 @@ function onRemoveCurrent() {
         >
           <AppIcon
             :icon="
-              isDiaryImageGuestVisible(currentAttachment) ? ACTION_ICONS.show : ACTION_ICONS.hide
+              isDiaryImageGuestVisible(currentAttachment)
+                ? ACTION_ICONS.guestVisible
+                : ACTION_ICONS.guestHidden
             "
             :size="12"
             group="actions"
@@ -270,7 +272,9 @@ function onRemoveCurrent() {
           v-if="showGuestVisibilityToggle && isImage(currentAttachment)"
           variant="secondary"
           :icon="
-            isDiaryImageGuestVisible(currentAttachment) ? ACTION_ICONS.hide : ACTION_ICONS.show
+            isDiaryImageGuestVisible(currentAttachment)
+              ? ACTION_ICONS.guestHidden
+              : ACTION_ICONS.guestVisible
           "
           :aria-pressed="!isDiaryImageGuestVisible(currentAttachment)"
           :title="

@@ -86,7 +86,9 @@ import {
   IconArmchair,
   IconEye,
   IconEyeFilled,
+  IconEyeKey,
   IconEyeOff,
+  IconEyeShare,
   IconListCheck,
   IconListNumbers,
   IconBrandApple,
@@ -224,6 +226,8 @@ export type ActionIconKey =
   | 'seat'
   | 'show'
   | 'hide'
+  | 'guestVisible'
+  | 'guestHidden'
   | 'showPassword'
   | 'hidePassword'
   | 'order'
@@ -414,6 +418,8 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
   seat: { id: 'armchair', emoji: '💺', outline: IconArmchair },
   show: { id: 'eye', emoji: '👁️', outline: IconEye, filled: IconEyeFilled },
   hide: { id: 'eye-off', emoji: '🙈', outline: IconEyeOff },
+  guestVisible: { id: 'eye-share', emoji: '👁️', outline: IconEyeShare },
+  guestHidden: { id: 'eye-key', emoji: '🔐', outline: IconEyeKey },
   showPassword: { id: 'eye', emoji: '👁️', outline: IconEye, filled: IconEyeFilled },
   hidePassword: { id: 'eye-off', emoji: '🙈', outline: IconEyeOff },
   order: { id: 'list-numbers', emoji: '📋', outline: IconListNumbers },

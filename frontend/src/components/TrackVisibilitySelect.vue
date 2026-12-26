@@ -23,7 +23,7 @@ export const TRACK_VISIBILITY_OPTIONS: VisibilityOption[] = [
   {
     value: 'guests',
     label: 'Auch für Gäste sichtbar',
-    icon: ACTION_ICONS.show,
+    icon: ACTION_ICONS.guestVisible,
   },
 ];
 </script>

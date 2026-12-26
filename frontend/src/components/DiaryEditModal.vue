@@ -303,7 +303,7 @@ const isGuestVisibleModified = computed(() => {
       <ToggleSwitchCard
         id="diary-edit-guest-visible"
         v-model="editForm.guest_visible"
-        :icon="editForm.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+        :icon="editForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
         :modified="isGuestVisibleModified"
         label="Auch für Gäste sichtbar"
         :description="

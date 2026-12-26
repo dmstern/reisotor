@@ -2243,3 +2243,18 @@ p + .btn {
     animation: none !important;
   }
 }
+
+/* Ruhiger Gast-Sichtbarkeits-Toggle (analog LikeButton: kein aktiver Kreis-Hintergrund) */
+.guest-visibility-toggle-btn.btn {
+  color: var(--color-text-muted);
+}
+
+.guest-visibility-toggle-btn.btn.is-guest-visible {
+  color: var(--color-primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .guest-visibility-toggle-btn.btn.is-guest-visible:hover:not(:disabled) {
+    background-color: var(--color-primary-tint);
+  }
+}

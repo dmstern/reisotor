@@ -260,7 +260,7 @@ function handleUploadClick() {
       <ToggleSwitchCard
         id="diary-new-guest-visible"
         v-model="form.guest_visible"
-        :icon="form.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+        :icon="form.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
         label="Auch für Gäste sichtbar"
         :description="
           form.guest_visible

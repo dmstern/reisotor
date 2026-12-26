@@ -476,7 +476,7 @@ function onSubmit() {
       <ToggleSwitchCard
         id="trip-default-guest-visible"
         v-model="form.default_guest_visible"
-        :icon="ACTION_ICONS.show"
+        :icon="ACTION_ICONS.guestVisible"
         :modified="isDefaultGuestVisibleModified"
         label="Neue Tagebucheinträge, Spots & Touren standardmäßig für Gäste freigeben"
         description="Bestehende Einträge bleiben unverändert. Aufgezeichnete GPX-Tracks starten aus Datenschutzgründen immer privat."

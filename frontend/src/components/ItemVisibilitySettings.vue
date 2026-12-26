@@ -62,7 +62,7 @@ const options = computed<ItemVisibilityOption[]>(() => [
     label: 'Auch für Gäste sichtbar',
     description: `Zusätzlich zur Reisegruppe können auch Gäste im Lesemodus diese ${props.itemLabel} auf der Karte und in Touren sehen.`,
     badge: 'Gäste',
-    icon: ACTION_ICONS.show,
+    icon: ACTION_ICONS.guestVisible,
   },
 ]);
 

@@ -159,7 +159,7 @@ function excursionTooltip(ex: Excursion): string {
         class="guest-visibility-badge"
         :title="GUEST_VISIBILITY_BADGE_LABEL"
       >
-        <AppIcon :icon="ACTION_ICONS.show" :size="12" group="actions" />
+        <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
         <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
       </Badge>
       <div v-if="!readOnly" class="entry-actions">
@@ -168,8 +168,7 @@ function excursionTooltip(ex: Excursion): string {
           size="md"
           shape="squircle"
           variant="ghost"
-          :active="Boolean(entry.guest_visible)"
-          :icon="entry.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+          :icon="entry.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
           :title="
             entry.guest_visible
               ? 'Für Gäste sichtbar – klicken zum Ausblenden'
@@ -182,6 +181,7 @@ function excursionTooltip(ex: Excursion): string {
           "
           :aria-pressed="Boolean(entry.guest_visible)"
           class="guest-visibility-toggle-btn"
+          :class="{ 'is-guest-visible': Boolean(entry.guest_visible) }"
           @click.stop="emit('toggleGuestVisibility', entry)"
         />
         <EditButton size="md" shape="squircle" variant="ghost" @click="emit('edit', entry)" />

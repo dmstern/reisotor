@@ -116,7 +116,7 @@ function onCardKeydown(event: KeyboardEvent) {
                 class="guest-visibility-badge"
                 :title="GUEST_VISIBILITY_BADGE_LABEL"
               >
-                <AppIcon :icon="ACTION_ICONS.show" :size="12" group="actions" />
+                <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
                 <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
               </Badge>
               <PendingSyncBadge v-if="excursion._pending" />
@@ -128,8 +128,9 @@ function onCardKeydown(event: KeyboardEvent) {
                 size="sm"
                 shape="circle"
                 variant="ghost"
-                :active="Boolean(excursion.guest_visible)"
-                :icon="excursion.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+                :icon="
+                  excursion.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
+                "
                 :title="
                   excursion.guest_visible
                     ? 'Für Gäste sichtbar – klicken zum Ausblenden'
@@ -142,6 +143,7 @@ function onCardKeydown(event: KeyboardEvent) {
                 "
                 :aria-pressed="Boolean(excursion.guest_visible)"
                 class="guest-visibility-toggle-btn"
+                :class="{ 'is-guest-visible': Boolean(excursion.guest_visible) }"
                 @click.stop="emit('toggleGuestVisibility', excursion)"
               />
               <AppIcon

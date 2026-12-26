@@ -218,7 +218,7 @@ function onCardKeydown(event: KeyboardEvent) {
               class="guest-visibility-badge"
               :title="GUEST_VISIBILITY_BADGE_LABEL"
             >
-              <AppIcon :icon="ACTION_ICONS.show" :size="12" group="actions" />
+              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
               <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
             </Badge>
             <PendingSyncBadge v-if="spot._pending" />
@@ -230,8 +230,7 @@ function onCardKeydown(event: KeyboardEvent) {
               size="sm"
               shape="circle"
               variant="ghost"
-              :active="Boolean(spot.guest_visible)"
-              :icon="spot.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+              :icon="spot.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
               :title="
                 spot.guest_visible
                   ? 'Für Gäste sichtbar – klicken zum Ausblenden'
@@ -244,6 +243,7 @@ function onCardKeydown(event: KeyboardEvent) {
               "
               :aria-pressed="Boolean(spot.guest_visible)"
               class="guest-visibility-toggle-btn"
+              :class="{ 'is-guest-visible': Boolean(spot.guest_visible) }"
               @click.stop="emit('toggleGuestVisibility', spot)"
             />
             <AppIcon
@@ -359,7 +359,7 @@ function onCardKeydown(event: KeyboardEvent) {
               class="guest-visibility-badge"
               :title="GUEST_VISIBILITY_BADGE_LABEL"
             >
-              <AppIcon :icon="ACTION_ICONS.show" :size="12" group="actions" />
+              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
               <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
             </Badge>
             <PendingSyncBadge v-if="spot._pending" />
@@ -369,8 +369,7 @@ function onCardKeydown(event: KeyboardEvent) {
             size="sm"
             shape="circle"
             variant="ghost"
-            :active="Boolean(spot.guest_visible)"
-            :icon="spot.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+            :icon="spot.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
             :title="
               spot.guest_visible
                 ? 'Für Gäste sichtbar – klicken zum Ausblenden'
@@ -383,6 +382,7 @@ function onCardKeydown(event: KeyboardEvent) {
             "
             :aria-pressed="Boolean(spot.guest_visible)"
             class="guest-visibility-toggle-btn"
+            :class="{ 'is-guest-visible': Boolean(spot.guest_visible) }"
             @click.stop="emit('toggleGuestVisibility', spot)"
           />
         </div>
