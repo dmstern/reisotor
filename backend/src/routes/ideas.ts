@@ -204,24 +204,26 @@ const selectIdeaLikesByTripGuestStmt = db.prepare(
    WHERE ideas.trip_id = ? AND ideas.deleted_at IS NULL AND ideas.guest_visible = 1`
 );
 const selectIdeaCommentsByTripStmt = db.prepare(
-  `SELECT idea_comments.*,
+  `SELECT idea_comments.*, u.username AS author_username, u.avatar AS author_avatar,
      (SELECT COUNT(*) FROM idea_comment_likes WHERE comment_id = idea_comments.id) AS like_count,
      CASE WHEN EXISTS (
        SELECT 1 FROM idea_comment_likes WHERE comment_id = idea_comments.id AND user_id = ?
      ) THEN 1 ELSE 0 END AS liked
    FROM idea_comments
    JOIN ideas ON ideas.id = idea_comments.idea_id
+   LEFT JOIN users u ON idea_comments.author_id = u.id
    WHERE ideas.trip_id = ?
    ORDER BY idea_comments.created_at ASC, idea_comments.id ASC`
 );
 const selectIdeaCommentsByTripGuestStmt = db.prepare(
-  `SELECT idea_comments.*,
+  `SELECT idea_comments.*, u.username AS author_username, u.avatar AS author_avatar,
      (SELECT COUNT(*) FROM idea_comment_likes WHERE comment_id = idea_comments.id) AS like_count,
      CASE WHEN EXISTS (
        SELECT 1 FROM idea_comment_likes WHERE comment_id = idea_comments.id AND user_id = ?
      ) THEN 1 ELSE 0 END AS liked
    FROM idea_comments
    JOIN ideas ON ideas.id = idea_comments.idea_id
+   LEFT JOIN users u ON idea_comments.author_id = u.id
    WHERE ideas.trip_id = ? AND ideas.deleted_at IS NULL AND ideas.guest_visible = 1
    ORDER BY idea_comments.created_at ASC, idea_comments.id ASC`
 );
@@ -236,12 +238,14 @@ const insertIdeaCommentStmt = db.prepare(
   'INSERT INTO idea_comments (idea_id, author_id, content, created_at) VALUES (?, ?, ?, ?)'
 );
 const selectIdeaCommentByIdStmt = db.prepare(
-  `SELECT idea_comments.*,
+  `SELECT idea_comments.*, u.username AS author_username, u.avatar AS author_avatar,
      (SELECT COUNT(*) FROM idea_comment_likes WHERE comment_id = idea_comments.id) AS like_count,
      CASE WHEN EXISTS (
        SELECT 1 FROM idea_comment_likes WHERE comment_id = idea_comments.id AND user_id = ?
      ) THEN 1 ELSE 0 END AS liked
-   FROM idea_comments WHERE id = ?`
+   FROM idea_comments
+   LEFT JOIN users u ON idea_comments.author_id = u.id
+   WHERE idea_comments.id = ?`
 );
 const selectIdeaCommentAuthStmt = db.prepare(
   `SELECT idea_comments.id, idea_comments.author_id, ideas.trip_id,

@@ -272,32 +272,36 @@ const insertSpotCommentStmt = db.prepare(
   'INSERT INTO spot_comments (spot_id, author_id, content, created_at) VALUES (?, ?, ?, ?)'
 );
 const selectSpotCommentByIdStmt = db.prepare(
-  `SELECT spot_comments.*,
+  `SELECT spot_comments.*, u.username AS author_username, u.avatar AS author_avatar,
      (SELECT COUNT(*) FROM spot_comment_likes WHERE comment_id = spot_comments.id) AS like_count,
      CASE WHEN EXISTS (
        SELECT 1 FROM spot_comment_likes WHERE comment_id = spot_comments.id AND user_id = ?
      ) THEN 1 ELSE 0 END AS liked
-   FROM spot_comments WHERE id = ?`
+   FROM spot_comments
+   LEFT JOIN users u ON spot_comments.author_id = u.id
+   WHERE spot_comments.id = ?`
 );
 const selectSpotCommentsByTripStmt = db.prepare(
-  `SELECT spot_comments.*,
+  `SELECT spot_comments.*, u.username AS author_username, u.avatar AS author_avatar,
      (SELECT COUNT(*) FROM spot_comment_likes WHERE comment_id = spot_comments.id) AS like_count,
      CASE WHEN EXISTS (
        SELECT 1 FROM spot_comment_likes WHERE comment_id = spot_comments.id AND user_id = ?
      ) THEN 1 ELSE 0 END AS liked
    FROM spot_comments
    JOIN spots ON spots.id = spot_comments.spot_id
+   LEFT JOIN users u ON spot_comments.author_id = u.id
    WHERE spots.trip_id = ? AND spots.deleted_at IS NULL
    ORDER BY spot_comments.created_at ASC, spot_comments.id ASC`
 );
 const selectSpotCommentsByTripGuestStmt = db.prepare(
-  `SELECT spot_comments.*,
+  `SELECT spot_comments.*, u.username AS author_username, u.avatar AS author_avatar,
      (SELECT COUNT(*) FROM spot_comment_likes WHERE comment_id = spot_comments.id) AS like_count,
      CASE WHEN EXISTS (
        SELECT 1 FROM spot_comment_likes WHERE comment_id = spot_comments.id AND user_id = ?
      ) THEN 1 ELSE 0 END AS liked
    FROM spot_comments
    JOIN spots ON spots.id = spot_comments.spot_id
+   LEFT JOIN users u ON spot_comments.author_id = u.id
    WHERE spots.trip_id = ? AND spots.deleted_at IS NULL AND spots.guest_visible = 1
    ORDER BY spot_comments.created_at ASC, spot_comments.id ASC`
 );
