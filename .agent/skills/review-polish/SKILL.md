@@ -24,6 +24,9 @@ Kombiniert das systematische Code-Review aus `pr-review` mit **token-schonender 
   - `node .agent/skills/review-polish/scripts/ci-watch.mjs status <pr> [--sha <sha>]`
   - `node .agent/skills/review-polish/scripts/ci-watch.mjs wait <pr> [--sha <sha>] [--timeout 1200] [--max-lines 120]`
   - `node .agent/skills/review-polish/scripts/ci-watch.mjs logs <pr> [--run <runId> --job <jobId>] [--max-lines 120]`
+- **Issue-Checklisten-Sync**: [issue-checklist-sync.mjs](../../../scripts/issue-checklist-sync.mjs)
+  - `node scripts/issue-checklist-sync.mjs inspect --pr <nr>`
+  - `node scripts/issue-checklist-sync.mjs check <issue> --match "<paket>" --pr <nr>`
 
 ## Das `review:*`-Label-System (Superset von `pr-review`)
 
@@ -109,7 +112,7 @@ Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt,
 
 ### Phase 1b: CI-Kurzcheck & Systematisches Code-Review
 
-1. Bei `Fixes #...` / `Closes #...` im PR-Body kurz `gh issue view <issue-nr> --json number,title,body,labels` lesen.
+1. Bei **jeder** Issue-Referenz (`Fixes`/`Closes`/`Part of`/`#<nr>`) im PR-Titel oder -Body kurz `gh issue view <issue-nr> --json number,title,body,labels` lesen und zusätzlich `node scripts/issue-checklist-sync.mjs inspect --pr <nr>` ausführen.
 2. Kompakten CI-Status abrufen:
    ```bash
    node .agent/skills/review-polish/scripts/ci-watch.mjs status <nr>
@@ -119,7 +122,7 @@ Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt,
    node .agent/skills/review-polish/scripts/ci-watch.mjs logs <nr> --max-lines 120
    ```
 3. Diff (`gh pr diff <nr>` für den Remote-Stand bzw. `git diff origin/<baseRefName>...HEAD -- <pfad>` für gezielte Pfad-Filter und zwingend bei lokalen Vorab-Fixes aus Phase 1a) gegen alle 6 Prüfkriterien aus `pr-review` prüfen:
-   1. **Anforderung & Scope:** Erfüllt der PR das Ziel ohne ungewollten Scope-Creep?
+   1. **Anforderung & Scope:** Erfüllt der PR das Ziel ohne ungewollten Scope-Creep? Bei Cluster-/Teilpaket-PRs sauber `Part of #<nr>: <Paket>` (bzw. `Fixes #<nr>` beim letzten offenen Paket / Sub-Issue) verknüpft oder Checklisten-Punkt abgehakt?
    2. **Korrektheit & Edge-Cases:** Logik, Fehlerbehandlung, Race Conditions, Optimistic-UI-/Offline-Sync-Concurrency, Boundary-Werte.
    3. **Sicherheit & Datenmodell:** Validierung, Auth/`trip_members`-Zugriffsprüfung, XSS/Sanitizing, rein additive DB-Migrationen + Migrationstest (`backend/test/unit/dbMigration.test.ts`).
    4. **Clean Code & Architektur (`AGENTS.md`):** SoC/DRY/KISS, benannte `const` statt Magic Numbers, `curly: all`, frühe Returns, kein Dead Code.
@@ -128,7 +131,7 @@ Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt,
       - **Stufe B (Selektives Layout-Audit, nur bei echten Layout-/Grid-/Flex-/Drawer-/Modal-/Responsive-Umbauten):** `AUDIT_ROUTE=<route> npm --prefix e2e run test:audit -- --reporter=line` (ohne `AUDIT_SCREENSHOTS=true`!).
    6. **Tests, CI & Release-Notes:** Unit-/E2E-Tests & geänderte E2E-Selektoren aktuell? Lockfile-Sync (`package-lock.json`)? Bei Endnutzer-Änderungen genau 1 valides Fragment in `release-notes/pending/<slug>.md` (keines bei Internas; prüfen mit `npm run check:release-notes`).
 4. **Autonomie-Check (Direkt fixen vs. Stopp & Fragen):**
-   - **Direkt beheben:** Bugs, Edge-Cases, Validierung, ESLint/Prettier/TS, fehlende/defekte Unit-/E2E-Tests & Selektoren, UI-Gate-Verstöße, Release-Notes-Fragment, Lockfile-Sync, CI-Fehler.
+   - **Direkt beheben:** Bugs, Edge-Cases, Validierung, ESLint/Prettier/TS, fehlende/defekte Unit-/E2E-Tests & Selektoren, UI-Gate-Verstöße, Release-Notes-Fragment, Lockfile-Sync, fehlende `Part of #<nr>: <Paket>`-PR-Body-Referenz (per `gh pr edit`) / offener Checklisten-Sync, CI-Fehler.
    - **Harter Stopp (`🛠️ review:needs-polish` + Rückfrage):** Unklare Produkt-/UX-Entscheidung, großer Architektur-Umbau, riskante DB-Migration mit Datenverlust-Risiko, oder Scope-Explosion (`> 8` neue Dateien außerhalb des PR-Scopes).
 5. **Kurzschluss bei sauberem PR:**
    - 0 offene Kommentar-/Test-Feedback-Punkte, 0 Review-Befunde und CI bereits `CI_PASSED` (`Exit 0`) → direkt zu Phase 5.

@@ -89,6 +89,8 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs board
 node .agent/skills/pr-review/scripts/pr-labels.mjs set 901 --review reviewed --manual-test done --discussed true --ready true
 ```
 
+Bei `recommend` prüft `pr-labels.mjs` zusätzlich referenzierte Issues (und ggf. Eltern-Issues) auf offene `- [ ]`-Checklistenpunkte und erinnert automatisch an `Part of #<nr>: <Paket>` bzw. `Fixes #<nr>`. Details zum automatischen Merge-/Close-Sync stehen in [`ISSUE_WORKFLOW_GUIDE.md`](./ISSUE_WORKFLOW_GUIDE.md) (`scripts/issue-checklist-sync.mjs`).
+
 ### Automatisches Review + Fix + CI-Green (`review-polish`)
 
 Sollen offene PR-Kommentare, Feedback aus manuellem Testen und gefundene Code-Review-Schwachstellen direkt im selben Durchlauf token-schonend behoben und bis zu grüner CI verifiziert werden, übernimmt das der Skill [`.agent/skills/review-polish/SKILL.md`](../.agent/skills/review-polish/SKILL.md) (prüft zuerst PR-Kommentare & Test-Feedback, benennt Antigravity-Chat und neu angelegte Worktrees sprechend nach `Review #<nr>: ...` bzw. `pr-<nr>-<kurz-slug>`, beinhaltet alle `pr-review`-Funktionen plus `code-fixer`-Subagent/`flash`-Split und das 0-Token-CI-Skript [`.agent/skills/review-polish/scripts/ci-watch.mjs`](../.agent/skills/review-polish/scripts/ci-watch.mjs)):
