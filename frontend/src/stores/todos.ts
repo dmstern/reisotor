@@ -14,7 +14,7 @@ export const useTodosStore = defineStore('todos', () => {
   async function load(tripIdOverride?: number) {
     const tripId = tripIdOverride ?? tripStore.currentTripId;
 
-    if (tripId == null) {
+    if (tripId == null || !tripStore.currentTrip || tripStore.isGuestRole) {
       items.value = [];
       loaded.value = false;
       return;
@@ -25,7 +25,7 @@ export const useTodosStore = defineStore('todos', () => {
   }
 
   watch(
-    () => tripStore.currentTripId,
+    () => [tripStore.currentTripId, tripStore.currentTrip?.my_role],
     () => {
       void load();
     },

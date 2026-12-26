@@ -20,6 +20,11 @@ export const TRACK_VISIBILITY_OPTIONS: VisibilityOption[] = [
     label: 'Für alle Mitreisenden sichtbar',
     icon: ACTION_ICONS.shared,
   },
+  {
+    value: 'guests',
+    label: 'Auch für Gäste sichtbar',
+    icon: ACTION_ICONS.guestVisible,
+  },
 ];
 </script>
 
@@ -89,7 +94,12 @@ function onKeyDown(event: KeyboardEvent) {
     if (!isOpen.value) {
       isOpen.value = true;
     } else {
-      const nextIdx = props.modelValue === 'private' ? 1 : 0;
+      const currentIdx = TRACK_VISIBILITY_OPTIONS.findIndex(
+        (opt) => opt.value === props.modelValue
+      );
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const nextIdx =
+        (currentIdx + step + TRACK_VISIBILITY_OPTIONS.length) % TRACK_VISIBILITY_OPTIONS.length;
       selectOption(TRACK_VISIBILITY_OPTIONS[nextIdx].value);
     }
   } else if (event.key === 'Escape' && isOpen.value) {

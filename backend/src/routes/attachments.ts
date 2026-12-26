@@ -4,7 +4,7 @@ import { writeFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { db } from '../db/index.js';
 import { uploadsDir } from '../uploads.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { isUserRestricted } from '../registrationConfig.js';
 import { registerUpload, deleteUpload } from '../uploadRegistry.js';
@@ -104,7 +104,7 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
           return reply.code(400).send({ error: 'Ungültige trip_id' });
         }
 
-        if (!requireTripMember(reply, tripId, req.session.userId)) {
+        if (!requireTripParticipant(reply, tripId, req.session.userId)) {
           return;
         }
 
@@ -124,7 +124,7 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, tripId, req.session.userId)) {
+      if (!requireTripParticipant(reply, tripId, req.session.userId)) {
         return;
       }
 
@@ -150,7 +150,7 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, tripId, req.session.userId)) {
+    if (!requireTripParticipant(reply, tripId, req.session.userId)) {
       return;
     }
 
@@ -213,7 +213,7 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existing.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existing.trip_id, req.session.userId)) {
       return;
     }
 
@@ -237,7 +237,7 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existing.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existing.trip_id, req.session.userId)) {
       return;
     }
 

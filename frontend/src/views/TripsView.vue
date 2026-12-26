@@ -81,8 +81,8 @@ function selectTrip(id: number) {
       <p class="empty">Du hast noch keinen Urlaub geplant.</p>
       <TripForm submit-label="Urlaub anlegen" @submit="onSubmit" />
       <p class="invite-hint">
-        Alternativ kann dich ein bestehendes Mitglied eines Urlaubs über „Urlaub bearbeiten“ (Tab
-        „Zugriffsberechtigungen“) per Nutzername einladen.
+        Alternativ kann dich ein Trip-Admin eines Urlaubs über „Teilen &amp; Mitglieder“ per
+        Nutzername oder Einladungs-Link einladen.
       </p>
     </Card>
 
@@ -110,6 +110,7 @@ function selectTrip(id: number) {
                 image_url: editingTrip.image_url ?? '',
                 packing_category_required: editingTrip.packing_category_required !== 0,
                 weather_model: editingTrip.weather_model ?? 'ecmwf_ifs025',
+                default_guest_visible: Boolean(editingTrip.default_guest_visible),
               }
             : undefined
         "

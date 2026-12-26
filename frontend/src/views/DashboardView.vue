@@ -1,18 +1,29 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { api, ApiError } from '../api/client';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useBudgetStore } from '../stores/budget';
 import { useDrawersStore } from '../stores/drawers';
 import { useDashboardConfigStore } from '../stores/dashboardConfig';
+import { useSpotsStore } from '../stores/spots';
+import { useExcursionsStore } from '../stores/excursions';
+import { useTracksStore } from '../stores/tracks';
+import { useToast } from '../composables/useToast';
+import { isGuestVisible } from '../utils/guestVisibility';
 import { WIDGET_COLORS, SECURITY_TILE_COLOR, TRASH_TILE_COLOR } from '../utils/widgetColors';
 import { SCHEDULE_CATEGORY_META } from '../utils/scheduleCategory';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { ACCOMMODATION_ICON, SECURITY_CHECK_ICON } from '../utils/dashboardTiles';
 import BudgetMeter from '../components/BudgetMeter.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
+import Card from '../components/primitives/Card.vue';
+import EmptyState from '../components/primitives/EmptyState.vue';
+import AppIcon from '../components/AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import DashboardHero from '../components/dashboard/DashboardHero.vue';
+import TripMembersModal from '../components/TripMembersModal.vue';
 import DashboardWeatherCard from '../components/dashboard/DashboardWeatherCard.vue';
 import DashboardTile from '../components/dashboard/DashboardTile.vue';
 import DashboardNotesPreview from '../components/dashboard/DashboardNotesPreview.vue';
@@ -36,6 +47,11 @@ const tripStore = useTripStore();
 const budgetStore = useBudgetStore();
 const drawers = useDrawersStore();
 const dashboardConfig = useDashboardConfigStore();
+const spotsStore = useSpotsStore();
+const excursionsStore = useExcursionsStore();
+const tracksStore = useTracksStore();
+const router = useRouter();
+const { showToast } = useToast();
 
 const visibleTileKeys = computed(() =>
   dashboardConfig.entries.filter((e) => e.visible).map((e) => e.key)
@@ -83,8 +99,88 @@ const {
   currentUserId: computed(() => auth.user?.id),
 });
 
+const showMembersModal = ref(false);
+const leavingTrip = ref(false);
+
+const guestDiaryEntries = computed(() =>
+  tripStore.guestPreview
+    ? diaryEntries.value.filter((entry) => !entry.is_draft && isGuestVisible(entry.guest_visible))
+    : diaryEntries.value
+);
+
+const latestGuestDiaryEntry = computed(() => guestDiaryEntries.value[0] ?? null);
+
+const guestSpotsCount = computed(() =>
+  tripStore.guestPreview
+    ? spotsStore.spots.filter((spot) => isGuestVisible(spot.guest_visible)).length
+    : spotsStore.spots.length
+);
+
+const guestExcursionsCount = computed(() =>
+  tripStore.guestPreview
+    ? excursionsStore.excursions.filter((excursion) => isGuestVisible(excursion.guest_visible))
+        .length
+    : excursionsStore.excursions.length
+);
+
+const guestTracksCount = computed(() =>
+  tripStore.guestPreview
+    ? tracksStore.tracks.filter((track) => track.visibility === 'guests').length
+    : tracksStore.tracks.length
+);
+
+const hasAnyGuestContent = computed(
+  () =>
+    guestDiaryEntries.value.length > 0 ||
+    guestSpotsCount.value > 0 ||
+    guestExcursionsCount.value > 0 ||
+    guestTracksCount.value > 0
+);
+
 function jumpToTrip() {
-  tripStore.requestEditTrip();
+  tripStore.requestEditTrip('general');
+}
+
+function shareTrip() {
+  tripStore.requestEditTrip('permissions');
+}
+
+function openMembersModal() {
+  showMembersModal.value = true;
+}
+
+async function leaveTripAsGuest() {
+  const selfId = auth.user?.id;
+  const activeTripId = trip.value?.id;
+
+  if (!selfId || !activeTripId || tripStore.guestPreview) {
+    return;
+  }
+
+  const tripName = trip.value?.name || 'diesen Urlaub';
+  const confirmed = window.confirm(
+    `Möchtest du „${tripName}“ wirklich verlassen? Du kannst danach nur über eine neue Einladung wieder beitreten.`
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  leavingTrip.value = true;
+
+  try {
+    await api.delete(`/trips/${activeTripId}/members/${selfId}`);
+    showToast({ message: `Du hast „${tripName}“ verlassen.`, type: 'success' });
+    await tripStore.loadTrips();
+    await router.push({ name: 'trips' });
+  } catch (err) {
+    showToast({
+      message: err instanceof ApiError ? err.message : 'Urlaub konnte nicht verlassen werden',
+      type: 'error',
+    });
+  } finally {
+    leavingTrip.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -99,12 +195,69 @@ onMounted(async () => {
       :departure-countdown="departureCountdown"
       :vacation-phase="vacationPhase"
       :is-trip-over="isTripOver"
+      :is-guest-view="tripStore.isGuestView"
+      :is-guest-preview="tripStore.guestPreview"
+      :leaving="leavingTrip"
       @edit="jumpToTrip"
+      @share="shareTrip"
+      @members="openMembersModal"
+      @leave="leaveTripAsGuest"
     />
+
+    <TripMembersModal v-if="!tripStore.isGuestView" v-model="showMembersModal" :trip="trip" />
 
     <DashboardWeatherCard v-if="trip" :trip="trip" :is-trip-over="isTripOver" />
 
-    <div class="grid cards animate-cascade-children">
+    <template v-if="tripStore.isGuestView">
+      <Card v-if="!hasAnyGuestContent" class="guest-empty-card">
+        <EmptyState tag="div" class="guest-empty-state">
+          <AppIcon :icon="ACTION_ICONS.show" :size="28" group="actions" />
+          <strong>Noch keine Inhalte für Gäste freigegeben</strong>
+          <p>
+            Sobald die Reisegruppe Tagebucheinträge, Spots, Touren oder Tracks freigibt, erscheinen
+            sie hier.
+          </p>
+        </EmptyState>
+      </Card>
+      <div v-else class="grid cards animate-cascade-children">
+        <DashboardTile
+          :to="`/trip/${tripId}/diary`"
+          :color="WIDGET_COLORS.get('diary')!"
+          :icon="SECTION_ICON_DEFS.diary"
+          title="Tagebuch"
+        >
+          <DashboardDiaryPreview
+            :entries="guestDiaryEntries"
+            :latest-entry="latestGuestDiaryEntry"
+          />
+          <p v-if="guestDiaryEntries.length">
+            {{ guestDiaryEntries.length }}
+            {{ guestDiaryEntries.length === 1 ? 'Eintrag' : 'Einträge'
+            }}<span v-if="latestGuestDiaryEntry">
+              · zuletzt {{ formatDate(latestGuestDiaryEntry.date) }}</span
+            >
+          </p>
+          <p v-else>Noch keine freigegebenen Einträge</p>
+        </DashboardTile>
+
+        <DashboardTile
+          :to="`/trip/${tripId}/excursions`"
+          :color="WIDGET_COLORS.get('excursions')!"
+          :icon="SECTION_ICON_DEFS.excursions"
+          title="Karte & Touren"
+        >
+          <p class="guest-map-summary">
+            {{ guestSpotsCount }} {{ guestSpotsCount === 1 ? 'Spot' : 'Spots' }} ·
+            {{ guestExcursionsCount }} {{ guestExcursionsCount === 1 ? 'Tour' : 'Touren'
+            }}<span v-if="guestTracksCount > 0">
+              · {{ guestTracksCount }} {{ guestTracksCount === 1 ? 'Track' : 'Tracks' }}</span
+            >
+          </p>
+        </DashboardTile>
+      </div>
+    </template>
+
+    <div v-else class="grid cards animate-cascade-children">
       <template v-for="key in visibleTileKeys" :key="key">
         <!-- Kalender: Desktop-Schublade bzw. Mobil-Seite /calendar (siehe drawers.openCalendar()),
              kein eigener router-link nötig, da die Kachel je nach Breite unterschiedlich navigieren muss -->
@@ -389,5 +542,33 @@ onMounted(async () => {
   gap: 0;
   min-width: 0;
   overflow-wrap: break-word;
+}
+
+.guest-empty-card {
+  margin-top: var(--space-lg);
+}
+
+.guest-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+}
+
+.guest-empty-state strong {
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+}
+
+.guest-empty-state p {
+  margin: 0;
+  max-width: 42ch;
+  font-size: var(--font-size-sm);
+}
+
+.guest-map-summary {
+  margin: 0;
+  color: var(--color-text-muted);
 }
 </style>

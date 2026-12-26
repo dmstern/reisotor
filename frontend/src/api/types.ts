@@ -105,10 +105,50 @@ export interface UpdateAdminSettingsPayload {
   push?: Partial<AdminSettings['push']> & { vapidPrivateKey?: string; clearVapidKeys?: boolean };
 }
 
+export type TripRole = 'admin' | 'member' | 'guest';
+
+export type InviteLinkRole = 'member' | 'guest';
+
 export interface TripMemberSummary {
   id: number;
   username: string;
   avatar: string;
+  role?: TripRole;
+}
+
+export interface TripMember {
+  id: number;
+  username: string;
+  avatar: string;
+  role: TripRole;
+}
+
+export interface TripInviteLink {
+  role: InviteLinkRole;
+  enabled: boolean;
+  token: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface InvitePreview {
+  trip_id: number;
+  trip_name: string;
+  destination: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  image_url: string | null;
+  role: InviteLinkRole;
+  already_member: boolean;
+  current_role: TripRole | null;
+  member_cap_reached: boolean;
+}
+
+export interface InviteJoinResult {
+  trip_id: number;
+  role: TripRole;
+  already_member: boolean;
+  upgraded: boolean;
 }
 
 export interface TripStats {
@@ -131,6 +171,8 @@ export interface Trip {
   image_url: string | null;
   packing_category_required: number;
   weather_model: string;
+  /** Standard-Sichtbarkeit neuer Tagebucheinträge, Spots & Touren für Gäste (0 = Opt-in, 1 = standardmäßig sichtbar). */
+  default_guest_visible?: 0 | 1;
   country_code?: string | null;
   country_name?: string | null;
   /** Ob alle Mitglieder des Urlaubs im eingeschränkten Modus sind (Issue #96, Sponsor-Prinzip) – steuert den
@@ -138,6 +180,8 @@ export interface Trip {
   owner_restricted?: boolean;
   /** Ob die aktuell eingeloggte Person diesen Urlaub selbst angelegt hat (für das 1-Urlaub-Limit im Basis-Konto). */
   created_by_me?: boolean;
+  /** Eigene Rolle im Urlaub ('admin' | 'member' | 'guest') – von GET /trips & /trips/:id geliefert. */
+  my_role?: TripRole;
   /** Mitglieder (Mitreisende) dieses Urlaubs – von GET /trips & /trips/:id geliefert. */
   members?: TripMemberSummary[];
   /** Kompakte Übersichtszähler (Spots, Touren, Tagebuch, Packliste) – von GET /trips & /trips/:id geliefert. */
@@ -434,6 +478,8 @@ export interface Excursion {
   seat: string | null;
   ticket_link: string | null;
   budget_expense_id: number | null;
+  /** Ob diese Tour für Gäste im Lesemodus sichtbar ist (0 = Nur Reisegruppe, 1 = Auch für Gäste). */
+  guest_visible?: 0 | 1;
   /** Nur clientseitig gesetzt, siehe PackingItem._pending oben. */
   _pending?: boolean;
 }
@@ -458,8 +504,8 @@ export interface ExcursionComment {
 }
 
 /** 'private' (Standard beim Start) ist nur für die aufzeichnende Person sichtbar, 'shared' für alle
- *  Trip-Mitglieder (gleiches 🔒/🤝-Konzept wie private/geteilte Budget-Töpfe, siehe DESIGN.md). */
-export type TrackVisibility = 'private' | 'shared';
+ *  Trip-Mitglieder, 'guests' zusätzlich auch für Gäste (Lesemodus). */
+export type TrackVisibility = 'private' | 'shared' | 'guests';
 
 /** Eine Standort-Aufzeichnungs-Sitzung ("wo war ich wirklich?", stores/trackRecording.ts) – im
  *  Gegensatz zum rein ephemeren Live-Standort (stores/liveSync.ts's memberPositions) tatsächlich
@@ -579,6 +625,8 @@ export interface Spot {
   dates?: SpotDateEntry[];
   /** Unabhängig von Besuchstagen: explizit als tatsächlich besucht markiert (#800). */
   done: 0 | 1;
+  /** Ob dieser Spot für Gäste im Lesemodus sichtbar ist (0 = Nur Reisegruppe, 1 = Auch für Gäste). */
+  guest_visible?: 0 | 1;
   /** Nur clientseitig gesetzt, siehe PackingItem._pending oben. */
   _pending?: boolean;
 }
@@ -701,6 +749,8 @@ export interface NoteComment {
 export interface DiaryImageItem {
   url: string;
   original_name?: string;
+  /** Optionales Einzel-Foto-Flag: false = für Gäste ausgeblendet („Nur Reisegruppe“), Standard/true = erbt vom Eintrag. */
+  guest_visible?: boolean;
 }
 
 export type DiaryImage = string | DiaryImageItem;
@@ -728,6 +778,8 @@ export interface DiaryEntry {
   editor_ids: number[];
   /** Entwurf, nur für author_id sichtbar (#89) - siehe DraftBadge/isDraft-Handling in DiaryView.vue. */
   is_draft: 0 | 1;
+  /** Ob dieser Eintrag für Gäste im Lesemodus sichtbar ist (0 = Nur Reisegruppe, 1 = Auch für Gäste). */
+  guest_visible?: 0 | 1;
   /** Nur clientseitig gesetzt, siehe PackingItem._pending oben. */
   _pending?: boolean;
 }

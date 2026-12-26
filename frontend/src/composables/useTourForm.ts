@@ -3,6 +3,7 @@ import type { Excursion, ExcursionLeg, IdeaRole, LocationTrack, User } from '../
 import { useExcursionsStore } from '../stores/excursions';
 import { useTracksStore } from '../stores/tracks';
 import { useDiaryStore } from '../stores/diary';
+import { useTripStore } from '../stores/trip';
 import { useToast } from './useToast';
 import { useDraftAutosave } from './useDraftAutosave';
 import { isEmptyRichText } from '../utils/richText';
@@ -18,9 +19,10 @@ export interface ExcursionFormData {
   role: IdeaRole | '';
   legs: ExcursionLeg[];
   track_ids: number[];
+  guest_visible: boolean;
 }
 
-export function emptyExcursionForm(): ExcursionFormData {
+export function emptyExcursionForm(defaultGuestVisible = false): ExcursionFormData {
   return {
     title: '',
     image_url: '',
@@ -32,6 +34,7 @@ export function emptyExcursionForm(): ExcursionFormData {
     role: '' as IdeaRole | '',
     legs: [] as ExcursionLeg[],
     track_ids: [] as number[],
+    guest_visible: defaultGuestVisible,
   };
 }
 
@@ -47,6 +50,7 @@ export function tourPayload(form: ExcursionFormData) {
     diary_ids: Array.isArray(form.diary_ids) ? form.diary_ids : [],
     role: form.role ? form.role : null,
     legs: form.legs,
+    guest_visible: Boolean(form.guest_visible),
   };
 }
 
@@ -63,6 +67,7 @@ export function useTourForm(options: UseTourFormOptions) {
   const excursionsStore = useExcursionsStore();
   const tracksStore = useTracksStore();
   const diaryStore = useDiaryStore();
+  const tripStore = useTripStore();
   const { showToast } = useToast();
 
   const showExcursionForm = ref(false);
@@ -166,6 +171,17 @@ export function useTourForm(options: UseTourFormOptions) {
     );
   });
 
+  const isEditTourGuestVisibleModified = computed(() => {
+    if (!initialEditingExcursion.value) {
+      return false;
+    }
+
+    return (
+      Boolean(editExcursionForm.value.guest_visible) !==
+      Boolean(initialEditingExcursion.value.guest_visible)
+    );
+  });
+
   const isExcursionModalDirty = computed(() =>
     editingExcursion.value !== null
       ? editExcursionDraft.isDirty.value
@@ -198,7 +214,7 @@ export function useTourForm(options: UseTourFormOptions) {
 
   function openExcursionForm(initialRole?: IdeaRole | '', initialTitle?: string) {
     excursionTitleTouched.value = false;
-    excursionForm.value = emptyExcursionForm();
+    excursionForm.value = emptyExcursionForm(Boolean(tripStore.currentTrip?.default_guest_visible));
 
     if (initialRole) {
       excursionForm.value.role = initialRole;
@@ -281,6 +297,7 @@ export function useTourForm(options: UseTourFormOptions) {
       track_ids: tracksStore.tracks
         .filter((track) => track.excursion_id === excursion.id)
         .map((track) => track.id),
+      guest_visible: Boolean(excursion.guest_visible),
     };
     editingExcursion.value = excursion.id;
   }
@@ -422,6 +439,7 @@ export function useTourForm(options: UseTourFormOptions) {
     isEditTourDoneModified,
     isEditTourNoteModified,
     isEditTourRoleModified,
+    isEditTourGuestVisibleModified,
     isExcursionModalDirty,
     selectableTracksForTour,
     onToggleTourTrack,

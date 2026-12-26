@@ -2618,6 +2618,39 @@ db.exec(`
   );
 `);
 
+// Rollenbasierte Berechtigungen pro Urlaub & Einladungs-Links (Issue #1026, Phase 1 von #619):
+// Bestehende Mitglieder bestehender Urlaube werden einmalig (gated auf fehlende Spalte `role`)
+// auf 'admin' gesetzt, damit bestehende Urlaube nahtlos weiterverwaltet werden können.
+const hadTripMembersRoleColumn = hasColumn('trip_members', 'role');
+ensureColumn('trip_members', 'role', "TEXT NOT NULL DEFAULT 'member'");
+
+if (!hadTripMembersRoleColumn) {
+  db.exec("UPDATE trip_members SET role = 'admin'");
+}
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS trip_invite_links (
+    id INTEGER PRIMARY KEY,
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('member', 'guest')),
+    token TEXT NOT NULL UNIQUE,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(trip_id, role)
+  );
+  CREATE INDEX IF NOT EXISTS idx_trip_invite_links_token ON trip_invite_links (token);
+`);
+
+// Granulare Gast-Sichtbarkeit (Issue #1027, Phase 2 von #619):
+// Privacy-by-Default (Opt-in): bestehende und neue Urlaube sowie Einträge starten mit 0.
+// location_tracks.visibility bleibt standardmäßig 'private' und akzeptiert zusätzlich 'guests'.
+ensureColumn('trips', 'default_guest_visible', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('diary_entries', 'guest_visible', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('spots', 'guest_visible', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('ideas', 'guest_visible', 'INTEGER NOT NULL DEFAULT 0');
+
 // Zeitzonenbewusstes Erinnerungs-Subsystem (Issue #794 / #1029):
 // 1. user_reminder_settings: globale Nutzer-Einstellungen (Zeitzone, Tages-Briefing-Uhrzeit,
 //    Uhrzeit-Vorläufe, Abreise-/Pack-/Einkaufs-/Wetter-Parameter).

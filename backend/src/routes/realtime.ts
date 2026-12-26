@@ -1,12 +1,13 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { isTripGuest, requireTripMember, requireTripParticipant } from '../tripAccess.js';
 import {
   onlineUserIds,
   subscribe,
   positionsFor,
   updatePosition,
   clearPosition,
+  isActivityGuestVisible,
 } from '../activity.js';
 
 const HEARTBEAT_MS = 25_000;
@@ -27,6 +28,8 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    const guest = isTripGuest(tripId, req.session.userId!);
+
     // Fastify soll nach dieser Route nichts mehr selbst an die Antwort schreiben/sie beenden – die
     // Verbindung bleibt bewusst offen, bis der Client trennt (req.raw 'close' unten).
     reply.hijack();
@@ -37,13 +40,16 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
       // Reverse-Proxies (Caddy) puffern Antworten sonst teils, bevor SSE-Chunks beim Client ankommen.
       'X-Accel-Buffering': 'no',
     });
-    reply.raw.write(
-      `event: presence\ndata: ${JSON.stringify({ online: onlineUserIds(tripId) })}\n\n`
-    );
-    // Initialer Snapshot bereits geteilter Standorte (Live-Standort auf der Karte, TripMap.vue) –
-    // ein frisch verbindender Client bekommt so sofort die Positionen bereits aktiver Mitglieder,
-    // statt erst auf deren nächsten GPS-Ping warten zu müssen.
-    reply.raw.write(`event: positions\ndata: ${JSON.stringify(positionsFor(tripId))}\n\n`);
+
+    if (!guest) {
+      reply.raw.write(
+        `event: presence\ndata: ${JSON.stringify({ online: onlineUserIds(tripId) })}\n\n`
+      );
+      // Initialer Snapshot bereits geteilter Standorte (Live-Standort auf der Karte, TripMap.vue) –
+      // ein frisch verbindender Client bekommt so sofort die Positionen bereits aktiver Mitglieder,
+      // statt erst auf deren nächsten GPS-Ping warten zu müssen.
+      reply.raw.write(`event: positions\ndata: ${JSON.stringify(positionsFor(tripId))}\n\n`);
+    }
 
     const unsubscribe = subscribe(tripId, req.session.userId!, reply);
     // Ohne periodisches Schreiben schließen manche Proxies/Browser eine lang inaktive HTTP-Verbindung
@@ -55,11 +61,14 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
     req.raw.on('close', () => {
       clearInterval(heartbeat);
       unsubscribe();
-      // Sicherheitsnetz für den Fall, dass TripMap.vue keine Gelegenheit mehr hatte, aktiv
-      // DELETE /realtime/position zu senden (z. B. Tab hart geschlossen statt Route gewechselt) –
-      // sonst bliebe der Standort-Marker dieses Mitglieds dauerhaft "eingefroren" auf der Karte der
-      // anderen stehen.
-      clearPosition(tripId, req.session.userId!);
+
+      if (!guest) {
+        // Sicherheitsnetz für den Fall, dass TripMap.vue keine Gelegenheit mehr hatte, aktiv
+        // DELETE /realtime/position zu senden (z. B. Tab hart geschlossen statt Route gewechselt) –
+        // sonst bliebe der Standort-Marker dieses Mitglieds dauerhaft "eingefroren" auf der Karte der
+        // anderen stehen.
+        clearPosition(tripId, req.session.userId!);
+      }
     });
   });
 
@@ -73,7 +82,7 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const { trip_id, lat, lng } = req.body ?? {};
 
-      if (!requireTripMember(reply, trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
         return;
       }
 
@@ -90,7 +99,7 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
   app.delete<{ Querystring: { trip_id?: string } }>('/realtime/position', async (req, reply) => {
     const tripId = req.query.trip_id;
 
-    if (!requireTripMember(reply, tripId, req.session.userId)) {
+    if (!requireTripParticipant(reply, tripId, req.session.userId)) {
       return;
     }
 
@@ -122,7 +131,7 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const { trip_id, duration } = req.body ?? {};
 
-      if (!requireTripMember(reply, trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
         return;
       }
 
@@ -149,7 +158,7 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
   );
 
   app.get<{ Querystring: { trip_id?: string } }>('/realtime/location-share', async (req, reply) => {
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -175,11 +184,25 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const since = req.query.since ?? new Date(0).toISOString();
-      return db
+      const rows = db
         .prepare(
           'SELECT * FROM trip_activity WHERE trip_id = ? AND created_at > ? ORDER BY created_at ASC'
         )
-        .all(req.query.trip_id, since);
+        .all(req.query.trip_id, since) as {
+        id: number;
+        trip_id: number;
+        domain: string;
+        entity_id: number | null;
+        action: string;
+        actor_user_id: number;
+        created_at: string;
+      }[];
+
+      if (isTripGuest(Number(req.query.trip_id), req.session.userId!)) {
+        return rows.filter((row) => isActivityGuestVisible(row));
+      }
+
+      return rows;
     }
   );
 };

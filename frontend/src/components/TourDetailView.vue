@@ -2,7 +2,9 @@
 import { computed, ref, useId } from 'vue';
 import type { Excursion, Spot, TravelItem } from '../api/types';
 import { useDiaryStore } from '../stores/diary';
+import { useTripStore } from '../stores/trip';
 import { useExcursionsStore } from '../stores/excursions';
+import { isGuestVisible } from '../utils/guestVisibility';
 import { useDrawersStore } from '../stores/drawers';
 import { useCalendarSettingsStore } from '../stores/calendarSettings';
 import { useExcursionStations } from '../composables/useExcursionStations';
@@ -30,6 +32,9 @@ import { summarizeTourLegsByTransport } from '../utils/travelDuration';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { weatherCodeMeta } from '../utils/weather';
 import { formatDate as formatDateShared, formatWeekdayDate } from '../utils/dateFormat';
+import Badge from './primitives/Badge.vue';
+import IconButton from './primitives/IconButton.vue';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -41,9 +46,13 @@ const props = withDefaults(
     stations: Spot[];
     travelItems: TravelItem[];
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+    readOnly?: boolean;
+    canManageGuestVisibility?: boolean;
   }>(),
   {
     headingTag: 'h2',
+    readOnly: false,
+    canManageGuestVisibility: false,
   }
 );
 
@@ -56,9 +65,11 @@ const emit = defineEmits<{
   (e: 'toggle-comment-like', id: number): void;
   (e: 'show-on-map'): void;
   (e: 'update-note', note: string): void;
+  (e: 'toggle-guest-visibility', excursion: Excursion): void;
 }>();
 
 const diaryStore = useDiaryStore();
+const tripStore = useTripStore();
 const excursionsStore = useExcursionsStore();
 const drawers = useDrawersStore();
 const calendarSettings = useCalendarSettingsStore();
@@ -92,7 +103,10 @@ function onToggleDone(nextDone: boolean) {
 
 const linkedDiaryEntries = computed(() =>
   diaryStore.entries.filter(
-    (entry) => !entry.is_draft && (entry.excursion_ids ?? []).includes(props.excursion.id)
+    (entry) =>
+      !entry.is_draft &&
+      (entry.excursion_ids ?? []).includes(props.excursion.id) &&
+      (!tripStore.guestPreview || isGuestVisible(entry.guest_visible))
   )
 );
 
@@ -230,16 +244,49 @@ const costToggleAriaLabel = computed(
               {{ excursion.title }}
             </component>
             <TourRoleBadge :role="excursion.role" translucent />
+            <Badge
+              v-if="canManageGuestVisibility && excursion.guest_visible"
+              variant="primary"
+              size="sm"
+              class="guest-visibility-badge"
+              :title="GUEST_VISIBILITY_BADGE_LABEL"
+            >
+              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
+              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+            </Badge>
             <PendingSyncBadge v-if="excursion._pending" />
           </div>
 
-          <EditButton
-            size="md"
-            shape="squircle"
-            variant="ghost"
-            class="tour-edit-btn"
-            @click="emit('edit', excursion)"
-          />
+          <div v-if="!readOnly" class="tour-detail-header-actions">
+            <IconButton
+              v-if="canManageGuestVisibility"
+              size="md"
+              shape="squircle"
+              variant="ghost"
+              :icon="excursion.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
+              :title="
+                excursion.guest_visible
+                  ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+                  : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+              "
+              :aria-label="
+                excursion.guest_visible
+                  ? `${excursion.title}: für Gäste ausblenden`
+                  : `${excursion.title}: für Gäste sichtbar machen`
+              "
+              :aria-pressed="Boolean(excursion.guest_visible)"
+              class="guest-visibility-toggle-btn"
+              :class="{ 'is-guest-visible': Boolean(excursion.guest_visible) }"
+              @click="emit('toggle-guest-visibility', excursion)"
+            />
+            <EditButton
+              size="md"
+              shape="squircle"
+              variant="ghost"
+              class="tour-edit-btn"
+              @click="emit('edit', excursion)"
+            />
+          </div>
         </div>
 
         <div v-if="creatorLabel" class="tour-detail-author-row">
@@ -249,7 +296,7 @@ const costToggleAriaLabel = computed(
         <div v-if="hasScheduleRow" class="tour-detail-meta-row">
           <div v-if="plannedDateLabel || weatherSummary" class="tour-detail-date-weather">
             <Button
-              v-if="plannedDateLabel"
+              v-if="plannedDateLabel && !readOnly"
               variant="ghost"
               size="sm"
               class="tour-detail-date-btn"
@@ -265,6 +312,15 @@ const costToggleAriaLabel = computed(
               />
               <span>{{ plannedDateLabel }}</span>
             </Button>
+            <span v-else-if="plannedDateLabel" class="tour-detail-date-btn">
+              <AppIcon
+                :icon="FORM_FIELD_ICONS.date"
+                :size="15"
+                group="formFields"
+                aria-hidden="true"
+              />
+              <span>{{ plannedDateLabel }}</span>
+            </span>
 
             <span
               v-if="plannedDateLabel && weatherSummary"
@@ -331,7 +387,7 @@ const costToggleAriaLabel = computed(
         </div>
 
         <div
-          v-if="transportSummary.length > 0 || costSummary.hasCosts"
+          v-if="transportSummary.length > 0 || (!readOnly && costSummary.hasCosts)"
           class="tour-detail-summary-row"
         >
           <div
@@ -358,7 +414,7 @@ const costToggleAriaLabel = computed(
           </div>
 
           <button
-            v-if="costSummary.hasCosts"
+            v-if="!readOnly && costSummary.hasCosts"
             type="button"
             class="tour-detail-cost-toggle"
             :class="{ 'is-open': showCostBreakdown }"
@@ -389,7 +445,7 @@ const costToggleAriaLabel = computed(
         </div>
 
         <Accordion
-          v-if="costSummary.hasCosts"
+          v-if="!readOnly && costSummary.hasCosts"
           :id="costBreakdownId"
           class="tour-detail-cost-accordion"
           :expanded="showCostBreakdown"
@@ -486,7 +542,7 @@ const costToggleAriaLabel = computed(
       </div>
 
       <div class="tour-detail-header-controls">
-        <div class="tour-detail-status">
+        <div v-if="!readOnly" class="tour-detail-status">
           <ToggleSwitch
             :id="doneToggleId"
             size="sm"
@@ -526,12 +582,13 @@ const costToggleAriaLabel = computed(
         class="tour-detail-note"
         :content="excursion.note"
         :format="excursion.note_format"
-        interactive
-        @update:content="(html) => emit('update-note', html)"
+        :interactive="!readOnly"
+        @update:content="(html) => !readOnly && emit('update-note', html)"
       />
     </div>
 
     <FileAttachments
+      v-if="!readOnly"
       class="tour-detail-attachments"
       domain="ideas"
       :entity-id="excursion.id"
@@ -644,6 +701,13 @@ const costToggleAriaLabel = computed(
   line-height: var(--line-height-snug);
   color: var(--color-text);
   overflow-wrap: break-word;
+}
+
+.tour-detail-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
 }
 
 .tour-edit-btn {

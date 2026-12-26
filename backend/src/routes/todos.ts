@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 
 interface TodoBody {
@@ -20,7 +20,7 @@ export const todosRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'trip_id erforderlich' });
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -35,7 +35,7 @@ export const todosRoutes: FastifyPluginAsync = async (app) => {
     const { trip_id, title, assigned_to_user_id, due_date, period, priority, note, done } =
       req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -74,7 +74,7 @@ export const todosRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingItem.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingItem.trip_id, req.session.userId)) {
       return;
     }
 
@@ -120,7 +120,7 @@ export const todosRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingItem.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingItem.trip_id, req.session.userId)) {
       return;
     }
 

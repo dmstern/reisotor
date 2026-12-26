@@ -2,11 +2,35 @@ import type { FastifyReply } from 'fastify';
 import { db } from './db/index.js';
 import { notifyTripMembers } from './push.js';
 import { isUserAdmin } from './registrationConfig.js';
+import { isTripGuest } from './tripAccess.js';
 
 interface SseConnection {
   reply: FastifyReply;
   userId: number;
+  isGuest: boolean;
 }
+
+const stmtIsDiaryGuestVisible = db.prepare(
+  'SELECT 1 FROM diary_entries WHERE id = ? AND trip_id = ? AND deleted_at IS NULL AND is_draft = 0 AND guest_visible = 1'
+);
+const stmtIsDiaryGuestVisibleIncludingDeleted = db.prepare(
+  'SELECT 1 FROM diary_entries WHERE id = ? AND trip_id = ? AND is_draft = 0 AND guest_visible = 1'
+);
+const stmtIsSpotGuestVisible = db.prepare(
+  'SELECT 1 FROM spots WHERE id = ? AND trip_id = ? AND deleted_at IS NULL AND guest_visible = 1'
+);
+const stmtIsSpotGuestVisibleIncludingDeleted = db.prepare(
+  'SELECT 1 FROM spots WHERE id = ? AND trip_id = ? AND guest_visible = 1'
+);
+const stmtIsIdeaGuestVisible = db.prepare(
+  'SELECT 1 FROM ideas WHERE id = ? AND trip_id = ? AND deleted_at IS NULL AND guest_visible = 1'
+);
+const stmtIsIdeaGuestVisibleIncludingDeleted = db.prepare(
+  'SELECT 1 FROM ideas WHERE id = ? AND trip_id = ? AND guest_visible = 1'
+);
+const stmtIsTrackGuestVisible = db.prepare(
+  "SELECT 1 FROM location_tracks WHERE trip_id = ? AND visibility = 'guests' AND deleted_at IS NULL AND (id = ? OR excursion_id = ?) LIMIT 1"
+);
 
 // In-Memory statt in der DB: Verbindungen sind pro Prozess flüchtig (überleben keinen Neustart,
 // brauchen es auch nicht – ein neu verbindender Client bekommt seinen aktuellen Stand ohnehin über
@@ -30,7 +54,7 @@ export function onlineUserIds(tripId: number): number[] {
     return [];
   }
 
-  return [...new Set([...set].map((conn) => conn.userId))];
+  return [...new Set([...set].filter((conn) => !conn.isGuest).map((conn) => conn.userId))];
 }
 
 function broadcastPresence(tripId: number) {
@@ -43,6 +67,10 @@ function broadcastPresence(tripId: number) {
   const online = onlineUserIds(tripId);
 
   for (const conn of set) {
+    if (conn.isGuest) {
+      continue;
+    }
+
     writeEvent(conn.reply, 'presence', { online });
   }
 }
@@ -84,7 +112,8 @@ export function sendEventToUser(tripId: number, userId: number, event: string, d
  *  desselben Urlaubs (Präsenzanzeige im Header, ähnlich Google Docs). Gibt eine Unsubscribe-Funktion
  *  zurück, die beim Verbindungsabbau (req.raw 'close') aufgerufen werden muss. */
 export function subscribe(tripId: number, userId: number, reply: FastifyReply): () => void {
-  const conn: SseConnection = { reply, userId };
+  const guest = isTripGuest(tripId, userId);
+  const conn: SseConnection = { reply, userId, isGuest: guest };
   let set = connectionsByTrip.get(tripId);
 
   if (!set) {
@@ -93,7 +122,10 @@ export function subscribe(tripId: number, userId: number, reply: FastifyReply): 
   }
 
   set.add(conn);
-  broadcastPresence(tripId);
+
+  if (!guest) {
+    broadcastPresence(tripId);
+  }
 
   return () => {
     set!.delete(conn);
@@ -102,7 +134,9 @@ export function subscribe(tripId: number, userId: number, reply: FastifyReply): 
       connectionsByTrip.delete(tripId);
     }
 
-    broadcastPresence(tripId);
+    if (!guest) {
+      broadcastPresence(tripId);
+    }
   };
 }
 
@@ -170,11 +204,55 @@ function broadcastPosition(tripId: number, userId: number, position: Position | 
   }
 
   for (const conn of set) {
+    if (conn.isGuest) {
+      continue;
+    }
+
     writeEvent(conn.reply, 'position', { userId, position });
   }
 }
 
-function broadcastActivity(tripId: number, row: ActivityRow) {
+export function isActivityGuestVisible(activity: {
+  trip_id: number;
+  domain: string;
+  entity_id: number | null;
+  action: string;
+}): boolean {
+  if (
+    activity.entity_id == null ||
+    activity.action === 'attachment_added' ||
+    activity.action === 'attachment_deleted'
+  ) {
+    return false;
+  }
+
+  const isDelete = activity.action === 'deleted';
+
+  if (activity.domain === 'diary') {
+    const stmt = isDelete ? stmtIsDiaryGuestVisibleIncludingDeleted : stmtIsDiaryGuestVisible;
+    return Boolean(stmt.get(activity.entity_id, activity.trip_id));
+  }
+
+  if (activity.domain === 'spots') {
+    const stmt = isDelete ? stmtIsSpotGuestVisibleIncludingDeleted : stmtIsSpotGuestVisible;
+    return Boolean(stmt.get(activity.entity_id, activity.trip_id));
+  }
+
+  if (activity.domain === 'ideas') {
+    if (activity.action === 'track-shared') {
+      return Boolean(
+        stmtIsTrackGuestVisible.get(activity.trip_id, activity.entity_id, activity.entity_id)
+      );
+    }
+
+    const stmt = isDelete ? stmtIsIdeaGuestVisibleIncludingDeleted : stmtIsIdeaGuestVisible;
+    return Boolean(stmt.get(activity.entity_id, activity.trip_id));
+  }
+
+  return false;
+}
+
+function broadcastActivity(tripId: number, row: ActivityRow, guestVisible: boolean) {
   const set = connectionsByTrip.get(tripId);
 
   if (!set) {
@@ -182,6 +260,10 @@ function broadcastActivity(tripId: number, row: ActivityRow) {
   }
 
   for (const conn of set) {
+    if (conn.isGuest && !guestVisible) {
+      continue;
+    }
+
     writeEvent(conn.reply, 'activity', row);
   }
 }
@@ -235,7 +317,8 @@ export function recordActivity(
     actor_user_id: actorUserId,
     created_at: createdAt,
   };
-  broadcastActivity(tripId, row);
+  const guestVisible = isActivityGuestVisible(row);
+  broadcastActivity(tripId, row, guestVisible);
 
   const trip = db.prepare('SELECT name FROM trips WHERE id = ?').get(tripId) as
     { name: string } | undefined;
@@ -248,6 +331,7 @@ export function recordActivity(
       action,
       tripName: trip.name,
       actorUsername: actor.username,
+      guestVisible,
     }).catch(() => {});
   }
 

@@ -44,6 +44,11 @@ import LegTransportModal from '../components/LegTransportModal.vue';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import {
+  canManageGuestVisibility,
+  GUEST_VISIBILITY_FILTER_LABELS,
+  isGuestVisible,
+} from '../utils/guestVisibility';
 import AppIcon from '../components/AppIcon.vue';
 import AnimatedText from '../components/AnimatedText.vue';
 import Button from '../components/primitives/Button.vue';
@@ -168,6 +173,7 @@ const {
   categoryFilter,
   statusFilter,
   tourRoleFilter,
+  guestVisibilityFilter,
   searchQuery,
   spotScheduledDates,
   hasActiveFilters,
@@ -186,11 +192,22 @@ const {
   excursionForGroupTitle,
 } = filter;
 
+const isGuestView = computed(() => tripStore.isGuestView);
+const canManageGuests = computed(
+  () => !isGuestView.value && canManageGuestVisibility(tripStore.currentTrip)
+);
+const visibleTracks = computed(() =>
+  tripStore.guestPreview
+    ? tracksStore.tracks.filter((track) => track.visibility === 'guests')
+    : tracksStore.tracks
+);
+
 const hasActiveFilterChips = computed(
   () =>
     (groupMode.value === 'category' && categoryFilter.value.length > 0) ||
     statusFilter.value.length > 0 ||
     tourRoleFilter.value.length > 0 ||
+    (canManageGuests.value && guestVisibilityFilter.value !== 'all') ||
     (groupMode.value === 'category' &&
       (nearbySearch.isVeganFilterActive.value || nearbySearch.isWheelchairFilterActive.value))
 );
@@ -1133,7 +1150,7 @@ const selectedExcursionStationItems = computed(() => {
   for (const spotId of excursion.spot_ids) {
     const spot = spotById.get(spotId);
 
-    if (spot) {
+    if (spot && (!tripStore.guestPreview || isGuestVisible(spot.guest_visible))) {
       items.push({ kind: 'spot', spot });
     }
   }
@@ -2018,8 +2035,12 @@ onMounted(async () => {
     hashHighlightId(route.hash, 'excursion') ?? hashHighlightId(route.hash, 'travel');
 
   try {
+    await tripStore.ensureLoaded();
+    const isGuest =
+      tripStore.isGuestRole ||
+      tripStore.trips.find((trip) => trip.id === Number(tripId))?.my_role === 'guest';
     const [usersRes, likesRes, commentsRes] = await Promise.all([
-      api.get<User[]>(`/trips/${tripId}/members`),
+      isGuest ? Promise.resolve<User[]>([]) : api.get<User[]>(`/trips/${tripId}/members`),
       api.get<ExcursionLike[]>(`/ideas/likes?trip_id=${tripId}`),
       api.get<ExcursionComment[]>(`/ideas/comments?trip_id=${tripId}`),
       spotsStore.load(),
@@ -2225,7 +2246,7 @@ onUnmounted(() => {
                     kannst sie auf der Karte nachverfolgen, mit Mitreisenden teilen oder Touren
                     zuordnen.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“ oder
                     direkt über den Button auf der Karte.
                   </p>
@@ -2235,7 +2256,7 @@ onUnmounted(() => {
                     <strong>Spots</strong> sind einzelne Orte (Restaurants, Sehenswürdigkeiten,
                     Strände, …) – als Ideensammlung oder zur Reiseplanung.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag oder
                     eine Tour, um sie einzutakten.
                   </p>
@@ -2269,7 +2290,7 @@ onUnmounted(() => {
               @click="expandAndFocusSearch"
             />
             <Button
-              v-if="sheetState !== 'collapsed' && !isDetailOpen"
+              v-if="!isGuestView && sheetState !== 'collapsed' && !isDetailOpen"
               size="md"
               class="add-button"
               :class="{ recording: groupMode === 'tracks' && hasActiveRecording }"
@@ -2372,7 +2393,7 @@ onUnmounted(() => {
                     kannst sie auf der Karte nachverfolgen, mit Mitreisenden teilen oder Touren
                     zuordnen.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“ oder
                     direkt über den Button auf der Karte.
                   </p>
@@ -2382,14 +2403,14 @@ onUnmounted(() => {
                     <strong>Spots</strong> sind einzelne Orte (Restaurants, Sehenswürdigkeiten,
                     Strände, …) – als Ideensammlung oder zur Reiseplanung.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag oder
                     eine Tour, um sie einzutakten.
                   </p>
                 </template>
               </InfoPopover>
             </h2>
-            <div class="header-actions">
+            <div v-if="!isGuestView" class="header-actions">
               <Button
                 size="md"
                 class="add-button"
@@ -2442,7 +2463,7 @@ onUnmounted(() => {
               },
             ]"
           />
-          <div class="subheader" v-if="hasActiveRecording">
+          <div class="subheader" v-if="!isGuestView && hasActiveRecording">
             <div class="active-recording-banner">
               <span class="recording-pulse-dot" aria-hidden="true"></span>
               <span class="recording-banner-text">Standortaufzeichnung aktiv</span>
@@ -2451,6 +2472,7 @@ onUnmounted(() => {
 
           <!-- Touren-Formular: Modale Komponente mit useTourForm (#446) -->
           <ExcursionFormModal
+            v-if="!isGuestView"
             ref="excursionFormModalRef"
             v-model:show="showExcursionModal"
             v-model:excursion="editingExcursion"
@@ -2477,10 +2499,12 @@ onUnmounted(() => {
                 v-model:category-filter="categoryFilter"
                 v-model:status-filter="statusFilter"
                 v-model:tour-role-filter="tourRoleFilter"
+                v-model:guest-visibility-filter="guestVisibilityFilter"
                 :sort-options="availableSortModes"
                 :show-spot-display-options="groupMode === 'category'"
                 :show-place-attribute-filters="groupMode === 'category'"
                 :show-category-filter="groupMode === 'category'"
+                :show-guest-visibility-filter="canManageGuests"
                 :vegan-filter="nearbyVeganFilter"
                 :wheelchair-filter="nearbyWheelchairFilter"
                 :category-options="filterCategoryOptions"
@@ -2535,6 +2559,28 @@ onUnmounted(() => {
                     {{ tourRoleLabel(role) }}
                   </Badge>
                   <Badge
+                    v-if="canManageGuests && guestVisibilityFilter !== 'all'"
+                    key="guest-visibility"
+                    variant="primary"
+                    size="sm"
+                    closable
+                    close-title="Sichtbarkeits-Filter entfernen"
+                    close-aria-label="Sichtbarkeits-Filter entfernen"
+                    class="filter-chip"
+                    @close="guestVisibilityFilter = 'all'"
+                  >
+                    <AppIcon
+                      :icon="
+                        guestVisibilityFilter === 'guests'
+                          ? ACTION_ICONS.guestVisible
+                          : ACTION_ICONS.guestHidden
+                      "
+                      :size="13"
+                      group="actions"
+                    />
+                    {{ GUEST_VISIBILITY_FILTER_LABELS[guestVisibilityFilter] }}
+                  </Badge>
+                  <Badge
                     v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
                     key="attr-vegan"
                     variant="success"
@@ -2571,6 +2617,7 @@ onUnmounted(() => {
 
           <!-- Spot-Formular: Modale Komponente mit useSpotForm (#446) -->
           <SpotFormModal
+            v-if="!isGuestView"
             v-model:show="showSpotModal"
             v-model:spot="editingSpot"
             :default-category="defaultSpotCategory"
@@ -2621,6 +2668,8 @@ onUnmounted(() => {
                   :scheduled-date="spotScheduledDates.get(selectedSpot.id) ?? null"
                   :accommodation-distance="spotAccommodationDistances.get(selectedSpot.id) ?? null"
                   :layover-minutes="selectedSpotLayoverMinutes"
+                  :can-manage-guest-visibility="canManageGuests"
+                  :read-only="isGuestView"
                   @edit="startEditSpot"
                   @toggle-like="toggleSpotLike(selectedSpot.id)"
                   @submit-comment="(content) => submitSpotComment(selectedSpot!.id, content)"
@@ -2629,6 +2678,9 @@ onUnmounted(() => {
                   @toggle-comment-like="toggleSpotCommentLike"
                   @show-on-map="onSpotShowOnMap(selectedSpot)"
                   @update-note="(html) => spotsStore.updateNote(selectedSpot!.id, html)"
+                  @toggle-guest-visibility="
+                    (spot) => spotsStore.setGuestVisible(spot.id, !spot.guest_visible)
+                  "
                 />
               </div>
 
@@ -2660,6 +2712,8 @@ onUnmounted(() => {
                   :comments="excursionCommentItemsFor(selectedExcursion.id)"
                   :stations="spotsStore.spots"
                   :travel-items="travelItems"
+                  :can-manage-guest-visibility="canManageGuests"
+                  :read-only="isGuestView"
                   @edit="startEditExcursion"
                   @toggle-like="toggleExcursionLike(selectedExcursion.id)"
                   @submit-comment="
@@ -2670,6 +2724,9 @@ onUnmounted(() => {
                   @toggle-comment-like="toggleExcursionCommentLike"
                   @show-on-map="onExcursionShowOnMap(selectedExcursion.id)"
                   @update-note="(html) => excursionsStore.updateNote(selectedExcursion!.id, html)"
+                  @toggle-guest-visibility="
+                    (exc) => excursionsStore.setGuestVisible(exc.id, !exc.guest_visible)
+                  "
                 >
                   <template #stations>
                     <TourSerpentineWrap
@@ -2686,6 +2743,7 @@ onUnmounted(() => {
                       :get-tour-layover="getTourLayover"
                       :set-spot-ref="setSpotRef"
                       :set-tour-wrap-ref="setTourWrapRef"
+                      :read-only="isGuestView"
                       @open-leg-modal="
                         (fromSpot, toSpot) => openCardLegModal(selectedExcursion!, fromSpot, toSpot)
                       "
@@ -2700,10 +2758,13 @@ onUnmounted(() => {
                     />
                     <div v-else class="empty tour-empty-group">
                       <p class="tour-empty-text">
-                        Noch keine Spots zugeordnet – füge Stationen hinzu oder bearbeite die
-                        Tour-Details.
+                        {{
+                          isGuestView
+                            ? 'Dieser Tour sind keine freigegebenen Spots zugeordnet.'
+                            : 'Noch keine Spots zugeordnet – füge Stationen hinzu oder bearbeite die Tour-Details.'
+                        }}
                       </p>
-                      <div class="tour-empty-actions">
+                      <div v-if="!isGuestView" class="tour-empty-actions">
                         <TourSpotAssignDropdown
                           :spots="spotsStore.spots"
                           :selected-spot-ids="selectedExcursion?.spot_ids ?? []"
@@ -2785,6 +2846,7 @@ onUnmounted(() => {
                       :comments="excursionCommentItemsFor(grp.excursion.id)"
                       :stations="spotsStore.spots"
                       :travel-items="travelItems"
+                      :can-manage-guest-visibility="canManageGuests"
                       @open="onExcursionCardOpen(grp.excursion)"
                     />
                     <template v-else>
@@ -2831,6 +2893,8 @@ onUnmounted(() => {
                             :accommodation-distance="
                               spotAccommodationDistances.get(item.spot.id) ?? null
                             "
+                            :can-manage-guest-visibility="canManageGuests"
+                            :read-only="isGuestView"
                             @edit="startEditSpot"
                             @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
                           />
@@ -2873,7 +2937,10 @@ onUnmounted(() => {
 
                     <Button
                       v-if="
-                        isAccommodationFilterActive && !searchQuery.trim() && !statusFilter.length
+                        !isGuestView &&
+                        isAccommodationFilterActive &&
+                        !searchQuery.trim() &&
+                        !statusFilter.length
                       "
                       variant="primary"
                       size="sm"
@@ -2890,7 +2957,10 @@ onUnmounted(() => {
 
                     <Button
                       v-else-if="
-                        isTravelFilterActive && !searchQuery.trim() && !statusFilter.length
+                        !isGuestView &&
+                        isTravelFilterActive &&
+                        !searchQuery.trim() &&
+                        !statusFilter.length
                       "
                       variant="primary"
                       size="sm"
@@ -2915,7 +2985,7 @@ onUnmounted(() => {
                 </Transition>
 
                 <NearbySearchResultsSection
-                  v-if="showCombinedSearchSections"
+                  v-if="!isGuestView && showCombinedSearchSections"
                   ref="nearbySearchSectionRef"
                   :results="nearbySearch.unsavedResults.value"
                   :has-local-results="localSpotsMatchedCount > 0"
@@ -2945,10 +3015,11 @@ onUnmounted(() => {
 
           <ExcursionTracksList
             v-else
-            :tracks="tracksStore.tracks"
+            :tracks="visibleTracks"
             :users="users"
             :active-track-id="drawers.mapFocusTrackId"
             :current-user-id="auth.user?.id"
+            :read-only="isGuestView"
             @show-on-map="onTrackShowOnMap"
             @stop-track="stopTrackDirect"
             @edit-track="startEditTrack"
@@ -2956,16 +3027,17 @@ onUnmounted(() => {
 
           <!-- Hinweis-Modal für Standort-Aufzeichnung (#230) -->
           <TrackRecordingWarningModal
+            v-if="!isGuestView"
             v-model="showTrackRecordingWarningModal"
             @confirm="startRecordingConfirmed"
           />
 
           <!-- Aufzeichnung bearbeiten (Name, Sichtbarkeit) via TrackEditModal (#446) -->
-          <TrackEditModal v-model:track="editingTrack" :users="users" />
+          <TrackEditModal v-if="!isGuestView" v-model:track="editingTrack" :users="users" />
 
           <!-- Schnelles Bearbeiten einer Teilstrecke direkt aus der Leg-Card (#361) -->
           <LegTransportModal
-            v-if="editingCardLeg"
+            v-if="!isGuestView && editingCardLeg"
             v-model="showCardLegModal"
             :from-spot="editingCardLeg.fromSpot"
             :to-spot="editingCardLeg.toSpot"
@@ -2993,9 +3065,11 @@ onUnmounted(() => {
           :covered-bottom-px="mapCoveredBottomPx"
           :sheet-overlay-mode="isSheetOverlayMode"
           :covered-left-px="mapCoveredLeftPx"
-          :search-preview-places="isSpotsTabSearchEnabled ? nearbySearch.unsavedResults.value : []"
-          :active-preview-place-key="nearbySearch.activePlaceKey.value"
-          :show-search-in-area-button="nearbySearch.showSearchInAreaButton.value"
+          :search-preview-places="
+            !isGuestView && isSpotsTabSearchEnabled ? nearbySearch.unsavedResults.value : []
+          "
+          :active-preview-place-key="isGuestView ? null : nearbySearch.activePlaceKey.value"
+          :show-search-in-area-button="!isGuestView && nearbySearch.showSearchInAreaButton.value"
           :is-searching-area="nearbySearch.isSearching.value"
           @focus-spot="onFocusSpotFromMap"
           @focus-excursion="onFocusExcursionFromMap"

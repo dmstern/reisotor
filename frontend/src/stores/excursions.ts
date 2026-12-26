@@ -30,6 +30,7 @@ export interface ExcursionFormData {
   seat?: string | null;
   ticket_link?: string | null;
   done?: boolean;
+  guest_visible?: boolean;
 }
 
 // Eigener Store statt lokalem State in ExcursionsView: Ausflüge werden per Drag&Drop aus der
@@ -137,6 +138,7 @@ export const useExcursionsStore = defineStore('excursions', () => {
       luggage: existing.luggage,
       seat: existing.seat,
       ticket_link: existing.ticket_link,
+      guest_visible: Boolean(existing.guest_visible),
     });
   }
 
@@ -157,6 +159,7 @@ export const useExcursionsStore = defineStore('excursions', () => {
   }
 
   const noteSaveQueue = createLatestWinsSaveQueue<Excursion>();
+  const guestVisibilityQueue = createLatestWinsSaveQueue<{ id: number; guest_visible: boolean }>();
 
   function replaceExcursion(updated: Excursion) {
     const idx = excursions.value.findIndex((excursion) => excursion.id === updated.id);
@@ -205,6 +208,7 @@ export const useExcursionsStore = defineStore('excursions', () => {
           luggage: existing.luggage,
           seat: existing.seat,
           ticket_link: existing.ticket_link,
+          guest_visible: Boolean(existing.guest_visible),
         }),
       onCommitted: (updated) => {
         replaceExcursion(updated);
@@ -214,6 +218,48 @@ export const useExcursionsStore = defineStore('excursions', () => {
         const { showToast } = useToast();
         showToast({
           message: 'Checklisten-Status konnte nicht gespeichert werden.',
+          type: 'error',
+        });
+      },
+    });
+  }
+
+  async function setGuestVisible(id: number, guestVisible: boolean) {
+    const idx = excursions.value.findIndex((excursion) => excursion.id === id);
+
+    if (idx === -1) {
+      return;
+    }
+
+    const existing = excursions.value[idx];
+    const nextVal: 0 | 1 = guestVisible ? 1 : 0;
+    const next = [...excursions.value];
+    next[idx] = { ...existing, guest_visible: nextVal };
+    excursions.value = next;
+
+    await guestVisibilityQueue.enqueue(String(id), {
+      captureSnapshot: () => ({ id, guest_visible: Boolean(existing.guest_visible) }),
+      persist: () =>
+        api.patch<{ id: number; guest_visible: boolean }>(`/ideas/${id}/guest-visibility`, {
+          guest_visible: guestVisible,
+        }),
+      onCommitted: (result) => {
+        const current = excursions.value.find((excursion) => excursion.id === id);
+
+        if (current) {
+          replaceExcursion({ ...current, guest_visible: result.guest_visible ? 1 : 0 });
+        }
+      },
+      onRollback: (snapshot) => {
+        const current = excursions.value.find((excursion) => excursion.id === id);
+
+        if (current) {
+          replaceExcursion({ ...current, guest_visible: snapshot.guest_visible ? 1 : 0 });
+        }
+
+        const { showToast } = useToast();
+        showToast({
+          message: 'Gast-Sichtbarkeit konnte nicht gespeichert werden.',
           type: 'error',
         });
       },
@@ -231,6 +277,7 @@ export const useExcursionsStore = defineStore('excursions', () => {
     remove,
     setDate,
     setDone,
+    setGuestVisible,
     updateNote,
   };
 });

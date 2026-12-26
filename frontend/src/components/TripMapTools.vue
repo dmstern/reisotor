@@ -25,6 +25,7 @@ interface Props {
   isMemberOnline?: (id: number) => boolean;
   hasMemberPosition?: (id: number) => boolean;
   mapOrientationMode?: 'north' | 'heading';
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -33,6 +34,7 @@ const props = withDefaults(defineProps<Props>(), {
   isMemberOnline: () => false,
   hasMemberPosition: () => false,
   mapOrientationMode: 'north',
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -91,6 +93,7 @@ const {
 
   <!-- Standort-Freigabe (stores/locationSharing.ts) -->
   <IconButton
+    v-if="!readOnly"
     ref="shareButtonRef"
     variant="floating"
     shape="circle"
@@ -104,6 +107,7 @@ const {
 
   <!-- Standort-Aufzeichnung (stores/trackRecording.ts) -->
   <IconButton
+    v-if="!readOnly"
     variant="floating"
     shape="circle"
     class="fit-btn record-btn"

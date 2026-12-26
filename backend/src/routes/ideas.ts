@@ -1,6 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db, purgeAttachmentsForEntities, resolveExpenseBudgetId } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import {
+  isTripGuest,
+  requireTripMember,
+  requireTripParticipant,
+  resolveBooleanFlag,
+  resolveGuestVisibleFlag,
+} from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 import { localizeImageUrl } from '../utils/remoteImage.js';
@@ -79,6 +85,7 @@ interface IdeaBody {
   seat?: string | null;
   ticket_link?: string | null;
   done?: boolean | number;
+  guest_visible?: boolean | number;
 }
 
 interface IdeaRow {
@@ -144,19 +151,25 @@ const insertBudgetItemForIdeaStmt = db.prepare(
 const selectIdeasByTripStmt = db.prepare(
   'SELECT * FROM ideas WHERE trip_id = ? AND deleted_at IS NULL ORDER BY id DESC'
 );
+const selectGuestIdeasByTripStmt = db.prepare(
+  'SELECT * FROM ideas WHERE trip_id = ? AND deleted_at IS NULL AND guest_visible = 1 ORDER BY id DESC'
+);
 const insertIdeaStmt = db.prepare(
   `INSERT INTO ideas (
     trip_id, title, image_url, note, note_format, date, created_by,
     role, transport_type, departure_time, arrival_time, checkin_info,
-    amount, paid_by_user_id, luggage, seat, ticket_link, budget_expense_id
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    amount, paid_by_user_id, luggage, seat, ticket_link, budget_expense_id, guest_visible
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
 const selectIdeaByIdStmt = db.prepare('SELECT * FROM ideas WHERE id = ?');
-const selectIdeaAuthStmt = db.prepare('SELECT trip_id, budget_expense_id FROM ideas WHERE id = ?');
+const selectIdeaAuthStmt = db.prepare(
+  'SELECT trip_id, budget_expense_id, guest_visible FROM ideas WHERE id = ?'
+);
 const updateIdeaStmt = db.prepare(
   `UPDATE ideas SET title = ?, image_url = ?, note = ?, note_format = ?, date = ?,
     role = ?, transport_type = ?, departure_time = ?, arrival_time = ?, checkin_info = ?,
-    amount = ?, paid_by_user_id = ?, luggage = ?, seat = ?, ticket_link = ?, budget_expense_id = ?
+    amount = ?, paid_by_user_id = ?, luggage = ?, seat = ?, ticket_link = ?, budget_expense_id = ?,
+    guest_visible = ?
    WHERE id = ?`
 );
 const deleteBudgetItemStmt = db.prepare('DELETE FROM budget_items WHERE id = ?');
@@ -169,28 +182,49 @@ const softDeleteBudgetItemStmt = db.prepare(
 const softDeleteIdeaStmt = db.prepare(
   'UPDATE ideas SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL'
 );
-const selectIdeaTripIdStmt = db.prepare('SELECT id, trip_id FROM ideas WHERE id = ?');
+const selectIdeaTripIdStmt = db.prepare(
+  'SELECT id, trip_id, deleted_at, guest_visible FROM ideas WHERE id = ?'
+);
 const updateIdeaDoneStmt = db.prepare('UPDATE ideas SET done = ? WHERE id = ?');
+const updateIdeaGuestVisibilityStmt = db.prepare('UPDATE ideas SET guest_visible = ? WHERE id = ?');
 const selectSpotTitleByIdStmt = db.prepare(
   'SELECT title FROM spots WHERE id = ? AND deleted_at IS NULL'
 );
 const insertIdeaForSpotStmt = db.prepare(
-  'INSERT INTO ideas (trip_id, title, date, created_by) VALUES (?, ?, ?, ?)'
+  'INSERT INTO ideas (trip_id, title, date, created_by, guest_visible) VALUES (?, ?, ?, ?, ?)'
 );
 const selectIdeaLikesByTripStmt = db.prepare(
   `SELECT idea_likes.* FROM idea_likes
    JOIN ideas ON ideas.id = idea_likes.idea_id
    WHERE ideas.trip_id = ?`
 );
+const selectIdeaLikesByTripGuestStmt = db.prepare(
+  `SELECT idea_likes.* FROM idea_likes
+   JOIN ideas ON ideas.id = idea_likes.idea_id
+   WHERE ideas.trip_id = ? AND ideas.deleted_at IS NULL AND ideas.guest_visible = 1`
+);
 const selectIdeaCommentsByTripStmt = db.prepare(
-  `SELECT idea_comments.*,
+  `SELECT idea_comments.*, u.username AS author_username, u.avatar AS author_avatar,
      (SELECT COUNT(*) FROM idea_comment_likes WHERE comment_id = idea_comments.id) AS like_count,
      CASE WHEN EXISTS (
        SELECT 1 FROM idea_comment_likes WHERE comment_id = idea_comments.id AND user_id = ?
      ) THEN 1 ELSE 0 END AS liked
    FROM idea_comments
    JOIN ideas ON ideas.id = idea_comments.idea_id
+   LEFT JOIN users u ON idea_comments.author_id = u.id
    WHERE ideas.trip_id = ?
+   ORDER BY idea_comments.created_at ASC, idea_comments.id ASC`
+);
+const selectIdeaCommentsByTripGuestStmt = db.prepare(
+  `SELECT idea_comments.*, u.username AS author_username, u.avatar AS author_avatar,
+     (SELECT COUNT(*) FROM idea_comment_likes WHERE comment_id = idea_comments.id) AS like_count,
+     CASE WHEN EXISTS (
+       SELECT 1 FROM idea_comment_likes WHERE comment_id = idea_comments.id AND user_id = ?
+     ) THEN 1 ELSE 0 END AS liked
+   FROM idea_comments
+   JOIN ideas ON ideas.id = idea_comments.idea_id
+   LEFT JOIN users u ON idea_comments.author_id = u.id
+   WHERE ideas.trip_id = ? AND ideas.deleted_at IS NULL AND ideas.guest_visible = 1
    ORDER BY idea_comments.created_at ASC, idea_comments.id ASC`
 );
 const selectIdeaLikeStmt = db.prepare(
@@ -204,15 +238,19 @@ const insertIdeaCommentStmt = db.prepare(
   'INSERT INTO idea_comments (idea_id, author_id, content, created_at) VALUES (?, ?, ?, ?)'
 );
 const selectIdeaCommentByIdStmt = db.prepare(
-  `SELECT idea_comments.*,
+  `SELECT idea_comments.*, u.username AS author_username, u.avatar AS author_avatar,
      (SELECT COUNT(*) FROM idea_comment_likes WHERE comment_id = idea_comments.id) AS like_count,
      CASE WHEN EXISTS (
        SELECT 1 FROM idea_comment_likes WHERE comment_id = idea_comments.id AND user_id = ?
      ) THEN 1 ELSE 0 END AS liked
-   FROM idea_comments WHERE id = ?`
+   FROM idea_comments
+   LEFT JOIN users u ON idea_comments.author_id = u.id
+   WHERE idea_comments.id = ?`
 );
 const selectIdeaCommentAuthStmt = db.prepare(
-  `SELECT idea_comments.id, idea_comments.author_id, ideas.trip_id FROM idea_comments
+  `SELECT idea_comments.id, idea_comments.author_id, ideas.trip_id,
+          ideas.deleted_at, ideas.guest_visible
+   FROM idea_comments
    JOIN ideas ON ideas.id = idea_comments.idea_id
    WHERE idea_comments.id = ?`
 );
@@ -237,7 +275,7 @@ function syncExcursionSpots(ideaId: number, spotIds: number[]) {
   spotIds.forEach((spotId, index) => insertExcursionSpotStmt.run(ideaId, spotId, index));
 }
 
-function spotIdsFor(ideaIds: number[]): Map<number, number[]> {
+function spotIdsFor(ideaIds: number[], guestOnly = false): Map<number, number[]> {
   const map = new Map<number, number[]>();
 
   if (!ideaIds.length) {
@@ -245,11 +283,14 @@ function spotIdsFor(ideaIds: number[]): Map<number, number[]> {
   }
 
   const placeholders = ideaIds.map(() => '?').join(',');
-  const rows = db
-    .prepare(
-      `SELECT idea_id, spot_id FROM excursion_spots WHERE idea_id IN (${placeholders}) ORDER BY idea_id, position`
-    )
-    .all(...ideaIds) as { idea_id: number; spot_id: number }[];
+  const query = guestOnly
+    ? `SELECT es.idea_id, es.spot_id
+       FROM excursion_spots es
+       JOIN spots s ON s.id = es.spot_id
+       WHERE es.idea_id IN (${placeholders}) AND s.deleted_at IS NULL AND s.guest_visible = 1
+       ORDER BY es.idea_id, es.position`
+    : `SELECT idea_id, spot_id FROM excursion_spots WHERE idea_id IN (${placeholders}) ORDER BY idea_id, position`;
+  const rows = db.prepare(query).all(...ideaIds) as { idea_id: number; spot_id: number }[];
 
   for (const row of rows) {
     const list = map.get(row.idea_id) ?? [];
@@ -283,7 +324,38 @@ function legsFor(ideaIds: number[]): Map<number, ExcursionLegRow[]> {
   return map;
 }
 
-function serializeIdea(row: IdeaRow, spotIds: number[], legs: ExcursionLegRow[]) {
+function stripSensitiveLegFields(leg: ExcursionLegRow) {
+  const {
+    amount: _amount,
+    paid_by_user_id: _paidByUserId,
+    budget_expense_id: _budgetExpenseId,
+    ...safeLeg
+  } = leg;
+  return safeLeg;
+}
+
+function serializeIdea(
+  row: IdeaRow,
+  spotIds: number[],
+  legs: ExcursionLegRow[],
+  guestOnly = false
+) {
+  if (guestOnly) {
+    // Serverseitiges Stripping sensibler Felder (Kosten & Budget-Verknüpfung) für Gast-Sessions (#1027).
+    const {
+      amount: _amount,
+      paid_by_user_id: _paidByUserId,
+      budget_expense_id: _budgetExpenseId,
+      ...safeRow
+    } = row;
+    return {
+      ...safeRow,
+      spot_ids: spotIds,
+      legs: legs.map(stripSensitiveLegFields),
+      date: (row.date as string | null | undefined) ?? null,
+    };
+  }
+
   return {
     ...row,
     spot_ids: spotIds,
@@ -579,10 +651,20 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    const rows = selectIdeasByTripStmt.all(req.query.trip_id) as IdeaRow[];
-    const spotIds = spotIdsFor(rows.map((row) => row.id));
+    const guestOnly = isTripGuest(Number(req.query.trip_id), req.session.userId!);
+    const rows = (
+      guestOnly
+        ? selectGuestIdeasByTripStmt.all(req.query.trip_id)
+        : selectIdeasByTripStmt.all(req.query.trip_id)
+    ) as IdeaRow[];
+    const spotIds = spotIdsFor(
+      rows.map((row) => row.id),
+      guestOnly
+    );
     const legs = legsFor(rows.map((row) => row.id));
-    return rows.map((row) => serializeIdea(row, spotIds.get(row.id) ?? [], legs.get(row.id) ?? []));
+    return rows.map((row) =>
+      serializeIdea(row, spotIds.get(row.id) ?? [], legs.get(row.id) ?? [], guestOnly)
+    );
   });
 
   function resolveIdeaDerivedFields(body: IdeaBody) {
@@ -691,7 +773,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     const body = req.body;
     const { trip_id, title, date, spot_ids, role, amount, paid_by_user_id } = body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -712,6 +794,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       normalizedDate,
       budgetExpenseId,
     });
+    const guestVisible = resolveGuestVisibleFlag(trip_id, body.guest_visible);
 
     const result = insertIdeaStmt.run(
       trip_id,
@@ -731,7 +814,8 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       body.luggage ?? null,
       body.seat ?? null,
       body.ticket_link ?? null,
-      fields.budgetExpenseId
+      fields.budgetExpenseId,
+      guestVisible
     );
     const ideaId = result.lastInsertRowid as number;
 
@@ -751,13 +835,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
   app.put<{ Params: { id: string }; Body: IdeaBody }>('/ideas/:id', async (req, reply) => {
     const existingIdea = selectIdeaAuthStmt.get(req.params.id) as
-      { trip_id: number; budget_expense_id: number | null } | undefined;
+      { trip_id: number; budget_expense_id: number | null; guest_visible: number } | undefined;
 
     if (!existingIdea) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingIdea.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingIdea.trip_id, req.session.userId)) {
       return;
     }
 
@@ -780,6 +864,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       normalizedDate,
       budgetExpenseId,
     });
+    const guestVisible = resolveBooleanFlag(body.guest_visible, existingIdea.guest_visible);
 
     const result = updateIdeaStmt.run(
       title,
@@ -798,6 +883,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       body.seat ?? null,
       body.ticket_link ?? null,
       fields.budgetExpenseId,
+      guestVisible,
       req.params.id
     );
 
@@ -828,6 +914,27 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     return serializeIdea(row, spot_ids ?? [], savedLegs);
   });
 
+  app.patch<{ Params: { id: string }; Body: { guest_visible: boolean | number } }>(
+    '/ideas/:id/guest-visibility',
+    async (req, reply) => {
+      const idea = selectIdeaTripIdStmt.get(req.params.id) as
+        { id: number; trip_id: number; deleted_at: string | null } | undefined;
+
+      if (!idea || idea.deleted_at) {
+        return reply.code(404).send({ error: 'Nicht gefunden' });
+      }
+
+      if (!requireTripParticipant(reply, idea.trip_id, req.session.userId)) {
+        return;
+      }
+
+      const nextGuestVisible = req.body?.guest_visible ? 1 : 0;
+      updateIdeaGuestVisibilityStmt.run(nextGuestVisible, idea.id);
+      recordActivity(idea.trip_id, 'ideas', idea.id, 'updated', req.session.userId!);
+      return { id: idea.id, guest_visible: nextGuestVisible === 1 };
+    }
+  );
+
   // Weicher Löschvorgang (Papierkorb, routes/trash.ts): setzt nur deleted_at statt die Zeilen
   // wirklich zu entfernen. Verknüpfte Budget-Ausgaben (ehemalige Reise-Etappe / Teilstrecken)
   // werden dabei mit "weggelöscht" – routes/trash.ts's restore() stellt sie wieder her.
@@ -839,7 +946,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingIdea.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingIdea.trip_id, req.session.userId)) {
       return;
     }
 
@@ -887,7 +994,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, idea.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, idea.trip_id, req.session.userId)) {
         return;
       }
 
@@ -901,7 +1008,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: PlanSpotBody }>('/ideas/plan-spot', async (req, reply) => {
     const { trip_id, spot_id, date } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -937,7 +1044,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Spot nicht gefunden' });
     }
 
-    const result = insertIdeaForSpotStmt.run(trip_id, spot.title, date, req.session.userId);
+    const guestVisible = resolveGuestVisibleFlag(trip_id, undefined);
+    const result = insertIdeaForSpotStmt.run(
+      trip_id,
+      spot.title,
+      date,
+      req.session.userId,
+      guestVisible
+    );
     const ideaId = result.lastInsertRowid as number;
     syncExcursionSpots(ideaId, [spot_id]);
     recordActivity(trip_id, 'ideas', ideaId, 'created', req.session.userId!);
@@ -955,6 +1069,10 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    if (isTripGuest(Number(req.query.trip_id), req.session.userId!)) {
+      return selectIdeaLikesByTripGuestStmt.all(req.query.trip_id);
+    }
+
     return selectIdeaLikesByTripStmt.all(req.query.trip_id);
   });
 
@@ -967,12 +1085,16 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    if (isTripGuest(Number(req.query.trip_id), req.session.userId!)) {
+      return selectIdeaCommentsByTripGuestStmt.all(req.session.userId ?? null, req.query.trip_id);
+    }
+
     return selectIdeaCommentsByTripStmt.all(req.session.userId ?? null, req.query.trip_id);
   });
 
   app.post<{ Params: { id: string } }>('/ideas/:id/like', async (req, reply) => {
     const idea = selectIdeaTripIdStmt.get(req.params.id) as
-      { id: number; trip_id: number } | undefined;
+      { id: number; trip_id: number; deleted_at: string | null; guest_visible: number } | undefined;
 
     if (!idea) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -980,6 +1102,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, idea.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(idea.trip_id, req.session.userId!) &&
+      (!idea.guest_visible || idea.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectIdeaLikeStmt.get(req.params.id, req.session.userId) as
@@ -1001,7 +1130,8 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     '/ideas/:id/comments',
     async (req, reply) => {
       const idea = selectIdeaTripIdStmt.get(req.params.id) as
-        { id: number; trip_id: number } | undefined;
+        | { id: number; trip_id: number; deleted_at: string | null; guest_visible: number }
+        | undefined;
 
       if (!idea) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1009,6 +1139,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, idea.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(idea.trip_id, req.session.userId!) &&
+        (!idea.guest_visible || idea.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       const result = insertIdeaCommentStmt.run(
@@ -1025,7 +1162,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete<{ Params: { id: string } }>('/ideas/comments/:id', async (req, reply) => {
     const comment = selectIdeaCommentAuthStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          deleted_at: string | null;
+          guest_visible: number;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1033,6 +1177,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     if (comment.author_id !== req.session.userId) {
@@ -1055,7 +1206,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const comment = selectIdeaCommentAuthStmt.get(req.params.id) as
-        { id: number; author_id: number; trip_id: number } | undefined;
+        | {
+            id: number;
+            author_id: number;
+            trip_id: number;
+            deleted_at: string | null;
+            guest_visible: number;
+          }
+        | undefined;
 
       if (!comment) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1063,6 +1221,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(comment.trip_id, req.session.userId!) &&
+        (!comment.guest_visible || comment.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       if (comment.author_id !== req.session.userId) {
@@ -1078,7 +1243,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/ideas/comments/:id/like', async (req, reply) => {
     const comment = selectIdeaCommentAuthStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          deleted_at: string | null;
+          guest_visible: number;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1086,6 +1258,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectIdeaCommentLikeStmt.get(req.params.id, req.session.userId) as

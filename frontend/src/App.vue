@@ -18,6 +18,7 @@ import { getAppTitle } from './utils/envTitle';
 import AppHeader from './components/AppHeader.vue';
 import NavBar from './components/NavBar.vue';
 import Drawer from './components/Drawer.vue';
+import GuestRestrictedNotice from './components/GuestRestrictedNotice.vue';
 import ScheduleView from './views/ScheduleView.vue';
 import SplashScreen from './components/SplashScreen.vue';
 import MustChangePasswordModal from './components/MustChangePasswordModal.vue';
@@ -66,7 +67,25 @@ const STANDALONE_ROUTES = new Set([
   'verify-email',
   'privacy',
   'imprint',
+  'invite-join',
 ]);
+
+const GUEST_BLOCKED_ROUTES = new Set([
+  'budget',
+  'listen',
+  'notes',
+  'trash',
+  'calendar',
+  'legacy-budget',
+  'legacy-listen',
+  'legacy-notes',
+  'legacy-trash',
+  'legacy-calendar',
+]);
+
+const isGuestBlockedRoute = computed(
+  () => tripStore.isGuestView && GUEST_BLOCKED_ROUTES.has(String(route.name))
+);
 
 const showNav = computed(() => !STANDALONE_ROUTES.has(String(route.name)));
 // NavBar/Kalender-Schublade gehören zu den Domänen-Ansichten INNERHALB eines AUSGEWÄHLTEN Urlaubs
@@ -122,7 +141,7 @@ watch(
 // (≥1024px) vergrößert oder gedreht wird, nahtlos zur Hauptseite leiten und die Kalender-Schublade öffnen,
 // damit ScheduleView nicht doppelt (im Hauptinhalt UND im Drawer) gemountet wird.
 watch(isDesktop, (desktop) => {
-  if (!desktop || route.name !== 'calendar') {
+  if (!desktop || route.name !== 'calendar' || tripStore.isGuestView) {
     return;
   }
 
@@ -171,10 +190,10 @@ onUnmounted(() => window.removeEventListener('reisotor:session-expired', onSessi
 // nutzbar, obwohl die "App ist jetzt offline verfügbar"-Meldung (NotificationInbox.vue) das
 // Gegenteil suggeriert. Läuft bei jedem Urlaubswechsel erneut (eigener Cache-Key pro trip_id).
 watch(
-  () => tripStore.currentTripId,
-  (tripId) => {
+  () => [tripStore.currentTripId, tripStore.isGuestRole] as const,
+  ([tripId, isGuest]) => {
     if (tripId && navigator.onLine) {
-      prefetchTripDataForOffline(tripId);
+      prefetchTripDataForOffline(tripId, isGuest);
     }
   },
   { immediate: true }
@@ -223,7 +242,7 @@ const firstLoadDone = ref(
            läuft. Touren haben seit ihrer Verschmelzung in die Spots-Sicht (ExcursionsView.vue,
            Route /excursions) keine eigene Schublade mehr. -->
       <Drawer
-        v-if="isDesktop && showTripNav"
+        v-if="isDesktop && showTripNav && !tripStore.isGuestView"
         side="left"
         :open="drawers.calendarOpen"
         :width="drawers.calendarWidth"
@@ -236,7 +255,8 @@ const firstLoadDone = ref(
         <ScheduleView />
       </Drawer>
       <main class="app-main">
-        <router-view :key="tripStore.currentTripId ?? undefined" />
+        <GuestRestrictedNotice v-if="isGuestBlockedRoute" :trip-id="tripStore.currentTripId" />
+        <router-view v-else :key="tripStore.currentTripId ?? undefined" />
       </main>
     </div>
   </template>

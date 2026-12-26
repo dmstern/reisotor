@@ -14,6 +14,7 @@ import NotificationInbox from './NotificationInbox.vue';
 import TrackRecordingIndicator from './TrackRecordingIndicator.vue';
 import LoadingIndicator from './LoadingIndicator.vue';
 import DemoModeBanner from './DemoModeBanner.vue';
+import GuestPreviewBanner from './GuestPreviewBanner.vue';
 import AppIcon from './AppIcon.vue';
 import UnseenDot from './primitives/UnseenDot.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
@@ -138,6 +139,7 @@ const profileTitle = computed(() => {
     :style="headerStyle"
   >
     <DemoModeBanner v-if="DEMO_MODE" />
+    <GuestPreviewBanner v-if="tripStore.guestPreview && showTripNav" />
     <LoadingIndicator />
     <div class="header-row">
       <div class="header-pill">
@@ -161,7 +163,7 @@ const profileTitle = computed(() => {
         <div class="header-actions">
           <!-- Kalender-Navigation auf Mobilgeräten (<1024px): zwischen TripSwitcher und Online-Anzeige -->
           <router-link
-            v-if="!isDesktop && showTripNav"
+            v-if="!isDesktop && showTripNav && !tripStore.isGuestView"
             :to="calendarTarget"
             class="header-calendar-btn"
             :class="{ active: isCalendarActive }"
@@ -180,8 +182,8 @@ const profileTitle = computed(() => {
               <UnseenDot v-if="liveSync.hasUnseen('schedule')" />
             </span>
           </router-link>
-          <TrackRecordingIndicator />
-          <PresenceAvatars />
+          <TrackRecordingIndicator v-if="!tripStore.isGuestView" />
+          <PresenceAvatars v-if="!tripStore.isGuestView" />
           <NotificationInbox />
           <router-link
             to="/settings"

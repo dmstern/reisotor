@@ -14,11 +14,17 @@ import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { getTourRoleIconDef } from '../utils/travelRole';
 import { formatDate as formatDateShared } from '../utils/dateFormat';
 
-const props = defineProps<{
-  spot: Spot;
-  scheduledDate: string | null;
-  expanded: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    spot: Spot;
+    scheduledDate: string | null;
+    expanded: boolean;
+    readOnly?: boolean;
+  }>(),
+  {
+    readOnly: false,
+  }
+);
 
 const emit = defineEmits<{
   (e: 'card-click', event: MouseEvent): void;
@@ -67,9 +73,25 @@ const { scheduledDaysCount, dayWeather, plannedDateLabel } = useSpotWeather({
   expanded: () => props.expanded,
 });
 
-const hasDropdown = computed(
-  () => props.expanded && (totalItemsCount.value >= 1 || !isSpotDone.value)
+const hasVisibleStatus = computed(
+  () =>
+    isSpotDone.value ||
+    isSpotPartiallyDone.value ||
+    totalItemsCount.value > 0 ||
+    Boolean(props.scheduledDate)
 );
+
+const hasDropdown = computed(
+  () => !props.readOnly && props.expanded && (totalItemsCount.value >= 1 || !isSpotDone.value)
+);
+
+const toggleAriaLabel = computed(() => {
+  if (props.readOnly) {
+    return isSpotDone.value ? 'Besucht' : 'Geplant';
+  }
+
+  return isSpotDone.value ? 'Nicht mehr als gemacht markiert' : 'Als gemacht markieren';
+});
 
 const dropdownTitle = computed(() => {
   if (!hasDropdown.value) {
@@ -82,6 +104,10 @@ const dropdownTitle = computed(() => {
 });
 
 function handleDoneClick(event: MouseEvent) {
+  if (props.readOnly) {
+    return;
+  }
+
   if (props.expanded) {
     onToggleDone(event);
   } else {
@@ -175,16 +201,16 @@ function handleItemJump(checklistItem: DoneDateChecklistItem) {
 
 <template>
   <DoneToggle
+    v-if="!readOnly || hasVisibleStatus"
     key="btn-done"
     :done="isSpotDone"
     :partially-done="isSpotPartiallyDone"
     :planned="!!(scheduledDate || totalItemsCount > 0)"
     :dropdown="hasDropdown"
     :dropdown-open="datesPopoverOpen || unplannedPopoverOpen"
-    :aria-label="isSpotDone ? 'Nicht mehr als gemacht markiert' : 'Als gemacht markieren'"
-    :title="
-      dropdownTitle || (isSpotDone ? 'Nicht mehr als gemacht markiert' : 'Als gemacht markieren')
-    "
+    :disabled="readOnly"
+    :aria-label="toggleAriaLabel"
+    :title="readOnly ? undefined : dropdownTitle || toggleAriaLabel"
     @click="handleDoneClick"
   >
     <template v-if="totalItemsCount > 1">
@@ -248,6 +274,7 @@ function handleItemJump(checklistItem: DoneDateChecklistItem) {
   </DoneToggle>
 
   <DoneUnplannedPopover
+    v-if="!readOnly"
     v-model:date="unplannedDoneDate"
     :open="unplannedPopoverOpen"
     :popover-style="unplannedPopoverStyle"
@@ -263,6 +290,7 @@ function handleItemJump(checklistItem: DoneDateChecklistItem) {
   />
 
   <DoneDatesPopover
+    v-if="!readOnly"
     :open="datesPopoverOpen"
     :popover-style="datesPopoverStyle"
     popover-class="spot-dates-popover"

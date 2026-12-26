@@ -2,6 +2,7 @@ import { computed, onMounted, ref, unref, watch, type ComputedRef, type Ref } fr
 import { api } from '../api/client';
 import type { DiaryComment, DiaryEntry, DiaryLike, User } from '../api/types';
 import { useAuthStore } from '../stores/auth';
+import { useTripStore } from '../stores/trip';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
 import { useScheduleStore } from '../stores/schedule';
@@ -10,6 +11,8 @@ import { useLiveSyncStore } from '../stores/liveSync';
 import { useToast } from './useToast';
 import { restoreTrashItem } from '../api/trash';
 import { useErrorNotifier } from './useErrorNotifier';
+import { toggleDiaryImageGuestVisibility } from '../utils/guestVisibility';
+import { createLatestWinsSaveQueue } from '../utils/richTextChecklist';
 
 export interface UseDiaryDataOptions {
   tripId: number | Ref<number> | ComputedRef<number>;
@@ -19,6 +22,7 @@ export interface UseDiaryDataOptions {
 export function useDiaryData(options: UseDiaryDataOptions) {
   const { tripId, onSocialLoaded } = options;
   const auth = useAuthStore();
+  const tripStore = useTripStore();
   const excursionsStore = useExcursionsStore();
   const spotsStore = useSpotsStore();
   const scheduleStore = useScheduleStore();
@@ -31,6 +35,7 @@ export function useDiaryData(options: UseDiaryDataOptions) {
   const users = ref<User[]>([]);
   const loading = ref(true);
   const highlightedIds = ref<Set<number>>(new Set());
+  const imageVisibilitySaveQueue = createLatestWinsSaveQueue<DiaryEntry>();
 
   const myDraft = computed(
     () => entries.value.find((e) => e.is_draft && e.author_id === auth.user?.id) ?? null
@@ -62,14 +67,18 @@ export function useDiaryData(options: UseDiaryDataOptions) {
     const currentTripId = unref(tripId);
 
     try {
+      await tripStore.ensureLoaded();
+      const isGuest =
+        tripStore.isGuestRole ||
+        tripStore.trips.find((trip) => trip.id === Number(currentTripId))?.my_role === 'guest';
       const [entriesRes, likesRes, commentsRes, usersRes] = await Promise.all([
         api.get<DiaryEntry[]>(`/diary?trip_id=${currentTripId}`),
         api.get<DiaryLike[]>(`/diary/likes?trip_id=${currentTripId}`),
         api.get<DiaryComment[]>(`/diary/comments?trip_id=${currentTripId}`),
-        api.get<User[]>(`/trips/${currentTripId}/members`),
+        isGuest ? Promise.resolve<User[]>([]) : api.get<User[]>(`/trips/${currentTripId}/members`),
         excursionsStore.load(),
         spotsStore.load(),
-        scheduleStore.load(),
+        isGuest ? Promise.resolve() : scheduleStore.load(),
       ]);
       entries.value = entriesRes.map((e) => ({
         ...e,
@@ -126,6 +135,7 @@ export function useDiaryData(options: UseDiaryDataOptions) {
       excursion_ids: entry.excursion_ids ?? [],
       spot_ids: entry.spot_ids ?? [],
       date: entry.date ?? entry.created_at?.slice(0, 10),
+      guest_visible: Boolean(entry.guest_visible),
       is_draft: Boolean(entry.is_draft),
     };
 
@@ -143,6 +153,75 @@ export function useDiaryData(options: UseDiaryDataOptions) {
       entry.images.splice(index, 0, removed);
       notifyError(err, 'Bild konnte nicht aus dem Tagebucheintrag entfernt werden');
     }
+  }
+
+  async function toggleImageGuestVisibility(entry: DiaryEntry, index: number) {
+    if (!entry.images[index]) {
+      return;
+    }
+
+    const previousImages = [...entry.images];
+    entry.images.splice(index, 1, toggleDiaryImageGuestVisibility(entry.images[index]));
+    diaryStore.setEntries(entries.value);
+
+    let persistError: unknown = null;
+
+    await imageVisibilitySaveQueue.enqueue(String(entry.id), {
+      captureSnapshot: () => ({ ...entry, images: previousImages }),
+      persist: async () => {
+        try {
+          return await api.put<DiaryEntry>(`/diary/${entry.id}`, {
+            title: entry.title || undefined,
+            content: entry.content,
+            content_format: entry.content_format || 'html',
+            images: [...entry.images],
+            excursion_ids: entry.excursion_ids ?? [],
+            spot_ids: entry.spot_ids ?? [],
+            date: entry.date ?? entry.created_at?.slice(0, 10),
+            guest_visible: Boolean(entry.guest_visible),
+            is_draft: Boolean(entry.is_draft),
+          });
+        } catch (err) {
+          persistError = err;
+          throw err;
+        }
+      },
+      onCommitted: (updated) => {
+        const idx = entries.value.findIndex((e) => e.id === updated.id);
+
+        if (idx !== -1) {
+          entries.value[idx] = {
+            ...updated,
+            images: Array.isArray(updated.images) ? updated.images.filter(Boolean) : [],
+            excursion_ids: Array.isArray(updated.excursion_ids) ? updated.excursion_ids : [],
+            spot_ids: Array.isArray(updated.spot_ids) ? updated.spot_ids : [],
+            editor_ids: Array.isArray(updated.editor_ids) ? updated.editor_ids : [],
+          };
+          diaryStore.setEntries(entries.value);
+        }
+      },
+      onRollback: (snapshot) => {
+        const idx = entries.value.findIndex((e) => e.id === entry.id);
+
+        if (idx !== -1) {
+          entries.value[idx].images.splice(
+            0,
+            entries.value[idx].images.length,
+            ...(snapshot.images ?? [])
+          );
+          diaryStore.setEntries(entries.value);
+        }
+
+        if (persistError) {
+          notifyError(persistError, 'Foto-Sichtbarkeit konnte nicht gespeichert werden');
+        } else {
+          showToast({
+            message: 'Foto-Sichtbarkeit konnte nicht gespeichert werden',
+            type: 'error',
+          });
+        }
+      },
+    });
   }
 
   watch(() => liveSync.domainVersion.diary, load);
@@ -164,5 +243,6 @@ export function useDiaryData(options: UseDiaryDataOptions) {
     load,
     removeEntry,
     removeImageFromEntry,
+    toggleImageGuestVisibility,
   };
 }

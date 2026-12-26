@@ -8,12 +8,14 @@ import Modal from './Modal.vue';
 import TripForm from './TripForm.vue';
 import EditButton from './EditButton.vue';
 import AppIcon from './AppIcon.vue';
+import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
 import PremiumBadge from './PremiumBadge.vue';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { isTripAdmin, isTripGuest } from '../utils/tripRoles';
 
 const DEFAULT_MENU_WIDTH = 260;
 const VIEWPORT_PADDING = 8;
@@ -66,7 +68,7 @@ function handleCreateTrip() {
 watch(
   () => tripStore.editTripRequestId,
   (id) => {
-    if (id > 0 && tripStore.currentTrip) {
+    if (id > 0 && tripStore.currentTrip && isTripAdmin(tripStore.currentTrip)) {
       openEdit(tripStore.currentTrip);
       close();
     }
@@ -190,7 +192,10 @@ function selectAndClose(id: number) {
             class="trip-select"
             @click="selectAndClose(trip.id)"
           />
-          <div class="row-actions">
+          <Badge v-if="isTripGuest(trip)" variant="default" size="sm" class="trip-role-badge">
+            Gast
+          </Badge>
+          <div v-if="isTripAdmin(trip)" class="row-actions">
             <EditButton
               size="md"
               shape="squircle"
@@ -242,6 +247,7 @@ function selectAndClose(id: number) {
                 image_url: editingTrip.image_url ?? '',
                 packing_category_required: editingTrip.packing_category_required !== 0,
                 weather_model: editingTrip.weather_model ?? 'ecmwf_ifs025',
+                default_guest_visible: Boolean(editingTrip.default_guest_visible),
               }
             : undefined
         "

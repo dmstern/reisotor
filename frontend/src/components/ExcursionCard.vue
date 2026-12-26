@@ -6,6 +6,7 @@ import { useExcursionStations } from '../composables/useExcursionStations';
 import type { CommentItem } from './Comments.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import SocialRow from './SocialRow.vue';
+import Badge from './primitives/Badge.vue';
 import Card from './primitives/Card.vue';
 import TourRoleBadge from './TourRoleBadge.vue';
 import ExcursionCoverStack from './ExcursionCoverStack.vue';
@@ -13,6 +14,7 @@ import ExcursionDoneStatus from './ExcursionDoneStatus.vue';
 import ExcursionRouteMeta from './ExcursionRouteMeta.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -26,11 +28,14 @@ const props = withDefaults(
     focused?: boolean;
     /** Semantisches HTML-Überschriften-Tag für den Card-Titel (Standard: 'h3') */
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+    /** Zeigt Gast-Sichtbarkeits-Badge & 1-Klick-Umschalter (nur für Admin & Mitreisende) */
+    canManageGuestVisibility?: boolean;
   }>(),
   {
     highlighted: false,
     focused: false,
     headingTag: 'h3',
+    canManageGuestVisibility: false,
   }
 );
 
@@ -102,16 +107,28 @@ function onCardKeydown(event: KeyboardEvent) {
                 {{ excursion.title }}
               </component>
               <TourRoleBadge :role="excursion.role" />
+              <Badge
+                v-if="canManageGuestVisibility && excursion.guest_visible"
+                variant="primary"
+                size="sm"
+                class="guest-visibility-badge"
+                :title="GUEST_VISIBILITY_BADGE_LABEL"
+              >
+                <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
+                <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+              </Badge>
               <PendingSyncBadge v-if="excursion._pending" />
             </div>
 
-            <AppIcon
-              :icon="ACTION_ICONS.scrollRight"
-              :size="16"
-              group="actions"
-              class="tour-detail-chevron"
-              aria-hidden="true"
-            />
+            <div class="tour-header-trailing">
+              <AppIcon
+                :icon="ACTION_ICONS.scrollRight"
+                :size="16"
+                group="actions"
+                class="tour-detail-chevron"
+                aria-hidden="true"
+              />
+            </div>
           </div>
         </div>
 
@@ -388,6 +405,13 @@ function onCardKeydown(event: KeyboardEvent) {
   gap: var(--space-1);
   min-width: 0;
   flex: 0 1 auto;
+}
+
+.tour-header-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
 }
 
 @include container-down('spots-col', 'mobile-compact') {

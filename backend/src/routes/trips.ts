@@ -5,8 +5,17 @@ import { db, ensureDefaultSharedBudget } from '../db/index.js';
 import { resolveLatLng, tilePreviewUrl } from '../utils/mapsLink.js';
 import { localizeImageUrl } from '../utils/remoteImage.js';
 import { associateUploadWithTrip } from '../uploadRegistry.js';
-import { requireTripMember } from '../tripAccess.js';
-import { recordActivity } from '../activity.js';
+import {
+  requireTripMember,
+  requireTripParticipant,
+  requireTripAdmin,
+  getTripRole,
+  resolveBooleanFlag,
+  VALID_TRIP_ROLES,
+  ensureAccessibleBudgetForMember,
+  type TripRole,
+} from '../tripAccess.js';
+import { clearPosition, recordActivity } from '../activity.js';
 import { uploadsDir } from '../uploads.js';
 import { resolveCountry, fetchRegionInfo } from '../utils/regionInfo.js';
 import {
@@ -30,6 +39,7 @@ interface TripBody {
   image_url?: string;
   packing_category_required?: boolean;
   weather_model?: string;
+  default_guest_visible?: boolean | number;
   create_default_entries?: boolean;
 }
 
@@ -37,6 +47,7 @@ interface TripMemberSummary {
   id: number;
   username: string;
   avatar: string;
+  role: TripRole;
 }
 
 interface TripStats {
@@ -213,7 +224,7 @@ function validateCategoryFilterArray(input: unknown): string[] | null {
 
 export const tripsRoutes: FastifyPluginAsync = async (app) => {
   const tripMembersStmt = db.prepare(
-    `SELECT users.id, users.username, users.avatar FROM users
+    `SELECT users.id, users.username, users.avatar, trip_members.role FROM users
      JOIN trip_members ON trip_members.user_id = users.id
      WHERE trip_members.trip_id = ?
      ORDER BY users.id`
@@ -228,18 +239,32 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
        (SELECT COALESCE(SUM(MIN(packed_count, quantity)), 0) FROM packing_items WHERE trip_id = ? AND deleted_at IS NULL) AS packing_packed`
   );
 
+  const guestTripStatsStmt = db.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM spots WHERE trip_id = ? AND deleted_at IS NULL AND guest_visible = 1) AS spots,
+       (SELECT COUNT(*) FROM ideas WHERE trip_id = ? AND deleted_at IS NULL AND guest_visible = 1) AS tours,
+       (SELECT COUNT(*) FROM diary_entries WHERE trip_id = ? AND deleted_at IS NULL AND is_draft = 0 AND guest_visible = 1) AS diary,
+       0 AS packing_total,
+       0 AS packing_packed`
+  );
+
   function enrichTrip<T extends { id: number | string }>(trip: T, userId: number | undefined) {
-    const members = tripMembersStmt.all(trip.id) as TripMemberSummary[];
-    const stats = tripStatsStmt.get(
-      trip.id,
-      trip.id,
-      trip.id,
-      userId ?? -1,
-      trip.id,
-      trip.id
-    ) as TripStats;
+    const myRole = userId != null ? getTripRole(Number(trip.id), userId) : null;
+    const members = myRole === 'guest' ? [] : (tripMembersStmt.all(trip.id) as TripMemberSummary[]);
+    const stats =
+      myRole === 'guest'
+        ? (guestTripStatsStmt.get(trip.id, trip.id, trip.id) as TripStats)
+        : (tripStatsStmt.get(
+            trip.id,
+            trip.id,
+            trip.id,
+            userId ?? -1,
+            trip.id,
+            trip.id
+          ) as TripStats);
     return {
       ...trip,
+      my_role: myRole,
       owner_restricted: isTripOwnerRestricted(trip.id),
       created_by_me: isTripCreatedBy(trip.id, userId),
       members,
@@ -316,9 +341,10 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
 
     const packingCategoryRequired = req.body.packing_category_required !== false ? 1 : 0;
     const weatherModel = req.body.weather_model?.trim() || 'ecmwf_ifs025';
+    const defaultGuestVisible = req.body.default_guest_visible ? 1 : 0;
     const result = db
       .prepare(
-        'INSERT INTO trips (name, destination, start_date, end_date, maps_link, lat, lng, image_url, packing_category_required, weather_model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO trips (name, destination, start_date, end_date, maps_link, lat, lng, image_url, packing_category_required, weather_model, default_guest_visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(
         name,
@@ -330,7 +356,8 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         lng ?? null,
         image_url ?? null,
         packingCategoryRequired,
-        weatherModel
+        weatherModel,
+        defaultGuestVisible
       );
     const tripId = result.lastInsertRowid as number;
 
@@ -338,13 +365,11 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
       associateUploadWithTrip(image_url.slice('/api/uploads/'.length), tripId, req.session.userId);
     }
 
-    // Neu angelegter Urlaub ist zunächst nur für die anlegende Person sichtbar – weitere
-    // Mitglieder kommen nur per Einladung dazu (routes/trips.ts's POST /trips/:id/members).
-    db.prepare('INSERT INTO trip_members (trip_id, user_id, created_at) VALUES (?, ?, ?)').run(
-      tripId,
-      req.session.userId,
-      new Date().toISOString()
-    );
+    // Neu angelegter Urlaub ist zunächst nur für die anlegende Person (als 'admin') sichtbar –
+    // weitere Mitglieder kommen per Direkteinladung oder Einladungs-Link dazu.
+    db.prepare(
+      "INSERT INTO trip_members (trip_id, user_id, role, created_at) VALUES (?, ?, 'admin', ?)"
+    ).run(tripId, req.session.userId, new Date().toISOString());
     ensureDefaultSharedBudget(tripId);
 
     if (req.body.create_default_entries === true) {
@@ -389,14 +414,20 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.put<{ Params: { id: string }; Body: TripBody }>('/trips/:id', async (req, reply) => {
-    if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+    if (!requireTripAdmin(reply, req.params.id, req.session.userId)) {
       return;
     }
 
     const existing = db
-      .prepare('SELECT lat, lng, weather_model FROM trips WHERE id = ?')
+      .prepare('SELECT lat, lng, weather_model, default_guest_visible FROM trips WHERE id = ?')
       .get(req.params.id) as
-      { lat: number | null; lng: number | null; weather_model: string | null } | undefined;
+      | {
+          lat: number | null;
+          lng: number | null;
+          weather_model: string | null;
+          default_guest_visible: number | null;
+        }
+      | undefined;
 
     if (!existing) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -459,10 +490,14 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
     const weatherModelChanged = Boolean(
       req.body.weather_model && req.body.weather_model.trim() !== existing.weather_model
     );
+    const defaultGuestVisible = resolveBooleanFlag(
+      req.body.default_guest_visible,
+      existing.default_guest_visible
+    );
 
     const result = db
       .prepare(
-        'UPDATE trips SET name = ?, destination = ?, start_date = ?, end_date = ?, maps_link = ?, lat = ?, lng = ?, image_url = ?, packing_category_required = ?, weather_model = ? WHERE id = ?'
+        'UPDATE trips SET name = ?, destination = ?, start_date = ?, end_date = ?, maps_link = ?, lat = ?, lng = ?, image_url = ?, packing_category_required = ?, weather_model = ?, default_guest_visible = ? WHERE id = ?'
       )
       .run(
         name,
@@ -475,6 +510,7 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         image_url ?? null,
         packingCategoryRequired,
         weatherModel,
+        defaultGuestVisible,
         req.params.id
       );
 
@@ -515,7 +551,7 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
   app.put<{ Params: { id: string }; Body: { budget_mode?: string } }>(
     '/trips/:id/budget-mode',
     async (req, reply) => {
-      if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+      if (!requireTripAdmin(reply, req.params.id, req.session.userId)) {
         return;
       }
 
@@ -532,7 +568,7 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   app.delete<{ Params: { id: string } }>('/trips/:id', async (req, reply) => {
-    if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+    if (!requireTripAdmin(reply, req.params.id, req.session.userId)) {
       return;
     }
 
@@ -706,38 +742,38 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
     }
   });
 
-  // --- Mitgliedschaft/Einladung (Batch: Registrierung + Einladung) ---
+  // --- Mitgliedschaft, Rollen & Einladung (Issue #1026) ---
+
+  const countTripAdminsStmt = db.prepare(
+    "SELECT COUNT(*) AS count FROM trip_members WHERE trip_id = ? AND role = 'admin'"
+  );
 
   app.get<{ Params: { id: string } }>('/trips/:id/members', async (req, reply) => {
-    if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.params.id, req.session.userId)) {
       return;
     }
 
-    return db
-      .prepare(
-        `SELECT users.id, users.username, users.avatar FROM users
-         JOIN trip_members ON trip_members.user_id = users.id
-         WHERE trip_members.trip_id = ?
-         ORDER BY users.id`
-      )
-      .all(req.params.id);
+    return tripMembersStmt.all(req.params.id) as TripMemberSummary[];
   });
 
-  // Einladen kann nur, wer selbst schon Mitglied ist – die einzuladende Person wird per
-  // Autocomplete-Suche gefunden (GET /users/search, routes/users.ts), damit hier keine
-  // Rollenprüfung über die reine Mitgliedschaft hinaus nötig ist (kein Owner-/Admin-Konzept,
-  // jedes Mitglied kann weitere Mitglieder einladen).
-  app.post<{ Params: { id: string }; Body: { user_id: number } }>(
+  // Nur Urlaubs-Admins dürfen neue Mitglieder direkt einladen (WhatsApp-Prinzip).
+  app.post<{ Params: { id: string }; Body: { user_id: number; role?: TripRole } }>(
     '/trips/:id/members',
     async (req, reply) => {
-      if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+      if (!requireTripAdmin(reply, req.params.id, req.session.userId)) {
         return;
       }
 
-      const { user_id } = req.body ?? {};
+      const { user_id, role: requestedRole } = req.body ?? {};
 
       if (!user_id) {
         return reply.code(400).send({ error: 'user_id erforderlich' });
+      }
+
+      const targetRole: TripRole = requestedRole ?? 'member';
+
+      if (!VALID_TRIP_ROLES.has(targetRole)) {
+        return reply.code(400).send({ error: 'Ungültige Rolle' });
       }
 
       if (isTripOwnerRestricted(req.params.id) && isUserRestricted(user_id)) {
@@ -756,7 +792,9 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         }
       }
 
-      const user = db.prepare('SELECT id, username, avatar FROM users WHERE id = ?').get(user_id);
+      const user = db
+        .prepare('SELECT id, username, avatar FROM users WHERE id = ?')
+        .get(user_id) as { id: number; username: string; avatar: string } | undefined;
 
       if (!user) {
         return reply.code(404).send({ error: 'Nutzer:in nicht gefunden' });
@@ -765,54 +803,106 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
       const numericTripId = Number(req.params.id);
       db.transaction(() => {
         db.prepare(
-          'INSERT OR IGNORE INTO trip_members (trip_id, user_id, created_at) VALUES (?, ?, ?)'
-        ).run(numericTripId, user_id, new Date().toISOString());
+          'INSERT OR IGNORE INTO trip_members (trip_id, user_id, role, created_at) VALUES (?, ?, ?, ?)'
+        ).run(numericTripId, user_id, targetRole, new Date().toISOString());
 
-        const hasAccessibleBudget = db
-          .prepare(
-            'SELECT 1 FROM budgets WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) LIMIT 1'
-          )
-          .get(numericTripId, user_id);
-
-        if (!hasAccessibleBudget) {
-          const tripRow = db
-            .prepare('SELECT budget_mode FROM trips WHERE id = ?')
-            .get(numericTripId) as { budget_mode?: string } | undefined;
-
-          if (tripRow?.budget_mode === 'separate') {
-            db.prepare(
-              'INSERT INTO budgets (trip_id, name, owner_id, target_amount) VALUES (?, ?, ?, NULL)'
-            ).run(numericTripId, 'Mein Budget', user_id);
-          } else {
-            ensureDefaultSharedBudget(numericTripId);
-          }
+        if (targetRole !== 'guest') {
+          ensureAccessibleBudgetForMember(numericTripId, user_id);
         }
       })();
+      const actualRole = getTripRole(numericTripId, user_id) ?? targetRole;
       recordActivity(numericTripId, 'members', user_id, 'member_added', req.session.userId!);
       reply.code(201);
-      return user;
+      return { ...user, role: actualRole };
     }
   );
 
-  // Mitgliedschaft wieder entfernen – bewusst ohne Sonderregel für die letzte verbleibende Person
-  // oder die anlegende Person (kein Owner-Konzept, siehe oben): würde das den Urlaub komplett ohne
-  // Mitglieder zurücklassen, bleibt er weiterhin über die trip_id direkt erreichbar für niemanden
-  // mehr – ein bewusst einfaches Verhalten statt zusätzlicher Sonderfälle.
-  app.delete<{ Params: { id: string; userId: string } }>(
+  // Rollenwechsel durch Urlaubs-Admins – schützt davor, dass ein Urlaub ohne Admin zurückbleibt.
+  app.patch<{ Params: { id: string; userId: string }; Body: { role?: TripRole } }>(
     '/trips/:id/members/:userId',
     async (req, reply) => {
-      if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+      if (!requireTripAdmin(reply, req.params.id, req.session.userId)) {
         return;
-      }
-
-      if (Number(req.params.userId) === req.session.userId) {
-        return reply
-          .code(400)
-          .send({ error: 'Du kannst dich nicht selbst aus dem Urlaub entfernen' });
       }
 
       const tripId = Number(req.params.id);
       const targetUserId = Number(req.params.userId);
+      const newRole = req.body?.role;
+
+      if (!newRole || !VALID_TRIP_ROLES.has(newRole)) {
+        return reply.code(400).send({ error: 'Ungültige Rolle' });
+      }
+
+      const currentRole = getTripRole(tripId, targetUserId);
+
+      if (currentRole === null) {
+        return reply.code(404).send({ error: 'Mitglied nicht gefunden' });
+      }
+
+      if (currentRole === 'admin' && newRole !== 'admin') {
+        const adminCount = (countTripAdminsStmt.get(tripId) as { count: number }).count;
+
+        if (adminCount <= 1) {
+          return reply
+            .code(400)
+            .send({ error: 'Mindestens ein Urlaubs-Admin muss im Urlaub verbleiben' });
+        }
+      }
+
+      db.transaction(() => {
+        db.prepare('UPDATE trip_members SET role = ? WHERE trip_id = ? AND user_id = ?').run(
+          newRole,
+          tripId,
+          targetUserId
+        );
+
+        if (currentRole === 'guest' && newRole !== 'guest') {
+          ensureAccessibleBudgetForMember(tripId, targetUserId);
+        }
+      })();
+
+      if (newRole === 'guest') {
+        clearPosition(tripId, targetUserId);
+      }
+
+      recordActivity(tripId, 'members', targetUserId, 'member_role_updated', req.session.userId!);
+      const updatedUser = db
+        .prepare('SELECT id, username, avatar FROM users WHERE id = ?')
+        .get(targetUserId) as { id: number; username: string; avatar: string };
+      return { ...updatedUser, role: newRole };
+    }
+  );
+
+  // Mitglied entfernen (nur Urlaubs-Admin) oder Urlaub selbst verlassen (Mitglied/Gast immer,
+  // Urlaubs-Admin nur, sofern mindestens ein weiterer Urlaubs-Admin verbleibt).
+  app.delete<{ Params: { id: string; userId: string } }>(
+    '/trips/:id/members/:userId',
+    async (req, reply) => {
+      const tripId = Number(req.params.id);
+      const targetUserId = Number(req.params.userId);
+      const isSelf = targetUserId === req.session.userId;
+
+      if (isSelf) {
+        if (!requireTripMember(reply, tripId, req.session.userId)) {
+          return;
+        }
+
+        const currentRole = getTripRole(tripId, targetUserId);
+
+        if (currentRole === 'admin') {
+          const adminCount = (countTripAdminsStmt.get(tripId) as { count: number }).count;
+
+          if (adminCount <= 1) {
+            return reply.code(400).send({
+              error:
+                'Du bist der letzte Urlaubs-Admin. Ernenne zuerst ein anderes Mitglied zum Admin, bevor du den Urlaub verlässt.',
+            });
+          }
+        }
+      } else if (!requireTripAdmin(reply, tripId, req.session.userId)) {
+        return;
+      }
+
       db.transaction(() => {
         db.prepare('DELETE FROM trip_members WHERE trip_id = ? AND user_id = ?').run(
           tripId,
@@ -832,7 +922,14 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
           targetUserId
         );
       })();
-      recordActivity(tripId, 'members', targetUserId, 'member_removed', req.session.userId!);
+      clearPosition(tripId, targetUserId);
+      recordActivity(
+        tripId,
+        'members',
+        targetUserId,
+        isSelf ? 'member_left' : 'member_removed',
+        req.session.userId!
+      );
       return reply.code(204).send();
     }
   );

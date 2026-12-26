@@ -1,8 +1,28 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import {
+  getTripRole,
+  requireTripMember,
+  requireTripParticipant,
+  type TripRole,
+} from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { generateSmartTrackTitle } from '../utils/trackTitleGenerator.js';
+
+type TrackVisibility = 'private' | 'shared' | 'guests';
+
+const VALID_TRACK_VISIBILITIES = new Set<TrackVisibility>(['private', 'shared', 'guests']);
+
+function normalizeTrackVisibility(
+  value: unknown,
+  fallback: TrackVisibility = 'private'
+): TrackVisibility {
+  if (typeof value === 'string' && VALID_TRACK_VISIBILITIES.has(value as TrackVisibility)) {
+    return value as TrackVisibility;
+  }
+
+  return fallback;
+}
 
 interface TrackRow {
   id: number;
@@ -12,7 +32,7 @@ interface TrackRow {
   author_avatar?: string | null;
   excursion_id: number | null;
   title: string | null;
-  visibility: 'private' | 'shared';
+  visibility: TrackVisibility;
   started_at: string;
   ended_at: string | null;
   end_reason: 'completed' | 'aborted' | null;
@@ -22,13 +42,13 @@ interface TrackRow {
 interface StartTrackBody {
   trip_id: number;
   excursion_id?: number | null;
-  visibility?: 'private' | 'shared';
+  visibility?: TrackVisibility;
   title?: string;
 }
 
 interface UpdateTrackBody {
   title?: string | null;
-  visibility?: 'private' | 'shared';
+  visibility?: TrackVisibility;
   excursion_id?: number | null;
   started_at?: string;
 }
@@ -45,14 +65,19 @@ interface AppendPointsBody {
   points: TrackPointInput[];
 }
 
-/** Ein Track ist für seine Aufzeichnerin immer sichtbar, für alle anderen Trip-Mitglieder nur bei
- *  visibility='shared' (Standard beim Start: 'private', siehe DESIGN.md's 🔒/🤝-Konzept, gleiches
- *  Muster wie private Budget-Töpfe in routes/trash.ts's isBudgetItemVisible). */
+/** Ein Track ist für Gäste nur bei visibility='guests' sichtbar, für seine Aufzeichnerin immer,
+ *  und für andere Reisegruppen-Mitglieder bei visibility='shared' oder 'guests' (Standard beim
+ *  Start: 'private', siehe DESIGN.md's Sichtbarkeitskonzept). */
 function isTrackVisible(
   track: Pick<TrackRow, 'user_id' | 'visibility'>,
-  userId: number | undefined
+  userId: number | undefined,
+  role: TripRole | null
 ): boolean {
-  return track.user_id === userId || track.visibility === 'shared';
+  if (role === 'guest') {
+    return track.visibility === 'guests';
+  }
+
+  return track.user_id === userId || track.visibility === 'shared' || track.visibility === 'guests';
 }
 
 export const tracksRoutes: FastifyPluginAsync = async (app) => {
@@ -72,12 +97,27 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    const role = getTripRole(Number(req.query.trip_id), req.session.userId!);
+
+    if (role === 'guest') {
+      const guestRows = db
+        .prepare(
+          `SELECT location_tracks.*, users.username as author_username, users.avatar as author_avatar
+           FROM location_tracks
+           LEFT JOIN users ON location_tracks.user_id = users.id
+           WHERE location_tracks.trip_id = ? AND location_tracks.deleted_at IS NULL AND location_tracks.visibility = 'guests'
+           ORDER BY location_tracks.started_at DESC`
+        )
+        .all(req.query.trip_id) as TrackRow[];
+      return guestRows;
+    }
+
     const rows = db
       .prepare(
         `SELECT location_tracks.*, users.username as author_username, users.avatar as author_avatar
          FROM location_tracks
          LEFT JOIN users ON location_tracks.user_id = users.id
-         WHERE location_tracks.trip_id = ? AND location_tracks.deleted_at IS NULL AND (location_tracks.user_id = ? OR location_tracks.visibility = 'shared')
+         WHERE location_tracks.trip_id = ? AND location_tracks.deleted_at IS NULL AND (location_tracks.user_id = ? OR location_tracks.visibility IN ('shared', 'guests'))
          ORDER BY location_tracks.started_at DESC`
       )
       .all(req.query.trip_id, req.session.userId) as TrackRow[];
@@ -87,11 +127,12 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: StartTrackBody }>('/tracks', async (req, reply) => {
     const { trip_id, excursion_id, visibility, title } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
     const startedAt = new Date().toISOString();
+    const resolvedVisibility = normalizeTrackVisibility(visibility, 'private');
     const result = db
       .prepare(
         `INSERT INTO location_tracks (trip_id, user_id, excursion_id, title, visibility, started_at)
@@ -102,7 +143,7 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
         req.session.userId,
         excursion_id ?? null,
         title ?? null,
-        visibility === 'shared' ? 'shared' : 'private',
+        resolvedVisibility,
         startedAt
       );
     reply.code(201);
@@ -123,7 +164,7 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, track.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, track.trip_id, req.session.userId)) {
         return;
       }
 
@@ -171,7 +212,13 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    if (!isTrackVisible(track, req.session.userId)) {
+    const role = getTripRole(track.trip_id, req.session.userId!);
+
+    if (track.deleted_at && role === 'guest') {
+      return reply.code(404).send({ error: 'Nicht gefunden' });
+    }
+
+    if (!isTrackVisible(track, req.session.userId, role)) {
       return reply.code(403).send({ error: 'Kein Zugriff auf diese Aufzeichnung' });
     }
 
@@ -194,7 +241,7 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, track.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, track.trip_id, req.session.userId)) {
         return;
       }
 
@@ -243,7 +290,7 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, track.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, track.trip_id, req.session.userId)) {
       return;
     }
 
@@ -275,7 +322,7 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, track.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, track.trip_id, req.session.userId)) {
       return;
     }
 
@@ -286,7 +333,7 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const title = req.body.title !== undefined ? req.body.title : track.title;
-    const visibility = req.body.visibility ?? track.visibility;
+    const visibility = normalizeTrackVisibility(req.body.visibility, track.visibility);
     const excursionId =
       req.body.excursion_id !== undefined ? req.body.excursion_id : track.excursion_id;
 
@@ -344,7 +391,7 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
     // Bearbeitung wie Titel/Tour-Kopplung) - Domäne 'ideas' wiederverwendet statt einer eigenen
     // LiveDomain, da Aufzeichnungen visuell/organisatorisch in ExcursionsView.vue/der Karte leben
     // und kein eigenes Nav-Item haben (siehe Plan-Kommentar).
-    if (track.visibility !== 'shared' && visibility === 'shared') {
+    if (track.visibility === 'private' && (visibility === 'shared' || visibility === 'guests')) {
       recordActivity(
         track.trip_id,
         'ideas',
@@ -357,6 +404,62 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
     return selectTrackByIdStmt.get(track.id) as TrackRow;
   });
 
+  app.patch<{ Params: { id: string }; Body: { visibility?: TrackVisibility } }>(
+    '/tracks/:id/visibility',
+    async (req, reply) => {
+      const track = db.prepare('SELECT * FROM location_tracks WHERE id = ?').get(req.params.id) as
+        TrackRow | undefined;
+
+      if (!track || track.deleted_at) {
+        return reply.code(404).send({ error: 'Nicht gefunden' });
+      }
+
+      if (!requireTripParticipant(reply, track.trip_id, req.session.userId)) {
+        return;
+      }
+
+      const rawVisibility = req.body?.visibility;
+
+      if (
+        typeof rawVisibility !== 'string' ||
+        !VALID_TRACK_VISIBILITIES.has(rawVisibility as TrackVisibility)
+      ) {
+        return reply.code(400).send({ error: 'Ungültige Sichtbarkeit' });
+      }
+
+      const nextVisibility = rawVisibility as TrackVisibility;
+      const isOwner = track.user_id === req.session.userId;
+
+      if (!isOwner) {
+        if (track.visibility === 'private' || nextVisibility === 'private') {
+          return reply
+            .code(403)
+            .send({ error: 'Nur die aufzeichnende Person kann private Aufzeichnungen ändern' });
+        }
+      }
+
+      db.prepare('UPDATE location_tracks SET visibility = ? WHERE id = ?').run(
+        nextVisibility,
+        track.id
+      );
+
+      if (
+        track.visibility === 'private' &&
+        (nextVisibility === 'shared' || nextVisibility === 'guests')
+      ) {
+        recordActivity(
+          track.trip_id,
+          'ideas',
+          track.excursion_id ?? track.id,
+          'track-shared',
+          req.session.userId!
+        );
+      }
+
+      return selectTrackByIdStmt.get(track.id) as TrackRow;
+    }
+  );
+
   app.delete<{ Params: { id: string } }>('/tracks/:id', async (req, reply) => {
     const track = db.prepare('SELECT * FROM location_tracks WHERE id = ?').get(req.params.id) as
       TrackRow | undefined;
@@ -365,7 +468,7 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, track.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, track.trip_id, req.session.userId)) {
       return;
     }
 

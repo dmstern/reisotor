@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import type { Spot } from '../api/types';
 import { useDiaryStore } from '../stores/diary';
+import { useTripStore } from '../stores/trip';
+import { isGuestVisible } from '../utils/guestVisibility';
 import { imageDisplayUrl } from '../utils/imageDisplayUrl';
 import { formatTravelDuration } from '../utils/travelDuration';
 import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
@@ -26,6 +28,8 @@ import LinkedDiaryPills from './LinkedDiaryPills.vue';
 import Accordion from './primitives/Accordion.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
+import IconButton from './primitives/IconButton.vue';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -40,6 +44,8 @@ const props = withDefaults(
     accommodationDistance?: SpotAccommodationDistanceInfo | null;
     layoverMinutes?: number | null;
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+    readOnly?: boolean;
+    canManageGuestVisibility?: boolean;
   }>(),
   {
     payerLabel: null,
@@ -47,6 +53,8 @@ const props = withDefaults(
     accommodationDistance: null,
     layoverMinutes: null,
     headingTag: 'h2',
+    readOnly: false,
+    canManageGuestVisibility: false,
   }
 );
 
@@ -59,9 +67,11 @@ const emit = defineEmits<{
   (e: 'toggle-comment-like', id: number): void;
   (e: 'show-on-map'): void;
   (e: 'update-note', note: string): void;
+  (e: 'toggle-guest-visibility', spot: Spot): void;
 }>();
 
 const diaryStore = useDiaryStore();
+const tripStore = useTripStore();
 const showComments = ref(false);
 
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
@@ -76,7 +86,10 @@ const showRegularSpotReminders = computed(
 
 const linkedDiaryEntries = computed(() =>
   diaryStore.entries.filter(
-    (entry) => !entry.is_draft && (entry.spot_ids ?? []).includes(props.spot.id)
+    (entry) =>
+      !entry.is_draft &&
+      (entry.spot_ids ?? []).includes(props.spot.id) &&
+      (!tripStore.guestPreview || isGuestVisible(entry.guest_visible))
   )
 );
 </script>
@@ -98,21 +111,54 @@ const linkedDiaryEntries = computed(() =>
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
-              v-if="!hasCoordinates"
+              v-if="!readOnly && !hasCoordinates"
               :spot="spot"
               :expanded="true"
               @edit="emit('edit', spot)"
             />
+            <Badge
+              v-if="canManageGuestVisibility && spot.guest_visible"
+              variant="primary"
+              size="sm"
+              class="guest-visibility-badge"
+              :title="GUEST_VISIBILITY_BADGE_LABEL"
+            >
+              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
+              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+            </Badge>
             <PendingSyncBadge v-if="spot._pending" />
           </div>
 
-          <EditButton
-            size="md"
-            shape="squircle"
-            variant="ghost"
-            class="spot-edit-btn"
-            @click="emit('edit', spot)"
-          />
+          <div v-if="!readOnly" class="spot-detail-header-actions">
+            <IconButton
+              v-if="canManageGuestVisibility"
+              size="md"
+              shape="squircle"
+              variant="ghost"
+              :icon="spot.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
+              :title="
+                spot.guest_visible
+                  ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+                  : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+              "
+              :aria-label="
+                spot.guest_visible
+                  ? `${spot.title}: für Gäste ausblenden`
+                  : `${spot.title}: für Gäste sichtbar machen`
+              "
+              :aria-pressed="Boolean(spot.guest_visible)"
+              class="guest-visibility-toggle-btn"
+              :class="{ 'is-guest-visible': Boolean(spot.guest_visible) }"
+              @click="emit('toggle-guest-visibility', spot)"
+            />
+            <EditButton
+              size="md"
+              shape="squircle"
+              variant="ghost"
+              class="spot-edit-btn"
+              @click="emit('edit', spot)"
+            />
+          </div>
         </div>
 
         <div v-if="creatorLabel || layoverMinutes != null" class="spot-detail-meta-row">
@@ -134,7 +180,12 @@ const linkedDiaryEntries = computed(() =>
 
       <div class="spot-detail-header-controls">
         <div v-if="!isAccommodation" class="spot-detail-status">
-          <SpotDoneStatus :spot="spot" :scheduled-date="scheduledDate" :expanded="true" />
+          <SpotDoneStatus
+            :spot="spot"
+            :scheduled-date="scheduledDate"
+            :expanded="true"
+            :read-only="readOnly"
+          />
           <EntityRemindersControl
             v-if="showRegularSpotReminders"
             size="xs"
@@ -187,7 +238,7 @@ const linkedDiaryEntries = computed(() =>
         :maps-link="spot.maps_link"
       />
     </div>
-    <div v-else class="map-actions map-actions--missing">
+    <div v-else-if="!readOnly" class="map-actions map-actions--missing">
       <Button
         variant="tonal"
         size="sm"
@@ -211,8 +262,8 @@ const linkedDiaryEntries = computed(() =>
         class="spot-detail-note"
         :content="spot.note"
         :format="spot.note_format"
-        interactive
-        @update:content="(html) => emit('update-note', html)"
+        :interactive="!readOnly"
+        @update:content="(html) => !readOnly && emit('update-note', html)"
       />
     </div>
 
@@ -222,9 +273,11 @@ const linkedDiaryEntries = computed(() =>
       :payer-label="payerLabel"
       :has-multiple-members="hasMultipleMembers"
       :accommodation-distance="accommodationDistance"
+      :hide-sensitive-fields="readOnly"
     />
 
     <FileAttachments
+      v-if="!readOnly"
       class="spot-detail-attachments"
       domain="spots"
       :entity-id="spot.id"
@@ -308,6 +361,13 @@ const linkedDiaryEntries = computed(() =>
   line-height: var(--line-height-snug);
   color: var(--color-text);
   overflow-wrap: break-word;
+}
+
+.spot-detail-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
 }
 
 .spot-edit-btn {

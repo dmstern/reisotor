@@ -15,6 +15,7 @@ export interface TripFormData {
   image_url?: string;
   packing_category_required?: boolean;
   weather_model?: string;
+  default_guest_visible?: boolean;
   create_default_entries?: boolean;
 }
 
@@ -29,6 +30,7 @@ export const useTripStore = defineStore('trip', () => {
   // entfällt dadurch.
   const currentTripId = ref<number | null>(null);
   const loaded = ref(false);
+  const guestPreview = ref(false);
   // Zählt hoch, wenn aus einer einbettenden Sicht (z. B. Kalender) zur Urlaub-Bearbeitung
   // gesprungen werden soll. TripSwitcher beobachtet das und öffnet dafür sein Edit-Modal
   // (Architekturregel Batch 3: Fremdobjekte springen zur Ursprungssicht statt inline editierbar zu sein).
@@ -39,6 +41,21 @@ export const useTripStore = defineStore('trip', () => {
   const currentTrip = computed(
     () => trips.value.find((trip) => trip.id === currentTripId.value) ?? null
   );
+  const isGuestRole = computed(() => currentTrip.value?.my_role === 'guest');
+  const isGuestView = computed(() => isGuestRole.value || guestPreview.value);
+  const canPreviewAsGuest = computed(() => Boolean(currentTrip.value) && !isGuestRole.value);
+
+  function enterGuestPreview() {
+    if (!canPreviewAsGuest.value) {
+      return;
+    }
+
+    guestPreview.value = true;
+  }
+
+  function exitGuestPreview() {
+    guestPreview.value = false;
+  }
 
   // Pro Nutzer-Id (nicht global): sonst würde reset() unten (bei JEDEM Logout, nicht nur bei einem
   // echten Nutzerwechsel) die zuletzt angesehene Auswahl löschen, weil ein einziger geteilter
@@ -109,6 +126,10 @@ export const useTripStore = defineStore('trip', () => {
   }
 
   function selectTrip(id: number) {
+    if (currentTripId.value !== id) {
+      guestPreview.value = false;
+    }
+
     currentTripId.value = id;
     persist();
   }
@@ -124,6 +145,7 @@ export const useTripStore = defineStore('trip', () => {
     trips.value = [];
     currentTripId.value = null;
     loaded.value = false;
+    guestPreview.value = false;
     loadingPromise = null;
     editTripRequestId.value = 0;
   }
@@ -176,6 +198,10 @@ export const useTripStore = defineStore('trip', () => {
     currentTripId,
     currentTrip,
     loaded,
+    guestPreview,
+    isGuestRole,
+    isGuestView,
+    canPreviewAsGuest,
     editTripRequestId,
     editTripInitialTab,
     editTripInitialCategoryType,
@@ -184,6 +210,8 @@ export const useTripStore = defineStore('trip', () => {
     hasTrip,
     reset,
     selectTrip,
+    enterGuestPreview,
+    exitGuestPreview,
     requestEditTrip,
     createTrip,
     updateTrip,

@@ -12,12 +12,20 @@ import { formatDurationShort } from '../utils/trackGeometry';
 import { getTrackTitle } from '../utils/trackTitles';
 import { useExcursionsStore } from '../stores/excursions';
 
-const props = defineProps<{
-  tracks: LocationTrack[];
-  users: User[];
-  activeTrackId?: number | string | null;
-  currentUserId?: number | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    tracks: LocationTrack[];
+    users: User[];
+    activeTrackId?: number | string | null;
+    currentUserId?: number | null;
+    readOnly?: boolean;
+  }>(),
+  {
+    activeTrackId: null,
+    currentUserId: null,
+    readOnly: false,
+  }
+);
 
 const emit = defineEmits<{
   (e: 'showOnMap', trackId: number): void;
@@ -130,10 +138,13 @@ onMounted(() => {
 <template>
   <div class="tracks-tab-content">
     <EmptyState v-if="!tracks.length" class="tracks-empty-state">
-      Noch keine Tracks aufgezeichnet.<br />
-      <span class="empty-subtext">
-        Starte eine Aufzeichnung über den Button oben oder direkt auf der Karte.
-      </span>
+      <template v-if="readOnly">Noch keine Tracks für Gäste freigegeben.</template>
+      <template v-else>
+        Noch keine Tracks aufgezeichnet.<br />
+        <span class="empty-subtext">
+          Starte eine Aufzeichnung über den Button oben oder direkt auf der Karte.
+        </span>
+      </template>
     </EmptyState>
 
     <div v-else class="tracks-view">
@@ -153,12 +164,20 @@ onMounted(() => {
           <button type="button" class="track-row-main" @click="emit('showOnMap', track.id)">
             <span class="track-row-title">
               <AppIcon
-                v-if="track.visibility === 'private'"
+                v-if="!readOnly && track.visibility === 'private'"
                 :icon="ACTION_ICONS.private"
                 :size="13"
                 group="actions"
                 class="track-visibility-lock"
                 title="Nur für dich sichtbar (privat)"
+              />
+              <AppIcon
+                v-else-if="!readOnly && track.visibility === 'guests'"
+                :icon="ACTION_ICONS.guestVisible"
+                :size="13"
+                group="actions"
+                class="track-visibility-lock"
+                title="Auch für Gäste sichtbar"
               />
               <span>{{ trackTitle(track) }}</span>
             </span>
@@ -211,7 +230,7 @@ onMounted(() => {
               </span>
             </span>
           </button>
-          <div v-if="track.user_id === currentUserId" class="track-row-actions">
+          <div v-if="!readOnly && track.user_id === currentUserId" class="track-row-actions">
             <IconButton
               v-if="!track.ended_at"
               variant="danger"

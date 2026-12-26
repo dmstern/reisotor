@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import TrackVisibilitySelect from './TrackVisibilitySelect.vue';
+import type { TrackVisibility } from '../api/types';
 
 describe('TrackVisibilitySelect', () => {
   let pinia: ReturnType<typeof createPinia>;
@@ -13,15 +14,15 @@ describe('TrackVisibilitySelect', () => {
     setActivePinia(pinia);
   });
 
-  function mountSelect(initialValue: 'private' | 'shared' = 'private') {
+  function mountSelect(initialValue: TrackVisibility = 'private') {
     const container = document.createElement('div');
     document.body.appendChild(container);
-    const selected = ref(initialValue);
+    const selected = ref<TrackVisibility>(initialValue);
     const app = createApp({
       render: () =>
         h(TrackVisibilitySelect, {
           modelValue: selected.value,
-          'onUpdate:modelValue': (val: 'private' | 'shared') => {
+          'onUpdate:modelValue': (val: TrackVisibility) => {
             selected.value = val;
           },
         }),
@@ -75,15 +76,16 @@ describe('TrackVisibilitySelect', () => {
     expect(menu).toBeTruthy();
 
     const items = menu?.querySelectorAll('.dropdown-item');
-    expect(items?.length).toBe(2);
+    expect(items?.length).toBe(3);
     expect(items?.[0].textContent).toContain('Nur für mich sichtbar (privat)');
     expect(items?.[1].textContent).toContain('Für alle Mitreisenden sichtbar');
+    expect(items?.[2].textContent).toContain('Auch für Gäste sichtbar');
 
-    // Click on shared option
-    (items?.[1] as HTMLElement).click();
+    // Click on guests option
+    (items?.[2] as HTMLElement).click();
     await nextTick();
 
-    expect(selected.value).toBe('shared');
+    expect(selected.value).toBe('guests');
     await vi.waitFor(() => expect(document.querySelector('.track-visibility-menu')).toBeNull());
 
     cleanUp();

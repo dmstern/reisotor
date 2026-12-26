@@ -1,0 +1,5 @@
+### Reisen und Urlaube
+
+- 🛡️ **Urlaubs-Rollen (Trip-Admin, Mitreisende & Gast)**: Innerhalb jedes Urlaubs wird nun zwischen Trip-Admins, Mitreisenden und Gästen unterschieden – Trip-Admins verwalten Urlaubsdaten, Kategorien und Mitglieder, Mitreisende planen aktiv mit und Gäste erhalten einen übersichtlichen Fotoalbum-Lesemodus für freigegebene Highlights (inklusive Likes und Kommentare).
+- 🔗 **Einladungs-Links für Mitreisende & Gäste**: Trip-Admins können im Bereich „Teilen & Mitglieder“ separate kopierbare Einladungs-Links für Mitreisende sowie für Gäste aktivieren, deaktivieren oder neu generieren; nach Anmeldung oder Registrierung gelangen eingeladene Personen direkt zur Urlaubs-Vorschau und können mit einem Klick beitreten.
+- 👁️ **Granulare Gast-Sichtbarkeit & „Als Gast ansehen“-Vorschau**: Tagebucheinträge, einzelne Tagebuch-Fotos, Spots, Touren und Tracks lassen sich gezielt für Gäste freigeben oder nur für die Reisegruppe sichtbar halten; über die Vorschau-Ansicht „Als Gast ansehen“ können Admins und Mitreisende jederzeit genau prüfen, was Gäste sehen.

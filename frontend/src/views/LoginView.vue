@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { api, ApiError } from '../api/client';
+import { sanitizeRedirectPath } from '../utils/tripRoles';
 import PasswordInput from '../components/PasswordInput.vue';
 import ReisotorRobot from '../components/ReisotorRobot.vue';
 import ThemeModeSelect from '../components/ThemeModeSelect.vue';
@@ -13,7 +14,11 @@ import Input from '../components/primitives/Input.vue';
 import Alert from '../components/primitives/Alert.vue';
 
 const auth = useAuthStore();
+const route = useRoute();
 const router = useRouter();
+
+const redirectTarget = computed(() => sanitizeRedirectPath(route.query.redirect));
+const isInviteRedirect = computed(() => Boolean(redirectTarget.value?.startsWith('/invite/')));
 
 const mode = ref<'login' | 'register' | 'forgot-password'>('login');
 const username = ref('');
@@ -97,7 +102,7 @@ async function onSubmit() {
         return;
       }
 
-      await router.push('/');
+      await router.push(redirectTarget.value || '/');
     } else if (mode.value === 'forgot-password') {
       const res = await api.post<{ message: string }>('/auth/forgot-password', {
         email: email.value.trim(),
@@ -106,7 +111,7 @@ async function onSubmit() {
         res.message || 'Falls ein Konto mit dieser Adresse existiert, wurde ein Link versendet.';
     } else {
       await auth.login(username.value, password.value);
-      await router.push('/');
+      await router.push(redirectTarget.value || '/');
     }
   } catch (err) {
     if (err instanceof ApiError) {
@@ -149,6 +154,16 @@ async function onSubmit() {
         <template v-else-if="mode === 'forgot-password'"> Passwort zurücksetzen </template>
         <template v-else> Melde dich an, um euren Urlaub zu planen. </template>
       </p>
+
+      <Alert
+        v-if="isInviteRedirect && mode !== 'forgot-password'"
+        variant="info"
+        size="sm"
+        class="invite-redirect-alert"
+      >
+        Du wurdest zu einem Urlaub eingeladen – melde dich an oder erstelle ein kostenloses Konto,
+        um fortzufahren.
+      </Alert>
 
       <p v-if="mode === 'register' && registrationMode === 'restricted'" class="hint">
         Eingeschränkter Modus - Kein Datei-Upload, nur ein Urlaub, maximal drei Mitglieder pro

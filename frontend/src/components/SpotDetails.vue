@@ -18,15 +18,26 @@ import CopyButton from './primitives/CopyButton.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
 import EntityRemindersControl from './EntityRemindersControl.vue';
 
-const props = defineProps<{
-  spot: Spot;
-  isAccommodation: boolean;
-  payerLabel?: string | null;
-  hasMultipleMembers?: boolean;
-  accommodationDistance?: SpotAccommodationDistanceInfo | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    spot: Spot;
+    isAccommodation: boolean;
+    payerLabel?: string | null;
+    hasMultipleMembers?: boolean;
+    accommodationDistance?: SpotAccommodationDistanceInfo | null;
+    hideSensitiveFields?: boolean;
+  }>(),
+  {
+    payerLabel: null,
+    hasMultipleMembers: false,
+    accommodationDistance: null,
+    hideSensitiveFields: false,
+  }
+);
 
-const hasSpotAmount = computed(() => props.spot.amount != null && props.spot.amount > 0);
+const hasSpotAmount = computed(
+  () => !props.hideSensitiveFields && props.spot.amount != null && props.spot.amount > 0
+);
 
 const hasDetails = computed(
   () =>
@@ -140,7 +151,7 @@ const addressChunks = computed(() => {
           />
         </DetailRow>
         <DetailRow
-          v-if="spot.contact && parseContact(spot.contact).kind === 'phone'"
+          v-if="!hideSensitiveFields && spot.contact && parseContact(spot.contact).kind === 'phone'"
           label="Kontakt"
           icon="contact"
         >
@@ -152,7 +163,9 @@ const addressChunks = computed(() => {
           />
         </DetailRow>
         <DetailRow
-          v-else-if="spot.contact && parseContact(spot.contact).kind === 'email'"
+          v-else-if="
+            !hideSensitiveFields && spot.contact && parseContact(spot.contact).kind === 'email'
+          "
           label="Kontakt"
           icon="email"
         >
@@ -163,7 +176,7 @@ const addressChunks = computed(() => {
             toast-message="E-Mail-Adresse in die Zwischenablage kopiert."
           />
         </DetailRow>
-        <DetailRow v-else-if="spot.contact" label="Kontakt" icon="contact">
+        <DetailRow v-else-if="!hideSensitiveFields && spot.contact" label="Kontakt" icon="contact">
           <RichTextDisplay class="contact-text" :content="spot.contact" />
           <CopyButton
             :text="spot.contact"

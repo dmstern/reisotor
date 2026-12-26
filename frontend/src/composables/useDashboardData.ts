@@ -16,6 +16,7 @@ import { useTripStore } from '../stores/trip';
 import { useLiveSyncStore } from '../stores/liveSync';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
+import { useTracksStore } from '../stores/tracks';
 import { useBudgetStore } from '../stores/budget';
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 
@@ -41,6 +42,7 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
   const tripStore = useTripStore();
   const excursionsStore = useExcursionsStore();
   const spotsStore = useSpotsStore();
+  const tracksStore = useTracksStore();
   const budgetStore = useBudgetStore();
   const liveSync = useLiveSyncStore();
 
@@ -66,35 +68,52 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
 
   async function loadDashboardData() {
     try {
-      const [
-        scheduleRes,
-        todosRes,
-        packingRes,
-        shoppingRes,
-        diaryRes,
-        notesRes,
-        usersRes,
-        trashRes,
-      ] = await Promise.all([
-        api.get<ScheduleItem[]>(`/schedule?trip_id=${tripId}`),
-        api.get<TodoItem[]>(`/todos?trip_id=${tripId}`),
-        api.get<PackingItem[]>(`/packing?trip_id=${tripId}`),
-        api.get<ShoppingItem[]>(`/shopping?trip_id=${tripId}`),
-        api.get<DiaryEntry[]>(`/diary?trip_id=${tripId}`),
-        api.get<Note[]>(`/notes?trip_id=${tripId}`),
-        api.get<User[]>(`/trips/${tripId}/members`),
-        api.get<{ id: number }[]>(`/trash?trip_id=${tripId}`),
-        spotsStore.load(),
-        budgetStore.load(),
-      ]);
-      schedule.value = scheduleRes;
-      todos.value = todosRes;
-      packing.value = packingRes;
-      shopping.value = shoppingRes;
-      diaryEntries.value = diaryRes;
-      notes.value = notesRes;
-      users.value = usersRes;
-      trashEntries.value = trashRes;
+      await tripStore.ensureLoaded();
+      const isGuest =
+        tripStore.isGuestRole ||
+        tripStore.trips.find((trip) => trip.id === Number(tripId))?.my_role === 'guest';
+
+      if (isGuest) {
+        const [diaryRes] = await Promise.all([
+          api.get<DiaryEntry[]>(`/diary?trip_id=${tripId}`),
+          spotsStore.load(),
+          excursionsStore.load(),
+          tracksStore.load(),
+        ]);
+        diaryEntries.value = diaryRes;
+      } else {
+        const [
+          scheduleRes,
+          todosRes,
+          packingRes,
+          shoppingRes,
+          diaryRes,
+          notesRes,
+          usersRes,
+          trashRes,
+        ] = await Promise.all([
+          api.get<ScheduleItem[]>(`/schedule?trip_id=${tripId}`),
+          api.get<TodoItem[]>(`/todos?trip_id=${tripId}`),
+          api.get<PackingItem[]>(`/packing?trip_id=${tripId}`),
+          api.get<ShoppingItem[]>(`/shopping?trip_id=${tripId}`),
+          api.get<DiaryEntry[]>(`/diary?trip_id=${tripId}`),
+          api.get<Note[]>(`/notes?trip_id=${tripId}`),
+          api.get<User[]>(`/trips/${tripId}/members`),
+          api.get<{ id: number }[]>(`/trash?trip_id=${tripId}`),
+          spotsStore.load(),
+          excursionsStore.load(),
+          tracksStore.load(),
+          budgetStore.load(),
+        ]);
+        schedule.value = scheduleRes;
+        todos.value = todosRes;
+        packing.value = packingRes;
+        shopping.value = shoppingRes;
+        diaryEntries.value = diaryRes;
+        notes.value = notesRes;
+        users.value = usersRes;
+        trashEntries.value = trashRes;
+      }
     } catch {
       // Offline und (noch) kein Cache-Eintrag für mindestens einen der Endpunkte - Seite soll trotzdem
       // rendern (ggf. mit leeren/vorherigen Daten) statt durch das v-if="!loading" für immer blank zu bleiben
@@ -107,6 +126,10 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
   watch(
     () => liveSync.domainVersion.schedule,
     async () => {
+      if (tripStore.isGuestRole) {
+        return;
+      }
+
       try {
         schedule.value = await api.get<ScheduleItem[]>(`/schedule?trip_id=${tripId}`);
       } catch {
@@ -117,6 +140,10 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
   watch(
     () => liveSync.domainVersion.todos,
     async () => {
+      if (tripStore.isGuestRole) {
+        return;
+      }
+
       try {
         todos.value = await api.get<TodoItem[]>(`/todos?trip_id=${tripId}`);
       } catch {
@@ -127,6 +154,10 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
   watch(
     () => liveSync.domainVersion.packing,
     async () => {
+      if (tripStore.isGuestRole) {
+        return;
+      }
+
       try {
         packing.value = await api.get<PackingItem[]>(`/packing?trip_id=${tripId}`);
       } catch {
@@ -137,6 +168,10 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
   watch(
     () => liveSync.domainVersion.shopping,
     async () => {
+      if (tripStore.isGuestRole) {
+        return;
+      }
+
       try {
         shopping.value = await api.get<ShoppingItem[]>(`/shopping?trip_id=${tripId}`);
       } catch {
@@ -147,6 +182,10 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
   watch(
     () => liveSync.domainVersion.notes,
     async () => {
+      if (tripStore.isGuestRole) {
+        return;
+      }
+
       try {
         notes.value = await api.get<Note[]>(`/notes?trip_id=${tripId}`);
       } catch {
