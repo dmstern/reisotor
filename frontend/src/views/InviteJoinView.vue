@@ -51,6 +51,8 @@ const dateRangeLabel = computed(() => {
   return formatTripDateRange(preview.value.start_date, preview.value.end_date);
 });
 
+const isGuestInvite = computed(() => preview.value?.role === 'guest');
+
 const canUpgradeMembership = computed(() => {
   const current = preview.value?.current_role;
   const target = preview.value?.role;
@@ -119,17 +121,29 @@ async function joinTrip() {
     const result = await api.post<InviteJoinResult>(
       `/invites/${encodeURIComponent(token.value)}/join`
     );
+    let joinMessage = `Du bist „${preview.value.trip_name}“ beigetreten.`;
+
+    if (result.upgraded) {
+      joinMessage = `Deine Rolle in „${preview.value.trip_name}“ wurde auf ${getTripRoleLabel(result.role)} hochgestuft.`;
+    } else if (result.role === 'guest') {
+      joinMessage = `Du siehst dir „${preview.value.trip_name}“ jetzt als Gast an.`;
+    }
+
     showToast({
-      message: result.upgraded
-        ? `Deine Rolle in „${preview.value.trip_name}“ wurde auf ${getTripRoleLabel(result.role)} hochgestuft.`
-        : `Du bist „${preview.value.trip_name}“ beigetreten.`,
+      message: joinMessage,
       type: 'success',
     });
     await tripStore.loadTrips();
     tripStore.selectTrip(result.trip_id);
     await router.push(`/trip/${result.trip_id}`);
   } catch (err) {
-    joinError.value = err instanceof ApiError ? err.message : 'Beitritt fehlgeschlagen';
+    if (err instanceof ApiError) {
+      joinError.value = err.message;
+    } else if (isGuestInvite.value) {
+      joinError.value = 'Urlaub konnte nicht geöffnet werden';
+    } else {
+      joinError.value = 'Beitritt fehlgeschlagen';
+    }
   } finally {
     joining.value = false;
   }
@@ -201,10 +215,15 @@ function goToTrips() {
 
           <template v-if="preview.already_member && !canUpgradeMembership">
             <Alert variant="info" size="sm">
-              Du bist bereits Mitglied dieses Urlaubs
-              <template v-if="preview.current_role">
-                (Rolle: {{ getTripRoleLabel(preview.current_role) }}) </template
-              >.
+              <template v-if="preview.current_role === 'guest'">
+                Du bist bereits als Gast für diesen Urlaub freigeschaltet.
+              </template>
+              <template v-else>
+                Du bist bereits Mitglied dieses Urlaubs
+                <template v-if="preview.current_role">
+                  (Rolle: {{ getTripRoleLabel(preview.current_role) }}) </template
+                >.
+              </template>
             </Alert>
             <div class="invite-actions">
               <Button type="button" variant="primary" @click="openTrip(preview.trip_id)">
@@ -254,12 +273,12 @@ function goToTrips() {
               <Button
                 type="button"
                 variant="primary"
-                :icon="ACTION_ICONS.userPlus"
+                :icon="isGuestInvite ? ACTION_ICONS.show : ACTION_ICONS.userPlus"
                 :loading="joining"
                 :disabled="joining"
                 @click="joinTrip"
               >
-                Urlaub beitreten
+                {{ isGuestInvite ? 'Urlaub ansehen' : 'Urlaub beitreten' }}
               </Button>
               <Button type="button" variant="ghost" @click="goToTrips">Abbrechen</Button>
             </div>

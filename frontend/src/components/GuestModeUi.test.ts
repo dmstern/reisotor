@@ -170,7 +170,7 @@ describe('Guest mode UI & preview state (#1028)', () => {
     );
     await nextTick();
 
-    expect(container.textContent).toContain('Gast');
+    expect(container.textContent).toContain('Gast · kann zuschauen');
     expect(container.textContent).toContain('Urlaub verlassen');
     expect(container.textContent).not.toContain('Bearbeiten');
     expect(container.textContent).not.toContain('Teilen');

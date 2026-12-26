@@ -125,6 +125,43 @@ describe('InviteJoinView', () => {
     cleanUp();
   });
 
+  it('uses viewer-friendly wording for guest invites', async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/invites/valid-token') {
+        return { ...samplePreview, role: 'guest' };
+      }
+
+      return [];
+    });
+    vi.mocked(api.post).mockResolvedValueOnce({
+      trip_id: 42,
+      role: 'guest',
+      already_member: false,
+      upgraded: false,
+    });
+
+    const { container, cleanUp } = mountView();
+    await flushPromises();
+
+    expect(container.textContent).toContain('Einladung als Gast');
+    expect(container.textContent).not.toContain('Urlaub beitreten');
+
+    const viewBtn = Array.from(container.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('Urlaub ansehen')
+    );
+    expect(viewBtn).toBeDefined();
+    viewBtn?.click();
+    await flushPromises();
+
+    expect(api.post).toHaveBeenCalledWith('/invites/valid-token/join');
+    expect(showToastMock).toHaveBeenCalledWith({
+      message: 'Du siehst dir „Sommer in Lissabon“ jetzt als Gast an.',
+      type: 'success',
+    });
+    expect(pushMock).toHaveBeenCalledWith('/trip/42');
+    cleanUp();
+  });
+
   it('renders invalid link empty state on 404', async () => {
     vi.mocked(api.get).mockRejectedValueOnce(
       new ApiError(404, 'Einladungs-Link ungültig oder nicht mehr aktiv')

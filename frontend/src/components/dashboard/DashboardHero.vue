@@ -49,7 +49,9 @@ const heroStyle = computed(() => {
     <div class="hero-header">
       <div class="hero-title-group">
         <h1>{{ trip?.name || 'Euer Urlaub' }}</h1>
-        <Badge v-if="isGuestView" variant="default" size="sm" class="guest-role-badge">Gast</Badge>
+        <Badge v-if="isGuestView" variant="default" size="sm" class="guest-role-badge">
+          Gast · kann zuschauen
+        </Badge>
       </div>
       <div class="banner-actions">
         <template v-if="isGuestView && trip">
