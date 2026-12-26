@@ -31,6 +31,7 @@ interface ActiveElementSnapshot {
   selector: string;
   label: string;
   rect: { x: number; y: number; width: number; height: number };
+  flowY: number;
   visible: boolean;
   containerKey: string;
   key: string;
@@ -43,7 +44,10 @@ interface UnreachableCandidate {
 }
 
 const BACKJUMP_THRESHOLD_PX = 150;
-const DEFAULT_MAX_TABS = 120;
+const COLUMN_SHIFT_TOLERANCE_PX = 4;
+const ENVELOPE_TOLERANCE_PX = 4;
+const ENVELOPE_HEIGHT_MULTIPLIER = 2;
+const DEFAULT_MAX_TABS = 160;
 
 async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnapshot> {
   return page.evaluate(() => {
@@ -55,6 +59,7 @@ async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnaps
         selector: 'body',
         label: 'body',
         rect: { x: 0, y: 0, width: 0, height: 0 },
+        flowY: 0,
         visible: true,
         containerKey: 'body',
         key: 'body',
@@ -93,6 +98,36 @@ async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnaps
       rect.width > 0 &&
       rect.height > 0;
 
+    let flowY = rect.top;
+    let isFixed = false;
+    let ancestor: HTMLElement | null = el;
+
+    while (ancestor && ancestor !== document.documentElement) {
+      const ancStyle = window.getComputedStyle(ancestor);
+
+      if (ancStyle.position === 'fixed') {
+        isFixed = true;
+        break;
+      }
+
+      if (ancestor !== el) {
+        const overflowY = ancStyle.overflowY;
+        const isScrollable =
+          (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') &&
+          ancestor.scrollHeight > ancestor.clientHeight;
+
+        if (isScrollable) {
+          flowY += ancestor.scrollTop;
+        }
+      }
+
+      ancestor = ancestor.parentElement;
+    }
+
+    if (!isFixed) {
+      flowY += window.scrollY;
+    }
+
     const tag = el.tagName.toLowerCase();
     const idPart = el.id ? `#${el.id}` : '';
     const classes =
@@ -113,7 +148,8 @@ async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnaps
       (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) ||
       selector;
 
-    const container = el.closest('header, nav, main, .drawer-panel, .modal') ?? document.body;
+    const container =
+      el.closest('header, nav, .spots-col, .map-col, main, .drawer-panel, .modal') ?? document.body;
     const containerKey =
       container.tagName.toLowerCase() +
       (container.className && typeof container.className === 'string'
@@ -143,6 +179,7 @@ async function readActiveElementSnapshot(page: Page): Promise<ActiveElementSnaps
         width: Math.round(rect.width),
         height: Math.round(rect.height),
       },
+      flowY: Math.round(flowY),
       visible,
       containerKey,
       key,
@@ -228,6 +265,23 @@ async function findUnreachableInteractiveElements(
         continue;
       }
 
+      // WAI-ARIA Roving-Tabindex-Elemente (RadioGroup / TabList) und deren Kindelemente
+      // (die z. B. cursor:pointer erben) sind per Pfeiltasten bedienbar, sofern das
+      // zugehörige Widget selbst mindestens einen besuchten Tab-Stopp besitzt.
+      if (
+        el.closest('[role="radio"][tabindex="-1"]') &&
+        Boolean(el.closest('[role="radiogroup"]')?.querySelector('[data-kb-audit-visited]'))
+      ) {
+        continue;
+      }
+
+      if (
+        el.closest('[role="tab"][tabindex="-1"]') &&
+        Boolean(el.closest('[role="tablist"]')?.querySelector('[data-kb-audit-visited]'))
+      ) {
+        continue;
+      }
+
       if (el.closest('[inert], [aria-hidden="true"]')) {
         continue;
       }
@@ -298,6 +352,79 @@ async function findUnreachableInteractiveElements(
   }, rootSelector);
 }
 
+async function isAcceptableVisualJump(
+  page: Page,
+  prevVisitIndex: number,
+  currVisitIndex: number
+): Promise<boolean> {
+  return page.evaluate(
+    ({ prevIdx, currIdx, columnTol, envelopeTol, minEnvelopeHeight }) => {
+      const prevEl = document.querySelector<HTMLElement>(`[data-kb-audit-visited="${prevIdx}"]`);
+      const currEl = document.querySelector<HTMLElement>(`[data-kb-audit-visited="${currIdx}"]`);
+
+      if (!prevEl || !currEl) {
+        return false;
+      }
+
+      const prevRect = prevEl.getBoundingClientRect();
+      const currRect = currEl.getBoundingClientRect();
+
+      if (
+        currRect.height >= minEnvelopeHeight &&
+        currRect.top <= prevRect.top + envelopeTol &&
+        currRect.bottom >= prevRect.bottom - envelopeTol
+      ) {
+        return true;
+      }
+
+      const prevAncestors: HTMLElement[] = [];
+      let node: HTMLElement | null = prevEl;
+
+      while (node) {
+        prevAncestors.push(node);
+        node = node.parentElement;
+      }
+
+      let lca: HTMLElement | null = currEl.parentElement;
+
+      while (lca && !prevAncestors.includes(lca)) {
+        lca = lca.parentElement;
+      }
+
+      if (!lca) {
+        return false;
+      }
+
+      let prevBranch: HTMLElement | null = prevEl;
+
+      while (prevBranch && prevBranch.parentElement !== lca) {
+        prevBranch = prevBranch.parentElement;
+      }
+
+      let currBranch: HTMLElement | null = currEl;
+
+      while (currBranch && currBranch.parentElement !== lca) {
+        currBranch = currBranch.parentElement;
+      }
+
+      if (!prevBranch || !currBranch || prevBranch === currBranch) {
+        return false;
+      }
+
+      const prevBranchRect = prevBranch.getBoundingClientRect();
+      const currBranchRect = currBranch.getBoundingClientRect();
+      return currBranchRect.left >= prevBranchRect.right - columnTol;
+    },
+    {
+      prevIdx: prevVisitIndex,
+      currIdx: currVisitIndex,
+      columnTol: COLUMN_SHIFT_TOLERANCE_PX,
+      envelopeTol: ENVELOPE_TOLERANCE_PX,
+      minEnvelopeHeight: BACKJUMP_THRESHOLD_PX * ENVELOPE_HEIGHT_MULTIPLIER,
+    }
+  );
+}
+
 export async function collectKeyboardAuditFindings(
   page: Page,
   options: CollectKeyboardAuditOptions = {}
@@ -305,7 +432,7 @@ export async function collectKeyboardAuditFindings(
   const maxTabs = options.maxTabs ?? DEFAULT_MAX_TABS;
   const findings: KeyboardAuditFinding[] = [];
   const seenKeys = new Set<string>();
-  const prevYByContainer = new Map<string, number>();
+  const prevByContainer = new Map<string, { flowY: number; visitIndex: number }>();
   let tabCount = 0;
 
   await clearAuditMarkers(page);
@@ -369,19 +496,23 @@ export async function collectKeyboardAuditFindings(
       continue;
     }
 
-    const prevY = prevYByContainer.get(snap.containerKey);
+    const prev = prevByContainer.get(snap.containerKey);
 
-    if (prevY !== undefined && snap.rect.y < prevY - BACKJUMP_THRESHOLD_PX) {
-      findings.push({
-        kind: 'visual-backjump',
-        severity: 'MEDIUM',
-        selector: snap.selector,
-        label: snap.label,
-        detail: `Visueller Rücksprung in ${snap.containerKey}: y=${prevY}px → y=${snap.rect.y}px.`,
-      });
+    if (prev !== undefined && snap.flowY < prev.flowY - BACKJUMP_THRESHOLD_PX) {
+      const acceptable = await isAcceptableVisualJump(page, prev.visitIndex, tabCount);
+
+      if (!acceptable) {
+        findings.push({
+          kind: 'visual-backjump',
+          severity: 'MEDIUM',
+          selector: snap.selector,
+          label: snap.label,
+          detail: `Visueller Rücksprung in ${snap.containerKey}: flowY=${prev.flowY}px → flowY=${snap.flowY}px.`,
+        });
+      }
     }
 
-    prevYByContainer.set(snap.containerKey, snap.rect.y);
+    prevByContainer.set(snap.containerKey, { flowY: snap.flowY, visitIndex: tabCount });
   }
 
   const unreachable = await findUnreachableInteractiveElements(page, options.rootSelector);
