@@ -301,6 +301,159 @@ interface SyncExcursionLegsOptions {
   isTravelRole: boolean;
 }
 
+function resolveExistingLegBudgetId(
+  leg: ExcursionLegInput,
+  existingLegs: ExcursionLegRow[],
+  existingBudgetIds: Set<number>
+): number | null {
+  if (leg.budget_expense_id && existingBudgetIds.has(leg.budget_expense_id)) {
+    return leg.budget_expense_id;
+  }
+
+  if (!leg.id) {
+    return null;
+  }
+
+  const found = existingLegs.find((existingLeg) => existingLeg.id === leg.id);
+
+  if (found?.budget_expense_id && existingBudgetIds.has(found.budget_expense_id)) {
+    return found.budget_expense_id;
+  }
+
+  return null;
+}
+
+function buildLegBudgetTitle(leg: ExcursionLegInput, tourTitle: string): string {
+  const fromTitle =
+    (selectSpotTitleByIdForLegsStmt.get(leg.from_spot_id) as { title: string } | undefined)
+      ?.title ?? '';
+  const toTitle =
+    (selectSpotTitleByIdForLegsStmt.get(leg.to_spot_id) as { title: string } | undefined)?.title ??
+    '';
+
+  if (fromTitle && toTitle) {
+    return `${leg.transport_type || 'Transport'}: ${fromTitle} → ${toTitle}`;
+  }
+
+  return tourTitle;
+}
+
+function resolveLegBudgetExpenseId(options: {
+  leg: ExcursionLegInput;
+  existingLegs: ExcursionLegRow[];
+  existingBudgetIds: Set<number>;
+  tripId: number;
+  tourTitle: string;
+  tourDate?: string | null;
+  isTravelRole: boolean;
+}): number | null {
+  const { leg, existingLegs, existingBudgetIds, tripId, tourTitle, tourDate, isTravelRole } =
+    options;
+  const hasAmount = leg.amount != null && leg.amount > 0 && leg.paid_by_user_id != null;
+
+  if (!hasAmount) {
+    return null;
+  }
+
+  const matchingExistingBudgetId = resolveExistingLegBudgetId(leg, existingLegs, existingBudgetIds);
+  const { budgetExpenseId } = planIdeaBudgetExpense({
+    tripId,
+    existingBudgetExpenseId: matchingExistingBudgetId,
+    title: buildLegBudgetTitle(leg, tourTitle),
+    date: tourDate,
+    amount: leg.amount,
+    paidByUserId: leg.paid_by_user_id,
+    isTravelRole,
+  });
+
+  return budgetExpenseId;
+}
+
+function findMatchingExistingLeg(
+  leg: ExcursionLegInput,
+  existingLegs: ExcursionLegRow[],
+  preservedLegIds: Set<number>
+): ExcursionLegRow | undefined {
+  if (leg.id) {
+    const byId = existingLegs.find((existingLeg) => existingLeg.id === leg.id);
+
+    if (byId) {
+      return byId;
+    }
+  }
+
+  return existingLegs.find(
+    (existingLeg) =>
+      existingLeg.from_spot_id === leg.from_spot_id &&
+      existingLeg.to_spot_id === leg.to_spot_id &&
+      !preservedLegIds.has(existingLeg.id)
+  );
+}
+
+function upsertExcursionLeg(options: {
+  ideaId: number;
+  index: number;
+  leg: ExcursionLegInput;
+  budgetExpenseId: number | null;
+  matchingLeg?: ExcursionLegRow;
+}): number {
+  const { ideaId, index, leg, budgetExpenseId, matchingLeg } = options;
+  const values = [
+    index,
+    leg.from_spot_id,
+    leg.to_spot_id,
+    leg.transport_type ?? null,
+    leg.departure_time ?? null,
+    leg.arrival_time ?? null,
+    leg.checkin_info ?? null,
+    leg.seat ?? null,
+    leg.luggage ?? null,
+    leg.ticket_link ?? null,
+    leg.note ?? null,
+    leg.amount ?? null,
+    leg.paid_by_user_id ?? null,
+    budgetExpenseId,
+    leg.route_geometry ?? null,
+    leg.distance_meters ?? null,
+    leg.duration_seconds ?? null,
+    leg.routing_profile ?? null,
+  ];
+
+  if (matchingLeg) {
+    updateExcursionLegStmt.run(...values, matchingLeg.id);
+    return matchingLeg.id;
+  }
+
+  const insertRes = insertExcursionLegStmt.run(ideaId, ...values);
+  return insertRes.lastInsertRowid as number;
+}
+
+function cleanupRemovedLegsAndBudgets(
+  existingLegs: ExcursionLegRow[],
+  existingBudgetIds: Set<number>,
+  preservedLegIds: Set<number>,
+  preservedBudgetIds: Set<number>
+): void {
+  const removedLegs = existingLegs.filter((existingLeg) => !preservedLegIds.has(existingLeg.id));
+
+  if (removedLegs.length > 0) {
+    for (const removedLeg of removedLegs) {
+      deleteExcursionLegByIdStmt.run(removedLeg.id);
+    }
+
+    purgeAttachmentsForEntities(
+      'excursion_legs',
+      removedLegs.map((removedLeg) => removedLeg.id)
+    );
+  }
+
+  for (const oldBudgetId of existingBudgetIds) {
+    if (!preservedBudgetIds.has(oldBudgetId)) {
+      deleteBudgetItemStmt.run(oldBudgetId);
+    }
+  }
+}
+
 function syncExcursionLegs({
   ideaId,
   tripId,
@@ -319,129 +472,40 @@ function syncExcursionLegs({
   if (legs && legs.length > 0) {
     for (let index = 0; index < legs.length; index++) {
       const leg = legs[index];
-      let budgetExpenseId: number | null = null;
-      const hasAmount = leg.amount != null && leg.amount > 0 && leg.paid_by_user_id != null;
+      const budgetExpenseId = resolveLegBudgetExpenseId({
+        leg,
+        existingLegs,
+        existingBudgetIds,
+        tripId,
+        tourTitle,
+        tourDate,
+        isTravelRole,
+      });
 
-      let matchingExistingBudgetId: number | null = null;
-
-      if (leg.budget_expense_id && existingBudgetIds.has(leg.budget_expense_id)) {
-        matchingExistingBudgetId = leg.budget_expense_id;
-      } else if (leg.id) {
-        const found = existingLegs.find((el) => el.id === leg.id);
-
-        if (found?.budget_expense_id && existingBudgetIds.has(found.budget_expense_id)) {
-          matchingExistingBudgetId = found.budget_expense_id;
-        }
+      if (budgetExpenseId) {
+        preservedBudgetIds.add(budgetExpenseId);
       }
 
-      if (hasAmount) {
-        const fromTitle =
-          (selectSpotTitleByIdForLegsStmt.get(leg.from_spot_id) as { title: string } | undefined)
-            ?.title ?? '';
-        const toTitle =
-          (selectSpotTitleByIdForLegsStmt.get(leg.to_spot_id) as { title: string } | undefined)
-            ?.title ?? '';
-        const legBudgetTitle =
-          fromTitle && toTitle
-            ? `${leg.transport_type || 'Transport'}: ${fromTitle} → ${toTitle}`
-            : tourTitle;
-
-        const { budgetExpenseId: plannedId } = planIdeaBudgetExpense({
-          tripId,
-          existingBudgetExpenseId: matchingExistingBudgetId,
-          title: legBudgetTitle,
-          date: tourDate,
-          amount: leg.amount,
-          paidByUserId: leg.paid_by_user_id,
-          isTravelRole,
-        });
-        budgetExpenseId = plannedId;
-
-        if (budgetExpenseId) {
-          preservedBudgetIds.add(budgetExpenseId);
-        }
-      }
-      // Hinweis: Wenn matchingExistingBudgetId nicht erhalten wird, erfolgt das Löschen erst
-      // am Ende von syncExcursionLegs (Zeilen 467-471), nachdem das Leg aktualisiert wurde,
-      // um Foreign-Key-Konflikte zu vermeiden.
-
-      const matchingLeg =
-        (leg.id ? existingLegs.find((el) => el.id === leg.id) : null) ??
-        existingLegs.find(
-          (el) =>
-            el.from_spot_id === leg.from_spot_id &&
-            el.to_spot_id === leg.to_spot_id &&
-            !preservedLegIds.has(el.id)
-        );
-
-      if (matchingLeg) {
-        updateExcursionLegStmt.run(
-          index,
-          leg.from_spot_id,
-          leg.to_spot_id,
-          leg.transport_type ?? null,
-          leg.departure_time ?? null,
-          leg.arrival_time ?? null,
-          leg.checkin_info ?? null,
-          leg.seat ?? null,
-          leg.luggage ?? null,
-          leg.ticket_link ?? null,
-          leg.note ?? null,
-          leg.amount ?? null,
-          leg.paid_by_user_id ?? null,
-          budgetExpenseId,
-          leg.route_geometry ?? null,
-          leg.distance_meters ?? null,
-          leg.duration_seconds ?? null,
-          leg.routing_profile ?? null,
-          matchingLeg.id
-        );
-        preservedLegIds.add(matchingLeg.id);
-      } else {
-        const insertRes = insertExcursionLegStmt.run(
-          ideaId,
-          index,
-          leg.from_spot_id,
-          leg.to_spot_id,
-          leg.transport_type ?? null,
-          leg.departure_time ?? null,
-          leg.arrival_time ?? null,
-          leg.checkin_info ?? null,
-          leg.seat ?? null,
-          leg.luggage ?? null,
-          leg.ticket_link ?? null,
-          leg.note ?? null,
-          leg.amount ?? null,
-          leg.paid_by_user_id ?? null,
-          budgetExpenseId,
-          leg.route_geometry ?? null,
-          leg.distance_meters ?? null,
-          leg.duration_seconds ?? null,
-          leg.routing_profile ?? null
-        );
-        preservedLegIds.add(insertRes.lastInsertRowid as number);
-      }
+      // Hinweis: Wenn ein altes Budget nicht erhalten wird, erfolgt das Löschen erst in
+      // cleanupRemovedLegsAndBudgets, nachdem das Leg aktualisiert wurde (Foreign-Key-Schutz).
+      const matchingLeg = findMatchingExistingLeg(leg, existingLegs, preservedLegIds);
+      const savedLegId = upsertExcursionLeg({
+        ideaId,
+        index,
+        leg,
+        budgetExpenseId,
+        matchingLeg,
+      });
+      preservedLegIds.add(savedLegId);
     }
   }
 
-  const removedLegs = existingLegs.filter((el) => !preservedLegIds.has(el.id));
-
-  if (removedLegs.length > 0) {
-    for (const rl of removedLegs) {
-      deleteExcursionLegByIdStmt.run(rl.id);
-    }
-
-    purgeAttachmentsForEntities(
-      'excursion_legs',
-      removedLegs.map((rl) => rl.id)
-    );
-  }
-
-  for (const oldBudgetId of existingBudgetIds) {
-    if (!preservedBudgetIds.has(oldBudgetId)) {
-      deleteBudgetItemStmt.run(oldBudgetId);
-    }
-  }
+  cleanupRemovedLegsAndBudgets(
+    existingLegs,
+    existingBudgetIds,
+    preservedLegIds,
+    preservedBudgetIds
+  );
 }
 
 /** Budget-Sync für Touren mit gesetztem role (ehemalige Reise-Etappen) - Gegenstück zu
@@ -521,33 +585,117 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     return rows.map((row) => serializeIdea(row, spotIds.get(row.id) ?? [], legs.get(row.id) ?? []));
   });
 
+  function resolveIdeaDerivedFields(body: IdeaBody) {
+    const hasLegs = Array.isArray(body.legs) && body.legs.length > 0;
+    const effectiveDepTime = hasLegs
+      ? body.legs!.find((leg) => !!leg.departure_time)?.departure_time || null
+      : body.departure_time || null;
+    const effectiveArrTime = hasLegs
+      ? [...body.legs!].reverse().find((leg) => !!leg.arrival_time)?.arrival_time || null
+      : body.arrival_time || null;
+    const effectiveTransportType = hasLegs
+      ? body.legs!.find((leg) => !!leg.transport_type)?.transport_type || null
+      : body.transport_type || null;
+
+    return { effectiveDepTime, effectiveArrTime, effectiveTransportType };
+  }
+
+  async function localizeAndAssociateIdeaImage(
+    imageUrl: string | undefined,
+    tripId: number,
+    userId: number | undefined
+  ): Promise<string | undefined> {
+    const localized = await localizeImageUrl(imageUrl, {
+      skipIfRestricted: isUserRestricted(userId),
+    });
+
+    if (localized?.startsWith('/api/uploads/')) {
+      associateUploadWithTrip(localized.slice('/api/uploads/'.length), tripId, userId);
+    }
+
+    return localized;
+  }
+
+  function sanitizeIdeaNote(
+    note: string | undefined,
+    noteFormat: IdeaBody['note_format']
+  ): string | null {
+    if (!note) {
+      return null;
+    }
+
+    return noteFormat === 'html' ? sanitizeHtml(note) : note;
+  }
+
+  async function buildIdeaPersistenceFields(options: {
+    body: IdeaBody;
+    tripId: number;
+    userId: number | undefined;
+    normalizedDate: string | null;
+    budgetExpenseId: number | null;
+  }) {
+    const { body, tripId, userId, normalizedDate, budgetExpenseId } = options;
+    const isHtml = body.note_format === 'html';
+    const { effectiveDepTime, effectiveArrTime, effectiveTransportType } =
+      resolveIdeaDerivedFields(body);
+    const localImageUrl = await localizeAndAssociateIdeaImage(body.image_url, tripId, userId);
+    const processedNote = sanitizeIdeaNote(body.note, body.note_format);
+
+    return {
+      localImageUrl,
+      processedNote,
+      noteFormat: isHtml ? 'html' : 'legacy',
+      normalizedDate,
+      effectiveTransportType,
+      effectiveDepTime,
+      effectiveArrTime,
+      budgetExpenseId,
+    };
+  }
+
+  function syncIdeaRelations(options: {
+    ideaId: number;
+    tripId: number;
+    body: IdeaBody;
+    normalizedDate: string | null;
+    userId: number;
+  }): void {
+    const { ideaId, tripId, body, normalizedDate, userId } = options;
+
+    if (body.done !== undefined) {
+      updateIdeaDoneStmt.run(body.done ? 1 : 0, ideaId);
+    }
+
+    syncExcursionSpots(ideaId, body.spot_ids ?? []);
+    syncExcursionLegs({
+      ideaId,
+      tripId,
+      legs: body.legs,
+      tourTitle: body.title,
+      tourDate: normalizedDate,
+      isTravelRole: Boolean(body.role),
+    });
+
+    if (!Array.isArray(body.diary_ids)) {
+      return;
+    }
+
+    const changedDiaryIds = syncPublishedDiaryLinksForIdea(ideaId, tripId, body.diary_ids);
+
+    for (const diaryEntryId of changedDiaryIds) {
+      recordActivity(tripId, 'diary', diaryEntryId, 'updated', userId);
+    }
+  }
+
   app.post<{ Body: IdeaBody }>('/ideas', async (req, reply) => {
-    const {
-      trip_id,
-      title,
-      image_url,
-      note,
-      date,
-      spot_ids,
-      legs,
-      role,
-      transport_type,
-      departure_time,
-      arrival_time,
-      checkin_info,
-      amount,
-      paid_by_user_id,
-      luggage,
-      seat,
-      ticket_link,
-    } = req.body;
+    const body = req.body;
+    const { trip_id, title, date, spot_ids, role, amount, paid_by_user_id } = body;
 
     if (!requireTripMember(reply, trip_id, req.session.userId)) {
       return;
     }
 
     const normalizedDate = date?.trim() || null;
-    const isHtml = req.body.note_format === 'html';
     const { budgetExpenseId } = planIdeaBudgetExpense({
       tripId: trip_id,
       existingBudgetExpenseId: null,
@@ -557,80 +705,43 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       paidByUserId: paid_by_user_id,
       isTravelRole: Boolean(role),
     });
-
-    const hasLegs = Array.isArray(legs) && legs.length > 0;
-    const effectiveDepTime = hasLegs
-      ? legs.find((leg) => !!leg.departure_time)?.departure_time || null
-      : departure_time || null;
-    const effectiveArrTime = hasLegs
-      ? [...legs].reverse().find((leg) => !!leg.arrival_time)?.arrival_time || null
-      : arrival_time || null;
-    const effectiveTransportType = hasLegs
-      ? legs.find((leg) => !!leg.transport_type)?.transport_type || null
-      : transport_type || null;
-
-    const localImageUrl = await localizeImageUrl(image_url, {
-      skipIfRestricted: isUserRestricted(req.session.userId),
+    const fields = await buildIdeaPersistenceFields({
+      body,
+      tripId: trip_id,
+      userId: req.session.userId,
+      normalizedDate,
+      budgetExpenseId,
     });
-
-    if (localImageUrl?.startsWith('/api/uploads/')) {
-      associateUploadWithTrip(
-        localImageUrl.slice('/api/uploads/'.length),
-        trip_id,
-        req.session.userId
-      );
-    }
-
-    let processedNote: string | null = null;
-
-    if (note) {
-      processedNote = isHtml ? sanitizeHtml(note) : note;
-    }
 
     const result = insertIdeaStmt.run(
       trip_id,
       title,
-      localImageUrl ?? null,
-      processedNote,
-      isHtml ? 'html' : 'legacy',
-      normalizedDate,
+      fields.localImageUrl ?? null,
+      fields.processedNote,
+      fields.noteFormat,
+      fields.normalizedDate,
       req.session.userId,
       role ?? null,
-      effectiveTransportType,
-      effectiveDepTime,
-      effectiveArrTime,
-      checkin_info ?? null,
+      fields.effectiveTransportType,
+      fields.effectiveDepTime,
+      fields.effectiveArrTime,
+      body.checkin_info ?? null,
       amount ?? null,
       paid_by_user_id ?? null,
-      luggage ?? null,
-      seat ?? null,
-      ticket_link ?? null,
-      budgetExpenseId
+      body.luggage ?? null,
+      body.seat ?? null,
+      body.ticket_link ?? null,
+      fields.budgetExpenseId
     );
     const ideaId = result.lastInsertRowid as number;
 
-    if (req.body.done !== undefined) {
-      updateIdeaDoneStmt.run(req.body.done ? 1 : 0, ideaId);
-    }
-
-    syncExcursionSpots(ideaId, spot_ids ?? []);
-    syncExcursionLegs({
+    syncIdeaRelations({
       ideaId,
       tripId: trip_id,
-      legs,
-      tourTitle: title,
-      tourDate: normalizedDate,
-      isTravelRole: Boolean(role),
+      body,
+      normalizedDate,
+      userId: req.session.userId!,
     });
-
-    if (Array.isArray(req.body.diary_ids)) {
-      const changedDiaryIds = syncPublishedDiaryLinksForIdea(ideaId, trip_id, req.body.diary_ids);
-
-      for (const diaryEntryId of changedDiaryIds) {
-        recordActivity(trip_id, 'diary', diaryEntryId, 'updated', req.session.userId!);
-      }
-    }
-
     recordActivity(trip_id, 'ideas', ideaId, 'created', req.session.userId!);
     reply.code(201);
     const row = selectIdeaByIdStmt.get(ideaId) as IdeaRow;
@@ -650,27 +761,9 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    const {
-      title,
-      image_url,
-      note,
-      date,
-      spot_ids,
-      legs,
-      role,
-      transport_type,
-      departure_time,
-      arrival_time,
-      checkin_info,
-      amount,
-      paid_by_user_id,
-      luggage,
-      seat,
-      ticket_link,
-    } = req.body;
-
+    const body = req.body;
+    const { title, date, spot_ids, role, amount, paid_by_user_id } = body;
     const normalizedDate = date?.trim() || null;
-    const isHtml = req.body.note_format === 'html';
     const { budgetExpenseId, staleIdToDelete } = planIdeaBudgetExpense({
       tripId: existingIdea.trip_id,
       existingBudgetExpenseId: existingIdea.budget_expense_id,
@@ -680,53 +773,31 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       paidByUserId: paid_by_user_id,
       isTravelRole: Boolean(role),
     });
-
-    const hasLegs = Array.isArray(legs) && legs.length > 0;
-    const effectiveDepTime = hasLegs
-      ? legs.find((leg) => !!leg.departure_time)?.departure_time || null
-      : departure_time || null;
-    const effectiveArrTime = hasLegs
-      ? [...legs].reverse().find((leg) => !!leg.arrival_time)?.arrival_time || null
-      : arrival_time || null;
-    const effectiveTransportType = hasLegs
-      ? legs.find((leg) => !!leg.transport_type)?.transport_type || null
-      : transport_type || null;
-
-    const localImageUrl = await localizeImageUrl(image_url, {
-      skipIfRestricted: isUserRestricted(req.session.userId),
+    const fields = await buildIdeaPersistenceFields({
+      body,
+      tripId: existingIdea.trip_id,
+      userId: req.session.userId,
+      normalizedDate,
+      budgetExpenseId,
     });
-
-    if (localImageUrl?.startsWith('/api/uploads/')) {
-      associateUploadWithTrip(
-        localImageUrl.slice('/api/uploads/'.length),
-        existingIdea.trip_id,
-        req.session.userId
-      );
-    }
-
-    let processedNote: string | null = null;
-
-    if (note) {
-      processedNote = isHtml ? sanitizeHtml(note) : note;
-    }
 
     const result = updateIdeaStmt.run(
       title,
-      localImageUrl ?? null,
-      processedNote,
-      isHtml ? 'html' : 'legacy',
-      normalizedDate,
+      fields.localImageUrl ?? null,
+      fields.processedNote,
+      fields.noteFormat,
+      fields.normalizedDate,
       role ?? null,
-      effectiveTransportType,
-      effectiveDepTime,
-      effectiveArrTime,
-      checkin_info ?? null,
+      fields.effectiveTransportType,
+      fields.effectiveDepTime,
+      fields.effectiveArrTime,
+      body.checkin_info ?? null,
       amount ?? null,
       paid_by_user_id ?? null,
-      luggage ?? null,
-      seat ?? null,
-      ticket_link ?? null,
-      budgetExpenseId,
+      body.luggage ?? null,
+      body.seat ?? null,
+      body.ticket_link ?? null,
+      fields.budgetExpenseId,
       req.params.id
     );
 
@@ -744,32 +815,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
     const ideaId = Number(req.params.id);
 
-    if (req.body.done !== undefined) {
-      updateIdeaDoneStmt.run(req.body.done ? 1 : 0, ideaId);
-    }
-
-    syncExcursionSpots(ideaId, spot_ids ?? []);
-    syncExcursionLegs({
+    syncIdeaRelations({
       ideaId,
       tripId: existingIdea.trip_id,
-      legs,
-      tourTitle: title,
-      tourDate: normalizedDate,
-      isTravelRole: Boolean(role),
+      body,
+      normalizedDate,
+      userId: req.session.userId!,
     });
-
-    if (Array.isArray(req.body.diary_ids)) {
-      const changedDiaryIds = syncPublishedDiaryLinksForIdea(
-        ideaId,
-        existingIdea.trip_id,
-        req.body.diary_ids
-      );
-
-      for (const diaryEntryId of changedDiaryIds) {
-        recordActivity(existingIdea.trip_id, 'diary', diaryEntryId, 'updated', req.session.userId!);
-      }
-    }
-
     const row = selectIdeaByIdStmt.get(ideaId) as IdeaRow;
     recordActivity(existingIdea.trip_id, 'ideas', ideaId, 'updated', req.session.userId!);
     const savedLegs = legsFor([ideaId]).get(ideaId) ?? [];
