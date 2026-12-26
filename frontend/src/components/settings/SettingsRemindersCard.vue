@@ -8,6 +8,7 @@ import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
 import Divider from '../primitives/Divider.vue';
 import Input from '../primitives/Input.vue';
 import Select from '../primitives/Select.vue';
+import TogglePill from '../primitives/TogglePill.vue';
 import AppIcon from '../AppIcon.vue';
 import SegmentedToggle from '../SegmentedToggle.vue';
 import SettingsCardHeader from './SettingsCardHeader.vue';
@@ -288,17 +289,14 @@ onMounted(() => {
           Uhrzeit (mehrere wählbar oder alle abwählen).
         </p>
         <div class="pill-group" role="group" aria-label="Vorlauf vor Uhrzeit-Events">
-          <button
+          <TogglePill
             v-for="opt in TIMED_OFFSET_OPTIONS"
             :key="opt.minutes"
-            type="button"
-            class="choice-pill"
-            :class="{ 'is-active': timedOffsets.includes(opt.minutes) }"
-            :aria-pressed="timedOffsets.includes(opt.minutes)"
+            :model-value="timedOffsets.includes(opt.minutes)"
             @click="toggleTimedOffset(opt.minutes)"
           >
             {{ opt.label }}
-          </button>
+          </TogglePill>
         </div>
       </div>
 
@@ -308,17 +306,14 @@ onMounted(() => {
         <span class="field-label">Abreise-Countdown</span>
         <p class="field-hint">An welchen Tagen vor der Abreise erinnert werden soll.</p>
         <div class="pill-group" role="group" aria-label="Abreise-Countdown-Tage">
-          <button
+          <TogglePill
             v-for="opt in DEPARTURE_DAY_OPTIONS"
             :key="opt.days"
-            type="button"
-            class="choice-pill"
-            :class="{ 'is-active': departureDays.includes(opt.days) }"
-            :aria-pressed="departureDays.includes(opt.days)"
+            :model-value="departureDays.includes(opt.days)"
             @click="toggleDepartureDay(opt.days)"
           >
             {{ opt.label }}
-          </button>
+          </TogglePill>
         </div>
       </div>
 
@@ -354,17 +349,14 @@ onMounted(() => {
             <div v-if="packingMode === 'custom'" class="pre-trip-days-collapse">
               <div class="pre-trip-days-inner">
                 <div class="pill-group" role="group" aria-label="Packliste: Eigene Vorlauf-Tage">
-                  <button
+                  <TogglePill
                     v-for="opt in PRE_TRIP_DAY_OPTIONS"
                     :key="`packing-${opt.days}`"
-                    type="button"
-                    class="choice-pill"
-                    :class="{ 'is-active': packingDays.includes(opt.days) }"
-                    :aria-pressed="packingDays.includes(opt.days)"
+                    :model-value="packingDays.includes(opt.days)"
                     @click="togglePackingDay(opt.days)"
                   >
                     {{ opt.label }}
-                  </button>
+                  </TogglePill>
                 </div>
               </div>
             </div>
@@ -398,17 +390,14 @@ onMounted(() => {
                   role="group"
                   aria-label="Einkäufe vor dem Urlaub: Eigene Vorlauf-Tage"
                 >
-                  <button
+                  <TogglePill
                     v-for="opt in PRE_TRIP_DAY_OPTIONS"
                     :key="`shopping-${opt.days}`"
-                    type="button"
-                    class="choice-pill"
-                    :class="{ 'is-active': shoppingDays.includes(opt.days) }"
-                    :aria-pressed="shoppingDays.includes(opt.days)"
+                    :model-value="shoppingDays.includes(opt.days)"
                     @click="toggleShoppingDay(opt.days)"
                   >
                     {{ opt.label }}
-                  </button>
+                  </TogglePill>
                 </div>
               </div>
             </div>
@@ -566,40 +555,6 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
-}
-
-.choice-pill {
-  padding: var(--space-1-5) var(--space-md);
-  border-radius: var(--radius-pill);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background var(--duration-fast, 0.15s) var(--ease-standard, ease),
-    border-color var(--duration-fast, 0.15s) var(--ease-standard, ease),
-    color var(--duration-fast, 0.15s) var(--ease-standard, ease);
-
-  &:focus-visible {
-    outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-    outline-offset: var(--focus-ring-offset, 2px);
-  }
-}
-
-@include can-hover {
-  .choice-pill:hover {
-    background: var(--color-hover);
-  }
-}
-
-.choice-pill.is-active {
-  background: var(--color-primary-tint);
-  border-color: var(--color-primary);
-  color: var(--color-primary-dark);
-  font-weight: 600;
 }
 
 .pre-trip-section {
