@@ -6,6 +6,7 @@ import { imageDisplayUrl } from '../utils/imageDisplayUrl';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
+import { isTripAdmin } from '../utils/tripRoles';
 import AppIcon from './AppIcon.vue';
 import EditButton from './EditButton.vue';
 import Badge from './primitives/Badge.vue';
@@ -83,6 +84,8 @@ const hasDates = computed(() => Boolean(props.trip.start_date || props.trip.end_
 const destinationLabel = computed(
   () => props.trip.destination?.trim() || props.trip.country_name?.trim() || ''
 );
+
+const canEdit = computed(() => isTripAdmin(props.trip));
 
 const members = computed(() => props.trip.members ?? []);
 const visibleMembers = computed(() => members.value.slice(0, MAX_VISIBLE_MEMBERS));
@@ -162,6 +165,7 @@ function onCardClick(event: MouseEvent) {
         <div class="card-header-actions">
           <Badge v-if="active" variant="primary" size="sm">Aktiv</Badge>
           <EditButton
+            v-if="canEdit"
             size="md"
             shape="squircle"
             variant="ghost"

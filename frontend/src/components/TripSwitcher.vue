@@ -14,6 +14,7 @@ import PickerMenu from './primitives/PickerMenu.vue';
 import PremiumBadge from './PremiumBadge.vue';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { isTripAdmin } from '../utils/tripRoles';
 
 const DEFAULT_MENU_WIDTH = 260;
 const VIEWPORT_PADDING = 8;
@@ -66,7 +67,7 @@ function handleCreateTrip() {
 watch(
   () => tripStore.editTripRequestId,
   (id) => {
-    if (id > 0 && tripStore.currentTrip) {
+    if (id > 0 && tripStore.currentTrip && isTripAdmin(tripStore.currentTrip)) {
       openEdit(tripStore.currentTrip);
       close();
     }
@@ -190,7 +191,7 @@ function selectAndClose(id: number) {
             class="trip-select"
             @click="selectAndClose(trip.id)"
           />
-          <div class="row-actions">
+          <div v-if="isTripAdmin(trip)" class="row-actions">
             <EditButton
               size="md"
               shape="squircle"

@@ -5,6 +5,7 @@ import type { Trip } from '../../api/types';
 import type { DepartureCountdown, VacationPhase } from '../../utils/departureCountdown';
 import { formatTripDateRange } from '../../utils/dateFormat';
 import { ACTION_ICONS } from '../../utils/actionIcons';
+import { isTripAdmin } from '../../utils/tripRoles';
 import AppIcon from '../AppIcon.vue';
 import Button from '../primitives/Button.vue';
 
@@ -17,7 +18,11 @@ const props = defineProps<{
 
 defineEmits<{
   (e: 'edit'): void;
+  (e: 'share'): void;
+  (e: 'members'): void;
 }>();
+
+const canAdmin = computed(() => isTripAdmin(props.trip));
 
 const heroStyle = computed(() => {
   if (!props.trip?.image_url) {
@@ -39,16 +44,41 @@ const heroStyle = computed(() => {
     <div class="hero-header">
       <h1>{{ trip?.name || 'Euer Urlaub' }}</h1>
       <div class="banner-actions">
+        <template v-if="canAdmin">
+          <Button
+            variant="overlay"
+            size="md"
+            :icon="ACTION_ICONS.share"
+            class="banner-action-btn"
+            title="Urlaub teilen"
+            aria-label="Urlaub teilen"
+            @click="$emit('share')"
+          >
+            <span class="banner-action-label">Teilen</span>
+          </Button>
+          <Button
+            variant="overlay"
+            size="md"
+            :icon="ACTION_ICONS.edit"
+            class="banner-action-btn"
+            title="Urlaub bearbeiten"
+            aria-label="Urlaub bearbeiten"
+            @click="$emit('edit')"
+          >
+            <span class="banner-action-label">Bearbeiten</span>
+          </Button>
+        </template>
         <Button
+          v-else-if="trip"
           variant="overlay"
           size="md"
-          :icon="ACTION_ICONS.edit"
+          :icon="ACTION_ICONS.shared"
           class="banner-action-btn"
-          title="Urlaub bearbeiten"
-          aria-label="Urlaub bearbeiten"
-          @click="$emit('edit')"
+          title="Mitglieder anzeigen"
+          aria-label="Mitglieder anzeigen"
+          @click="$emit('members')"
         >
-          <span class="banner-action-label">Bearbeiten</span>
+          <span class="banner-action-label">Mitglieder</span>
         </Button>
       </div>
     </div>

@@ -66,6 +66,7 @@ const STANDALONE_ROUTES = new Set([
   'verify-email',
   'privacy',
   'imprint',
+  'invite-join',
 ]);
 
 const showNav = computed(() => !STANDALONE_ROUTES.has(String(route.name)));

@@ -105,10 +105,50 @@ export interface UpdateAdminSettingsPayload {
   push?: Partial<AdminSettings['push']> & { vapidPrivateKey?: string; clearVapidKeys?: boolean };
 }
 
+export type TripRole = 'admin' | 'member' | 'guest';
+
+export type InviteLinkRole = 'member' | 'guest';
+
 export interface TripMemberSummary {
   id: number;
   username: string;
   avatar: string;
+  role?: TripRole;
+}
+
+export interface TripMember {
+  id: number;
+  username: string;
+  avatar: string;
+  role: TripRole;
+}
+
+export interface TripInviteLink {
+  role: InviteLinkRole;
+  enabled: boolean;
+  token: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface InvitePreview {
+  trip_id: number;
+  trip_name: string;
+  destination: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  image_url: string | null;
+  role: InviteLinkRole;
+  already_member: boolean;
+  current_role: TripRole | null;
+  member_cap_reached: boolean;
+}
+
+export interface InviteJoinResult {
+  trip_id: number;
+  role: TripRole;
+  already_member: boolean;
+  upgraded: boolean;
 }
 
 export interface TripStats {
@@ -138,6 +178,8 @@ export interface Trip {
   owner_restricted?: boolean;
   /** Ob die aktuell eingeloggte Person diesen Urlaub selbst angelegt hat (für das 1-Urlaub-Limit im Basis-Konto). */
   created_by_me?: boolean;
+  /** Eigene Rolle im Urlaub ('admin' | 'member' | 'guest') – von GET /trips & /trips/:id geliefert. */
+  my_role?: TripRole;
   /** Mitglieder (Mitreisende) dieses Urlaubs – von GET /trips & /trips/:id geliefert. */
   members?: TripMemberSummary[];
   /** Kompakte Übersichtszähler (Spots, Touren, Tagebuch, Packliste) – von GET /trips & /trips/:id geliefert. */

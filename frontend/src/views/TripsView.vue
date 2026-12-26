@@ -81,8 +81,8 @@ function selectTrip(id: number) {
       <p class="empty">Du hast noch keinen Urlaub geplant.</p>
       <TripForm submit-label="Urlaub anlegen" @submit="onSubmit" />
       <p class="invite-hint">
-        Alternativ kann dich ein bestehendes Mitglied eines Urlaubs über „Urlaub bearbeiten“ (Tab
-        „Zugriffsberechtigungen“) per Nutzername einladen.
+        Alternativ kann dich ein Trip-Admin eines Urlaubs über „Teilen &amp; Mitglieder“ per
+        Nutzername oder Einladungs-Link einladen.
       </p>
     </Card>
 

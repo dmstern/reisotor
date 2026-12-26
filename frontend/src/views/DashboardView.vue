@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useBudgetStore } from '../stores/budget';
@@ -13,6 +13,7 @@ import BudgetMeter from '../components/BudgetMeter.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import DashboardHero from '../components/dashboard/DashboardHero.vue';
+import TripMembersModal from '../components/TripMembersModal.vue';
 import DashboardWeatherCard from '../components/dashboard/DashboardWeatherCard.vue';
 import DashboardTile from '../components/dashboard/DashboardTile.vue';
 import DashboardNotesPreview from '../components/dashboard/DashboardNotesPreview.vue';
@@ -83,8 +84,18 @@ const {
   currentUserId: computed(() => auth.user?.id),
 });
 
+const showMembersModal = ref(false);
+
 function jumpToTrip() {
-  tripStore.requestEditTrip();
+  tripStore.requestEditTrip('general');
+}
+
+function shareTrip() {
+  tripStore.requestEditTrip('permissions');
+}
+
+function openMembersModal() {
+  showMembersModal.value = true;
 }
 
 onMounted(async () => {
@@ -100,7 +111,11 @@ onMounted(async () => {
       :vacation-phase="vacationPhase"
       :is-trip-over="isTripOver"
       @edit="jumpToTrip"
+      @share="shareTrip"
+      @members="openMembersModal"
     />
+
+    <TripMembersModal v-model="showMembersModal" :trip="trip" />
 
     <DashboardWeatherCard v-if="trip" :trip="trip" :is-trip-over="isTripOver" />
 

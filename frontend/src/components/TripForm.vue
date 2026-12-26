@@ -47,7 +47,7 @@ const TABS: TabBarItem[] = [
   { key: 'general', label: 'Allgemein', icon: ACTION_ICONS.edit },
   { key: 'settings', label: 'Einstellungen', icon: ACTION_ICONS.filterSettings },
   { key: 'categories', label: 'Kategorien', icon: FORM_FIELD_ICONS.category },
-  { key: 'permissions', label: 'Zugriffsberechtigungen', icon: FORM_FIELD_ICONS.visibility },
+  { key: 'permissions', label: 'Teilen & Mitglieder', icon: ACTION_ICONS.shared },
 ];
 
 const activeTab = ref<TripFormTab>(props.initialTab ?? 'general');
