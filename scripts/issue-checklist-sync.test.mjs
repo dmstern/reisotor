@@ -45,6 +45,23 @@ describe('issue-checklist-sync stripFencedCodeBlocks & parseChecklistItems', () 
     assert.equal(items[3].text, 'Paket B – Migration');
     assert.equal(items[3].lineIndex, 10);
   });
+
+  test('does not close a fenced code block early when fence marker has trailing text', () => {
+    const body = [
+      '- [ ] Echtes Item',
+      '```markdown',
+      '``` Beispieltext',
+      '- [ ] Weiterhin im Block',
+      '```',
+      '- [ ] Zweites echtes Item',
+    ].join('\n');
+
+    const items = parseChecklistItems(body);
+    assert.deepEqual(
+      items.map((item) => item.text),
+      ['Echtes Item', 'Zweites echtes Item']
+    );
+  });
 });
 
 describe('issue-checklist-sync extractIssueNumbers & extractBranchIssueNumbers', () => {
@@ -60,12 +77,21 @@ describe('issue-checklist-sync extractIssueNumbers & extractBranchIssueNumbers',
     assert.deepEqual(extractIssueNumbers(text, { exclude: [507] }), [969, 1001]);
   });
 
+  test('ignores single- and double-backtick inline code spans and hex colors', () => {
+    const text =
+      'Farbe #123abc und #4040ff, Beispiel `#969`, doppelt ``Part of #507: Paket 1``, echt #998.';
+
+    assert.deepEqual(extractIssueNumbers(text), [998]);
+  });
+
   test('extracts issue numbers from branch names and filters years and semver', () => {
     assert.deepEqual(extractBranchIssueNumbers('feat/issue-969-paket-c'), [969]);
     assert.deepEqual(extractBranchIssueNumbers('refactor/969-accordions'), [969]);
     assert.deepEqual(extractBranchIssueNumbers('fix/507-search'), [507]);
     assert.deepEqual(extractBranchIssueNumbers('feat/#998-overpass'), [998]);
     assert.deepEqual(extractBranchIssueNumbers('chore/2026-cleanup'), []);
+    assert.deepEqual(extractBranchIssueNumbers('chore/2026-04-12-cleanup'), []);
+    assert.deepEqual(extractBranchIssueNumbers('pr-1024-review-polish'), []);
     assert.deepEqual(extractBranchIssueNumbers('release/v2.6.1'), []);
     assert.deepEqual(extractBranchIssueNumbers('release/v12.34.56'), []);
   });
@@ -132,6 +158,38 @@ describe('issue-checklist-sync extractPrChecklistTargets', () => {
     assert.deepEqual(deduped, [{ issueNumber: 969, matcher: 'Paket C', source: 'directive' }]);
   });
 
+  test('skips markdown headings and HTML comments when finding intro fallback line', () => {
+    const targets = extractPrChecklistTargets({
+      title: 'refactor(ui): Akkordeons migrieren',
+      body: '<!-- template -->\n## Zusammenfassung\n\nTeilpaket C von #969:\n\nDetails',
+    });
+
+    assert.deepEqual(targets, [{ issueNumber: 969, matcher: 'Paket C', source: 'fallback' }]);
+  });
+
+  test('prefers explicit directives over title fallback heuristics', () => {
+    const targets = extractPrChecklistTargets({
+      title: 'refactor(ui): Paket C – Akkordeons (#969)',
+      body: 'Part of #969: Paket D\n\nDetails',
+    });
+
+    assert.deepEqual(targets, [{ issueNumber: 969, matcher: 'Paket D', source: 'directive' }]);
+  });
+
+  test('ignores ambiguous multi-issue fallback lines and inline code in PR titles', () => {
+    const multiIssue = extractPrChecklistTargets({
+      title: 'feat(ui): Paket C (#969, vgl. #507)',
+      body: 'Details',
+    });
+    const codeInTitle = extractPrChecklistTargets({
+      title: 'chore(workflow): `Part of #969: Paket C` unterstützen',
+      body: 'Details',
+    });
+
+    assert.deepEqual(multiIssue, []);
+    assert.deepEqual(codeInTitle, []);
+  });
+
   test('ignores inline code examples in first body line during fallback detection', () => {
     const targets = extractPrChecklistTargets({
       title: 'chore(workflow): Checklisten-Sync',
@@ -185,6 +243,14 @@ describe('issue-checklist-sync findMatchingChecklistItems & applyChecklistMatch'
     assert.equal(result.updatedLine, '- [x] **Paket C** – Akkordeons (#1011)');
   });
 
+  test('accepts #-prefixed prNumber strings and enforces word boundary on existing PR ref', () => {
+    const body = '- [ ] **Paket C** – Akkordeons (#1008a)';
+    const result = applyChecklistMatch(body, 'Paket C', { prNumber: '#1008' });
+
+    assert.equal(result.status, 'updated');
+    assert.equal(result.updatedLine, '- [x] **Paket C** – Akkordeons (#1008a) (#1008)');
+  });
+
   test('enforces word/token boundaries so Paket 1 does not match Paket 10 and Paket C does not match Paket C2', () => {
     const body = [
       '- [ ] **Paket 10** – Später',
@@ -217,12 +283,22 @@ describe('issue-checklist-sync findMatchingChecklistItems & applyChecklistMatch'
         '- [ ] Depends on #998',
         '- [ ] Blocked by #998',
         '- [ ] Voraussetzung: #998',
+        '- [ ] Nach #998 umsetzen',
+        '- [ ] Erst nach Abschluss von #998',
+        '- [ ] Suche nach veganen Orten (#998)',
+        '- [ ] Filter nach Kategorie (#998)',
       ].join('\n')
     );
 
     const match998 = findMatchingChecklistItems(items, '#998');
-    assert.equal(match998.length, 1);
-    assert.equal(match998[0].text, '#998 — **Paket 1 (Backend):** Overpass-Suche');
+    assert.deepEqual(
+      match998.map((item) => item.text),
+      [
+        '#998 — **Paket 1 (Backend):** Overpass-Suche',
+        'Suche nach veganen Orten (#998)',
+        'Filter nach Kategorie (#998)',
+      ]
+    );
 
     const match999 = findMatchingChecklistItems(items, '#999');
     assert.equal(match999.length, 1);
@@ -274,5 +350,35 @@ describe('issue-checklist-sync inspectReferencedIssues & formatInspectReminder',
 
   test('returns empty string when there are no reports', () => {
     assert.equal(formatInspectReminder([]), '');
+  });
+
+  test('skips closed issues and closed parent issues', () => {
+    const fixtures = {
+      500: {
+        number: 500,
+        state: 'closed',
+        title: 'Closed Parent',
+        body: '- [ ] #998 — Paket 1',
+      },
+      998: {
+        number: 998,
+        state: 'open',
+        title: 'Open Sub (#500)',
+        body: 'Teil von #500',
+      },
+      999: {
+        number: 999,
+        state: 'closed',
+        title: 'Closed Issue',
+        body: '- [ ] Offener Punkt',
+      },
+    };
+
+    const reports = inspectReferencedIssues({
+      issueNumbers: [998, 999],
+      fetcher: (issueNumber) => fixtures[issueNumber] ?? null,
+    });
+
+    assert.deepEqual(reports, []);
   });
 });

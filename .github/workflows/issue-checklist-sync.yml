@@ -66,7 +66,7 @@ jobs:
   sync-issue:
     name: Sync parent checklist for closed sub-issue
     if: >-
-      (github.event_name == 'issues' && github.event.issue.state_reason != 'not_planned') ||
+      (github.event_name == 'issues' && github.event.issue.state_reason != 'not_planned' && github.event.issue.state_reason != 'duplicate') ||
       (github.event_name == 'workflow_dispatch' && inputs.issue_number != '')
     runs-on: ubuntu-latest
     steps:

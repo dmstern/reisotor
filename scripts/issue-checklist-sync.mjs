@@ -27,12 +27,17 @@ const MAX_INSPECT_ISSUES = 5;
 const MAX_PARENT_CANDIDATES = 10;
 const MAX_DISPLAY_ITEMS = 8;
 const MIN_FENCE_LENGTH = 3;
-const FENCE_PATTERN = /^\s*(`{3,}|~{3,})/;
+const FENCE_PATTERN = /^\s*(`{3,}|~{3,})(.*)$/;
 const CHECKLIST_LINE_PATTERN = /^(\s*[-*+]\s+)\[([ xX])\](\s+.*)$/;
-const INLINE_CODE_PATTERN = /`[^`\n]+`/g;
-const ISSUE_REF_PATTERN = /(?<!\w)#(\d+)(?!\d)/g;
+const INLINE_CODE_PATTERN = /(``+)[^\n]*?\1|`[^`\n]+`/g;
+const ISSUE_REF_PATTERN = /(?<!\w)#(\d+)(?!\w)/g;
 const BRANCH_EXPLICIT_ISSUE_PATTERN = /#(\d+)/g;
+const BRANCH_ISO_DATE_PATTERN = /(?:^|[/_-])20\d{2}-\d{2}-\d{2}(?=$|[/_-])/g;
+const BRANCH_PR_PREFIX_PATTERN = /(?:^|[/_-])pr[-_]?$/i;
 const BRANCH_NUMERIC_ISSUE_PATTERN = /(?:^|[/_-])(?:issue[-_]?)?(\d{2,5})(?=$|[/_-])/gi;
+const STRICT_POSITIVE_INT_PATTERN = /^\d+$/;
+const MARKDOWN_HEADING_PATTERN = /^#{1,6}\s+/;
+const HTML_COMMENT_LINE_PATTERN = /^<!--.*-->$/;
 const DIRECTIVE_COLON_PATTERN =
   /^\s*(?:[-*]\s+)?(?:Part\s+of|Checks?|Checklist)\s+#(\d+)\s*(?::|[-–—])\s*(.+?)\s*$/i;
 const DIRECTIVE_PAREN_PATTERN =
@@ -41,7 +46,7 @@ const CLUSTER_TOKEN_PATTERN =
   /(?:^|[^\p{L}\p{N}])(?:Teil)?(Paket|Cluster|Phase|Step|Schritt)\s+([A-Za-z0-9]+(?:\.\d+)?)(?=$|[^\p{L}\p{N}])/giu;
 const VALID_CLUSTER_ID_PATTERN = /^(?:\d+(?:\.\d+)?|[A-Z]\d?|\d+[A-Z])$/;
 const DEPENDENCY_KEYWORD_SOURCE =
-  '\\b(?:abhängig\\s+von|depends\\s+on|blocked\\s+by|requires|voraussetzung(?:\\s*:)?|nach)\\s+[^.\\n]*';
+  '(?:\\b(?:abhängig\\s+von|depends\\s+on|blocked\\s+by|requires|voraussetzung(?:\\s*:)?|erst\\s+nach)\\s+[^.\\n]*|\\bnach\\s+(?:(?:abschluss\\s+von\\s+)?(?:issue\\s+)?)?)';
 const SUB_ISSUE_MATCHER_PATTERN = /^#(\d+)$/;
 
 /**
@@ -73,7 +78,8 @@ export function stripFencedCodeBlocks(text = '') {
 
       if (
         fenceChar === activeFenceChar &&
-        marker.length >= Math.max(activeFenceLength, MIN_FENCE_LENGTH)
+        marker.length >= Math.max(activeFenceLength, MIN_FENCE_LENGTH) &&
+        fenceMatch[2].trim() === ''
       ) {
         activeFenceChar = null;
         activeFenceLength = 0;
@@ -148,9 +154,19 @@ function escapeRegex(value) {
  * Parse a positive integer safely, returning null if invalid.
  */
 function parsePositiveInt(rawValue) {
-  const parsed = Number.parseInt(String(rawValue).trim(), DECIMAL_RADIX);
+  if (rawValue === null || rawValue === undefined) {
+    return null;
+  }
 
-  if (Number.isNaN(parsed) || parsed <= 0) {
+  const normalized = String(rawValue).trim().replace(/^#/, '');
+
+  if (!STRICT_POSITIVE_INT_PATTERN.test(normalized)) {
+    return null;
+  }
+
+  const parsed = Number.parseInt(normalized, DECIMAL_RADIX);
+
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
     return null;
   }
 
@@ -166,7 +182,7 @@ export function extractIssueNumbers(text = '', { exclude = [] } = {}) {
   }
 
   const excludedSet = new Set(exclude.map((item) => parsePositiveInt(item)).filter(Boolean));
-  const stripped = stripFencedCodeBlocks(text);
+  const stripped = stripFencedCodeBlocks(text).replace(INLINE_CODE_PATTERN, '');
   const seen = new Set();
   const numbers = [];
 
@@ -202,7 +218,6 @@ function isExcludedBranchNumber(branchName, matchIndex, digits) {
     return true;
   }
 
-  const beforeMatch = branchName.slice(0, matchIndex);
   const tokenStart = branchName.indexOf(digits, matchIndex);
   const charBefore = tokenStart > 0 ? branchName[tokenStart - 1] : '';
   const charAfter = branchName[tokenStart + digits.length] ?? '';
@@ -211,11 +226,7 @@ function isExcludedBranchNumber(branchName, matchIndex, digits) {
     return true;
   }
 
-  if (/[vV]$/.test(beforeMatch + charBefore) && charAfter === '.') {
-    return true;
-  }
-
-  return /[vV]$/.test(charBefore) && branchName.slice(tokenStart + digits.length).startsWith('.');
+  return BRANCH_PR_PREFIX_PATTERN.test(branchName.slice(0, tokenStart));
 }
 
 /**
@@ -238,7 +249,9 @@ export function extractBranchIssueNumbers(branchName = '') {
     }
   }
 
-  for (const match of branchName.matchAll(BRANCH_NUMERIC_ISSUE_PATTERN)) {
+  const sanitizedBranchName = branchName.replace(BRANCH_ISO_DATE_PATTERN, '/');
+
+  for (const match of sanitizedBranchName.matchAll(BRANCH_NUMERIC_ISSUE_PATTERN)) {
     const digits = match[1];
     const issueNumber = parsePositiveInt(digits);
 
@@ -246,7 +259,7 @@ export function extractBranchIssueNumbers(branchName = '') {
       continue;
     }
 
-    if (isExcludedBranchNumber(branchName, match.index ?? 0, digits)) {
+    if (isExcludedBranchNumber(sanitizedBranchName, match.index ?? 0, digits)) {
       continue;
     }
 
@@ -358,7 +371,7 @@ function collectFallbackTargetsFromLine(line, targets, seenKeys) {
 
   const issueNumbers = extractIssueNumbers(line);
 
-  if (issueNumbers.length === 0) {
+  if (issueNumbers.length !== 1) {
     return;
   }
 
@@ -368,14 +381,14 @@ function collectFallbackTargetsFromLine(line, targets, seenKeys) {
     return;
   }
 
-  for (const issueNumber of issueNumbers) {
-    for (const token of clusterTokens) {
-      pushUniqueTarget(targets, seenKeys, {
-        issueNumber,
-        matcher: token,
-        source: 'fallback',
-      });
-    }
+  const issueNumber = issueNumbers[0];
+
+  for (const token of clusterTokens) {
+    pushUniqueTarget(targets, seenKeys, {
+      issueNumber,
+      matcher: token,
+      source: 'fallback',
+    });
   }
 }
 
@@ -388,14 +401,26 @@ export function extractPrChecklistTargets({ title = '', body = '' } = {}) {
   const seenKeys = new Set();
 
   collectDirectiveTargets(strippedBody, targets, seenKeys);
-  collectFallbackTargetsFromLine(title, targets, seenKeys);
 
-  const firstBodyLine = strippedBody
+  if (targets.length > 0) {
+    return targets;
+  }
+
+  const sanitizedTitle = title.replace(INLINE_CODE_PATTERN, '');
+
+  collectFallbackTargetsFromLine(sanitizedTitle, targets, seenKeys);
+
+  const firstIntroLine = strippedBody
     .split('\n')
     .map((line) => line.replace(INLINE_CODE_PATTERN, '').trim())
-    .find(Boolean);
+    .find(
+      (line) =>
+        Boolean(line) &&
+        !MARKDOWN_HEADING_PATTERN.test(line) &&
+        !HTML_COMMENT_LINE_PATTERN.test(line)
+    );
 
-  collectFallbackTargetsFromLine(firstBodyLine ?? '', targets, seenKeys);
+  collectFallbackTargetsFromLine(firstIntroLine ?? '', targets, seenKeys);
 
   return targets;
 }
@@ -414,8 +439,8 @@ export function findMatchingChecklistItems(items = [], matcher = '') {
 
   if (subIssueMatch) {
     const issueNum = subIssueMatch[1];
-    const refRegex = new RegExp(`(?<!\\w)#${issueNum}(?!\\d)`);
-    const dependencyRegex = new RegExp(`${DEPENDENCY_KEYWORD_SOURCE}#${issueNum}(?!\\d)`, 'iu');
+    const refRegex = new RegExp(`(?<!\\w)#${issueNum}(?!\\w)`);
+    const dependencyRegex = new RegExp(`${DEPENDENCY_KEYWORD_SOURCE}#${issueNum}(?!\\w)`, 'iu');
 
     return items.filter((item) => refRegex.test(item.text) && !dependencyRegex.test(item.text));
   }
@@ -472,7 +497,7 @@ export function applyChecklistMatch(body = '', matcher = '', { prNumber = null }
   const parsedPr = prNumber ? parsePositiveInt(prNumber) : null;
 
   if (parsedPr) {
-    const prRefRegex = new RegExp(`(?<!\\w)#${parsedPr}(?!\\d)`);
+    const prRefRegex = new RegExp(`(?<!\\w)#${parsedPr}(?!\\w)`);
 
     if (!prRefRegex.test(updatedLine)) {
       const trailingMatch = updatedLine.match(/^(.*?)(\s*)$/);
@@ -533,7 +558,7 @@ export function inspectReferencedIssues({ issueNumbers = [], prNumber = null, fe
   for (const issueNumber of uniqueIssueNumbers) {
     const issue = loadIssue(issueNumber);
 
-    if (!issue || issue.pull_request) {
+    if (!issue || issue.pull_request || issue.state === 'closed') {
       continue;
     }
 
@@ -547,7 +572,7 @@ export function inspectReferencedIssues({ issueNumbers = [], prNumber = null, fe
     for (const parentNumber of parentCandidates) {
       const parentIssue = loadIssue(parentNumber);
 
-      if (!parentIssue || parentIssue.pull_request) {
+      if (!parentIssue || parentIssue.pull_request || parentIssue.state === 'closed') {
         continue;
       }
 
@@ -923,8 +948,10 @@ function commandSyncIssue(args) {
     return;
   }
 
-  if (issue.state_reason === 'not_planned') {
-    summaryLines.push(`- ⏭️ #${closedIssueNumber}: als \`not_planned\` geschlossen, übersprungen.`);
+  if (issue.state_reason === 'not_planned' || issue.state_reason === 'duplicate') {
+    summaryLines.push(
+      `- ⏭️ #${closedIssueNumber}: als \`${issue.state_reason}\` geschlossen, übersprungen.`
+    );
     console.log(summaryLines.join('\n'));
     writeSummary(summaryFile, summaryLines);
     return;
