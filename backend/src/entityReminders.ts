@@ -335,7 +335,7 @@ function loadEntityOccurrences(
       .prepare(
         `SELECT departure_time FROM excursion_legs
          WHERE idea_id = ? AND departure_time IS NOT NULL AND departure_time != ''
-         ORDER BY sort_order ASC, id ASC
+         ORDER BY position ASC, id ASC
          LIMIT 1`
       )
       .get(entityId) as { departure_time: string } | undefined;

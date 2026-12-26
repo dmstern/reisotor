@@ -280,4 +280,52 @@ describe('entity reminders routes & scheduler overrides (#1032)', () => {
     const bobTotal = db.prepare('SELECT * FROM user_reminders WHERE user_id = ?').all(bobId);
     expect(bobTotal).toHaveLength(0);
   });
+
+  it('löst persönliche Tour-Erinnerungen (ideas) mit excursion_legs ohne SQL-Fehler aus', async () => {
+    const { checkReminders } = await import('../../src/reminders.js');
+
+    const fromSpotId = Number(
+      db.prepare('INSERT INTO spots (trip_id, title) VALUES (?, ?)').run(tripId, 'Split Hafen')
+        .lastInsertRowid
+    );
+    const toSpotId = Number(
+      db.prepare('INSERT INTO spots (trip_id, title) VALUES (?, ?)').run(tripId, 'Hvar')
+        .lastInsertRowid
+    );
+    const ideaId = Number(
+      db
+        .prepare(
+          `INSERT INTO ideas (trip_id, title, date)
+           VALUES (?, 'Katamaran nach Hvar', '2026-08-06')`
+        )
+        .run(tripId).lastInsertRowid
+    );
+    db.prepare(
+      `INSERT INTO excursion_legs (idea_id, position, from_spot_id, to_spot_id, departure_time)
+       VALUES (?, 0, ?, ?, '10:30')`
+    ).run(ideaId, fromSpotId, toSpotId);
+
+    const putRes = await app.inject({
+      method: 'PUT',
+      url: `/api/reminders/entities/ideas/${ideaId}`,
+      headers: { cookie: aliceCookie },
+      payload: {
+        trip_id: tripId,
+        reminders: [{ type: 'offset_minutes', minutes: 60 }],
+      },
+    });
+    expect(putRes.statusCode).toBe(200);
+
+    // 2026-08-06 09:35 MESZ (07:35 UTC): 60 Min. vor 10:30
+    await expect(checkReminders(new Date('2026-08-06T07:35:00.000Z'))).resolves.toBeUndefined();
+
+    const rows = db
+      .prepare(
+        "SELECT title, body FROM user_reminders WHERE user_id = ? AND kind = 'entity_reminder'"
+      )
+      .all(aliceId) as { title: string; body: string }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].title).toContain('Katamaran nach Hvar');
+    expect(rows[0].body).toContain('in 1 Std.');
+  });
 });

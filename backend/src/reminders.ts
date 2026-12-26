@@ -1221,13 +1221,28 @@ export async function checkReminders(now: Date = new Date()) {
 
 let schedulerTimer: ReturnType<typeof setInterval> | null = null;
 let tickCount = 0;
+let isChecking = false;
+
+async function runScheduledCheck() {
+  if (isChecking) {
+    return;
+  }
+
+  isChecking = true;
+
+  try {
+    await checkReminders();
+  } finally {
+    isChecking = false;
+  }
+}
 
 export function startReminderScheduler() {
   if (schedulerTimer) {
     return;
   }
 
-  checkReminders().catch((err) => console.error('reminders: initial check failed', err));
+  runScheduledCheck().catch((err) => console.error('reminders: initial check failed', err));
   schedulerTimer = setInterval(() => {
     tickCount += 1;
 
@@ -1239,6 +1254,6 @@ export function startReminderScheduler() {
       }
     }
 
-    checkReminders().catch((err) => console.error('reminders: periodic check failed', err));
+    runScheduledCheck().catch((err) => console.error('reminders: periodic check failed', err));
   }, SCHEDULER_INTERVAL_MS);
 }

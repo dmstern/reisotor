@@ -128,17 +128,21 @@ const isDefault = computed(() => {
   }
 
   const channelsDefault = REMINDER_CATEGORIES.every((category) => {
-    const cfg = current.channels[category];
+    const cfg = current.channels?.[category];
     return cfg && cfg.in_app === true && cfg.push === true && cfg.email === false;
   });
 
   return (
     current.daily_time === DEFAULT_REMINDER_DAILY_TIME &&
+    Array.isArray(current.timed_event_offsets) &&
     sameNumberSet(current.timed_event_offsets, DEFAULT_REMINDER_TIMED_OFFSETS) &&
+    Array.isArray(current.departure_days) &&
     sameNumberSet(current.departure_days, DEFAULT_REMINDER_DEPARTURE_DAYS) &&
     current.packing_mode === 'smart' &&
+    Array.isArray(current.packing_days) &&
     sameNumberSet(current.packing_days, DEFAULT_REMINDER_PACKING_DAYS) &&
     current.shopping_mode === 'smart' &&
+    Array.isArray(current.shopping_days) &&
     sameNumberSet(current.shopping_days, DEFAULT_REMINDER_SHOPPING_DAYS) &&
     current.weather_lead_days === DEFAULT_REMINDER_WEATHER_LEAD_DAYS &&
     channelsDefault
@@ -211,7 +215,7 @@ function getChannelValue(
   category: ReminderCategory,
   channel: keyof ReminderChannelConfig
 ): boolean {
-  const cfg = reminderStore.settings?.channels[category];
+  const cfg = reminderStore.settings?.channels?.[category];
 
   if (!cfg) {
     return channel !== 'email';
@@ -631,7 +635,7 @@ onMounted(() => {
   padding-top: var(--space-sm);
 }
 
-@include media-down('mobile') {
+@include container-app-main-down('mobile') {
   .pre-trip-row {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
@@ -664,7 +668,7 @@ onMounted(() => {
   width: 56px;
   text-align: center;
   flex-shrink: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--duration-normal, 0.2s) var(--ease-standard, ease);
 }
 
 .col-header-channel.is-disabled {
@@ -712,7 +716,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--duration-normal, 0.2s) var(--ease-standard, ease);
 }
 
 .category-channel.is-disabled {

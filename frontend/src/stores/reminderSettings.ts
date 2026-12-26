@@ -51,6 +51,64 @@ export function detectBrowserTimeZone(): string {
   return 'Europe/Berlin';
 }
 
+function normalizeNumberArray(value: unknown, fallback: readonly number[]): number[] {
+  if (!Array.isArray(value)) {
+    return [...fallback];
+  }
+
+  return value.filter((item): item is number => typeof item === 'number' && Number.isFinite(item));
+}
+
+function normalizeReminderMode(value: unknown): ReminderSettings['packing_mode'] {
+  return value === 'custom' ? 'custom' : 'smart';
+}
+
+export function normalizeReminderSettings(
+  raw: Partial<ReminderSettings> | null | undefined
+): ReminderSettings {
+  const defaultChannels = buildDefaultReminderChannels();
+  const rawChannels = raw?.channels;
+  const channels = { ...defaultChannels };
+
+  for (const category of REMINDER_CATEGORIES) {
+    const rawCat = rawChannels?.[category];
+
+    if (rawCat) {
+      channels[category] = {
+        in_app:
+          typeof rawCat.in_app === 'boolean' ? rawCat.in_app : defaultChannels[category].in_app,
+        push: typeof rawCat.push === 'boolean' ? rawCat.push : defaultChannels[category].push,
+        email: typeof rawCat.email === 'boolean' ? rawCat.email : defaultChannels[category].email,
+      };
+    }
+  }
+
+  return {
+    timezone:
+      typeof raw?.timezone === 'string' && raw.timezone.trim().length > 0
+        ? raw.timezone
+        : detectBrowserTimeZone(),
+    daily_time:
+      typeof raw?.daily_time === 'string' && raw.daily_time.trim().length > 0
+        ? raw.daily_time
+        : DEFAULT_REMINDER_DAILY_TIME,
+    timed_event_offsets: normalizeNumberArray(
+      raw?.timed_event_offsets,
+      DEFAULT_REMINDER_TIMED_OFFSETS
+    ),
+    departure_days: normalizeNumberArray(raw?.departure_days, DEFAULT_REMINDER_DEPARTURE_DAYS),
+    packing_mode: normalizeReminderMode(raw?.packing_mode),
+    packing_days: normalizeNumberArray(raw?.packing_days, DEFAULT_REMINDER_PACKING_DAYS),
+    shopping_mode: normalizeReminderMode(raw?.shopping_mode),
+    shopping_days: normalizeNumberArray(raw?.shopping_days, DEFAULT_REMINDER_SHOPPING_DAYS),
+    weather_lead_days:
+      typeof raw?.weather_lead_days === 'number' && Number.isFinite(raw.weather_lead_days)
+        ? raw.weather_lead_days
+        : DEFAULT_REMINDER_WEATHER_LEAD_DAYS,
+    channels,
+  };
+}
+
 function mergePatchIntoSettings(
   base: ReminderSettings,
   patch: ReminderSettingsPatch
@@ -146,11 +204,14 @@ export const useReminderSettingsStore = defineStore('reminderSettings', () => {
       while (pendingPatch) {
         const patchToSend = pendingPatch;
         pendingPatch = null;
-        const updated = await api.put<ReminderSettings>('/reminders/settings', patchToSend);
+        const updated = await api.put<Partial<ReminderSettings>>(
+          '/reminders/settings',
+          patchToSend
+        );
 
         // Nur übernehmen, wenn inzwischen kein neuerer optimistischer Patch wartet
         if (!pendingPatch) {
-          settings.value = updated;
+          settings.value = normalizeReminderSettings(updated);
         }
       }
 
@@ -164,7 +225,9 @@ export const useReminderSettingsStore = defineStore('reminderSettings', () => {
       // Autoritativen Server-Stand nachladen, falls kein neuer Patch ansteht
       if (!pendingPatch) {
         try {
-          settings.value = await api.get<ReminderSettings>('/reminders/settings');
+          settings.value = normalizeReminderSettings(
+            await api.get<Partial<ReminderSettings>>('/reminders/settings')
+          );
         } catch {
           // Fehlertext bleibt stehen
         }
@@ -179,7 +242,9 @@ export const useReminderSettingsStore = defineStore('reminderSettings', () => {
     error.value = '';
 
     try {
-      const loaded = await api.get<ReminderSettings>('/reminders/settings');
+      const loaded = normalizeReminderSettings(
+        await api.get<Partial<ReminderSettings>>('/reminders/settings')
+      );
       settings.value = loaded;
 
       const browserTz = detectBrowserTimeZone();

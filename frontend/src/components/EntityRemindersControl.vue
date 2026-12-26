@@ -527,9 +527,9 @@ function ruleKey(rule: EntityReminderRule, index: number): string {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
+  border: var(--border-width) solid var(--color-border-divider);
   border-radius: var(--radius-md);
-  background: var(--bg-surface-subtle, var(--bg-card));
+  background: var(--color-surface-sunken);
 }
 
 .entity-reminders--compact {
@@ -549,18 +549,18 @@ function ruleKey(rule: EntityReminderRule, index: number): string {
   gap: var(--space-1-5, 0.375rem);
   font-size: var(--font-size-sm);
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--color-text);
 }
 
 .entity-reminders__privacy-hint {
   font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .entity-reminders__hint {
   margin: 0;
   font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .entity-reminders__summary-row {
@@ -573,11 +573,11 @@ function ruleKey(rule: EntityReminderRule, index: number): string {
 
 .entity-reminders__summary {
   font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  color: var(--color-text-muted);
 }
 
 .entity-reminders__summary--muted {
-  color: var(--text-muted);
+  color: var(--color-text-muted);
   font-style: italic;
 }
 
@@ -632,7 +632,7 @@ function ruleKey(rule: EntityReminderRule, index: number): string {
   gap: var(--space-1);
 }
 
-@include media-down(mobile) {
+@include media-down('mobile') {
   .entity-reminders__row {
     align-items: stretch;
   }
