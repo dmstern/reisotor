@@ -2666,6 +2666,7 @@ onUnmounted(() => {
                   :scheduled-date="spotScheduledDates.get(selectedSpot.id) ?? null"
                   :accommodation-distance="spotAccommodationDistances.get(selectedSpot.id) ?? null"
                   :layover-minutes="selectedSpotLayoverMinutes"
+                  :can-manage-guest-visibility="canManageGuests"
                   :read-only="isGuestView"
                   @edit="startEditSpot"
                   @toggle-like="toggleSpotLike(selectedSpot.id)"
@@ -2675,6 +2676,9 @@ onUnmounted(() => {
                   @toggle-comment-like="toggleSpotCommentLike"
                   @show-on-map="onSpotShowOnMap(selectedSpot)"
                   @update-note="(html) => spotsStore.updateNote(selectedSpot!.id, html)"
+                  @toggle-guest-visibility="
+                    (spot) => spotsStore.setGuestVisible(spot.id, !spot.guest_visible)
+                  "
                 />
               </div>
 
@@ -2706,6 +2710,7 @@ onUnmounted(() => {
                   :comments="excursionCommentItemsFor(selectedExcursion.id)"
                   :stations="spotsStore.spots"
                   :travel-items="travelItems"
+                  :can-manage-guest-visibility="canManageGuests"
                   :read-only="isGuestView"
                   @edit="startEditExcursion"
                   @toggle-like="toggleExcursionLike(selectedExcursion.id)"
@@ -2717,6 +2722,9 @@ onUnmounted(() => {
                   @toggle-comment-like="toggleExcursionCommentLike"
                   @show-on-map="onExcursionShowOnMap(selectedExcursion.id)"
                   @update-note="(html) => excursionsStore.updateNote(selectedExcursion!.id, html)"
+                  @toggle-guest-visibility="
+                    (exc) => excursionsStore.setGuestVisible(exc.id, !exc.guest_visible)
+                  "
                 >
                   <template #stations>
                     <TourSerpentineWrap
@@ -2838,9 +2846,6 @@ onUnmounted(() => {
                       :travel-items="travelItems"
                       :can-manage-guest-visibility="canManageGuests"
                       @open="onExcursionCardOpen(grp.excursion)"
-                      @toggle-guest-visibility="
-                        (exc) => excursionsStore.setGuestVisible(exc.id, !exc.guest_visible)
-                      "
                     />
                     <template v-else>
                       <h3
@@ -2890,9 +2895,6 @@ onUnmounted(() => {
                             :read-only="isGuestView"
                             @edit="startEditSpot"
                             @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
-                            @toggle-guest-visibility="
-                              (spot) => spotsStore.setGuestVisible(spot.id, !spot.guest_visible)
-                            "
                           />
                         </template>
                       </AnimatedList>

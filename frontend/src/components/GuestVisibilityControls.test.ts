@@ -4,7 +4,9 @@ import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import DiaryEntryCard from './DiaryEntryCard.vue';
 import SpotCard from './SpotCard.vue';
+import SpotDetailView from './SpotDetailView.vue';
 import ExcursionCard from './ExcursionCard.vue';
+import TourDetailView from './TourDetailView.vue';
 import AttachmentThumbnails from './AttachmentThumbnails.vue';
 import AttachmentPreviewModal from './AttachmentPreviewModal.vue';
 import type { DiaryEntry, Excursion, Spot } from '../api/types';
@@ -129,11 +131,9 @@ describe('Guest visibility UI controls (#1027)', () => {
     container.remove();
   });
 
-  it('shows status badge and 1-click toggle on SpotCard without triggering card open', async () => {
+  it('shows status badge without inline toggle on SpotCard', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
-    const opened: Spot[] = [];
-    const toggled: Spot[] = [];
     const spot = createBaseSpot({ guest_visible: 1 });
 
     const app = createApp({
@@ -144,7 +144,36 @@ describe('Guest visibility UI controls (#1027)', () => {
           liked: false,
           comments: [],
           canManageGuestVisibility: true,
-          onOpen: (s: Spot) => opened.push(s),
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+
+    expect(container.querySelector('.guest-visibility-badge')?.textContent).toContain(
+      'Für Gäste sichtbar'
+    );
+    expect(container.querySelector('.guest-visibility-toggle-btn')).toBeNull();
+
+    app.unmount();
+    container.remove();
+  });
+
+  it('shows status badge and 1-click toggle on SpotDetailView', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const toggled: Spot[] = [];
+    const spot = createBaseSpot({ guest_visible: 1 });
+
+    const app = createApp({
+      render: () =>
+        h(SpotDetailView, {
+          spot,
+          creatorLabel: 'Max',
+          likeCount: 0,
+          liked: false,
+          comments: [],
+          scheduledDate: null,
+          canManageGuestVisibility: true,
           onToggleGuestVisibility: (s: Spot) => toggled.push(s),
         }),
     });
@@ -160,17 +189,15 @@ describe('Guest visibility UI controls (#1027)', () => {
     await nextTick();
 
     expect(toggled).toHaveLength(1);
-    expect(opened).toHaveLength(0);
+    expect(toggled[0].id).toBe(10);
 
     app.unmount();
     container.remove();
   });
 
-  it('shows status badge and 1-click toggle on ExcursionCard without triggering card open', async () => {
+  it('shows status badge without inline toggle on ExcursionCard', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
-    const opened: Excursion[] = [];
-    const toggled: Excursion[] = [];
     const excursion = createBaseExcursion({ guest_visible: 1 });
 
     const app = createApp({
@@ -183,7 +210,37 @@ describe('Guest visibility UI controls (#1027)', () => {
           stations: [],
           travelItems: [],
           canManageGuestVisibility: true,
-          onOpen: (e: Excursion) => opened.push(e),
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+
+    expect(container.querySelector('.guest-visibility-badge')?.textContent).toContain(
+      'Für Gäste sichtbar'
+    );
+    expect(container.querySelector('.guest-visibility-toggle-btn')).toBeNull();
+
+    app.unmount();
+    container.remove();
+  });
+
+  it('shows status badge and 1-click toggle on TourDetailView', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const toggled: Excursion[] = [];
+    const excursion = createBaseExcursion({ guest_visible: 1 });
+
+    const app = createApp({
+      render: () =>
+        h(TourDetailView, {
+          excursion,
+          creatorLabel: 'Max',
+          likeCount: 0,
+          liked: false,
+          comments: [],
+          stations: [],
+          travelItems: [],
+          canManageGuestVisibility: true,
           onToggleGuestVisibility: (e: Excursion) => toggled.push(e),
         }),
     });
@@ -199,7 +256,7 @@ describe('Guest visibility UI controls (#1027)', () => {
     await nextTick();
 
     expect(toggled).toHaveLength(1);
-    expect(opened).toHaveLength(0);
+    expect(toggled[0].id).toBe(20);
 
     app.unmount();
     container.remove();

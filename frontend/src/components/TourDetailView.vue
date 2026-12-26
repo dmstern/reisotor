@@ -32,6 +32,9 @@ import { summarizeTourLegsByTransport } from '../utils/travelDuration';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { weatherCodeMeta } from '../utils/weather';
 import { formatDate as formatDateShared, formatWeekdayDate } from '../utils/dateFormat';
+import Badge from './primitives/Badge.vue';
+import IconButton from './primitives/IconButton.vue';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -44,10 +47,12 @@ const props = withDefaults(
     travelItems: TravelItem[];
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
     readOnly?: boolean;
+    canManageGuestVisibility?: boolean;
   }>(),
   {
     headingTag: 'h2',
     readOnly: false,
+    canManageGuestVisibility: false,
   }
 );
 
@@ -60,6 +65,7 @@ const emit = defineEmits<{
   (e: 'toggle-comment-like', id: number): void;
   (e: 'show-on-map'): void;
   (e: 'update-note', note: string): void;
+  (e: 'toggle-guest-visibility', excursion: Excursion): void;
 }>();
 
 const diaryStore = useDiaryStore();
@@ -238,17 +244,49 @@ const costToggleAriaLabel = computed(
               {{ excursion.title }}
             </component>
             <TourRoleBadge :role="excursion.role" translucent />
+            <Badge
+              v-if="canManageGuestVisibility && excursion.guest_visible"
+              variant="primary"
+              size="sm"
+              class="guest-visibility-badge"
+              :title="GUEST_VISIBILITY_BADGE_LABEL"
+            >
+              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
+              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+            </Badge>
             <PendingSyncBadge v-if="excursion._pending" />
           </div>
 
-          <EditButton
-            v-if="!readOnly"
-            size="md"
-            shape="squircle"
-            variant="ghost"
-            class="tour-edit-btn"
-            @click="emit('edit', excursion)"
-          />
+          <div v-if="!readOnly" class="tour-detail-header-actions">
+            <IconButton
+              v-if="canManageGuestVisibility"
+              size="md"
+              shape="squircle"
+              variant="ghost"
+              :icon="excursion.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
+              :title="
+                excursion.guest_visible
+                  ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+                  : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+              "
+              :aria-label="
+                excursion.guest_visible
+                  ? `${excursion.title}: für Gäste ausblenden`
+                  : `${excursion.title}: für Gäste sichtbar machen`
+              "
+              :aria-pressed="Boolean(excursion.guest_visible)"
+              class="guest-visibility-toggle-btn"
+              :class="{ 'is-guest-visible': Boolean(excursion.guest_visible) }"
+              @click="emit('toggle-guest-visibility', excursion)"
+            />
+            <EditButton
+              size="md"
+              shape="squircle"
+              variant="ghost"
+              class="tour-edit-btn"
+              @click="emit('edit', excursion)"
+            />
+          </div>
         </div>
 
         <div v-if="creatorLabel" class="tour-detail-author-row">
@@ -663,6 +701,13 @@ const costToggleAriaLabel = computed(
   line-height: var(--line-height-snug);
   color: var(--color-text);
   overflow-wrap: break-word;
+}
+
+.tour-detail-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
 }
 
 .tour-edit-btn {

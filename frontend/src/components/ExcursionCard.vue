@@ -8,7 +8,6 @@ import PendingSyncBadge from './PendingSyncBadge.vue';
 import SocialRow from './SocialRow.vue';
 import Badge from './primitives/Badge.vue';
 import Card from './primitives/Card.vue';
-import IconButton from './primitives/IconButton.vue';
 import TourRoleBadge from './TourRoleBadge.vue';
 import ExcursionCoverStack from './ExcursionCoverStack.vue';
 import ExcursionDoneStatus from './ExcursionDoneStatus.vue';
@@ -42,7 +41,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'open', excursion: Excursion): void;
-  (e: 'toggleGuestVisibility', excursion: Excursion): void;
 }>();
 
 const drawers = useDrawersStore();
@@ -123,29 +121,6 @@ function onCardKeydown(event: KeyboardEvent) {
             </div>
 
             <div class="tour-header-trailing">
-              <IconButton
-                v-if="canManageGuestVisibility"
-                size="sm"
-                shape="circle"
-                variant="ghost"
-                :icon="
-                  excursion.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
-                "
-                :title="
-                  excursion.guest_visible
-                    ? 'Für Gäste sichtbar – klicken zum Ausblenden'
-                    : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
-                "
-                :aria-label="
-                  excursion.guest_visible
-                    ? `${excursion.title}: für Gäste ausblenden`
-                    : `${excursion.title}: für Gäste sichtbar machen`
-                "
-                :aria-pressed="Boolean(excursion.guest_visible)"
-                class="guest-visibility-toggle-btn"
-                :class="{ 'is-guest-visible': Boolean(excursion.guest_visible) }"
-                @click.stop="emit('toggleGuestVisibility', excursion)"
-              />
               <AppIcon
                 :icon="ACTION_ICONS.scrollRight"
                 :size="16"

@@ -16,7 +16,6 @@ import SocialRow from './SocialRow.vue';
 import AppIcon from './AppIcon.vue';
 import Badge from './primitives/Badge.vue';
 import Card from './primitives/Card.vue';
-import IconButton from './primitives/IconButton.vue';
 import SpotCoverImage from './SpotCoverImage.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
@@ -73,7 +72,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'open', spot: Spot): void;
   (e: 'edit', spot: Spot): void;
-  (e: 'toggleGuestVisibility', spot: Spot): void;
 }>();
 
 const drawers = useDrawersStore();
@@ -225,27 +223,6 @@ function onCardKeydown(event: KeyboardEvent) {
           </div>
 
           <div class="spot-list-trailing">
-            <IconButton
-              v-if="canManageGuestVisibility"
-              size="sm"
-              shape="circle"
-              variant="ghost"
-              :icon="spot.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
-              :title="
-                spot.guest_visible
-                  ? 'Für Gäste sichtbar – klicken zum Ausblenden'
-                  : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
-              "
-              :aria-label="
-                spot.guest_visible
-                  ? `${spot.title}: für Gäste ausblenden`
-                  : `${spot.title}: für Gäste sichtbar machen`
-              "
-              :aria-pressed="Boolean(spot.guest_visible)"
-              class="guest-visibility-toggle-btn"
-              :class="{ 'is-guest-visible': Boolean(spot.guest_visible) }"
-              @click.stop="emit('toggleGuestVisibility', spot)"
-            />
             <AppIcon
               :icon="ACTION_ICONS.scrollRight"
               :size="16"
@@ -364,27 +341,6 @@ function onCardKeydown(event: KeyboardEvent) {
             </Badge>
             <PendingSyncBadge v-if="spot._pending" />
           </div>
-          <IconButton
-            v-if="canManageGuestVisibility"
-            size="sm"
-            shape="circle"
-            variant="ghost"
-            :icon="spot.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
-            :title="
-              spot.guest_visible
-                ? 'Für Gäste sichtbar – klicken zum Ausblenden'
-                : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
-            "
-            :aria-label="
-              spot.guest_visible
-                ? `${spot.title}: für Gäste ausblenden`
-                : `${spot.title}: für Gäste sichtbar machen`
-            "
-            :aria-pressed="Boolean(spot.guest_visible)"
-            class="guest-visibility-toggle-btn"
-            :class="{ 'is-guest-visible': Boolean(spot.guest_visible) }"
-            @click.stop="emit('toggleGuestVisibility', spot)"
-          />
         </div>
 
         <div v-if="spot.note" class="spot-note-container">

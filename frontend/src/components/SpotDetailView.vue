@@ -28,6 +28,8 @@ import LinkedDiaryPills from './LinkedDiaryPills.vue';
 import Accordion from './primitives/Accordion.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
+import IconButton from './primitives/IconButton.vue';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -43,6 +45,7 @@ const props = withDefaults(
     layoverMinutes?: number | null;
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
     readOnly?: boolean;
+    canManageGuestVisibility?: boolean;
   }>(),
   {
     payerLabel: null,
@@ -51,6 +54,7 @@ const props = withDefaults(
     layoverMinutes: null,
     headingTag: 'h2',
     readOnly: false,
+    canManageGuestVisibility: false,
   }
 );
 
@@ -63,6 +67,7 @@ const emit = defineEmits<{
   (e: 'toggle-comment-like', id: number): void;
   (e: 'show-on-map'): void;
   (e: 'update-note', note: string): void;
+  (e: 'toggle-guest-visibility', spot: Spot): void;
 }>();
 
 const diaryStore = useDiaryStore();
@@ -111,17 +116,49 @@ const linkedDiaryEntries = computed(() =>
               :expanded="true"
               @edit="emit('edit', spot)"
             />
+            <Badge
+              v-if="canManageGuestVisibility && spot.guest_visible"
+              variant="primary"
+              size="sm"
+              class="guest-visibility-badge"
+              :title="GUEST_VISIBILITY_BADGE_LABEL"
+            >
+              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
+              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+            </Badge>
             <PendingSyncBadge v-if="spot._pending" />
           </div>
 
-          <EditButton
-            v-if="!readOnly"
-            size="md"
-            shape="squircle"
-            variant="ghost"
-            class="spot-edit-btn"
-            @click="emit('edit', spot)"
-          />
+          <div v-if="!readOnly" class="spot-detail-header-actions">
+            <IconButton
+              v-if="canManageGuestVisibility"
+              size="md"
+              shape="squircle"
+              variant="ghost"
+              :icon="spot.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
+              :title="
+                spot.guest_visible
+                  ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+                  : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+              "
+              :aria-label="
+                spot.guest_visible
+                  ? `${spot.title}: für Gäste ausblenden`
+                  : `${spot.title}: für Gäste sichtbar machen`
+              "
+              :aria-pressed="Boolean(spot.guest_visible)"
+              class="guest-visibility-toggle-btn"
+              :class="{ 'is-guest-visible': Boolean(spot.guest_visible) }"
+              @click="emit('toggle-guest-visibility', spot)"
+            />
+            <EditButton
+              size="md"
+              shape="squircle"
+              variant="ghost"
+              class="spot-edit-btn"
+              @click="emit('edit', spot)"
+            />
+          </div>
         </div>
 
         <div v-if="creatorLabel || layoverMinutes != null" class="spot-detail-meta-row">
@@ -319,6 +356,13 @@ const linkedDiaryEntries = computed(() =>
   line-height: var(--line-height-snug);
   color: var(--color-text);
   overflow-wrap: break-word;
+}
+
+.spot-detail-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
 }
 
 .spot-edit-btn {
