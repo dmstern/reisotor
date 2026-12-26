@@ -492,3 +492,44 @@ export function parseRouteGeometry(geometryStr?: string | null): [number, number
 
   return null;
 }
+
+export interface MarkerActivationOptions {
+  stopPropagation?: boolean;
+}
+
+/**
+ * Bindet Klick- und Tastatur-Aktivierung (Enter/Leertaste) einheitlich an einen Leaflet-Marker.
+ */
+export function bindMarkerActivation(
+  marker: leaflet.Marker,
+  onActivate: (event: leaflet.LeafletEvent) => void,
+  options: MarkerActivationOptions = {}
+): leaflet.Marker {
+  marker.on('click', (event: leaflet.LeafletMouseEvent) => {
+    if (options.stopPropagation) {
+      leaflet.DomEvent?.stopPropagation?.(event);
+    }
+
+    onActivate(event);
+  });
+
+  marker.on('keydown', (event: leaflet.LeafletKeyboardEvent) => {
+    const key = event.originalEvent?.key;
+
+    if (key !== 'Enter' && key !== ' ') {
+      return;
+    }
+
+    event.originalEvent?.preventDefault?.();
+
+    if (options.stopPropagation) {
+      leaflet.DomEvent?.stopPropagation?.(event);
+    } else {
+      event.originalEvent?.stopPropagation?.();
+    }
+
+    onActivate(event);
+  });
+
+  return marker;
+}

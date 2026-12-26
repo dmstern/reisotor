@@ -3,6 +3,7 @@ import leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { IconCompass, IconCompassFilled } from '@tabler/icons-vue';
 import {
+  bindMarkerActivation,
   cachedEmojiPin,
   cachedNumberedPreviewPin,
   LEAFLET_ATTRIBUTION_PREFIX,
@@ -290,9 +291,8 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
         className: 'map-marker-tooltip location-candidate-tooltip',
       });
 
-      candidateMarker.on('click', (event: leaflet.LeafletMouseEvent) => {
-        leaflet.DomEvent?.stopPropagation?.(event);
-        options.onSelectCandidate?.(place);
+      bindMarkerActivation(candidateMarker, () => options.onSelectCandidate?.(place), {
+        stopPropagation: true,
       });
     }
   }

@@ -110,16 +110,15 @@ function scrollBy(direction: 1 | -1) {
   }
 }
 
-function scrollActiveTabIntoView() {
-  const activeEl = tabBarEl.value?.querySelector<HTMLElement>('.tab.active');
+function scrollTabButtonIntoView(buttonEl: HTMLElement | null | undefined) {
   const bar = tabBarEl.value;
 
-  if (!activeEl || !bar) {
+  if (!buttonEl || !bar) {
     return;
   }
 
-  const btnLeft = activeEl.offsetLeft;
-  const btnRight = btnLeft + activeEl.offsetWidth;
+  const btnLeft = buttonEl.offsetLeft;
+  const btnRight = btnLeft + buttonEl.offsetWidth;
   const viewLeft = bar.scrollLeft;
   const viewRight = viewLeft + bar.clientWidth;
   const leftOffset = btnLeft > 0 ? TAB_ARROW_CLEARANCE_PX : 0;
@@ -130,6 +129,10 @@ function scrollActiveTabIntoView() {
   } else if (btnRight + rightOffset > viewRight) {
     smoothScrollTo(bar, btnRight + rightOffset - bar.clientWidth);
   }
+}
+
+function scrollActiveTabIntoView() {
+  scrollTabButtonIntoView(tabBarEl.value?.querySelector<HTMLElement>('.tab.active'));
 }
 
 onMounted(() => {
@@ -150,13 +153,29 @@ onMounted(() => {
 
 onUnmounted(() => resizeObserver?.disconnect());
 
+const focusedKey = ref<string | null>(null);
+
+const tabbableKey = computed<string | null>(() => {
+  if (focusedKey.value && props.tabs.some((tab) => tab.key === focusedKey.value)) {
+    return focusedKey.value;
+  }
+
+  if (props.tabs.some((tab) => tab.key === props.activeKey)) {
+    return props.activeKey;
+  }
+
+  return props.tabs[0]?.key ?? null;
+});
+
 watch(
   () => props.activeKey,
-  () =>
-    nextTick(() => {
+  (nextKey) => {
+    focusedKey.value = nextKey;
+    void nextTick(() => {
       updateUnderline();
       scrollActiveTabIntoView();
-    })
+    });
+  }
 );
 watch(
   () => props.tabs,
@@ -168,9 +187,62 @@ watch(
     })
 );
 
+function onTabBarFocusOut(event: FocusEvent) {
+  const nextTarget = event.relatedTarget as Node | null;
+
+  if (nextTarget && tabBarEl.value?.contains(nextTarget)) {
+    return;
+  }
+
+  focusedKey.value = null;
+}
+
+function onTabKeydown(event: KeyboardEvent, index: number) {
+  const tabCount = props.tabs.length;
+
+  if (tabCount === 0) {
+    return;
+  }
+
+  let targetIndex = -1;
+
+  if (event.key === 'ArrowRight') {
+    targetIndex = (index + 1) % tabCount;
+  } else if (event.key === 'ArrowLeft') {
+    targetIndex = (index - 1 + tabCount) % tabCount;
+  } else if (event.key === 'Home') {
+    targetIndex = 0;
+  } else if (event.key === 'End') {
+    targetIndex = tabCount - 1;
+  } else {
+    return;
+  }
+
+  event.preventDefault();
+  const targetTab = props.tabs[targetIndex];
+
+  if (!targetTab) {
+    return;
+  }
+
+  focusedKey.value = targetTab.key;
+  void nextTick(() => {
+    const buttons = tabBarEl.value?.querySelectorAll<HTMLButtonElement>('.tab');
+    const targetBtn = buttons?.[targetIndex];
+
+    if (!targetBtn) {
+      return;
+    }
+
+    targetBtn.focus({ preventScroll: true });
+    scrollTabButtonIntoView(targetBtn);
+  });
+}
+
 // Scrollt einen angeklickten, teils außerhalb der (bei vielen Tabs horizontal scrollenden) Leiste
 // liegenden Tab vollständig in Sicht - gleiches Muster wie NavBar.vue's onLinkClick().
 function onTabClick(key: string) {
+  focusedKey.value = key;
   emit('select', key);
   nextTick(() => {
     updateUnderline();
@@ -184,16 +256,25 @@ function onTabClick(key: string) {
     class="tab-bar-scroller"
     :style="effectiveFadeBg ? { '--tab-bar-fade-bg': effectiveFadeBg } : undefined"
   >
-    <div class="tab-bar" role="tablist" ref="tabBarEl" @scroll="updateScrollArrows">
+    <div
+      class="tab-bar"
+      role="tablist"
+      ref="tabBarEl"
+      @scroll="updateScrollArrows"
+      @focusout="onTabBarFocusOut"
+    >
       <div class="tab-bar-track">
         <button
-          v-for="tab in tabs"
+          v-for="(tab, index) in tabs"
           :key="tab.key"
           type="button"
           class="tab"
           role="tab"
           :class="{ active: activeKey === tab.key }"
           :aria-selected="activeKey === tab.key"
+          :tabindex="tab.key === tabbableKey ? 0 : -1"
+          @focus="focusedKey = tab.key"
+          @keydown="onTabKeydown($event, index)"
           @click="onTabClick(tab.key)"
         >
           <span class="icon-wrap">
@@ -223,6 +304,8 @@ function onTabClick(key: string) {
       v-if="canScrollLeft"
       direction="prev"
       class="tab-bar-arrow left"
+      tabindex="-1"
+      aria-hidden="true"
       aria-label="Tabs nach links scrollen"
       @click="scrollBy(-1)"
     />
@@ -231,6 +314,8 @@ function onTabClick(key: string) {
       v-if="canScrollRight"
       direction="next"
       class="tab-bar-arrow right"
+      tabindex="-1"
+      aria-hidden="true"
       aria-label="Tabs nach rechts scrollen"
       @click="scrollBy(1)"
     />

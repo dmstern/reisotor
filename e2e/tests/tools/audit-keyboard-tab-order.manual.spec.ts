@@ -123,6 +123,16 @@ test.describe('Keyboard Tab-Order & Reachability Diagnostic Audit', () => {
           await forceFontDisplayBlock(page);
           await page.goto(view.path);
           await waitForAppReady(page);
+          await page
+            .locator(
+              'main.app-main .page, main.app-main .listen-view, main.app-main .calendar-drawer-content'
+            )
+            .first()
+            .waitFor({ state: 'visible', timeout: 15_000 });
+          await page
+            .locator('main.app-main .view-loading, main.app-main .loading-state')
+            .waitFor({ state: 'detached', timeout: 15_000 })
+            .catch(() => {});
           await prepareCalendarDrawer(page, view.slug, vp.name);
           await page.waitForTimeout(150);
 

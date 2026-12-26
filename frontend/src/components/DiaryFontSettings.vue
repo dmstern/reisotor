@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import {
   useUiSettingsStore,
   DIARY_FONT_OPTIONS,
@@ -11,13 +11,58 @@ import Badge from './primitives/Badge.vue';
 import SettingsCardHeader from './settings/SettingsCardHeader.vue';
 
 const uiSettings = useUiSettingsStore();
+const fontGridRef = ref<HTMLElement | null>(null);
 
 const isDefault = computed(() => {
   return uiSettings.diaryFont === DEFAULT_DIARY_FONT;
 });
 
+const tabbableFontId = computed<DiaryFont | undefined>(() => {
+  if (DIARY_FONT_OPTIONS.some((option) => option.id === uiSettings.diaryFont)) {
+    return uiSettings.diaryFont;
+  }
+
+  return DIARY_FONT_OPTIONS[0]?.id;
+});
+
 function selectFont(fontId: DiaryFont) {
   uiSettings.diaryFont = fontId;
+}
+
+function onFontKeydown(event: KeyboardEvent, index: number) {
+  const count = DIARY_FONT_OPTIONS.length;
+
+  if (count === 0) {
+    return;
+  }
+
+  let targetIdx = -1;
+
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    targetIdx = (index + 1) % count;
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    targetIdx = (index - 1 + count) % count;
+  } else if (event.key === 'Home') {
+    targetIdx = 0;
+  } else if (event.key === 'End') {
+    targetIdx = count - 1;
+  } else {
+    return;
+  }
+
+  event.preventDefault();
+  const nextOption = DIARY_FONT_OPTIONS[targetIdx];
+
+  if (!nextOption) {
+    return;
+  }
+
+  selectFont(nextOption.id);
+  void nextTick(() => {
+    fontGridRef.value
+      ?.querySelector<HTMLButtonElement>(`[data-font-id="${nextOption.id}"]`)
+      ?.focus();
+  });
 }
 
 function resetFont() {
@@ -45,16 +90,24 @@ const currentFont = computed(() => {
     </p>
 
     <!-- Schriftarten-Auswahl -->
-    <div class="font-options-grid" role="radiogroup" aria-label="Tagebuch-Schriftart auswählen">
+    <div
+      ref="fontGridRef"
+      class="font-options-grid"
+      role="radiogroup"
+      aria-label="Tagebuch-Schriftart auswählen"
+    >
       <button
-        v-for="font in DIARY_FONT_OPTIONS"
+        v-for="(font, index) in DIARY_FONT_OPTIONS"
         :key="font.id"
         type="button"
         role="radio"
         :aria-checked="uiSettings.diaryFont === font.id"
+        :tabindex="font.id === tabbableFontId ? 0 : -1"
+        :data-font-id="font.id"
         class="font-option-card"
         :class="{ active: uiSettings.diaryFont === font.id }"
         @click="selectFont(font.id)"
+        @keydown="onFontKeydown($event, index)"
       >
         <div class="font-option-header">
           <span class="font-name">{{ font.name }}</span>

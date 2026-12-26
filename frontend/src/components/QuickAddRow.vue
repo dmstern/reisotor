@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import ActionInput from './primitives/ActionInput.vue';
 import Accordion from './primitives/Accordion.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import type { IconDef } from '../utils/icon';
+
+const BLUR_COLLAPSE_DELAY_MS = 150;
 
 // Wiederverwendbare Inline-Quick-Add-Zeile für Listen (Einkauf, ToDo, Packliste):
 // Im Ruhezustand eine dezente, einladende Eingabekapsel mit Plus-Icon.
@@ -45,10 +47,18 @@ const label = computed({
 const focused = ref(false);
 const actionInputRef = ref<InstanceType<typeof ActionInput> | null>(null);
 const formRef = ref<HTMLFormElement | null>(null);
+let blurTimer: number | null = null;
 
 const expanded = computed(
   () => props.forceExpanded || focused.value || label.value.trim().length > 0
 );
+
+function clearBlurTimer() {
+  if (blurTimer !== null) {
+    window.clearTimeout(blurTimer);
+    blurTimer = null;
+  }
+}
 
 function submit() {
   const trimmed = label.value.trim();
@@ -62,23 +72,27 @@ function submit() {
   actionInputRef.value?.focus();
 }
 
-function onBlur(event: FocusEvent) {
-  // Springt der Fokus direkt auf ein Zusatzfeld im "extra"-Slot (z. B. Kategorie/Unterkategorie),
-  // trägt relatedTarget das bereits - dann sofort nicht einklappen. Ohne diese Prüfung riss ein
-  // Klick/Tab direkt in ein noch-leeres Zusatzfeld (Label selbst noch nie befüllt) die Zeile wieder
-  // ein, noch bevor der Timeout unten greifen konnte, und das gerade fokussierte Feld verschwand samt
-  // Fokus mitten in der Eingabe (siehe Bug 126).
+function onFocusIn() {
+  clearBlurTimer();
+  focused.value = true;
+}
+
+function onFocusOut(event: FocusEvent) {
+  // Springt der Fokus innerhalb des Formulars weiter (z. B. in ein Zusatzfeld im "extra"-Slot),
+  // trägt relatedTarget das bereits - dann sofort nicht einklappen (Bug 126).
   const next = event.relatedTarget as Node | null;
 
   if (next && formRef.value?.contains(next)) {
     return;
   }
 
+  clearBlurTimer();
   // Leichte Verzögerung: ein Klick auf ein Zusatzfeld im "extra"-Slot (z. B. ein <select>) löst vorher
-  // ein blur auf diesem Eingabefeld aus - ohne Verzögerung würde die Zeile schon einklappen, bevor
-  // die Auswahl im Zusatzfeld ankommt.
-  const BLUR_COLLAPSE_DELAY_MS = 150;
-  window.setTimeout(() => {
+  // ein focusout auf dem vorherigen Element aus - ohne Verzögerung würde die Zeile schon einklappen,
+  // bevor der Fokus/die Auswahl im Zusatzfeld ankommt.
+  blurTimer = window.setTimeout(() => {
+    blurTimer = null;
+
     if (
       !props.forceExpanded &&
       !label.value.trim() &&
@@ -88,10 +102,19 @@ function onBlur(event: FocusEvent) {
     }
   }, BLUR_COLLAPSE_DELAY_MS);
 }
+
+onBeforeUnmount(clearBlurTimer);
 </script>
 
 <template>
-  <form ref="formRef" class="quick-add-row" :class="{ expanded }" @submit.prevent="submit">
+  <form
+    ref="formRef"
+    class="quick-add-row"
+    :class="{ expanded }"
+    @submit.prevent="submit"
+    @focusin="onFocusIn"
+    @focusout="onFocusOut"
+  >
     <ActionInput
       ref="actionInputRef"
       v-model="label"
@@ -104,8 +127,6 @@ function onBlur(event: FocusEvent) {
       :force-expanded="expanded"
       subtle
       input-class="label-input"
-      @focus="focused = true"
-      @blur="onBlur"
     />
 
     <!-- Eigene Zeile für Zusatzfelder (Kategorie/Shop/Zeitraum/…):

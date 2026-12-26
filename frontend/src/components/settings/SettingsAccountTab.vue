@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import Card from '../primitives/Card.vue';
 import Button from '../primitives/Button.vue';
 import Badge from '../primitives/Badge.vue';
@@ -15,6 +15,8 @@ import { useAuthStore } from '../../stores/auth';
 import { useConnectivityStore } from '../../stores/connectivity';
 import { useAccountSettings } from '../../composables/useAccountSettings';
 import { ACTION_ICONS } from '../../utils/actionIcons';
+
+const ROW_TOLERANCE_PX = 8;
 
 const auth = useAuthStore();
 const connectivity = useConnectivityStore();
@@ -57,6 +59,129 @@ const {
   changePassword,
   logout,
 } = useAccountSettings();
+
+const emojiScrollRef = ref<HTMLElement | null>(null);
+const focusedAvatar = ref<string | null>(null);
+const allAvatarEmojis = computed(() => EMOJI_CATEGORIES.flatMap((category) => category.emojis));
+const tabbableAvatar = computed<string | null>(() => {
+  const list = allAvatarEmojis.value;
+
+  if (focusedAvatar.value && list.includes(focusedAvatar.value)) {
+    return focusedAvatar.value;
+  }
+
+  if (auth.user?.avatar && list.includes(auth.user.avatar)) {
+    return auth.user.avatar;
+  }
+
+  return list[0] ?? null;
+});
+
+function findVerticalAvatarTarget(
+  buttons: HTMLButtonElement[],
+  currentIdx: number,
+  direction: 1 | -1
+): number {
+  const currentBtn = buttons[currentIdx];
+
+  if (!currentBtn) {
+    return currentIdx;
+  }
+
+  const currentRect = currentBtn.getBoundingClientRect();
+  const currentCenterX = currentRect.left + currentRect.width / 2;
+  const currentCenterY = currentRect.top + currentRect.height / 2;
+
+  let bestRowDist = Number.POSITIVE_INFINITY;
+  let bestColDist = Number.POSITIVE_INFINITY;
+  let bestIdx = -1;
+
+  for (let i = 0; i < buttons.length; i++) {
+    const rect = buttons[i].getBoundingClientRect();
+    const centerY = rect.top + rect.height / 2;
+    const deltaY = (centerY - currentCenterY) * direction;
+
+    if (deltaY <= ROW_TOLERANCE_PX) {
+      continue;
+    }
+
+    const centerX = rect.left + rect.width / 2;
+    const colDist = Math.abs(centerX - currentCenterX);
+
+    if (
+      deltaY < bestRowDist - ROW_TOLERANCE_PX ||
+      (Math.abs(deltaY - bestRowDist) <= ROW_TOLERANCE_PX && colDist < bestColDist)
+    ) {
+      bestRowDist = deltaY;
+      bestColDist = colDist;
+      bestIdx = i;
+    }
+  }
+
+  if (bestIdx >= 0) {
+    return bestIdx;
+  }
+
+  return (currentIdx + direction + buttons.length) % buttons.length;
+}
+
+function onAvatarKeydown(event: KeyboardEvent, emoji: string) {
+  const list = allAvatarEmojis.value;
+  const currentIdx = list.indexOf(emoji);
+
+  if (currentIdx === -1 || list.length === 0) {
+    return;
+  }
+
+  const buttons = Array.from(
+    emojiScrollRef.value?.querySelectorAll<HTMLButtonElement>('button[role="radio"]') ?? []
+  );
+  let targetIdx = -1;
+
+  if (event.key === 'ArrowRight') {
+    targetIdx = (currentIdx + 1) % list.length;
+  } else if (event.key === 'ArrowLeft') {
+    targetIdx = (currentIdx - 1 + list.length) % list.length;
+  } else if (event.key === 'Home') {
+    targetIdx = 0;
+  } else if (event.key === 'End') {
+    targetIdx = list.length - 1;
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const direction = event.key === 'ArrowDown' ? 1 : -1;
+    targetIdx = findVerticalAvatarTarget(buttons, currentIdx, direction);
+  } else {
+    return;
+  }
+
+  event.preventDefault();
+  const nextEmoji = list[targetIdx];
+
+  if (!nextEmoji) {
+    return;
+  }
+
+  focusedAvatar.value = nextEmoji;
+  void nextTick(() => {
+    const targetBtn = buttons[targetIdx];
+
+    if (!targetBtn) {
+      return;
+    }
+
+    targetBtn.focus();
+    targetBtn.scrollIntoView?.({ block: 'nearest' });
+  });
+}
+
+function onAvatarGroupFocusOut(event: FocusEvent) {
+  const nextTarget = event.relatedTarget as Node | null;
+
+  if (nextTarget && emojiScrollRef.value?.contains(nextTarget)) {
+    return;
+  }
+
+  focusedAvatar.value = null;
+}
 
 onMounted(() => {
   initUsername();
@@ -309,7 +434,13 @@ const isEmailModified = computed(() => emailForm.value.email !== (auth.user?.ema
       <Divider spacing="lg" />
 
       <h3>Avatar wählen</h3>
-      <div class="emoji-scroll">
+      <div
+        ref="emojiScrollRef"
+        class="emoji-scroll"
+        role="radiogroup"
+        aria-label="Avatar auswählen"
+        @focusout="onAvatarGroupFocusOut"
+      >
         <div v-for="cat in EMOJI_CATEGORIES" :key="cat.label" class="emoji-category">
           <p class="emoji-category-label">{{ cat.label }}</p>
           <div class="emoji-grid">
@@ -317,10 +448,16 @@ const isEmailModified = computed(() => emailForm.value.email !== (auth.user?.ema
               v-for="emoji in cat.emojis"
               :key="emoji"
               variant="ghost"
-              :active="emoji === auth.user?.avatar"
+              role="radio"
+              :aria-checked="emoji === auth.user?.avatar"
+              :tabindex="emoji === tabbableAvatar ? 0 : -1"
+              :data-avatar-emoji="emoji"
+              :class="{ 'is-active': emoji === auth.user?.avatar }"
               :disabled="avatarSaving"
               :aria-label="`Avatar ${emoji} auswählen`"
               :title="`Avatar ${emoji}`"
+              @focus="focusedAvatar = emoji"
+              @keydown="onAvatarKeydown($event, emoji)"
               @click="selectAvatar(emoji)"
             >
               {{ emoji }}
@@ -687,7 +824,14 @@ h3 {
   max-height: 220px;
   overflow-y: auto;
   margin-top: 0;
-  padding-right: var(--space-xs);
+  padding: var(--space-xs);
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
+}
+
+.emoji-scroll:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
 }
 
 .emoji-category + .emoji-category {
