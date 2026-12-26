@@ -95,6 +95,13 @@ const id = computed(() => props.id || autoId);
   gap: var(--space-2);
   min-width: 0;
   width: 100%;
+  min-height: 1.25rem;
+}
+
+.form-field-header :deep(.entity-reminders-popover-wrap),
+.form-field-header :deep(.info-popover-wrap) {
+  height: 1.25rem;
+  overflow: visible;
 }
 
 .form-field-label {
