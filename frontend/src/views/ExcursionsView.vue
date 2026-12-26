@@ -2035,10 +2035,12 @@ onMounted(async () => {
     hashHighlightId(route.hash, 'excursion') ?? hashHighlightId(route.hash, 'travel');
 
   try {
+    await tripStore.ensureLoaded();
+    const isGuest =
+      tripStore.isGuestRole ||
+      tripStore.trips.find((trip) => trip.id === Number(tripId))?.my_role === 'guest';
     const [usersRes, likesRes, commentsRes] = await Promise.all([
-      tripStore.isGuestRole
-        ? Promise.resolve<User[]>([])
-        : api.get<User[]>(`/trips/${tripId}/members`),
+      isGuest ? Promise.resolve<User[]>([]) : api.get<User[]>(`/trips/${tripId}/members`),
       api.get<ExcursionLike[]>(`/ideas/likes?trip_id=${tripId}`),
       api.get<ExcursionComment[]>(`/ideas/comments?trip_id=${tripId}`),
       spotsStore.load(),

@@ -67,16 +67,18 @@ export function useDiaryData(options: UseDiaryDataOptions) {
     const currentTripId = unref(tripId);
 
     try {
+      await tripStore.ensureLoaded();
+      const isGuest =
+        tripStore.isGuestRole ||
+        tripStore.trips.find((trip) => trip.id === Number(currentTripId))?.my_role === 'guest';
       const [entriesRes, likesRes, commentsRes, usersRes] = await Promise.all([
         api.get<DiaryEntry[]>(`/diary?trip_id=${currentTripId}`),
         api.get<DiaryLike[]>(`/diary/likes?trip_id=${currentTripId}`),
         api.get<DiaryComment[]>(`/diary/comments?trip_id=${currentTripId}`),
-        tripStore.isGuestRole
-          ? Promise.resolve<User[]>([])
-          : api.get<User[]>(`/trips/${currentTripId}/members`),
+        isGuest ? Promise.resolve<User[]>([]) : api.get<User[]>(`/trips/${currentTripId}/members`),
         excursionsStore.load(),
         spotsStore.load(),
-        tripStore.isGuestRole ? Promise.resolve() : scheduleStore.load(),
+        isGuest ? Promise.resolve() : scheduleStore.load(),
       ]);
       entries.value = entriesRes.map((e) => ({
         ...e,

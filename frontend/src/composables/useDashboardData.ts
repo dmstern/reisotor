@@ -68,7 +68,12 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
 
   async function loadDashboardData() {
     try {
-      if (tripStore.isGuestRole) {
+      await tripStore.ensureLoaded();
+      const isGuest =
+        tripStore.isGuestRole ||
+        tripStore.trips.find((trip) => trip.id === Number(tripId))?.my_role === 'guest';
+
+      if (isGuest) {
         const [diaryRes] = await Promise.all([
           api.get<DiaryEntry[]>(`/diary?trip_id=${tripId}`),
           spotsStore.load(),
