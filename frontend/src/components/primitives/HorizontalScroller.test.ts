@@ -119,6 +119,10 @@ describe('HorizontalScroller', () => {
     expect(arrowRight).not.toBeNull();
     expect(arrowLeft?.getAttribute('aria-label')).toBe('Urlaubswetter nach links scrollen');
     expect(arrowRight?.getAttribute('aria-label')).toBe('Urlaubswetter nach rechts scrollen');
+    expect(arrowLeft?.getAttribute('tabindex')).toBe('-1');
+    expect(arrowRight?.getAttribute('tabindex')).toBe('-1');
+    expect(arrowLeft?.getAttribute('aria-hidden')).toBe('true');
+    expect(arrowRight?.getAttribute('aria-hidden')).toBe('true');
 
     cleanUp();
   });

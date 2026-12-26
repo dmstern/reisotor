@@ -110,16 +110,15 @@ function scrollBy(direction: 1 | -1) {
   }
 }
 
-function scrollActiveTabIntoView() {
-  const activeEl = tabBarEl.value?.querySelector<HTMLElement>('.tab.active');
+function scrollTabButtonIntoView(buttonEl: HTMLElement | null | undefined) {
   const bar = tabBarEl.value;
 
-  if (!activeEl || !bar) {
+  if (!buttonEl || !bar) {
     return;
   }
 
-  const btnLeft = activeEl.offsetLeft;
-  const btnRight = btnLeft + activeEl.offsetWidth;
+  const btnLeft = buttonEl.offsetLeft;
+  const btnRight = btnLeft + buttonEl.offsetWidth;
   const viewLeft = bar.scrollLeft;
   const viewRight = viewLeft + bar.clientWidth;
   const leftOffset = btnLeft > 0 ? TAB_ARROW_CLEARANCE_PX : 0;
@@ -130,6 +129,10 @@ function scrollActiveTabIntoView() {
   } else if (btnRight + rightOffset > viewRight) {
     smoothScrollTo(bar, btnRight + rightOffset - bar.clientWidth);
   }
+}
+
+function scrollActiveTabIntoView() {
+  scrollTabButtonIntoView(tabBarEl.value?.querySelector<HTMLElement>('.tab.active'));
 }
 
 onMounted(() => {
@@ -184,25 +187,14 @@ watch(
     })
 );
 
-function scrollTabButtonIntoView(buttonEl: HTMLElement | undefined) {
-  const bar = tabBarEl.value;
+function onTabBarFocusOut(event: FocusEvent) {
+  const nextTarget = event.relatedTarget as Node | null;
 
-  if (!buttonEl || !bar) {
+  if (nextTarget && tabBarEl.value?.contains(nextTarget)) {
     return;
   }
 
-  const btnLeft = buttonEl.offsetLeft;
-  const btnRight = btnLeft + buttonEl.offsetWidth;
-  const viewLeft = bar.scrollLeft;
-  const viewRight = viewLeft + bar.clientWidth;
-  const leftOffset = btnLeft > 0 ? TAB_ARROW_CLEARANCE_PX : 0;
-  const rightOffset = btnRight < bar.scrollWidth - 1 ? TAB_ARROW_CLEARANCE_PX : 0;
-
-  if (btnLeft - leftOffset < viewLeft) {
-    smoothScrollTo(bar, Math.max(0, btnLeft - leftOffset));
-  } else if (btnRight + rightOffset > viewRight) {
-    smoothScrollTo(bar, btnRight + rightOffset - bar.clientWidth);
-  }
+  focusedKey.value = null;
 }
 
 function onTabKeydown(event: KeyboardEvent, index: number) {
@@ -264,7 +256,13 @@ function onTabClick(key: string) {
     class="tab-bar-scroller"
     :style="effectiveFadeBg ? { '--tab-bar-fade-bg': effectiveFadeBg } : undefined"
   >
-    <div class="tab-bar" role="tablist" ref="tabBarEl" @scroll="updateScrollArrows">
+    <div
+      class="tab-bar"
+      role="tablist"
+      ref="tabBarEl"
+      @scroll="updateScrollArrows"
+      @focusout="onTabBarFocusOut"
+    >
       <div class="tab-bar-track">
         <button
           v-for="(tab, index) in tabs"

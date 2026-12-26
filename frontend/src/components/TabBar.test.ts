@@ -196,6 +196,15 @@ describe('TabBar', () => {
     await nextTick();
     expect(document.activeElement).toBe(buttons[2]);
 
+    const outsideBtn = document.createElement('button');
+    document.body.appendChild(outsideBtn);
+    buttons[2]?.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: outsideBtn })
+    );
+    await nextTick();
+    expect(buttons.map((btn) => btn.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+    outsideBtn.remove();
+
     cleanUp();
   });
 

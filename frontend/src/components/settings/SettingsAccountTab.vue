@@ -173,6 +173,16 @@ function onAvatarKeydown(event: KeyboardEvent, emoji: string) {
   });
 }
 
+function onAvatarGroupFocusOut(event: FocusEvent) {
+  const nextTarget = event.relatedTarget as Node | null;
+
+  if (nextTarget && emojiScrollRef.value?.contains(nextTarget)) {
+    return;
+  }
+
+  focusedAvatar.value = null;
+}
+
 onMounted(() => {
   initUsername();
   initEmail();
@@ -429,6 +439,7 @@ const isEmailModified = computed(() => emailForm.value.email !== (auth.user?.ema
         class="emoji-scroll"
         role="radiogroup"
         aria-label="Avatar auswählen"
+        @focusout="onAvatarGroupFocusOut"
       >
         <div v-for="cat in EMOJI_CATEGORIES" :key="cat.label" class="emoji-category">
           <p class="emoji-category-label">{{ cat.label }}</p>
