@@ -623,7 +623,35 @@ watch(
     }"
   >
     <div class="map-wrap">
-      <div ref="mapEl" class="map"></div>
+      <TripMapFocusBanner
+        :focused-excursion="focusedExcursion"
+        :focused-date="drawers.mapFocusDate"
+        :focused-spot="focusedSpot"
+        :focused-location="drawers.mapFocusLocation"
+        :focused-all-photos="drawers.mapFocusAllPhotos"
+        :all-trip-photo-points-count="allTripPhotoPoints.length"
+        :vacation-days="vacationDays"
+        :format-date="formatDate"
+        @clear="clearFocus"
+        @change-date="drawers.focusMapOnDate"
+        @open-photo-preview="openPhotoPreview"
+      />
+      <Transition name="search-area-fade">
+        <div v-if="showSearchInAreaButton" class="search-in-area-anchor">
+          <Button
+            variant="floating"
+            shape="pill"
+            size="sm"
+            :icon="ACTION_ICONS.search"
+            :loading="isSearchingArea"
+            class="search-in-area-btn"
+            data-testid="search-in-area-btn"
+            @click="emit('search-in-area')"
+          >
+            <span>In diesem Bereich suchen</span>
+          </Button>
+        </div>
+      </Transition>
       <TripMapTools
         :filtered-points-count="filteredPoints.length"
         :vacation-points-count="vacationPoints.length"
@@ -648,36 +676,8 @@ watch(
         @jump-member-location="jumpToMemberLocation"
         @set-orientation-mode="setMapOrientationMode"
       />
+      <div ref="mapEl" class="map"></div>
       <TripMapStatusPills />
-      <Transition name="search-area-fade">
-        <div v-if="showSearchInAreaButton" class="search-in-area-anchor">
-          <Button
-            variant="floating"
-            shape="pill"
-            size="sm"
-            :icon="ACTION_ICONS.search"
-            :loading="isSearchingArea"
-            class="search-in-area-btn"
-            data-testid="search-in-area-btn"
-            @click="emit('search-in-area')"
-          >
-            <span>In diesem Bereich suchen</span>
-          </Button>
-        </div>
-      </Transition>
-      <TripMapFocusBanner
-        :focused-excursion="focusedExcursion"
-        :focused-date="drawers.mapFocusDate"
-        :focused-spot="focusedSpot"
-        :focused-location="drawers.mapFocusLocation"
-        :focused-all-photos="drawers.mapFocusAllPhotos"
-        :all-trip-photo-points-count="allTripPhotoPoints.length"
-        :vacation-days="vacationDays"
-        :format-date="formatDate"
-        @clear="clearFocus"
-        @change-date="drawers.focusMapOnDate"
-        @open-photo-preview="openPhotoPreview"
-      />
     </div>
 
     <!-- Mobil/schmales Layout: TrackPlayback landet per Teleport im Spots-Drawer (#map-focus-dock) -->
@@ -786,6 +786,8 @@ watch(
 }
 
 .map {
+  position: relative;
+  z-index: 0;
   height: 100%;
   border-radius: 0;
   overflow: hidden;

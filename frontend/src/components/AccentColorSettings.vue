@@ -55,7 +55,7 @@ function resetColor() {
     </div>
 
     <!-- Live Demo Vorschau -->
-    <div class="color-preview-stage">
+    <div class="color-preview-stage" inert>
       <div class="preview-header">
         <AppIcon :icon="SECTION_ICON_DEFS.dashboard" :size="20" group="navigation" />
         <span class="preview-title">Live Vorschau</span>

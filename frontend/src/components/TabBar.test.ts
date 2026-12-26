@@ -158,6 +158,43 @@ describe('TabBar', () => {
     expect(arrowRight).not.toBeNull();
     expect(arrowLeft?.getAttribute('aria-label')).toBe('Tabs nach links scrollen');
     expect(arrowRight?.getAttribute('aria-label')).toBe('Tabs nach rechts scrollen');
+    expect(arrowLeft?.getAttribute('tabindex')).toBe('-1');
+    expect(arrowRight?.getAttribute('tabindex')).toBe('-1');
+    expect(arrowLeft?.getAttribute('aria-hidden')).toBe('true');
+    expect(arrowRight?.getAttribute('aria-hidden')).toBe('true');
+
+    cleanUp();
+  });
+
+  it('unterstützt Roving-Tabindex sowie ArrowLeft/ArrowRight/Home/End-Navigation', async () => {
+    const { container, cleanUp } = mountTabBar({ tabs: sampleTabs, activeKey: 'touren' });
+    await nextTick();
+
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('.tab'));
+    expect(buttons.map((btn) => btn.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+
+    buttons[1]?.focus();
+    buttons[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await nextTick();
+    expect(document.activeElement).toBe(buttons[2]);
+    expect(buttons.map((btn) => btn.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+
+    buttons[2]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await nextTick();
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(buttons.map((btn) => btn.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+
+    buttons[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await nextTick();
+    expect(document.activeElement).toBe(buttons[2]);
+
+    buttons[2]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    await nextTick();
+    expect(document.activeElement).toBe(buttons[0]);
+
+    buttons[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    await nextTick();
+    expect(document.activeElement).toBe(buttons[2]);
 
     cleanUp();
   });

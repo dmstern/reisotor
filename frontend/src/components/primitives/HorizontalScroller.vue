@@ -58,6 +58,8 @@ defineExpose({
       v-if="canScrollLeft"
       direction="prev"
       class="horizontal-scroller-arrow left"
+      tabindex="-1"
+      aria-hidden="true"
       :aria-label="prevLabel"
       @click="scrollBy(-1)"
     />
@@ -66,6 +68,8 @@ defineExpose({
       v-if="canScrollRight"
       direction="next"
       class="horizontal-scroller-arrow right"
+      tabindex="-1"
+      aria-hidden="true"
       :aria-label="nextLabel"
       @click="scrollBy(1)"
     />
