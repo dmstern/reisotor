@@ -723,6 +723,7 @@ async function regenerateInviteLink(role: InviteLinkRole) {
 </template>
 
 <style scoped lang="scss">
+@use '../styles/controls' as *;
 .trip-permissions-settings {
   display: flex;
   flex-direction: column;
@@ -764,14 +765,12 @@ async function regenerateInviteLink(role: InviteLinkRole) {
 }
 
 .guest-preview-bar {
+  @include surface-sunken-box(var(--radius-md));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3);
-  border-radius: var(--radius-md);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-muted);
   flex-wrap: wrap;
 }
 
