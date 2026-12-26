@@ -37,14 +37,9 @@ const hasDetails = computed(
     !!props.accommodationDistance
 );
 
-const hasSpotReminderDate = computed(() =>
-  props.isAccommodation
-    ? !!props.spot.start_date
-    : (props.spot.dates?.some((entry) => !entry.done) ?? false)
-);
-
-const showSpotReminders = computed(
-  () => hasSpotReminderDate.value && props.spot.id > 0 && props.spot.trip_id > 0
+const showAccommodationReminders = computed(
+  () =>
+    props.isAccommodation && !!props.spot.start_date && props.spot.id > 0 && props.spot.trip_id > 0
 );
 
 function formatAccommodationDate(dateStr: string | null) {
@@ -95,8 +90,8 @@ const addressChunks = computed(() => {
 </script>
 
 <template>
-  <div v-if="hasDetails || showSpotReminders" class="spot-details-wrap">
-    <dl v-if="hasDetails" class="spot-details-list">
+  <div v-if="hasDetails" class="spot-details-wrap">
+    <dl class="spot-details-list">
       <DetailRow
         v-if="isAccommodation && (spot.start_date || spot.end_date)"
         label="Zeitraum"
@@ -111,6 +106,16 @@ const addressChunks = computed(() => {
           :text="periodText"
           label="Zeitraum kopieren"
           toast-message="Zeitraum in die Zwischenablage kopiert."
+        />
+        <EntityRemindersControl
+          v-if="showAccommodationReminders"
+          variant="popover"
+          size="xs"
+          :trip-id="spot.trip_id"
+          domain="spots"
+          :entity-id="spot.id"
+          :has-time="!!spot.checkin"
+          :has-date="!!spot.start_date"
         />
       </DetailRow>
       <DetailRow v-if="spot.address" label="Adresse" icon="location">
@@ -250,25 +255,10 @@ const addressChunks = computed(() => {
         >
       </DetailRow>
     </dl>
-
-    <EntityRemindersControl
-      v-if="showSpotReminders"
-      class="spot-details-reminders"
-      :trip-id="spot.trip_id"
-      domain="spots"
-      :entity-id="spot.id"
-      :has-time="isAccommodation && !!spot.checkin"
-      :has-date="hasSpotReminderDate"
-      compact
-    />
   </div>
 </template>
 
 <style scoped>
-.spot-details-reminders {
-  margin-top: var(--space-2);
-}
-
 .spot-details-list {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

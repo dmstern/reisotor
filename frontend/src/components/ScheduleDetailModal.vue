@@ -83,6 +83,16 @@ function onUpdateNote(html: string) {
           }}°
         </template>
       </span>
+      <EntityRemindersControl
+        v-if="detail.viewingItem.value?.date && detail.viewingItem.value.id > 0"
+        variant="popover"
+        size="xs"
+        :trip-id="detail.viewingItem.value.trip_id"
+        domain="schedule"
+        :entity-id="detail.viewingItem.value.id"
+        :has-time="!!detail.viewingItem.value.time"
+        :has-date="!!detail.viewingItem.value.date"
+      />
     </template>
 
     <dl class="detail-list">
@@ -146,16 +156,6 @@ function onUpdateNote(html: string) {
       domain="schedule"
       :entity-id="detail.viewingItem.value.id"
       :editable="false"
-    />
-
-    <EntityRemindersControl
-      v-if="detail.viewingItem.value"
-      class="detail-reminders"
-      :trip-id="detail.viewingItem.value.trip_id"
-      domain="schedule"
-      :entity-id="detail.viewingItem.value.id"
-      :has-time="!!detail.viewingItem.value.time"
-      :has-date="!!detail.viewingItem.value.date"
     />
 
     <div
@@ -228,10 +228,6 @@ function onUpdateNote(html: string) {
   min-width: 0;
   width: 100%;
   max-width: 100%;
-}
-
-.detail-reminders {
-  margin-top: var(--space-3);
 }
 
 .detail-actions {

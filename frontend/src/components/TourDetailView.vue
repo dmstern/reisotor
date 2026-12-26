@@ -316,6 +316,19 @@ const costToggleAriaLabel = computed(
               <span class="tour-detail-meta-text">{{ travelDuration }}</span>
             </span>
           </div>
+
+          <EntityRemindersControl
+            v-if="excursion.date && excursion.id > 0 && excursion.trip_id > 0"
+            variant="popover"
+            size="xs"
+            :trip-id="excursion.trip_id"
+            domain="ideas"
+            :entity-id="excursion.id"
+            :has-time="
+              !!(excursion.departure_time || excursion.legs?.some((leg) => !!leg.departure_time))
+            "
+            :has-date="!!excursion.date"
+          />
         </div>
 
         <div
@@ -524,18 +537,6 @@ const costToggleAriaLabel = computed(
       domain="ideas"
       :entity-id="excursion.id"
       :editable="false"
-    />
-
-    <EntityRemindersControl
-      v-if="excursion.date && excursion.id > 0 && excursion.trip_id > 0"
-      class="tour-detail-reminders"
-      :trip-id="excursion.trip_id"
-      domain="ideas"
-      :entity-id="excursion.id"
-      :has-time="
-        !!(excursion.departure_time || excursion.legs?.some((leg) => !!leg.departure_time))
-      "
-      :has-date="!!excursion.date"
     />
 
     <div
