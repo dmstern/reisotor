@@ -22,6 +22,7 @@ import Comments, { type CommentItem } from './Comments.vue';
 import MapsAppPicker from './MapsAppPicker.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
 import SpotDetails from './SpotDetails.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import FileAttachments from './FileAttachments.vue';
 import LinkedDiaryPills from './LinkedDiaryPills.vue';
 import Accordion from './primitives/Accordion.vue';
@@ -70,6 +71,13 @@ const showComments = ref(false);
 
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
 const hasCoordinates = computed(() => props.spot.lat != null && props.spot.lng != null);
+const showRegularSpotReminders = computed(
+  () =>
+    !isAccommodation.value &&
+    props.spot.id > 0 &&
+    props.spot.trip_id > 0 &&
+    (props.spot.dates?.some((entry) => !entry.done) ?? false)
+);
 
 const linkedDiaryEntries = computed(() =>
   diaryStore.entries.filter(
@@ -136,6 +144,15 @@ const linkedDiaryEntries = computed(() =>
       <div class="spot-detail-header-controls">
         <div v-if="!isAccommodation" class="spot-detail-status">
           <SpotDoneStatus :spot="spot" :scheduled-date="scheduledDate" :expanded="true" />
+          <EntityRemindersControl
+            v-if="showRegularSpotReminders"
+            size="xs"
+            :trip-id="spot.trip_id"
+            domain="spots"
+            :entity-id="spot.id"
+            :has-time="false"
+            :has-date="true"
+          />
         </div>
 
         <SocialRow

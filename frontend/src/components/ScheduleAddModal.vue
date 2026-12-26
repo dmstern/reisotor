@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import type { useScheduleItemForm } from '../composables/useScheduleItemForm';
+import { useTripStore } from '../stores/trip';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import RichTextEditor from './RichTextEditor.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
 import Button from './primitives/Button.vue';
 import ScheduleLocationFields from './ScheduleLocationFields.vue';
+
+const tripStore = useTripStore();
 
 const props = defineProps<{
   modelValue: boolean;
@@ -30,6 +34,7 @@ const {
   newLng,
   newSaveAsSpot,
   newNote,
+  newReminders,
   showNewTitleError,
   showNewStartDateError,
   canAddScheduleItem,
@@ -82,16 +87,28 @@ const {
           required
           :invalid="showNewStartDateError"
           :error="showNewStartDateError ? 'Dieses Feld muss noch ausgefüllt werden.' : undefined"
-          v-slot="{ id, invalid }"
         >
-          <Input
-            :id="id"
-            v-model="newStartDate"
-            type="date"
-            required
-            :invalid="invalid"
-            @blur="newStartDateTouched = true"
-          />
+          <template #extra>
+            <EntityRemindersControl
+              v-if="tripStore.currentTripId"
+              v-model="newReminders"
+              align="right"
+              :trip-id="tripStore.currentTripId"
+              domain="schedule"
+              :has-time="!!newTime"
+              :has-date="!!newStartDate"
+            />
+          </template>
+          <template #default="{ id, invalid }">
+            <Input
+              :id="id"
+              v-model="newStartDate"
+              type="date"
+              required
+              :invalid="invalid"
+              @blur="newStartDateTouched = true"
+            />
+          </template>
         </FormField>
         <FormField icon="time" label="Startzeit" v-slot="{ id }">
           <Input :id="id" v-model="newTime" type="time" />

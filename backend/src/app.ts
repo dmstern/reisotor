@@ -35,6 +35,7 @@ import { draftsRoutes } from './routes/drafts.js';
 import { imagesRoutes } from './routes/images.js';
 import { tracksRoutes } from './routes/tracks.js';
 import { notificationsRoutes } from './routes/notifications.js';
+import { remindersRoutes } from './routes/reminders.js';
 import { tripCategoriesRoutes } from './routes/tripCategories.js';
 import { routingRoutes } from './routes/routing.js';
 import { placesRoutes } from './routes/places.js';
@@ -158,6 +159,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
         await protectedApi.register(imagesRoutes);
         await protectedApi.register(tracksRoutes);
         await protectedApi.register(notificationsRoutes);
+        await protectedApi.register(remindersRoutes);
         await protectedApi.register(tripCategoriesRoutes);
         await protectedApi.register(routingRoutes);
         await protectedApi.register(placesRoutes);

@@ -1381,4 +1381,46 @@ describe('Budget-Quickstart budget_mode Migration (#931)', () => {
     };
     expect(row).toEqual({ id: 1, vegan: 'yes', wheelchair: null });
   });
+
+  it('legt Reminder-Tabellen additiv an und übernimmt departure-Präferenzen sowie gesendete Dedup-Zeilen (#1029)', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'reisotor-migration-test-1029-'));
+    dbPath = path.join(dir, 'legacy.sqlite');
+
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL);
+      CREATE TABLE trips (id INTEGER PRIMARY KEY, name TEXT NOT NULL, start_date TEXT, end_date TEXT);
+      CREATE TABLE trip_members (id INTEGER PRIMARY KEY, trip_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at TEXT NOT NULL);
+      CREATE TABLE push_preferences (user_id INTEGER NOT NULL, domain TEXT NOT NULL, enabled INTEGER NOT NULL, PRIMARY KEY (user_id, domain));
+      CREATE TABLE email_preferences (user_id INTEGER NOT NULL, domain TEXT NOT NULL, enabled INTEGER NOT NULL, PRIMARY KEY (user_id, domain));
+      CREATE TABLE trip_departure_reminders_sent (trip_id INTEGER NOT NULL, threshold_days INTEGER NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (trip_id, threshold_days));
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'alice', 'hash'), (2, 'bob', 'hash');
+      INSERT INTO trips (id, name, start_date, end_date) VALUES (10, 'Lissabon', '2026-09-10', '2026-09-20');
+      INSERT INTO trip_members (id, trip_id, user_id, created_at) VALUES (1, 10, 1, '2026-08-01T00:00:00Z'), (2, 10, 2, '2026-08-01T00:00:00Z');
+      INSERT INTO push_preferences (user_id, domain, enabled) VALUES (1, 'departure', 0);
+      INSERT INTO email_preferences (user_id, domain, enabled) VALUES (1, 'departure', 1);
+      INSERT INTO trip_departure_reminders_sent (trip_id, threshold_days, sent_at) VALUES (10, 7, datetime('now'));
+    `);
+    legacy.close();
+
+    process.env.DB_PATH = dbPath;
+    const { db } = await import('../../src/db/index.js');
+
+    const aliceChannel = db
+      .prepare(
+        `SELECT in_app, push, email FROM user_reminder_channels WHERE user_id = 1 AND category = 'departure'`
+      )
+      .get() as { in_app: number; push: number; email: number };
+    expect(aliceChannel).toEqual({ in_app: 1, push: 0, email: 1 });
+
+    const dedupRows = db
+      .prepare(
+        `SELECT user_id, trip_id, dedup_key, in_app_visible FROM user_reminders WHERE domain = 'departure' ORDER BY user_id ASC`
+      )
+      .all() as { user_id: number; trip_id: number; dedup_key: string; in_app_visible: number }[];
+    expect(dedupRows).toEqual([
+      { user_id: 1, trip_id: 10, dedup_key: 'departure:2026-09-10:7', in_app_visible: 0 },
+      { user_id: 2, trip_id: 10, dedup_key: 'departure:2026-09-10:7', in_app_visible: 0 },
+    ]);
+  });
 });

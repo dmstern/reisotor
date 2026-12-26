@@ -1,8 +1,9 @@
 import { computed, ref, watch, type Ref } from 'vue';
-import type { ScheduleItem } from '../api/types';
+import type { EntityReminderRule, ScheduleItem } from '../api/types';
 import { useTripStore } from '../stores/trip';
 import { useSpotsStore } from '../stores/spots';
 import { useScheduleStore } from '../stores/schedule';
+import { useEntityRemindersStore } from '../stores/entityReminders';
 import { useDraftAutosave } from './useDraftAutosave';
 import { useToast } from './useToast';
 import { restoreTrashItem } from '../api/trash';
@@ -55,6 +56,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
   const tripStore = useTripStore();
   const spotsStore = useSpotsStore();
   const scheduleStore = useScheduleStore();
+  const entityRemindersStore = useEntityRemindersStore();
   const { showToast } = useToast();
 
   // --- Add Form State ---
@@ -64,6 +66,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
   const newTitle = ref('');
   const newNote = ref('');
   const newEndDate = ref('');
+  const newReminders = ref<EntityReminderRule[] | null>(null);
   const newLocation = ref('');
   const newMapsLink = ref('');
   const newLinkKey = ref('');
@@ -309,6 +312,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     newTitle.value = '';
     newNote.value = '';
     newEndDate.value = '';
+    newReminders.value = null;
     resetAddLocationState();
     newDraft.clear();
   }
@@ -322,6 +326,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     newTitle.value = '';
     newNote.value = '';
     newEndDate.value = '';
+    newReminders.value = null;
     resetAddLocationState();
     newDraft.clear();
     showToast({ message: 'Entwurf verworfen.', type: 'info' });
@@ -365,7 +370,8 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     }
 
     const linked = spot_id != null;
-    await scheduleStore.create({
+    const pendingReminders = newReminders.value;
+    const created = await scheduleStore.create({
       trip_id: tripStore.currentTripId,
       date: newStartDate.value,
       end_date: newEndDate.value || undefined,
@@ -379,6 +385,16 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
       lng: linked ? undefined : resolvedLng,
       spot_id,
     });
+
+    if (created?.id && pendingReminders !== null) {
+      await entityRemindersStore.setReminders(
+        tripStore.currentTripId,
+        'schedule',
+        created.id,
+        pendingReminders
+      );
+    }
+
     closeAddForm();
   }
 
@@ -500,6 +516,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     newTitle,
     newNote,
     newEndDate,
+    newReminders,
     newLocation,
     newMapsLink,
     newLinkKey,

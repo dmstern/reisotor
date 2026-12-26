@@ -7,6 +7,7 @@ import AppIcon from './AppIcon.vue';
 import WeatherIcon from './WeatherIcon.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
 import FileAttachments from './FileAttachments.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import MapsAppPicker from './MapsAppPicker.vue';
 import CalendarExportDropdown from './CalendarExportDropdown.vue';
 import { useScheduleStore } from '../stores/schedule';
@@ -82,6 +83,15 @@ function onUpdateNote(html: string) {
           }}°
         </template>
       </span>
+      <EntityRemindersControl
+        v-if="detail.viewingItem.value?.date && detail.viewingItem.value.id > 0"
+        size="xs"
+        :trip-id="detail.viewingItem.value.trip_id"
+        domain="schedule"
+        :entity-id="detail.viewingItem.value.id"
+        :has-time="!!detail.viewingItem.value.time"
+        :has-date="!!detail.viewingItem.value.date"
+      />
     </template>
 
     <dl class="detail-list">

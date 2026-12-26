@@ -1,6 +1,6 @@
 import './loadEnv.js';
 import { buildApp } from './app.js';
-import { startDepartureReminderScheduler } from './departureReminders.js';
+import { startReminderScheduler } from './reminders.js';
 import { startWeatherSnapshotScheduler } from './weatherSnapshots.js';
 import { checkVersionNotification } from './push.js';
 import { getLegalConfig } from './routes/legal.js';
@@ -31,7 +31,7 @@ app
 // Bewusst hier statt in app.ts registriert: app.ts wird auch von den Unit-Tests importiert (siehe
 // test/helpers/buildTestApp.ts) - ein dort gestarteter setInterval würde in jedem Testlauf ohne
 // zugehörigen Trip-Kontext unnötig weiterlaufen und Vitest am sauberen Beenden hindern.
-startDepartureReminderScheduler();
+startReminderScheduler();
 startWeatherSnapshotScheduler();
 checkVersionNotification().catch((err) =>
   app.log.error(err, 'Version-Push-Benachrichtigung fehlgeschlagen')

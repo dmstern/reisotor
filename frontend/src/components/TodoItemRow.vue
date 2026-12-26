@@ -6,6 +6,7 @@ import Badge from './primitives/Badge.vue';
 import AppIcon from './AppIcon.vue';
 import AssigneeMenu from './AssigneeMenu.vue';
 import EditButton from './EditButton.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
@@ -79,6 +80,15 @@ const emit = defineEmits<{
           <AppIcon :icon="FORM_FIELD_ICONS.date" :size="11" group="formFields" />
           <span>{{ formattedDate }}</span>
         </Badge>
+        <EntityRemindersControl
+          v-if="item.due_date && !item.done && item.id > 0 && item.trip_id > 0"
+          size="xs"
+          :trip-id="item.trip_id"
+          domain="todos"
+          :entity-id="item.id"
+          :has-time="false"
+          :has-date="true"
+        />
         <Badge v-if="groupBy !== 'period' && periodLabel" size="sm" class="period-badge">
           <AppIcon :icon="FORM_FIELD_ICONS.period" :size="11" group="formFields" />
           <span>{{ periodLabel }}</span>

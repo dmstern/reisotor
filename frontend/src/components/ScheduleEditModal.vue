@@ -7,6 +7,7 @@ import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import RichTextEditor from './RichTextEditor.vue';
 import FileAttachments from './FileAttachments.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
 import Button from './primitives/Button.vue';
 import ScheduleLocationFields from './ScheduleLocationFields.vue';
@@ -100,8 +101,21 @@ const isNoteModified = computed(
       </FormField>
 
       <div class="row">
-        <FormField icon="date" label="Startdatum" required v-slot="{ id }">
-          <Input :id="id" :model-value="item?.date" type="date" disabled readonly />
+        <FormField icon="date" label="Startdatum" required>
+          <template #extra>
+            <EntityRemindersControl
+              v-if="item"
+              align="right"
+              :trip-id="item.trip_id"
+              domain="schedule"
+              :entity-id="item.id"
+              :has-time="!!editForm.time"
+              :has-date="!!item.date"
+            />
+          </template>
+          <template #default="{ id }">
+            <Input :id="id" :model-value="item?.date" type="date" disabled readonly />
+          </template>
         </FormField>
         <FormField
           icon="time"

@@ -274,6 +274,7 @@ export function useTourForm(options: UseTourFormOptions) {
 
     tracksToShareOnSave.value.clear();
     closeExcursionForm();
+    return created;
   }
 
   function startEditExcursion(excursion: Excursion) {

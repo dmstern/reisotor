@@ -52,6 +52,30 @@ vi.mock('../../api/client', () => ({
         };
       }
 
+      if (url === '/reminders/settings') {
+        return {
+          timezone: 'Europe/Berlin',
+          daily_time: '08:30',
+          timed_event_offsets: [60],
+          departure_days: [14, 7, 2, 1],
+          packing_mode: 'smart',
+          packing_days: [5, 1],
+          shopping_mode: 'smart',
+          shopping_days: [4, 1],
+          weather_lead_days: 7,
+          channels: {
+            departure: { in_app: true, push: true, email: false },
+            todos: { in_app: true, push: true, email: false },
+            schedule: { in_app: true, push: true, email: false },
+            ideas: { in_app: true, push: true, email: false },
+            spots: { in_app: true, push: true, email: false },
+            packing: { in_app: true, push: true, email: false },
+            shopping: { in_app: true, push: true, email: false },
+            weather: { in_app: true, push: true, email: false },
+          },
+        };
+      }
+
       return {};
     }),
     put: vi.fn(async (_url: string, data: unknown) => data),

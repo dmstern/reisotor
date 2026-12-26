@@ -1,9 +1,10 @@
 import { computed, getCurrentInstance, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
-import type { TodoItem, TodoPriority, User, Period } from '../api/types';
+import type { EntityReminderRule, TodoItem, TodoPriority, User, Period } from '../api/types';
 import { useTripStore } from '../stores/trip';
 import { useTodosStore } from '../stores/todos';
+import { useEntityRemindersStore } from '../stores/entityReminders';
 import { useLiveSyncStore } from '../stores/liveSync';
 import { hashHighlightId } from '../utils/hashHighlight';
 import { useToast } from './useToast';
@@ -16,11 +17,13 @@ export interface TodoFormInput {
   period?: Period | '' | null;
   priority: TodoPriority;
   note?: string | null;
+  reminderOverride?: EntityReminderRule[] | null;
 }
 
 export function useTodoList(tripIdOverride?: number) {
   const tripStore = useTripStore();
   const todosStore = useTodosStore();
+  const entityRemindersStore = useEntityRemindersStore();
   const liveSync = useLiveSyncStore();
   const { showToast } = useToast();
 
@@ -132,7 +135,13 @@ export function useTodoList(tripIdOverride?: number) {
       return null;
     }
 
-    return todosStore.create(toBody(input));
+    const created = await todosStore.create(toBody(input));
+
+    if (created?.id && input.reminderOverride != null && tripId > 0) {
+      await entityRemindersStore.setReminders(tripId, 'todos', created.id, input.reminderOverride);
+    }
+
+    return created;
   }
 
   async function quickAddToGroup(params: {
