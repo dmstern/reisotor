@@ -39,7 +39,7 @@ function validateMode(
   value: unknown,
   fieldName: string
 ): { ok: true; mode: ReminderMode } | { ok: false; error: string } {
-  if (value === 'smart' || value === 'fixed') {
+  if (value === 'smart' || value === 'custom') {
     return { ok: true, mode: value };
   }
 

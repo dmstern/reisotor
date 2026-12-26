@@ -3,21 +3,25 @@ import { computed, onMounted, ref } from 'vue';
 import { IconClock, IconCloudRain, IconMapPin } from '@tabler/icons-vue';
 import Card from '../primitives/Card.vue';
 import Checkbox from '../primitives/Checkbox.vue';
+import CollapseTransition from '../primitives/CollapseTransition.vue';
 import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
 import Divider from '../primitives/Divider.vue';
 import Input from '../primitives/Input.vue';
 import AppIcon from '../AppIcon.vue';
+import SegmentedToggle from '../SegmentedToggle.vue';
 import SettingsCardHeader from './SettingsCardHeader.vue';
 import {
   DEFAULT_REMINDER_DAILY_TIME,
   DEFAULT_REMINDER_DEPARTURE_DAYS,
+  DEFAULT_REMINDER_PACKING_DAYS,
+  DEFAULT_REMINDER_SHOPPING_DAYS,
   DEFAULT_REMINDER_TIMED_OFFSETS,
   REMINDER_CATEGORIES,
   useReminderSettingsStore,
 } from '../../stores/reminderSettings';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
 import type { IconDef } from '../../utils/icon';
-import type { ReminderCategory, ReminderChannelConfig } from '../../api/types';
+import type { ReminderCategory, ReminderChannelConfig, ReminderMode } from '../../api/types';
 
 const props = defineProps<{
   pushSupported: boolean;
@@ -49,6 +53,22 @@ const DEPARTURE_DAY_OPTIONS: { days: number; label: string }[] = [
   { days: 0, label: 'Abreisetag' },
 ];
 
+const PRE_TRIP_MODE_OPTIONS: { value: ReminderMode; label: string }[] = [
+  { value: 'smart', label: 'Smart (nach Reisedauer)' },
+  { value: 'custom', label: 'Eigene Tage' },
+];
+
+const PRE_TRIP_DAY_OPTIONS: { days: number; label: string }[] = [
+  { days: 14, label: '14 Tage' },
+  { days: 10, label: '10 Tage' },
+  { days: 7, label: '7 Tage' },
+  { days: 5, label: '5 Tage' },
+  { days: 4, label: '4 Tage' },
+  { days: 3, label: '3 Tage' },
+  { days: 2, label: '2 Tage' },
+  { days: 1, label: '1 Tag' },
+];
+
 const REMINDER_CATEGORY_META: Record<ReminderCategory, { label: string; icon: IconDef }> = {
   departure: { label: 'Abreise-Countdown', icon: SECTION_ICON_DEFS.travel },
   todos: { label: 'Fällige ToDos', icon: SECTION_ICON_DEFS.todo },
@@ -66,6 +86,14 @@ const timedOffsets = computed(
 );
 const departureDays = computed(
   () => reminderStore.settings?.departure_days ?? DEFAULT_REMINDER_DEPARTURE_DAYS
+);
+const packingMode = computed<ReminderMode>(() => reminderStore.settings?.packing_mode ?? 'smart');
+const packingDays = computed(
+  () => reminderStore.settings?.packing_days ?? DEFAULT_REMINDER_PACKING_DAYS
+);
+const shoppingMode = computed<ReminderMode>(() => reminderStore.settings?.shopping_mode ?? 'smart');
+const shoppingDays = computed(
+  () => reminderStore.settings?.shopping_days ?? DEFAULT_REMINDER_SHOPPING_DAYS
 );
 const timezoneLabel = computed(() => reminderStore.settings?.timezone ?? 'Europe/Berlin');
 
@@ -95,6 +123,10 @@ const isDefault = computed(() => {
     current.daily_time === DEFAULT_REMINDER_DAILY_TIME &&
     sameNumberSet(current.timed_event_offsets, DEFAULT_REMINDER_TIMED_OFFSETS) &&
     sameNumberSet(current.departure_days, DEFAULT_REMINDER_DEPARTURE_DAYS) &&
+    current.packing_mode === 'smart' &&
+    sameNumberSet(current.packing_days, DEFAULT_REMINDER_PACKING_DAYS) &&
+    current.shopping_mode === 'smart' &&
+    sameNumberSet(current.shopping_days, DEFAULT_REMINDER_SHOPPING_DAYS) &&
     channelsDefault
   );
 });
@@ -119,6 +151,36 @@ async function toggleDepartureDay(days: number) {
     ? departureDays.value.filter((item) => item !== days)
     : [...departureDays.value, days];
   await reminderStore.update({ departure_days: next });
+}
+
+async function setPackingMode(mode: string) {
+  if (mode !== 'smart' && mode !== 'custom') {
+    return;
+  }
+
+  await reminderStore.update({ packing_mode: mode });
+}
+
+async function togglePackingDay(days: number) {
+  const next = packingDays.value.includes(days)
+    ? packingDays.value.filter((item) => item !== days)
+    : [...packingDays.value, days];
+  await reminderStore.update({ packing_days: next });
+}
+
+async function setShoppingMode(mode: string) {
+  if (mode !== 'smart' && mode !== 'custom') {
+    return;
+  }
+
+  await reminderStore.update({ shopping_mode: mode });
+}
+
+async function toggleShoppingDay(days: number) {
+  const next = shoppingDays.value.includes(days)
+    ? shoppingDays.value.filter((item) => item !== days)
+    : [...shoppingDays.value, days];
+  await reminderStore.update({ shopping_days: next });
 }
 
 function getChannelValue(
@@ -229,6 +291,100 @@ onMounted(() => {
           >
             {{ opt.label }}
           </button>
+        </div>
+      </div>
+
+      <Divider spacing="md" />
+
+      <div class="reminder-field pre-trip-section">
+        <span class="field-label">Vorab-Erinnerungen vor der Abreise</span>
+        <p class="field-hint">
+          Passt die Vorlauf-Tage automatisch an die Reisedauer an oder nutzt deine eigene Auswahl.
+          Erinnerungen entfallen automatisch, sobald alles eingepackt bzw. eingekauft ist.
+        </p>
+
+        <div class="pre-trip-block">
+          <div class="pre-trip-row">
+            <div class="pre-trip-meta">
+              <AppIcon
+                :icon="SECTION_ICON_DEFS.packing"
+                group="navigation"
+                :size="18"
+                class="category-icon"
+              />
+              <span class="pre-trip-label">Packliste</span>
+            </div>
+            <SegmentedToggle
+              :model-value="packingMode"
+              :options="PRE_TRIP_MODE_OPTIONS"
+              size="sm"
+              auto-width
+              @update:model-value="setPackingMode"
+            />
+          </div>
+          <CollapseTransition>
+            <div v-if="packingMode === 'custom'" class="pre-trip-days-collapse">
+              <div class="pre-trip-days-inner">
+                <div class="pill-group" role="group" aria-label="Packliste: Eigene Vorlauf-Tage">
+                  <button
+                    v-for="opt in PRE_TRIP_DAY_OPTIONS"
+                    :key="`packing-${opt.days}`"
+                    type="button"
+                    class="choice-pill"
+                    :class="{ 'is-active': packingDays.includes(opt.days) }"
+                    :aria-pressed="packingDays.includes(opt.days)"
+                    @click="togglePackingDay(opt.days)"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </CollapseTransition>
+        </div>
+
+        <div class="pre-trip-block">
+          <div class="pre-trip-row">
+            <div class="pre-trip-meta">
+              <AppIcon
+                :icon="SECTION_ICON_DEFS.shopping"
+                group="navigation"
+                :size="18"
+                class="category-icon"
+              />
+              <span class="pre-trip-label">Einkäufe vor dem Urlaub</span>
+            </div>
+            <SegmentedToggle
+              :model-value="shoppingMode"
+              :options="PRE_TRIP_MODE_OPTIONS"
+              size="sm"
+              auto-width
+              @update:model-value="setShoppingMode"
+            />
+          </div>
+          <CollapseTransition>
+            <div v-if="shoppingMode === 'custom'" class="pre-trip-days-collapse">
+              <div class="pre-trip-days-inner">
+                <div
+                  class="pill-group"
+                  role="group"
+                  aria-label="Einkäufe vor dem Urlaub: Eigene Vorlauf-Tage"
+                >
+                  <button
+                    v-for="opt in PRE_TRIP_DAY_OPTIONS"
+                    :key="`shopping-${opt.days}`"
+                    type="button"
+                    class="choice-pill"
+                    :class="{ 'is-active': shoppingDays.includes(opt.days) }"
+                    :aria-pressed="shoppingDays.includes(opt.days)"
+                    @click="toggleShoppingDay(opt.days)"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </CollapseTransition>
         </div>
       </div>
     </div>
@@ -390,6 +546,46 @@ onMounted(() => {
   border-color: var(--color-primary);
   color: var(--color-primary-dark);
   font-weight: 600;
+}
+
+.pre-trip-section {
+  gap: var(--space-sm);
+}
+
+.pre-trip-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.pre-trip-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.pre-trip-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pre-trip-label {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.pre-trip-days-inner {
+  padding-top: var(--space-sm);
+}
+
+@include media-down('mobile') {
+  .pre-trip-row {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
 }
 
 .reminder-channels-collapsible.collapsible-fieldset,

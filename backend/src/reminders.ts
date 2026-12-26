@@ -1,6 +1,7 @@
 import { db, purgeOldReminders } from './db/index.js';
 import { sendEventToUser } from './activity.js';
 import { sendEmailToUser, sendPushToUser } from './push.js';
+import { collectSmartPreTripEntries } from './smartPreTripReminders.js';
 
 export const REMINDER_CATEGORIES = [
   'departure',
@@ -14,7 +15,7 @@ export const REMINDER_CATEGORIES = [
 ] as const;
 
 export type ReminderCategory = (typeof REMINDER_CATEGORIES)[number];
-export type ReminderMode = 'smart' | 'fixed';
+export type ReminderMode = 'smart' | 'custom';
 
 export interface ReminderChannelConfig {
   in_app: boolean;
@@ -101,14 +102,14 @@ interface LocalDateTimeParts {
   minutesOfDay: number;
 }
 
-interface TripRow {
+export interface TripRow {
   id: number;
   name: string;
   start_date: string | null;
   end_date: string | null;
 }
 
-interface BriefingEntry {
+export interface BriefingEntry {
   category: ReminderCategory;
   text: string;
   entityId: number | null;
@@ -234,7 +235,15 @@ function parseNumberList(rawJson: string | undefined, fallback: number[]): numbe
 }
 
 function normalizeMode(raw: string | undefined, fallback: ReminderMode): ReminderMode {
-  return raw === 'fixed' || raw === 'smart' ? raw : fallback;
+  if (raw === 'custom' || raw === 'fixed') {
+    return 'custom';
+  }
+
+  if (raw === 'smart') {
+    return 'smart';
+  }
+
+  return fallback;
 }
 
 export function buildDefaultChannels(): Record<ReminderCategory, ReminderChannelConfig> {
@@ -663,6 +672,9 @@ function collectBriefingEntries(
       }
     }
   }
+
+  // 6. Smarte Vorab-Erinnerungen (Packliste, Vorab-Einkäufe & datumlose Vorab-ToDos)
+  entries.push(...collectSmartPreTripEntries(userId, trip, localDate, settings));
 
   return { entries, departureDedupKey };
 }

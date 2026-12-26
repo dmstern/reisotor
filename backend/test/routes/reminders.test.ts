@@ -106,6 +106,41 @@ describe('reminders & unified notifications routes (#1029)', () => {
       payload: { daily_time: '25:99' },
     });
     expect(badTime.statusCode).toBe(400);
+
+    // Vorab-Erinnerungs-Modi & eigene Tage (#1030)
+    const putPreTrip = await app.inject({
+      method: 'PUT',
+      url: '/api/reminders/settings',
+      headers: { cookie: aliceCookie },
+      payload: {
+        packing_mode: 'custom',
+        packing_days: [2, 10, 4],
+        shopping_mode: 'custom',
+        shopping_days: [1, 7],
+      },
+    });
+    expect(putPreTrip.statusCode).toBe(200);
+    const updatedPreTrip = putPreTrip.json();
+    expect(updatedPreTrip.packing_mode).toBe('custom');
+    expect(updatedPreTrip.packing_days).toEqual([10, 4, 2]);
+    expect(updatedPreTrip.shopping_mode).toBe('custom');
+    expect(updatedPreTrip.shopping_days).toEqual([7, 1]);
+
+    const badMode = await app.inject({
+      method: 'PUT',
+      url: '/api/reminders/settings',
+      headers: { cookie: aliceCookie },
+      payload: { packing_mode: 'invalid' },
+    });
+    expect(badMode.statusCode).toBe(400);
+
+    const badDays = await app.inject({
+      method: 'PUT',
+      url: '/api/reminders/settings',
+      headers: { cookie: aliceCookie },
+      payload: { shopping_days: [-1] },
+    });
+    expect(badDays.statusCode).toBe(400);
   });
 
   it('liefert Aktivitäten + sichtbare Erinnerungen vereinheitlicht in /api/notifications und markiert sie als gelesen', async () => {

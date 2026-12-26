@@ -231,4 +231,44 @@ describe('reminders engine (#1029)', () => {
         .get(aliceId)
     ).toEqual({ cnt: 2 });
   });
+
+  it('integriert smarte Vorab-Erinnerungen (Packliste & Vorab-Einkauf) ins gebündelte Tages-Briefing (#1030)', async () => {
+    const { checkReminders } = await import('../../src/reminders.js');
+
+    // tripId ist 2026-07-17 .. 2026-07-24 (8 Tage -> Standard-Urlaub: Packliste 5/2/1, Einkauf 6/2)
+    db.prepare(
+      `INSERT INTO packing_items (trip_id, category, label, owner_id, quantity, laid_out_count, packed_count)
+       VALUES (?, 'Kleidung', 'Jacke', ?, 2, 0, 0)`
+    ).run(tripId, aliceId);
+    db.prepare(
+      `INSERT INTO shopping_items (trip_id, label, period, checked, assigned_to_user_id)
+       VALUES (?, 'Sonnencreme', 'before', 0, NULL)`
+    ).run(tripId);
+
+    // 2026-07-12 -> exakt 5 Tage vor 2026-07-17 (nur Packliste aktiv, Ziel-Link direkt auf Packliste)
+    await checkReminders(new Date('2026-07-12T06:30:00Z'));
+    const fiveDaysBriefing = db
+      .prepare(
+        `SELECT body, target_url FROM user_reminders WHERE user_id = ? AND dedup_key = 'briefing:2026-07-12'`
+      )
+      .get(aliceId) as { body: string; target_url: string } | undefined;
+
+    expect(fiveDaysBriefing).toBeDefined();
+    expect(fiveDaysBriefing?.body).toContain('Noch 2 Dinge rauszulegen und 2 einzupacken');
+    expect(fiveDaysBriefing?.target_url).toBe(`/trip/${tripId}/listen?tab=packing`);
+
+    // 2026-07-15 -> exakt 2 Tage vor 2026-07-17 (Abreise + Packliste + Vorab-Einkauf gebündelt)
+    await checkReminders(new Date('2026-07-15T06:30:00Z'));
+    const twoDaysBriefing = db
+      .prepare(
+        `SELECT body, target_url FROM user_reminders WHERE user_id = ? AND dedup_key = 'briefing:2026-07-15'`
+      )
+      .get(aliceId) as { body: string; target_url: string } | undefined;
+
+    expect(twoDaysBriefing).toBeDefined();
+    expect(twoDaysBriefing?.body).toContain('Nur noch 2 Tage bis zur Abreise');
+    expect(twoDaysBriefing?.body).toContain('Packliste (Rauslegen & Einpacken)');
+    expect(twoDaysBriefing?.body).toContain('Vorab-Einkauf: Noch 1 offener Artikel vor dem Urlaub');
+    expect(twoDaysBriefing?.target_url).toBe(`/trip/${tripId}`);
+  });
 });

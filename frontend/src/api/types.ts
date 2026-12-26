@@ -794,7 +794,7 @@ export interface NotificationItem {
 export type ReminderCategory =
   'departure' | 'todos' | 'shopping' | 'packing' | 'schedule' | 'ideas' | 'spots' | 'weather';
 
-export type ReminderMode = 'smart' | 'fixed';
+export type ReminderMode = 'smart' | 'custom';
 
 export interface ReminderChannelConfig {
   in_app: boolean;
