@@ -44,8 +44,10 @@ export const useNotificationsStore = defineStore('notifications', () => {
 
   /** Von NotificationInbox.vue beim Klick auf einen Eintrag aufgerufen - optimistisch lokal
    *  markieren (Badge/Highlight verschwinden sofort), Server-Aufruf best effort im Hintergrund. */
-  async function markRead(id: number) {
-    const idx = items.value.findIndex((notification) => notification.id === id);
+  async function markRead(id: number, kind: 'activity' | 'reminder' = 'activity') {
+    const idx = items.value.findIndex(
+      (notification) => notification.id === id && (notification.kind ?? 'activity') === kind
+    );
 
     if (idx === -1 || items.value[idx].read) {
       return;
@@ -56,7 +58,9 @@ export const useNotificationsStore = defineStore('notifications', () => {
     items.value = next;
 
     try {
-      await api.post(`/notifications/${id}/read`);
+      const endpoint =
+        kind === 'reminder' ? `/notifications/reminders/${id}/read` : `/notifications/${id}/read`;
+      await api.post(endpoint);
     } catch {
       // Nächstes load() (Urlaubswechsel/neue Aktivität) korrigiert den Stand notfalls wieder.
     }

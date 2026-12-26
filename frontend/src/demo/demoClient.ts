@@ -133,6 +133,47 @@ const demoAdminSettings = {
 };
 let currentDemoUser: User = currentDemoUsers[0];
 
+const DEMO_REMINDER_TWO_WEEKS = 14;
+const DEMO_REMINDER_ONE_WEEK = 7;
+const DEMO_REMINDER_PACKING_LEAD = 5;
+const DEMO_REMINDER_SHOPPING_LEAD = 4;
+
+function defaultDemoReminderSettings() {
+  return {
+    timezone: 'Europe/Berlin',
+    daily_time: '08:30',
+    timed_event_offsets: [60],
+    departure_days: [DEMO_REMINDER_TWO_WEEKS, DEMO_REMINDER_ONE_WEEK, 2, 1],
+    packing_mode: 'smart',
+    packing_days: [DEMO_REMINDER_PACKING_LEAD, 1],
+    shopping_mode: 'smart',
+    shopping_days: [DEMO_REMINDER_SHOPPING_LEAD, 1],
+    weather_lead_days: DEMO_REMINDER_ONE_WEEK,
+    channels: {
+      departure: { in_app: true, push: true, email: false },
+      todos: { in_app: true, push: true, email: false },
+      shopping: { in_app: true, push: true, email: false },
+      packing: { in_app: true, push: true, email: false },
+      schedule: { in_app: true, push: true, email: false },
+      ideas: { in_app: true, push: true, email: false },
+      spots: { in_app: true, push: true, email: false },
+      weather: { in_app: true, push: true, email: false },
+    },
+  };
+}
+
+let demoReminderSettings = defaultDemoReminderSettings();
+let demoEntityReminders = new Map<
+  string,
+  {
+    domain: string;
+    entity_id: number;
+    trip_id: number;
+    reminders: Array<Record<string, unknown>>;
+    updated_at: string;
+  }
+>();
+
 function persist() {
   // In-Memory-Store: Änderungen während der laufenden Nutzersitzung bleiben im Speicher
   // erhalten, ohne in localStorage festzufrieren.
@@ -148,6 +189,8 @@ export function resetDemoStore(baseDate?: Date) {
   }
 
   store = defaultStore(baseDate);
+  demoReminderSettings = defaultDemoReminderSettings();
+  demoEntityReminders = new Map();
   const data = createDemoData(baseDate);
   currentDemoUsers = data.users;
   currentDemoUser = currentDemoUsers[0];
@@ -1678,12 +1721,114 @@ const EXACT_PATH_ROUTES: Record<string, DemoHandler> = {
   '/users': handleUsersCollection,
 };
 
+function handleReminderSettings(ctx: DemoRequestContext): unknown {
+  if (ctx.method === 'GET') {
+    return structuredClone(demoReminderSettings);
+  }
+
+  if (ctx.method === 'PUT' && ctx.body) {
+    const incoming = ctx.body as Record<string, unknown>;
+    const nextChannels = structuredClone(demoReminderSettings.channels) as Record<
+      string,
+      { in_app: boolean; push: boolean; email: boolean }
+    >;
+
+    if (incoming.channels && typeof incoming.channels === 'object') {
+      for (const [cat, cfg] of Object.entries(incoming.channels as Record<string, unknown>)) {
+        if (cat in nextChannels && cfg && typeof cfg === 'object') {
+          nextChannels[cat] = {
+            ...nextChannels[cat],
+            ...(cfg as Partial<{ in_app: boolean; push: boolean; email: boolean }>),
+          };
+        }
+      }
+    }
+
+    demoReminderSettings = {
+      ...demoReminderSettings,
+      ...(incoming as Partial<typeof demoReminderSettings>),
+      channels: nextChannels as typeof demoReminderSettings.channels,
+    };
+    return structuredClone(demoReminderSettings);
+  }
+
+  return UNHANDLED;
+}
+
+function handleMarkReminderRead(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const reminderId = Number(match[1]);
+  const list = store['/notifications'] ?? [];
+
+  for (const entry of list) {
+    if (entry.kind === 'reminder' && entry.id === reminderId) {
+      entry.read = true;
+    }
+  }
+
+  return undefined;
+}
+
+function handleEntityRemindersList(ctx: DemoRequestContext): unknown {
+  const queryStr = ctx.path.includes('?') ? ctx.path.slice(ctx.path.indexOf('?') + 1) : '';
+  const tripId = Number(new URLSearchParams(queryStr).get('trip_id'));
+  const result = [];
+
+  for (const record of demoEntityReminders.values()) {
+    if (!tripId || record.trip_id === tripId) {
+      result.push(structuredClone(record));
+    }
+  }
+
+  return result;
+}
+
+function handleEntityReminderItem(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const domain = match[1];
+  const entityId = Number(match[2]);
+  const key = `${domain}:${entityId}`;
+
+  if (ctx.method === 'DELETE') {
+    demoEntityReminders.delete(key);
+    return undefined;
+  }
+
+  if (ctx.method === 'PUT' && ctx.body) {
+    const incoming = ctx.body as {
+      trip_id?: number;
+      reminders?: Array<Record<string, unknown>>;
+    };
+    const record = {
+      domain,
+      entity_id: entityId,
+      trip_id: Number(incoming.trip_id ?? 1),
+      reminders: Array.isArray(incoming.reminders) ? structuredClone(incoming.reminders) : [],
+      updated_at: new Date().toISOString(),
+    };
+    demoEntityReminders.set(key, record);
+    return structuredClone(record);
+  }
+
+  return UNHANDLED;
+}
+
 const EXACT_BASE_PATH_ROUTES: Record<string, DemoHandler> = {
   '/push/vapid-public-key': methodOnly('GET', handleVapidPublicKey),
   '/tracks': methodOnly('POST', handleCreateTrack),
+  '/reminders/settings': handleReminderSettings,
+  '/reminders/entities': methodOnly('GET', handleEntityRemindersList),
 };
 
 const PATTERN_ROUTES: readonly PatternRoute[] = [
+  {
+    pattern: /^\/reminders\/entities\/(schedule|ideas|todos|spots)\/(-?\d+)$/,
+    methods: ['PUT', 'DELETE'],
+    handler: handleEntityReminderItem,
+  },
+  {
+    pattern: /^\/notifications\/reminders\/(-?\d+)\/read$/,
+    methods: ['POST'],
+    handler: handleMarkReminderRead,
+  },
   { pattern: /^\/admin\/messages\//, matchTarget: 'path', handler: handleAdminMessageItem },
   { pattern: /^\/trips\/(-?\d+)\/preferences$/, handler: handleTripPreferences },
   { pattern: /^\/trips\/(-?\d+)\/categories$/, methods: ['GET'], handler: handleTripCategoriesGet },

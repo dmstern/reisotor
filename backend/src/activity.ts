@@ -63,6 +63,22 @@ export function broadcastToAdmins(event: string, data: unknown) {
   }
 }
 
+/** Sendet ein gezieltes SSE-Event (z. B. 'reminder') an alle offenen Verbindungen einer
+ *  einzelnen Nutzer:in im angegebenen Urlaub. */
+export function sendEventToUser(tripId: number, userId: number, event: string, data: unknown) {
+  const set = connectionsByTrip.get(tripId);
+
+  if (!set) {
+    return;
+  }
+
+  for (const conn of set) {
+    if (conn.userId === userId) {
+      writeEvent(conn.reply, event, data);
+    }
+  }
+}
+
 /** Registriert eine offene SSE-Verbindung für einen Urlaub/eine Session (routes/realtime.ts ruft das
  *  direkt nach dem Öffnen des Streams auf) und broadcastet den neuen Online-Stand an alle Mitglieder
  *  desselben Urlaubs (Präsenzanzeige im Header, ähnlich Google Docs). Gibt eine Unsubscribe-Funktion

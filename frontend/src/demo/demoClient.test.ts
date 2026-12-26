@@ -96,6 +96,31 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('unterstützt /reminders/settings GET/PUT und /notifications/reminders/:id/read im Demo-Modus (#1029)', async () => {
+    const initial = await demoRequest<{ daily_time: string; timed_event_offsets: number[] }>(
+      '/reminders/settings'
+    );
+    expect(initial.daily_time).toBe('08:30');
+    expect(initial.timed_event_offsets).toEqual([60]);
+
+    const updated = await demoRequest<{
+      daily_time: string;
+      channels: { todos: { email: boolean } };
+    }>('/reminders/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        daily_time: '09:15',
+        channels: { todos: { email: true } },
+      }),
+    });
+    expect(updated.daily_time).toBe('09:15');
+    expect(updated.channels.todos.email).toBe(true);
+
+    await expect(
+      demoRequest('/notifications/reminders/1/read', { method: 'POST' })
+    ).resolves.toBeUndefined();
+  });
+
   it('erlaubt das Ändern von Avatar und Benutzername in der Demo (Issue #234)', async () => {
     const updatedAvatar = await demoRequest<{ avatar: string }>('/users/me/avatar', {
       method: 'PUT',
@@ -539,5 +564,34 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
 
     const reloaded = await demoRequest<typeof initial>('/trips/1/preferences');
     expect(reloaded).toEqual(updated);
+  });
+
+  it('unterstützt /reminders/entities GET/PUT/DELETE im Demo-Modus (#1032)', async () => {
+    const initial = await demoRequest<unknown[]>('/reminders/entities?trip_id=1');
+    expect(initial).toEqual([]);
+
+    const saved = await demoRequest<{
+      domain: string;
+      entity_id: number;
+      trip_id: number;
+      reminders: Array<{ type: string; minutes?: number }>;
+    }>('/reminders/entities/schedule/42', {
+      method: 'PUT',
+      body: JSON.stringify({
+        trip_id: 1,
+        reminders: [{ type: 'offset_minutes', minutes: 180 }],
+      }),
+    });
+    expect(saved.domain).toBe('schedule');
+    expect(saved.entity_id).toBe(42);
+    expect(saved.reminders).toEqual([{ type: 'offset_minutes', minutes: 180 }]);
+
+    const list = await demoRequest<Array<{ entity_id: number }>>('/reminders/entities?trip_id=1');
+    expect(list).toHaveLength(1);
+    expect(list[0].entity_id).toBe(42);
+
+    await demoRequest('/reminders/entities/schedule/42', { method: 'DELETE' });
+    const afterDelete = await demoRequest<unknown[]>('/reminders/entities?trip_id=1');
+    expect(afterDelete).toEqual([]);
   });
 });

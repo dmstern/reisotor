@@ -23,11 +23,25 @@ interface NotificationRow {
   read: 0 | 1;
 }
 
+interface ReminderRow {
+  id: number;
+  trip_id: number;
+  kind: string;
+  domain: string;
+  entity_id: number | null;
+  title: string;
+  body: string;
+  target_url: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
 const MAX_NOTIFICATIONS = 50;
 
-function toNotification(row: NotificationRow) {
+function toActivityNotification(row: NotificationRow) {
   return {
     id: row.id,
+    kind: 'activity' as const,
     trip_id: row.trip_id,
     domain: row.domain,
     entity_id: row.entity_id,
@@ -40,18 +54,35 @@ function toNotification(row: NotificationRow) {
   };
 }
 
-// Notification-Inbox (#97): Wiederverwendung des bereits bestehenden trip_activity-Logs (siehe
-// activity.ts) statt eines eigenen, parallelen Ereignis-Systems - der einzige neue Zustand ist, WER
-// welchen Log-Eintrag schon gelesen hat (notification_reads, siehe db/index.ts). Bewusst pro Urlaub
-// wie der Rest des Headers (TripSwitcher/PresenceAvatars) statt urlaubsübergreifend über alle
-// Mitgliedschaften - konsistent mit dem sonst durchgängig trip-zentrierten Header.
+function toReminderNotification(row: ReminderRow) {
+  return {
+    id: row.id,
+    kind: 'reminder' as const,
+    reminder_kind: row.kind,
+    trip_id: row.trip_id,
+    domain: row.domain,
+    entity_id: row.entity_id,
+    action: row.kind,
+    created_at: row.created_at,
+    actor: null,
+    domain_label: DOMAIN_LABEL[row.domain] ?? row.domain,
+    action_label: '',
+    title: row.title,
+    body: row.body,
+    target_url: row.target_url,
+    read: row.read_at != null,
+  };
+}
+
+// Notification-Inbox (#97 & #1029): liefert vereinheitlicht Aktivitäten anderer Mitglieder
+// (kind: 'activity') und persönliche In-App-Erinnerungen (kind: 'reminder', in_app_visible = 1).
 export const notificationsRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { trip_id?: string } }>('/notifications', async (req, reply) => {
     if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
-    const rows = db
+    const activityRows = db
       .prepare(
         `SELECT trip_activity.*, users.username AS actor_username, users.avatar AS actor_avatar,
                 CASE WHEN notification_reads.user_id IS NULL THEN 0 ELSE 1 END AS read
@@ -69,7 +100,42 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
         req.session.userId,
         MAX_NOTIFICATIONS
       ) as NotificationRow[];
-    return rows.map(toNotification);
+
+    const reminderRows = db
+      .prepare(
+        `SELECT id, trip_id, kind, domain, entity_id, title, body, target_url, read_at, created_at
+         FROM user_reminders
+         WHERE user_id = ? AND trip_id = ? AND in_app_visible = 1
+         ORDER BY created_at DESC
+         LIMIT ?`
+      )
+      .all(req.session.userId, req.query.trip_id, MAX_NOTIFICATIONS) as ReminderRow[];
+
+    const merged = [
+      ...activityRows.map(toActivityNotification),
+      ...reminderRows.map(toReminderNotification),
+    ].sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+    return merged.slice(0, MAX_NOTIFICATIONS);
+  });
+
+  app.post<{ Params: { id: string } }>('/notifications/reminders/:id/read', async (req, reply) => {
+    const reminder = db
+      .prepare('SELECT trip_id FROM user_reminders WHERE id = ? AND user_id = ?')
+      .get(req.params.id, req.session.userId) as { trip_id: number } | undefined;
+
+    if (!reminder) {
+      return reply.code(404).send({ error: 'Nicht gefunden' });
+    }
+
+    if (!requireTripMember(reply, reminder.trip_id, req.session.userId)) {
+      return;
+    }
+
+    db.prepare(
+      'UPDATE user_reminders SET read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ?'
+    ).run(new Date().toISOString(), req.params.id, req.session.userId);
+    return reply.code(204).send();
   });
 
   app.post<{ Params: { id: string } }>('/notifications/:id/read', async (req, reply) => {
@@ -107,6 +173,13 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
        WHERE trip_activity.trip_id = ? AND trip_activity.actor_user_id != ?
        ON CONFLICT(user_id, activity_id) DO NOTHING`
     ).run(req.session.userId, now, trip_id, req.session.userId);
+
+    db.prepare(
+      `UPDATE user_reminders
+       SET read_at = ?
+       WHERE user_id = ? AND trip_id = ? AND in_app_visible = 1 AND read_at IS NULL`
+    ).run(now, req.session.userId, trip_id);
+
     return reply.code(204).send();
   });
 

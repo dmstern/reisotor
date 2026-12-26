@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import type { TodoPriority, User, Period } from '../api/types';
+import type { EntityReminderRule, TodoPriority, User, Period } from '../api/types';
 import type { TodoFormInput } from '../composables/useTodoList';
+import { useTripStore } from '../stores/trip';
 import { useDraftAutosave } from '../composables/useDraftAutosave';
 import { usePersistedRef } from '../composables/usePersistedRef';
 import { useToast } from '../composables/useToast';
@@ -16,6 +17,9 @@ import Button from './primitives/Button.vue';
 import Accordion from './primitives/Accordion.vue';
 import AppIcon from './AppIcon.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
+
+const tripStore = useTripStore();
 
 const props = defineProps<{
   users: User[];
@@ -42,6 +46,7 @@ const emptyForm = () => ({
 });
 
 const newForm = ref(emptyForm());
+const draftReminders = ref<EntityReminderRule[] | null>(null);
 const showNewDetails = usePersistedRef('reisotor-todo-show-details', false);
 
 const newDraft = useDraftAutosave('todos:new', newForm, ref(true));
@@ -70,18 +75,23 @@ function handleSubmit() {
     return;
   }
 
-  emit('submit', { ...newForm.value });
+  emit('submit', {
+    ...newForm.value,
+    reminderOverride: newForm.value.due_date ? draftReminders.value : null,
+  });
 
   if (newForm.value.assigned_to_user_id !== props.lastAssignee) {
     emit('update:lastAssignee', newForm.value.assigned_to_user_id);
   }
 
   newForm.value = emptyForm();
+  draftReminders.value = null;
   newDraft.clear();
 }
 
 function discardDraft() {
   newForm.value = emptyForm();
+  draftReminders.value = null;
   showNewDetails.value = false;
   newDraft.clear();
   showToast({ message: 'Entwurf verworfen.', type: 'info' });
@@ -135,8 +145,21 @@ function discardDraft() {
           </Select>
         </FormField>
 
-        <FormField icon="date" label="Fällig" v-slot="{ id }">
-          <Input :id="id" v-model="newForm.due_date" type="date" />
+        <FormField icon="date" label="Fällig">
+          <template #extra>
+            <EntityRemindersControl
+              v-if="tripStore.currentTripId && newForm.due_date"
+              v-model="draftReminders"
+              align="right"
+              :trip-id="tripStore.currentTripId"
+              domain="todos"
+              :has-time="false"
+              :has-date="!!newForm.due_date"
+            />
+          </template>
+          <template #default="{ id }">
+            <Input :id="id" v-model="newForm.due_date" type="date" />
+          </template>
         </FormField>
 
         <FormField icon="period" label="Zeitraum" v-slot="{ id }">
@@ -243,6 +266,10 @@ function discardDraft() {
 
 .form-details-grid :deep(.form-field) {
   margin-bottom: 0;
+}
+
+.todo-add-reminders {
+  margin-top: var(--space-md);
 }
 
 .add-form :deep(.draft-status) {

@@ -2618,6 +2618,136 @@ db.exec(`
   );
 `);
 
+// Zeitzonenbewusstes Erinnerungs-Subsystem (Issue #794 / #1029):
+// 1. user_reminder_settings: globale Nutzer-Einstellungen (Zeitzone, Tages-Briefing-Uhrzeit,
+//    Uhrzeit-Vorläufe, Abreise-/Pack-/Einkaufs-/Wetter-Parameter).
+// 2. user_reminder_channels: Kanal-Matrix (In-App, Push, E-Mail) pro Erinnerungs-Kategorie.
+// 3. user_reminders: kombiniertes Idempotenz-/Dedup-Log + sichtbare In-App-Glocken-Einträge.
+const hadUserReminderChannelsTable = hasTable('user_reminder_channels');
+const hadUserRemindersTable = hasTable('user_reminders');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS user_reminder_settings (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    timezone TEXT NOT NULL DEFAULT 'Europe/Berlin',
+    daily_time TEXT NOT NULL DEFAULT '08:30',
+    timed_event_offsets_json TEXT NOT NULL DEFAULT '[60]',
+    departure_days_json TEXT NOT NULL DEFAULT '[14,7,2,1]',
+    packing_mode TEXT NOT NULL DEFAULT 'smart',
+    packing_days_json TEXT NOT NULL DEFAULT '[5,1]',
+    shopping_mode TEXT NOT NULL DEFAULT 'smart',
+    shopping_days_json TEXT NOT NULL DEFAULT '[4,1]',
+    weather_lead_days INTEGER NOT NULL DEFAULT 7,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS user_reminder_channels (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category TEXT NOT NULL,
+    in_app INTEGER NOT NULL DEFAULT 1,
+    push INTEGER NOT NULL DEFAULT 1,
+    email INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, category)
+  );
+
+  CREATE TABLE IF NOT EXISTS user_reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    dedup_key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    entity_id INTEGER,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    target_url TEXT,
+    in_app_visible INTEGER NOT NULL DEFAULT 1,
+    read_at TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(user_id, trip_id, dedup_key)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_user_reminders_inbox
+    ON user_reminders (user_id, trip_id, in_app_visible, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS trip_weather_forecast_baselines (
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    weathercode INTEGER,
+    temp_max REAL,
+    temp_min REAL,
+    precipitation_probability REAL,
+    alerted_types_json TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (trip_id, date)
+  );
+
+  CREATE TABLE IF NOT EXISTS user_entity_reminders (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    domain TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    reminders_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, domain, entity_id)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_user_entity_reminders_trip_user
+    ON user_entity_reminders (trip_id, user_id);
+`);
+
+// Einmaliger Backfill für 'departure' aus den bisherigen Push-/E-Mail-Präferenzen (#1029)
+if (!hadUserReminderChannelsTable) {
+  db.exec(`
+    INSERT OR IGNORE INTO user_reminder_channels (user_id, category, in_app, push, email)
+    SELECT
+      u.id,
+      'departure',
+      1,
+      COALESCE(pp.enabled, 1),
+      COALESCE(ep.enabled, 0)
+    FROM users u
+    LEFT JOIN push_preferences pp ON pp.user_id = u.id AND pp.domain = 'departure'
+    LEFT JOIN email_preferences ep ON ep.user_id = u.id AND ep.domain = 'departure'
+    WHERE pp.user_id IS NOT NULL OR ep.user_id IS NOT NULL;
+  `);
+}
+
+// Einmaliger Backfill bereits gesendeter Abreise-Erinnerungen als unsichtbare Dedup-Zeilen,
+// damit beim Rollout kein Doppel-Push für bereits verschickte Schwellwerte entsteht (#1029).
+if (!hadUserRemindersTable && hasColumn('trips', 'start_date')) {
+  db.exec(`
+    INSERT OR IGNORE INTO user_reminders (
+      user_id, trip_id, dedup_key, kind, domain, entity_id,
+      title, body, target_url, in_app_visible, read_at, created_at
+    )
+    SELECT
+      tm.user_id,
+      td.trip_id,
+      'departure:' || COALESCE(t.start_date, '') || ':' || td.threshold_days,
+      'departure_dedup',
+      'departure',
+      td.trip_id,
+      '',
+      '',
+      '/trip/' || td.trip_id,
+      0,
+      td.sent_at,
+      td.sent_at
+    FROM trip_departure_reminders_sent td
+    JOIN trips t ON t.id = td.trip_id
+    JOIN trip_members tm ON tm.trip_id = td.trip_id
+    JOIN users u ON u.id = tm.user_id;
+  `);
+}
+
+export function purgeOldReminders(maxAgeDays = 30) {
+  const cutoff = new Date(Date.now() - maxAgeDays * 24 * 60 * 60 * 1000).toISOString();
+  db.prepare('DELETE FROM user_reminders WHERE created_at < ?').run(cutoff);
+}
+
+purgeOldReminders();
+
 /**
  * Leert alle Anwendungs-Tabellen in der Datenbank und setzt Auto-Inkrement-Sequenzen zurück.
  * Optional werden auch hochgeladene Dateien bereinigt.

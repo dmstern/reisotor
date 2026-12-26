@@ -15,7 +15,10 @@ import CoverImagePicker from './CoverImagePicker.vue';
 import RichTextEditor from './RichTextEditor.vue';
 import TourAssignDropdown from './TourAssignDropdown.vue';
 import FileAttachments from './FileAttachments.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
+import { useEntityRemindersStore } from '../stores/entityReminders';
+import type { EntityReminderRule } from '../api/types';
 import PickerMenu from './primitives/PickerMenu.vue';
 import InfoPopover from './primitives/InfoPopover.vue';
 import DiaryEntryPicker from './DiaryEntryPicker.vue';
@@ -58,6 +61,8 @@ const emit = defineEmits<{
 }>();
 
 const authStore = useAuthStore();
+const entityRemindersStore = useEntityRemindersStore();
+const draftReminders = ref<EntityReminderRule[] | null>(null);
 const usersRef = toRef(props, 'users');
 const spotScheduledDatesRef = toRef(props, 'spotScheduledDates');
 
@@ -264,6 +269,7 @@ watch(
 
 function handleClose() {
   manualRegionVisible.value = false;
+  draftReminders.value = null;
 
   if (editingSpot.value !== null) {
     closeEditSpotForm();
@@ -276,12 +282,18 @@ function handleClose() {
 }
 
 async function handleAddSpot() {
+  const pendingReminders = draftReminders.value;
   const created = await addSpot();
 
   if (!created || showSpotForm.value) {
     return;
   }
 
+  if (created.id && pendingReminders !== null && props.tripId > 0) {
+    await entityRemindersStore.setReminders(props.tripId, 'spots', created.id, pendingReminders);
+  }
+
+  draftReminders.value = null;
   emit('created', created);
   emit('update:show', false);
   emit('update:spot', null);
@@ -492,13 +504,22 @@ function handleOpenScheduledDate(date: string) {
 
       <template v-if="activeSpotForm.category === 'Unterkunft'">
         <div class="row">
-          <FormField
-            icon="date"
-            label="Check-in-Datum"
-            :modified="isEditSpotStartDateModified"
-            v-slot="{ modified }"
-          >
-            <Input v-model="activeSpotForm.start_date" type="date" :modified="modified" />
+          <FormField icon="date" label="Check-in-Datum" :modified="isEditSpotStartDateModified">
+            <template #extra>
+              <EntityRemindersControl
+                v-if="tripId > 0"
+                v-model="draftReminders"
+                align="right"
+                :trip-id="tripId"
+                domain="spots"
+                :entity-id="editingSpot?.id ?? null"
+                :has-time="!!activeSpotForm.checkin"
+                :has-date="!!activeSpotForm.start_date"
+              />
+            </template>
+            <template #default="{ modified }">
+              <Input v-model="activeSpotForm.start_date" type="date" :modified="modified" />
+            </template>
           </FormField>
           <FormField
             icon="date"
@@ -683,6 +704,17 @@ function handleOpenScheduledDate(date: string) {
               <AppIcon :icon="ACTION_ICONS.calendarPlus" :size="15" group="actions" />
               <span>Datum hinzufügen</span>
             </Button>
+            <EntityRemindersControl
+              v-if="tripId > 0 && !isAccommodation"
+              v-model="draftReminders"
+              :trip-id="tripId"
+              domain="spots"
+              :entity-id="editingSpot?.id ?? null"
+              :has-time="false"
+              :has-date="
+                (editingSpot?.dates?.length ?? 0) > 0 || spotDiaryReferenceDates.length > 0
+              "
+            />
             <Teleport to="body">
               <PickerMenu
                 :open="addSchedulePopoverOpen"
