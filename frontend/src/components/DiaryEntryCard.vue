@@ -8,10 +8,13 @@ import { weatherCodeMeta } from '../utils/weather';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 import { useDiaryEntityLinks } from '../composables/useDiaryEntityLinks';
 import AppIcon from './AppIcon.vue';
 import Card from './primitives/Card.vue';
+import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
+import IconButton from './primitives/IconButton.vue';
 import LinkedEntityButton from './primitives/LinkedEntityButton.vue';
 import EditButton from './EditButton.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
@@ -47,6 +50,8 @@ const props = withDefaults(
     commentCount?: number;
     comments?: CommentItem[];
     commentsOpen?: boolean;
+    /** Zeigt Gast-Sichtbarkeits-Badge & 1-Klick-Umschalter (nur für Admin & Mitreisende) */
+    canManageGuestVisibility?: boolean;
   }>(),
   {
     index: 0,
@@ -64,6 +69,7 @@ const props = withDefaults(
     commentCount: 0,
     comments: () => [],
     commentsOpen: false,
+    canManageGuestVisibility: false,
   }
 );
 
@@ -77,6 +83,7 @@ const validImages = computed<DiaryImage[]>(() =>
 
 const emit = defineEmits<{
   (e: 'edit', entry: DiaryEntry): void;
+  (e: 'toggleGuestVisibility', entry: DiaryEntry): void;
   (e: 'previewImages', images: DiaryImage[], index: number): void;
   (e: 'toggleLike'): void;
   (e: 'toggleComments'): void;
@@ -142,7 +149,38 @@ function excursionTooltip(ex: Excursion): string {
         </span>
       </div>
       <PendingSyncBadge v-if="entry._pending" />
+      <Badge
+        v-if="canManageGuestVisibility && !entry.is_draft && entry.guest_visible"
+        variant="primary"
+        size="sm"
+        class="guest-visibility-badge"
+        :title="GUEST_VISIBILITY_BADGE_LABEL"
+      >
+        <AppIcon :icon="ACTION_ICONS.show" :size="12" group="actions" />
+        <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+      </Badge>
       <div class="entry-actions">
+        <IconButton
+          v-if="canManageGuestVisibility && !entry.is_draft"
+          size="md"
+          shape="squircle"
+          variant="ghost"
+          :active="Boolean(entry.guest_visible)"
+          :icon="entry.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+          :title="
+            entry.guest_visible
+              ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+              : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+          "
+          :aria-label="
+            entry.guest_visible
+              ? 'Eintrag für Gäste ausblenden'
+              : 'Eintrag für Gäste sichtbar machen'
+          "
+          :aria-pressed="Boolean(entry.guest_visible)"
+          class="guest-visibility-toggle-btn"
+          @click.stop="emit('toggleGuestVisibility', entry)"
+        />
         <EditButton size="md" shape="squircle" variant="ghost" @click="emit('edit', entry)" />
       </div>
     </header>

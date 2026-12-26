@@ -7,11 +7,13 @@ import { useAccountTierModal } from '../composables/useAccountTierModal';
 import PremiumBadge from './PremiumBadge.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { toggleDiaryImageGuestVisibility } from '../utils/guestVisibility';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
+import ToggleSwitchCard from './primitives/ToggleSwitchCard.vue';
 import RichTextEditor from './RichTextEditor.vue';
 import UploadProgressBar from './UploadProgressBar.vue';
 import AttachmentThumbnails from './AttachmentThumbnails.vue';
@@ -33,7 +35,13 @@ const emit = defineEmits<{
     date: string,
     moveSpotIds?: number[]
   ): void;
-  (e: 'previewImage', images: DiaryImage[], index: number, onRemove: (idx: number) => void): void;
+  (
+    e: 'previewImage',
+    images: DiaryImage[],
+    index: number,
+    onRemove: (idx: number) => void,
+    guestVisibility?: { enabled: boolean; onToggle: (idx: number) => void }
+  ): void;
 }>();
 
 const auth = useAuthStore();
@@ -99,8 +107,26 @@ function removeImage(index: number) {
   editForm.value.images.splice(index, 1);
 }
 
+function toggleImageGuestVisibility(index: number) {
+  const current = editForm.value.images[index];
+
+  if (!current) {
+    return;
+  }
+
+  editForm.value.images.splice(index, 1, toggleDiaryImageGuestVisibility(current));
+}
+
 function openPreview(index: number) {
-  emit('previewImage', editForm.value.images, index, (idx) => removeImage(idx));
+  emit(
+    'previewImage',
+    editForm.value.images,
+    index,
+    (idx) => removeImage(idx),
+    editForm.value.guest_visible
+      ? { enabled: true, onToggle: (idx) => toggleImageGuestVisibility(idx) }
+      : undefined
+  );
 }
 
 watch(
@@ -153,6 +179,13 @@ const isContentModified = computed(() => {
   }
 
   return editForm.value.content !== editingEntry.value.content;
+});
+const isGuestVisibleModified = computed(() => {
+  if (!isEditMode.value || !editingEntry.value) {
+    return false;
+  }
+
+  return Boolean(editForm.value.guest_visible) !== Boolean(editingEntry.value.guest_visible);
 });
 </script>
 
@@ -252,10 +285,12 @@ const isContentModified = computed(() => {
       <AttachmentThumbnails
         v-if="editForm.images.length"
         :items="editForm.images"
+        :show-guest-visibility-toggle="editForm.guest_visible"
         remove-title="Bild entfernen"
         remove-aria-label="Bild entfernen"
         @click="openPreview"
         @remove="removeImage"
+        @toggle-guest-visibility="toggleImageGuestVisibility"
       />
 
       <DiaryEntityPicker
@@ -263,6 +298,19 @@ const isContentModified = computed(() => {
         v-model:excursion-ids="editForm.excursion_ids"
         v-model:spot-ids="editForm.spot_ids"
         v-model:move-spot-ids="moveSpotIds"
+      />
+
+      <ToggleSwitchCard
+        id="diary-edit-guest-visible"
+        v-model="editForm.guest_visible"
+        :icon="editForm.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+        :modified="isGuestVisibleModified"
+        label="Auch für Gäste sichtbar"
+        :description="
+          editForm.guest_visible
+            ? 'Gäste im Lesemodus können diesen Eintrag sehen. Einzelne Fotos lassen sich oben ausblenden.'
+            : 'Nur Reisegruppe – für Gäste ausgeblendet.'
+        "
       />
 
       <DraftStatusBar

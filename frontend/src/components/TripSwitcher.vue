@@ -243,6 +243,7 @@ function selectAndClose(id: number) {
                 image_url: editingTrip.image_url ?? '',
                 packing_category_required: editingTrip.packing_category_required !== 0,
                 weather_model: editingTrip.weather_model ?? 'ecmwf_ifs025',
+                default_guest_visible: Boolean(editingTrip.default_guest_visible),
               }
             : undefined
         "

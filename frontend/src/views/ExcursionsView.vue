@@ -44,6 +44,7 @@ import LegTransportModal from '../components/LegTransportModal.vue';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { canManageGuestVisibility, GUEST_VISIBILITY_FILTER_LABELS } from '../utils/guestVisibility';
 import AppIcon from '../components/AppIcon.vue';
 import AnimatedText from '../components/AnimatedText.vue';
 import Button from '../components/primitives/Button.vue';
@@ -168,6 +169,7 @@ const {
   categoryFilter,
   statusFilter,
   tourRoleFilter,
+  guestVisibilityFilter,
   searchQuery,
   spotScheduledDates,
   hasActiveFilters,
@@ -186,11 +188,14 @@ const {
   excursionForGroupTitle,
 } = filter;
 
+const canManageGuests = computed(() => canManageGuestVisibility(tripStore.currentTrip));
+
 const hasActiveFilterChips = computed(
   () =>
     (groupMode.value === 'category' && categoryFilter.value.length > 0) ||
     statusFilter.value.length > 0 ||
     tourRoleFilter.value.length > 0 ||
+    (canManageGuests.value && guestVisibilityFilter.value !== 'all') ||
     (groupMode.value === 'category' &&
       (nearbySearch.isVeganFilterActive.value || nearbySearch.isWheelchairFilterActive.value))
 );
@@ -2477,10 +2482,12 @@ onUnmounted(() => {
                 v-model:category-filter="categoryFilter"
                 v-model:status-filter="statusFilter"
                 v-model:tour-role-filter="tourRoleFilter"
+                v-model:guest-visibility-filter="guestVisibilityFilter"
                 :sort-options="availableSortModes"
                 :show-spot-display-options="groupMode === 'category'"
                 :show-place-attribute-filters="groupMode === 'category'"
                 :show-category-filter="groupMode === 'category'"
+                :show-guest-visibility-filter="canManageGuests"
                 :vegan-filter="nearbyVeganFilter"
                 :wheelchair-filter="nearbyWheelchairFilter"
                 :category-options="filterCategoryOptions"
@@ -2533,6 +2540,26 @@ onUnmounted(() => {
                   >
                     <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
                     {{ tourRoleLabel(role) }}
+                  </Badge>
+                  <Badge
+                    v-if="canManageGuests && guestVisibilityFilter !== 'all'"
+                    key="guest-visibility"
+                    variant="primary"
+                    size="sm"
+                    closable
+                    close-title="Sichtbarkeits-Filter entfernen"
+                    close-aria-label="Sichtbarkeits-Filter entfernen"
+                    class="filter-chip"
+                    @close="guestVisibilityFilter = 'all'"
+                  >
+                    <AppIcon
+                      :icon="
+                        guestVisibilityFilter === 'guests' ? ACTION_ICONS.show : ACTION_ICONS.hide
+                      "
+                      :size="13"
+                      group="actions"
+                    />
+                    {{ GUEST_VISIBILITY_FILTER_LABELS[guestVisibilityFilter] }}
                   </Badge>
                   <Badge
                     v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
@@ -2785,7 +2812,11 @@ onUnmounted(() => {
                       :comments="excursionCommentItemsFor(grp.excursion.id)"
                       :stations="spotsStore.spots"
                       :travel-items="travelItems"
+                      :can-manage-guest-visibility="canManageGuests"
                       @open="onExcursionCardOpen(grp.excursion)"
+                      @toggle-guest-visibility="
+                        (exc) => excursionsStore.setGuestVisible(exc.id, !exc.guest_visible)
+                      "
                     />
                     <template v-else>
                       <h3
@@ -2831,8 +2862,12 @@ onUnmounted(() => {
                             :accommodation-distance="
                               spotAccommodationDistances.get(item.spot.id) ?? null
                             "
+                            :can-manage-guest-visibility="canManageGuests"
                             @edit="startEditSpot"
                             @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
+                            @toggle-guest-visibility="
+                              (spot) => spotsStore.setGuestVisible(spot.id, !spot.guest_visible)
+                            "
                           />
                         </template>
                       </AnimatedList>

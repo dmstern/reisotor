@@ -92,6 +92,18 @@ export const useDiaryStore = defineStore('diary', () => {
     });
   }
 
+  async function setGuestVisible(id: number, guestVisible: boolean) {
+    const result = await api.patch<{ id: number; guest_visible: boolean }>(
+      `/diary/${id}/guest-visibility`,
+      { guest_visible: guestVisible }
+    );
+    const nextVal: 0 | 1 = result.guest_visible ? 1 : 0;
+    entries.value = entries.value.map((entry) =>
+      entry.id === id ? { ...entry, guest_visible: nextVal } : entry
+    );
+    return result;
+  }
+
   watch(() => liveSync.domainVersion.diary, load);
   watch(
     () => tripStore.currentTripId,
@@ -106,6 +118,7 @@ export const useDiaryStore = defineStore('diary', () => {
     loaded,
     load,
     setEntries,
+    setGuestVisible,
     syncLinksForExcursion,
     syncLinksForSpot,
   };

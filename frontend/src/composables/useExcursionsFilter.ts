@@ -47,6 +47,7 @@ import {
   resolveSpotStatus,
   type SpotStatusSummary,
 } from '../utils/spotStatus';
+import { matchesGuestVisibilityFilter, type GuestVisibilityFilter } from '../utils/guestVisibility';
 
 export type SpotsGroupItem = { kind: 'spot'; spot: Spot };
 
@@ -224,6 +225,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     () => scopedPrefKey('reisotor-excursions-tour-role-filter'),
     []
   );
+  const guestVisibilityFilter = ref<GuestVisibilityFilter>('all');
   const searchQuery = ref('');
 
   let lastMarkedMode: 'category' | 'tours' | 'tracks' | null = null;
@@ -593,7 +595,8 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       return (
         searchQuery.value.trim().length > 0 ||
         statusFilter.value.length > 0 ||
-        tourRoleFilter.value.length > 0
+        tourRoleFilter.value.length > 0 ||
+        guestVisibilityFilter.value !== 'all'
       );
     }
 
@@ -602,6 +605,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       categoryFilter.value.length > 0 ||
       statusFilter.value.length > 0 ||
       tourRoleFilter.value.length > 0 ||
+      guestVisibilityFilter.value !== 'all' ||
       (options.veganFilter?.value ?? 'all') !== 'all' ||
       (options.wheelchairFilter?.value ?? 'all') !== 'all'
     );
@@ -616,6 +620,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
 
     statusFilter.value = [];
     tourRoleFilter.value = [];
+    guestVisibilityFilter.value = 'all';
   }
 
   const allSpotItems = computed<SpotsGroupItem[]>(() =>
@@ -674,6 +679,10 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
         item.spot.wheelchair !== 'limited' &&
         item.spot.wheelchair !== 'yes'
       ) {
+        return false;
+      }
+
+      if (!matchesGuestVisibilityFilter(item.spot.guest_visible, guestVisibilityFilter.value)) {
         return false;
       }
 
@@ -750,7 +759,11 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       const query = searchQuery.value.trim().toLowerCase();
 
       for (const excursion of excursionsStore.excursions) {
-        if (!isTourRoleMatch(excursion.role) || !isTourStatusMatch(excursion)) {
+        if (
+          !isTourRoleMatch(excursion.role) ||
+          !isTourStatusMatch(excursion) ||
+          !matchesGuestVisibilityFilter(excursion.guest_visible, guestVisibilityFilter.value)
+        ) {
           continue;
         }
 
@@ -923,6 +936,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
     categoryFilter,
     statusFilter,
     tourRoleFilter,
+    guestVisibilityFilter,
     searchQuery,
     spotScheduledDates,
     hasActiveFilters,

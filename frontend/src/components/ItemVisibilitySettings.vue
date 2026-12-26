@@ -57,10 +57,17 @@ const options = computed<ItemVisibilityOption[]>(() => [
     badge: 'Geteilt',
     icon: ACTION_ICONS.shared,
   },
+  {
+    value: 'guests',
+    label: 'Auch für Gäste sichtbar',
+    description: `Zusätzlich zur Reisegruppe können auch Gäste im Lesemodus diese ${props.itemLabel} auf der Karte und in Touren sehen.`,
+    badge: 'Gäste',
+    icon: ACTION_ICONS.show,
+  },
 ]);
 
 function onSelect(val: unknown) {
-  if (props.disabled || (val !== 'private' && val !== 'shared')) {
+  if (props.disabled || (val !== 'private' && val !== 'shared' && val !== 'guests')) {
     return;
   }
 
@@ -123,7 +130,8 @@ function onSelect(val: unknown) {
       :icon="ACTION_ICONS.history"
       class="visibility-hint-alert"
     >
-      Private Aufzeichnungen können jederzeit nachträglich für Mitreisende freigegeben werden.
+      Private Aufzeichnungen können jederzeit nachträglich für Mitreisende oder Gäste freigegeben
+      werden.
     </Alert>
   </div>
 </template>

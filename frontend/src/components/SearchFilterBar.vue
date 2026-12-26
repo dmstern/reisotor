@@ -12,6 +12,10 @@ import { spotCategoryMeta } from '../utils/spotCategory';
 import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS, type TourRoleFilterOption } from '../utils/travelRole';
 import type { SpotGroupBy, SpotSortMode, SpotStatusFilter, SpotViewMode } from '../api/types';
 import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
+import {
+  GUEST_VISIBILITY_FILTER_LABELS,
+  type GuestVisibilityFilter,
+} from '../utils/guestVisibility';
 import { useAnimatedPlaceholder } from '../composables/useAnimatedPlaceholder';
 
 export interface SortOption {
@@ -20,7 +24,7 @@ export interface SortOption {
 }
 
 export type FilterSectionKey =
-  'group' | 'sort' | 'spots' | 'status' | 'vegan' | 'wheelchair' | 'tours';
+  'group' | 'sort' | 'spots' | 'status' | 'vegan' | 'wheelchair' | 'tours' | 'guestVisibility';
 
 const IME_PROCESS_KEY_CODE = 229;
 
@@ -73,8 +77,10 @@ const props = withDefaults(
     showSpotDisplayOptions?: boolean;
     showPlaceAttributeFilters?: boolean;
     showCategoryFilter?: boolean;
+    showGuestVisibilityFilter?: boolean;
     veganFilter?: PlaceVeganFilter;
     wheelchairFilter?: PlaceWheelchairFilter;
+    guestVisibilityFilter?: GuestVisibilityFilter;
     categoryFilter?: string[];
     categoryOptions?: string[];
     statusFilter?: SpotStatusFilter[] | undefined;
@@ -91,8 +97,10 @@ const props = withDefaults(
     showSpotDisplayOptions: false,
     showPlaceAttributeFilters: false,
     showCategoryFilter: true,
+    showGuestVisibilityFilter: false,
     veganFilter: 'all',
     wheelchairFilter: 'all',
+    guestVisibilityFilter: 'all',
     categoryFilter: () => [],
     categoryOptions: () => [],
     statusFilter: () => [],
@@ -110,6 +118,7 @@ const emit = defineEmits<{
   (e: 'update:tourRoleFilter', value: TourRoleFilterOption[]): void;
   (e: 'update:veganFilter', value: PlaceVeganFilter): void;
   (e: 'update:wheelchairFilter', value: PlaceWheelchairFilter): void;
+  (e: 'update:guestVisibilityFilter', value: GuestVisibilityFilter): void;
   (e: 'submit-search'): void;
 }>();
 
@@ -167,13 +176,18 @@ const isWheelchairActive = computed(() =>
   Boolean(props.showPlaceAttributeFilters && props.wheelchairFilter !== 'all')
 );
 
+const isGuestVisibilityActive = computed(() =>
+  Boolean(props.showGuestVisibilityFilter && props.guestVisibilityFilter !== 'all')
+);
+
 const activeFilterCount = computed(() => {
   return (
     (props.showCategoryFilter ? props.categoryFilter?.length || 0 : 0) +
     (props.statusFilter?.length || 0) +
     (props.tourRoleFilter?.length || 0) +
     (isVeganActive.value ? 1 : 0) +
-    (isWheelchairActive.value ? 1 : 0)
+    (isWheelchairActive.value ? 1 : 0) +
+    (isGuestVisibilityActive.value ? 1 : 0)
   );
 });
 
@@ -372,6 +386,39 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
     })),
   });
 
+  if (props.showGuestVisibilityFilter) {
+    sections.push({
+      key: 'guestVisibility',
+      title: 'Gast-Sichtbarkeit',
+      icon: ACTION_ICONS.show,
+      mode: 'single',
+      hint: GUEST_VISIBILITY_FILTER_LABELS[props.guestVisibilityFilter ?? 'all'],
+      hintActive: isGuestVisibilityActive.value,
+      activeCount: isGuestVisibilityActive.value ? 1 : 0,
+      options: [
+        {
+          value: 'all',
+          label: GUEST_VISIBILITY_FILTER_LABELS.all,
+          selected: props.guestVisibilityFilter === 'all',
+        },
+        {
+          value: 'guests',
+          label: GUEST_VISIBILITY_FILTER_LABELS.guests,
+          icon: ACTION_ICONS.show,
+          iconGroup: 'actions',
+          selected: props.guestVisibilityFilter === 'guests',
+        },
+        {
+          value: 'group',
+          label: GUEST_VISIBILITY_FILTER_LABELS.group,
+          icon: ACTION_ICONS.hide,
+          iconGroup: 'actions',
+          selected: props.guestVisibilityFilter === 'group',
+        },
+      ],
+    });
+  }
+
   return sections;
 });
 
@@ -433,6 +480,10 @@ function onFilterSelect(payload: { sectionKey: string; value: string }) {
     emit('update:wheelchairFilter', next);
   } else if (payload.sectionKey === 'tours') {
     toggleTourRole(payload.value as TourRoleFilterOption);
+  } else if (payload.sectionKey === 'guestVisibility') {
+    const next: GuestVisibilityFilter =
+      payload.value === 'guests' || payload.value === 'group' ? payload.value : 'all';
+    emit('update:guestVisibilityFilter', next);
   }
 }
 
@@ -459,6 +510,10 @@ function clearFilters() {
   if (props.showPlaceAttributeFilters) {
     emit('update:veganFilter', 'all');
     emit('update:wheelchairFilter', 'all');
+  }
+
+  if (props.showGuestVisibilityFilter) {
+    emit('update:guestVisibilityFilter', 'all');
   }
 }
 </script>

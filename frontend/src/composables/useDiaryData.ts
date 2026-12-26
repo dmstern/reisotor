@@ -10,6 +10,7 @@ import { useLiveSyncStore } from '../stores/liveSync';
 import { useToast } from './useToast';
 import { restoreTrashItem } from '../api/trash';
 import { useErrorNotifier } from './useErrorNotifier';
+import { toggleDiaryImageGuestVisibility } from '../utils/guestVisibility';
 
 export interface UseDiaryDataOptions {
   tripId: number | Ref<number> | ComputedRef<number>;
@@ -126,6 +127,7 @@ export function useDiaryData(options: UseDiaryDataOptions) {
       excursion_ids: entry.excursion_ids ?? [],
       spot_ids: entry.spot_ids ?? [],
       date: entry.date ?? entry.created_at?.slice(0, 10),
+      guest_visible: Boolean(entry.guest_visible),
       is_draft: Boolean(entry.is_draft),
     };
 
@@ -142,6 +144,47 @@ export function useDiaryData(options: UseDiaryDataOptions) {
     } catch (err) {
       entry.images.splice(index, 0, removed);
       notifyError(err, 'Bild konnte nicht aus dem Tagebucheintrag entfernt werden');
+    }
+  }
+
+  async function toggleImageGuestVisibility(entry: DiaryEntry, index: number) {
+    const previous = entry.images[index];
+
+    if (!previous) {
+      return;
+    }
+
+    const updatedImage = toggleDiaryImageGuestVisibility(previous);
+    entry.images.splice(index, 1, updatedImage);
+    const body = {
+      title: entry.title || undefined,
+      content: entry.content,
+      content_format: entry.content_format || 'html',
+      images: entry.images,
+      excursion_ids: entry.excursion_ids ?? [],
+      spot_ids: entry.spot_ids ?? [],
+      date: entry.date ?? entry.created_at?.slice(0, 10),
+      guest_visible: Boolean(entry.guest_visible),
+      is_draft: Boolean(entry.is_draft),
+    };
+
+    try {
+      const updated = await api.put<DiaryEntry>(`/diary/${entry.id}`, body);
+      const idx = entries.value.findIndex((e) => e.id === updated.id);
+
+      if (idx !== -1) {
+        entries.value[idx] = {
+          ...updated,
+          images: Array.isArray(updated.images) ? updated.images.filter(Boolean) : [],
+          excursion_ids: Array.isArray(updated.excursion_ids) ? updated.excursion_ids : [],
+          spot_ids: Array.isArray(updated.spot_ids) ? updated.spot_ids : [],
+          editor_ids: Array.isArray(updated.editor_ids) ? updated.editor_ids : [],
+        };
+        diaryStore.setEntries(entries.value);
+      }
+    } catch (err) {
+      entry.images.splice(index, 1, previous);
+      notifyError(err, 'Foto-Sichtbarkeit konnte nicht gespeichert werden');
     }
   }
 
@@ -164,5 +207,6 @@ export function useDiaryData(options: UseDiaryDataOptions) {
     load,
     removeEntry,
     removeImageFromEntry,
+    toggleImageGuestVisibility,
   };
 }

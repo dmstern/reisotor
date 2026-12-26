@@ -49,6 +49,7 @@ export interface SpotFormData {
   diary_ids: number[];
   vegan: SpotVeganStatus | null;
   wheelchair: SpotWheelchairStatus | null;
+  guest_visible: boolean;
 }
 
 export interface SpotInitialPlace {
@@ -87,7 +88,7 @@ export const SPOT_SIDE_OPTIONS = [
   },
 ];
 
-export function emptySpotForm(): SpotFormData {
+export function emptySpotForm(defaultGuestVisible = false): SpotFormData {
   return {
     title: '',
     image_url: '',
@@ -112,6 +113,7 @@ export function emptySpotForm(): SpotFormData {
     diary_ids: [] as number[],
     vegan: null,
     wheelchair: null,
+    guest_visible: defaultGuestVisible,
   };
 }
 
@@ -460,6 +462,14 @@ export function useSpotForm(options: UseSpotFormOptions) {
     return (editSpotForm.value.wheelchair ?? null) !== (editingSpot.value.wheelchair ?? null);
   });
 
+  const isEditSpotGuestVisibleModified = computed(() => {
+    if (!editingSpot.value) {
+      return false;
+    }
+
+    return Boolean(editSpotForm.value.guest_visible) !== Boolean(editingSpot.value.guest_visible);
+  });
+
   const isEditSpotDirty = computed(
     () => editSpotDraft.isDirty.value || isEditSpotLocationModified.value
   );
@@ -557,7 +567,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
 
     hasInitialPlace.value = true;
     spotForm.value = {
-      ...emptySpotForm(),
+      ...emptySpotForm(Boolean(tripStore.currentTrip?.default_guest_visible)),
       title: initialPlace.name ?? '',
       address: initialPlace.address ?? '',
       maps_link: initialPlace.mapsLink ?? '',
@@ -632,6 +642,11 @@ export function useSpotForm(options: UseSpotFormOptions) {
     form.vegan = form.vegan === 'only' || form.vegan === 'yes' ? form.vegan : null;
     form.wheelchair =
       form.wheelchair === 'yes' || form.wheelchair === 'limited' ? form.wheelchair : null;
+
+    if (typeof form.guest_visible !== 'boolean' || !newSpotDraft.restored.value) {
+      form.guest_visible = Boolean(tripStore.currentTrip?.default_guest_visible);
+    }
+
     showSpotScheduleSection.value = form.tourTitles.length > 0 || form.scheduledDates.length > 0;
     showSpotCostSection.value = hasPositiveSpotAmount(form.amount);
     showSpotForm.value = true;
@@ -1332,6 +1347,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
       diary_ids: Array.isArray(formData.diary_ids) ? formData.diary_ids : [],
       vegan: formData.vegan ?? null,
       wheelchair: formData.wheelchair ?? null,
+      guest_visible: Boolean(formData.guest_visible),
     };
   }
 
@@ -1625,6 +1641,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
         .map((entry) => entry.id),
       vegan: latestSpot.vegan ?? null,
       wheelchair: latestSpot.wheelchair ?? null,
+      guest_visible: Boolean(latestSpot.guest_visible),
     };
     const pin =
       latestSpot.lat != null && latestSpot.lng != null
@@ -1809,5 +1826,6 @@ export function useSpotForm(options: UseSpotFormOptions) {
     isEditSpotLinkModified,
     isEditSpotVeganModified,
     isEditSpotWheelchairModified,
+    isEditSpotGuestVisibleModified,
   };
 }

@@ -110,6 +110,7 @@ export function useDiaryEditForm(options: UseDiaryEditFormOptions) {
       excursion_ids: [...(entry.excursion_ids ?? [])],
       spot_ids: [...(entry.spot_ids ?? [])],
       date: entry.date ?? entry.created_at?.slice(0, 10) ?? '',
+      guest_visible: Boolean(entry.guest_visible),
     };
     editShowExcursionPicker.value = editForm.value.excursion_ids.length > 0;
     editShowSpotPicker.value = editForm.value.spot_ids.length > 0;
@@ -144,6 +145,7 @@ export function useDiaryEditForm(options: UseDiaryEditFormOptions) {
       excursion_ids: editForm.value.excursion_ids,
       spot_ids: editForm.value.spot_ids,
       date: editForm.value.date,
+      guest_visible: editForm.value.guest_visible,
       is_draft: false,
     };
     const excursionIds = editForm.value.excursion_ids;
@@ -177,6 +179,7 @@ export function useDiaryEditForm(options: UseDiaryEditFormOptions) {
       excursion_ids: editForm.value.excursion_ids,
       spot_ids: editForm.value.spot_ids,
       date: editForm.value.date || now.slice(0, 10),
+      guest_visible: editForm.value.guest_visible,
       is_draft: true,
     };
     const excursionIds = editForm.value.excursion_ids;
@@ -220,6 +223,7 @@ export function useDiaryEditForm(options: UseDiaryEditFormOptions) {
       excursion_ids: formToSave.excursion_ids,
       spot_ids: formToSave.spot_ids,
       date: formToSave.date || now.slice(0, 10),
+      guest_visible: formToSave.guest_visible,
       is_draft: true,
     };
     const updated = await api.put<DiaryEntry>(`/diary/${entryToSave.id}`, body);

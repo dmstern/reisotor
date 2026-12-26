@@ -16,9 +16,11 @@ import SocialRow from './SocialRow.vue';
 import AppIcon from './AppIcon.vue';
 import Badge from './primitives/Badge.vue';
 import Card from './primitives/Card.vue';
+import IconButton from './primitives/IconButton.vue';
 import SpotCoverImage from './SpotCoverImage.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { formatTravelDuration } from '../utils/travelDuration';
 import { formatEuroAmount } from '../utils/tourCosts';
@@ -48,6 +50,8 @@ const props = withDefaults(
     accommodationDistance?: SpotAccommodationDistanceInfo | null;
     /** Darstellungsmodus in der Spot-Liste ('cards' | 'list') */
     layout?: SpotViewMode;
+    /** Zeigt Gast-Sichtbarkeits-Badge & 1-Klick-Umschalter (nur für Admin & Mitreisende) */
+    canManageGuestVisibility?: boolean;
   }>(),
   {
     highlighted: false,
@@ -59,12 +63,14 @@ const props = withDefaults(
     headingTag: 'h4',
     accommodationDistance: null,
     layout: 'cards',
+    canManageGuestVisibility: false,
   }
 );
 
 const emit = defineEmits<{
   (e: 'open', spot: Spot): void;
   (e: 'edit', spot: Spot): void;
+  (e: 'toggleGuestVisibility', spot: Spot): void;
 }>();
 
 const drawers = useDrawersStore();
@@ -200,16 +206,49 @@ function onCardKeydown(event: KeyboardEvent) {
               :expanded="false"
               @edit="emit('edit', spot)"
             />
+            <Badge
+              v-if="canManageGuestVisibility && spot.guest_visible"
+              variant="primary"
+              size="sm"
+              class="guest-visibility-badge"
+              :title="GUEST_VISIBILITY_BADGE_LABEL"
+            >
+              <AppIcon :icon="ACTION_ICONS.show" :size="12" group="actions" />
+              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+            </Badge>
             <PendingSyncBadge v-if="spot._pending" />
           </div>
 
-          <AppIcon
-            :icon="ACTION_ICONS.scrollRight"
-            :size="16"
-            group="actions"
-            class="spot-detail-chevron"
-            aria-hidden="true"
-          />
+          <div class="spot-list-trailing">
+            <IconButton
+              v-if="canManageGuestVisibility"
+              size="sm"
+              shape="circle"
+              variant="ghost"
+              :active="Boolean(spot.guest_visible)"
+              :icon="spot.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+              :title="
+                spot.guest_visible
+                  ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+                  : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+              "
+              :aria-label="
+                spot.guest_visible
+                  ? `${spot.title}: für Gäste ausblenden`
+                  : `${spot.title}: für Gäste sichtbar machen`
+              "
+              :aria-pressed="Boolean(spot.guest_visible)"
+              class="guest-visibility-toggle-btn"
+              @click.stop="emit('toggleGuestVisibility', spot)"
+            />
+            <AppIcon
+              :icon="ACTION_ICONS.scrollRight"
+              :size="16"
+              group="actions"
+              class="spot-detail-chevron"
+              aria-hidden="true"
+            />
+          </div>
         </div>
 
         <div v-if="spot.note" class="spot-list-note">
@@ -308,8 +347,39 @@ function onCardKeydown(event: KeyboardEvent) {
               :expanded="false"
               @edit="emit('edit', spot)"
             />
+            <Badge
+              v-if="canManageGuestVisibility && spot.guest_visible"
+              variant="primary"
+              size="sm"
+              class="guest-visibility-badge"
+              :title="GUEST_VISIBILITY_BADGE_LABEL"
+            >
+              <AppIcon :icon="ACTION_ICONS.show" :size="12" group="actions" />
+              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+            </Badge>
             <PendingSyncBadge v-if="spot._pending" />
           </div>
+          <IconButton
+            v-if="canManageGuestVisibility"
+            size="sm"
+            shape="circle"
+            variant="ghost"
+            :active="Boolean(spot.guest_visible)"
+            :icon="spot.guest_visible ? ACTION_ICONS.show : ACTION_ICONS.hide"
+            :title="
+              spot.guest_visible
+                ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+                : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+            "
+            :aria-label="
+              spot.guest_visible
+                ? `${spot.title}: für Gäste ausblenden`
+                : `${spot.title}: für Gäste sichtbar machen`
+            "
+            :aria-pressed="Boolean(spot.guest_visible)"
+            class="guest-visibility-toggle-btn"
+            @click.stop="emit('toggleGuestVisibility', spot)"
+          />
         </div>
 
         <div v-if="spot.note" class="spot-note-container">
@@ -876,6 +946,13 @@ function onCardKeydown(event: KeyboardEvent) {
 
 .spot-list-social {
   margin-left: auto;
+}
+
+.spot-list-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
 }
 
 @include container-down('spots-col', 'mobile-compact') {

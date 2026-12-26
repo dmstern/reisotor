@@ -2,12 +2,19 @@
 import { computed, nextTick, toRef, watch } from 'vue';
 import type { Attachment } from '../api/types';
 import Modal from './Modal.vue';
+import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
 import PagerButton from './primitives/PagerButton.vue';
 import FileFormatGraphic from './primitives/FileFormatGraphic.vue';
 import AttachmentExifCard from './AttachmentExifCard.vue';
+import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import {
+  GUEST_VISIBILITY_BADGE_LABEL,
+  GUEST_VISIBILITY_GROUP_ONLY_LABEL,
+  isDiaryImageGuestVisible,
+} from '../utils/guestVisibility';
 import { formatFileSize } from '../utils/fileUpload';
 import { DEMO_MODE } from '../demo/isDemoMode';
 import { isImage, normalizeAttachment, type AttachmentPreviewItem } from '../utils/attachment';
@@ -22,13 +29,16 @@ const props = withDefaults(
     attachments: (Attachment | AttachmentPreviewItem | string)[];
     initialIndex?: number;
     editable?: boolean;
+    /** Zeigt einen Gast-Sichtbarkeits-Toggle + Status-Badge für das aktuelle Foto */
+    showGuestVisibilityToggle?: boolean;
   }>(),
-  { initialIndex: 0, editable: false }
+  { initialIndex: 0, editable: false, showGuestVisibilityToggle: false }
 );
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
   (e: 'remove', index: number): void;
+  (e: 'toggleGuestVisibility', index: number): void;
 }>();
 
 const normalizedAttachments = computed<AttachmentPreviewItem[]>(() =>
@@ -125,10 +135,36 @@ function onRemoveCurrent() {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-if="currentAttachment" class="preview-container">
-      <div v-if="attachments.length > 1 || currentAttachment.size_bytes" class="preview-meta">
+      <div
+        v-if="
+          attachments.length > 1 ||
+          currentAttachment.size_bytes ||
+          (showGuestVisibilityToggle && isImage(currentAttachment))
+        "
+        class="preview-meta"
+      >
         <span v-if="attachments.length > 1" class="preview-counter">
           {{ currentIndex + 1 }} von {{ attachments.length }}
         </span>
+        <Badge
+          v-if="showGuestVisibilityToggle && isImage(currentAttachment)"
+          :variant="isDiaryImageGuestVisible(currentAttachment) ? 'primary' : 'default'"
+          size="sm"
+          class="preview-guest-badge"
+        >
+          <AppIcon
+            :icon="
+              isDiaryImageGuestVisible(currentAttachment) ? ACTION_ICONS.show : ACTION_ICONS.hide
+            "
+            :size="12"
+            group="actions"
+          />
+          <span>{{
+            isDiaryImageGuestVisible(currentAttachment)
+              ? GUEST_VISIBILITY_BADGE_LABEL
+              : GUEST_VISIBILITY_GROUP_ONLY_LABEL
+          }}</span>
+        </Badge>
         <span v-if="currentAttachment.size_bytes" class="preview-size">
           {{ formatFileSize(currentAttachment.size_bytes) }}
         </span>
@@ -229,6 +265,26 @@ function onRemoveCurrent() {
           @click="onRemoveCurrent"
         >
           Löschen
+        </Button>
+        <Button
+          v-if="showGuestVisibilityToggle && isImage(currentAttachment)"
+          variant="secondary"
+          :icon="
+            isDiaryImageGuestVisible(currentAttachment) ? ACTION_ICONS.hide : ACTION_ICONS.show
+          "
+          :aria-pressed="!isDiaryImageGuestVisible(currentAttachment)"
+          :title="
+            isDiaryImageGuestVisible(currentAttachment)
+              ? 'Foto für Gäste ausblenden (Nur Reisegruppe)'
+              : 'Foto für Gäste sichtbar machen'
+          "
+          @click="emit('toggleGuestVisibility', currentIndex)"
+        >
+          {{
+            isDiaryImageGuestVisible(currentAttachment)
+              ? 'Für Gäste ausblenden'
+              : 'Für Gäste freigeben'
+          }}
         </Button>
         <div class="spacer"></div>
         <Button

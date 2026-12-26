@@ -9,9 +9,10 @@ export interface DiaryFormData {
   excursion_ids: number[];
   spot_ids: number[];
   date: string;
+  guest_visible: boolean;
 }
 
-export function createEmptyDiaryForm(dateStr?: string): DiaryFormData {
+export function createEmptyDiaryForm(dateStr?: string, defaultGuestVisible = false): DiaryFormData {
   return {
     title: '',
     content: '',
@@ -19,6 +20,7 @@ export function createEmptyDiaryForm(dateStr?: string): DiaryFormData {
     excursion_ids: [],
     spot_ids: [],
     date: dateStr ?? toLocalDateString(new Date()),
+    guest_visible: defaultGuestVisible,
   };
 }
 

@@ -15,6 +15,7 @@ export interface TripFormData {
   image_url?: string;
   packing_category_required?: boolean;
   weather_model?: string;
+  default_guest_visible?: boolean;
   create_default_entries?: boolean;
 }
 

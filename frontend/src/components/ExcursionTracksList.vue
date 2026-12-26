@@ -160,6 +160,14 @@ onMounted(() => {
                 class="track-visibility-lock"
                 title="Nur für dich sichtbar (privat)"
               />
+              <AppIcon
+                v-else-if="track.visibility === 'guests'"
+                :icon="ACTION_ICONS.show"
+                :size="13"
+                group="actions"
+                class="track-visibility-lock"
+                title="Auch für Gäste sichtbar"
+              />
               <span>{{ trackTitle(track) }}</span>
             </span>
             <span class="track-row-meta">

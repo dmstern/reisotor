@@ -22,6 +22,7 @@ export function useTripEditor() {
     image_url: '',
     packing_category_required: true,
     weather_model: 'ecmwf_ifs025',
+    default_guest_visible: false,
     create_default_entries: true,
   });
 
@@ -64,6 +65,7 @@ export function useTripEditor() {
       image_url: trip.image_url ?? '',
       packing_category_required: trip.packing_category_required !== 0,
       weather_model: trip.weather_model ?? 'ecmwf_ifs025',
+      default_guest_visible: Boolean(trip.default_guest_visible),
     };
     pendingFixTripId.value = null;
     tripFormLocationError.value = false;

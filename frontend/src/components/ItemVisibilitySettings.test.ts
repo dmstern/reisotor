@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import ItemVisibilitySettings from './ItemVisibilitySettings.vue';
+import type { TrackVisibility } from '../api/types';
 
 describe('ItemVisibilitySettings', () => {
   let pinia: ReturnType<typeof createPinia>;
@@ -14,17 +15,17 @@ describe('ItemVisibilitySettings', () => {
   });
 
   function mountComponent(
-    initialValue: 'private' | 'shared' = 'private',
+    initialValue: TrackVisibility = 'private',
     props: Record<string, unknown> = {}
   ) {
     const container = document.createElement('div');
     document.body.appendChild(container);
-    const selected = ref(initialValue);
+    const selected = ref<TrackVisibility>(initialValue);
     const app = createApp({
       render: () =>
         h(ItemVisibilitySettings, {
           modelValue: selected.value,
-          'onUpdate:modelValue': (val: 'private' | 'shared') => {
+          'onUpdate:modelValue': (val: TrackVisibility) => {
             selected.value = val;
           },
           ...props,
@@ -43,15 +44,15 @@ describe('ItemVisibilitySettings', () => {
     };
   }
 
-  it('renders radio group with private and shared RadioCard items', () => {
+  it('renders radio group with private, shared, and guests RadioCard items', () => {
     const { container, cleanUp } = mountComponent('private');
     const radiogroup = container.querySelector('[role="radiogroup"]');
     expect(radiogroup).toBeTruthy();
 
     const cards = container.querySelectorAll('.visibility-card');
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
-    expect(cards.length).toBe(2);
-    expect(inputs.length).toBe(2);
+    expect(cards.length).toBe(3);
+    expect(inputs.length).toBe(3);
 
     expect(cards[0].textContent).toContain('Nur für mich sichtbar');
     expect(cards[0].textContent).toContain('Privat');
@@ -63,10 +64,15 @@ describe('ItemVisibilitySettings', () => {
     expect(cards[1].classList.contains('is-checked')).toBe(false);
     expect(inputs[1].checked).toBe(false);
 
+    expect(cards[2].textContent).toContain('Auch für Gäste sichtbar');
+    expect(cards[2].textContent).toContain('Gäste');
+    expect(cards[2].classList.contains('is-checked')).toBe(false);
+    expect(inputs[2].checked).toBe(false);
+
     cleanUp();
   });
 
-  it('emits update:modelValue and switches active card on radio change', async () => {
+  it('emits update:modelValue and switches active card on radio change including guests', async () => {
     const { container, selected, cleanUp } = mountComponent('private');
     const cards = container.querySelectorAll<HTMLElement>('.visibility-card');
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
@@ -79,6 +85,15 @@ describe('ItemVisibilitySettings', () => {
     expect(cards[1].classList.contains('is-checked')).toBe(true);
     expect(inputs[1].checked).toBe(true);
     expect(cards[0].classList.contains('is-checked')).toBe(false);
+
+    inputs[2].checked = true;
+    inputs[2].dispatchEvent(new Event('change'));
+    await nextTick();
+
+    expect(selected.value).toBe('guests');
+    expect(cards[2].classList.contains('is-checked')).toBe(true);
+    expect(inputs[2].checked).toBe(true);
+    expect(cards[1].classList.contains('is-checked')).toBe(false);
 
     cleanUp();
   });

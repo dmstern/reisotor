@@ -8,6 +8,12 @@ import { useTripStore } from '../stores/trip';
 import { useDiaryStore } from '../stores/diary';
 import { useToast } from '../composables/useToast';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import {
+  canManageGuestVisibility,
+  GUEST_VISIBILITY_FILTER_LABELS,
+  matchesGuestVisibilityFilter,
+  type GuestVisibilityFilter,
+} from '../utils/guestVisibility';
 import { hashHighlightId } from '../utils/hashHighlight';
 import { createLatestWinsSaveQueue } from '../utils/richTextChecklist';
 
@@ -16,9 +22,13 @@ import DiaryEntryCard from '../components/DiaryEntryCard.vue';
 import DiaryNewModal from '../components/DiaryNewModal.vue';
 import DiaryEditModal from '../components/DiaryEditModal.vue';
 import AttachmentPreviewModal from '../components/AttachmentPreviewModal.vue';
+import FilterDropdownMenu, {
+  type FilterDropdownSection,
+} from '../components/FilterDropdownMenu.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import AnimatedList from '../components/primitives/AnimatedList.vue';
+import Badge from '../components/primitives/Badge.vue';
 import Button from '../components/primitives/Button.vue';
 import AppIcon from '../components/AppIcon.vue';
 
@@ -53,6 +63,7 @@ const {
   coEditorsFor,
   removeEntry,
   removeImageFromEntry,
+  toggleImageGuestVisibility,
 } = diaryData;
 
 // 2. Social (Likes & Comments)
@@ -91,9 +102,68 @@ const {
   diaryPreviewImages,
   diaryPreviewIndex,
   diaryPreviewEditable,
+  diaryPreviewShowGuestToggle,
   openDiaryPreview,
   handleDiaryPreviewRemove,
+  handleDiaryPreviewToggleGuestVisibility,
 } = preview;
+
+// 5b. Guest Visibility Filter (Admin & Mitreisende)
+const canManageGuests = computed(() => canManageGuestVisibility(trip.value));
+const guestVisibilityFilter = ref<GuestVisibilityFilter>('all');
+
+const diaryFilterSections = computed<FilterDropdownSection[]>(() => [
+  {
+    key: 'guestVisibility',
+    title: 'Gast-Sichtbarkeit',
+    icon: ACTION_ICONS.show,
+    mode: 'single',
+    defaultExpanded: true,
+    hint: GUEST_VISIBILITY_FILTER_LABELS[guestVisibilityFilter.value],
+    hintActive: guestVisibilityFilter.value !== 'all',
+    activeCount: guestVisibilityFilter.value !== 'all' ? 1 : 0,
+    options: [
+      {
+        value: 'all',
+        label: GUEST_VISIBILITY_FILTER_LABELS.all,
+        selected: guestVisibilityFilter.value === 'all',
+      },
+      {
+        value: 'guests',
+        label: GUEST_VISIBILITY_FILTER_LABELS.guests,
+        icon: ACTION_ICONS.show,
+        iconGroup: 'actions',
+        selected: guestVisibilityFilter.value === 'guests',
+      },
+      {
+        value: 'group',
+        label: GUEST_VISIBILITY_FILTER_LABELS.group,
+        icon: ACTION_ICONS.hide,
+        iconGroup: 'actions',
+        selected: guestVisibilityFilter.value === 'group',
+      },
+    ],
+  },
+]);
+
+function onDiaryFilterSelect(payload: { sectionKey: string; value: string }) {
+  if (payload.sectionKey !== 'guestVisibility') {
+    return;
+  }
+
+  guestVisibilityFilter.value =
+    payload.value === 'guests' || payload.value === 'group' ? payload.value : 'all';
+}
+
+const filteredEntries = computed(() => {
+  if (!canManageGuests.value || guestVisibilityFilter.value === 'all') {
+    return entries.value;
+  }
+
+  return entries.value.filter((entry) =>
+    matchesGuestVisibilityFilter(entry.guest_visible, guestVisibilityFilter.value)
+  );
+});
 
 // 6. Modals & Hash Navigation
 const showNewModal = ref(false);
@@ -202,6 +272,44 @@ function onEntryUpdated(updated: DiaryEntry) {
 }
 
 const contentSaveQueue = createLatestWinsSaveQueue<DiaryEntry>();
+const guestVisibilitySaveQueue = createLatestWinsSaveQueue<{
+  id: number;
+  guest_visible: boolean;
+}>();
+
+async function toggleEntryGuestVisibility(entry: DiaryEntry) {
+  const nextGuestVisible = !entry.guest_visible;
+  const previousFlag: 0 | 1 = entry.guest_visible ? 1 : 0;
+  entry.guest_visible = nextGuestVisible ? 1 : 0;
+  diaryStore.setEntries(entries.value);
+
+  await guestVisibilitySaveQueue.enqueue(String(entry.id), {
+    captureSnapshot: () => ({ id: entry.id, guest_visible: previousFlag === 1 }),
+    persist: () => diaryStore.setGuestVisible(entry.id, nextGuestVisible),
+    onCommitted: (result) => {
+      const target = entries.value.find((item) => item.id === entry.id);
+
+      if (target) {
+        target.guest_visible = result.guest_visible ? 1 : 0;
+        diaryStore.setEntries(entries.value);
+      }
+    },
+    onRollback: (snapshot) => {
+      const target = entries.value.find((item) => item.id === entry.id);
+
+      if (target) {
+        target.guest_visible = snapshot.guest_visible ? 1 : 0;
+        diaryStore.setEntries(entries.value);
+      }
+
+      const { showToast } = useToast();
+      showToast({
+        message: 'Gast-Sichtbarkeit konnte nicht gespeichert werden.',
+        type: 'error',
+      });
+    },
+  });
+}
 
 async function updateEntryContent(entry: DiaryEntry, html: string) {
   const snapshot: DiaryEntry = { ...entry };
@@ -219,6 +327,7 @@ async function updateEntryContent(entry: DiaryEntry, html: string) {
         excursion_ids: Array.isArray(entry.excursion_ids) ? entry.excursion_ids : [],
         spot_ids: Array.isArray(entry.spot_ids) ? entry.spot_ids : [],
         date: entry.date,
+        guest_visible: Boolean(entry.guest_visible),
         is_draft: Boolean(entry.is_draft),
       }),
     onCommitted: (updated) => {
@@ -246,14 +355,42 @@ onMounted(() => {
   <div class="page" v-if="!loading">
     <div class="header">
       <h1>Tagebuch</h1>
-      <Button class="header-btn" @click="openNewEntry">
-        <AppIcon :icon="ACTION_ICONS.write" :size="14" group="actions" /> Neuer Eintrag
-      </Button>
+      <div class="header-actions">
+        <FilterDropdownMenu
+          v-if="canManageGuests && entries.length"
+          :sections="diaryFilterSections"
+          :active-count="guestVisibilityFilter !== 'all' ? 1 : 0"
+          label="Nach Gast-Sichtbarkeit filtern"
+          @select="onDiaryFilterSelect"
+          @reset="guestVisibilityFilter = 'all'"
+        />
+        <Button class="header-btn" @click="openNewEntry">
+          <AppIcon :icon="ACTION_ICONS.write" :size="14" group="actions" /> Neuer Eintrag
+        </Button>
+      </div>
+    </div>
+
+    <div v-if="canManageGuests && guestVisibilityFilter !== 'all'" class="diary-active-filters">
+      <Badge
+        variant="primary"
+        size="sm"
+        closable
+        close-title="Sichtbarkeits-Filter entfernen"
+        close-aria-label="Sichtbarkeits-Filter entfernen"
+        @close="guestVisibilityFilter = 'all'"
+      >
+        <AppIcon
+          :icon="guestVisibilityFilter === 'guests' ? ACTION_ICONS.show : ACTION_ICONS.hide"
+          :size="13"
+          group="actions"
+        />
+        {{ GUEST_VISIBILITY_FILTER_LABELS[guestVisibilityFilter] }}
+      </Badge>
     </div>
 
     <AnimatedList tag="div" class="entries">
       <DiaryEntryCard
-        v-for="(entry, index) in entries"
+        v-for="(entry, index) in filteredEntries"
         :id="`entry-${entry.id}`"
         :key="entry.id"
         :entry="entry"
@@ -272,13 +409,20 @@ onMounted(() => {
         :comment-count="commentsFor(entry.id).length"
         :comments="commentItemsFor(entry.id)"
         :comments-open="openComments.has(entry.id)"
+        :can-manage-guest-visibility="canManageGuests"
         @click="clearFocusedEntry"
         @edit="startEditEntry(entry)"
+        @toggle-guest-visibility="toggleEntryGuestVisibility"
         @preview-images="
           (images, idx) =>
-            openDiaryPreview(images, idx, !auth.user?.restricted, (i) =>
-              removeImageFromEntry(entry, i)
-            )
+            openDiaryPreview(images, idx, {
+              editable: !auth.user?.restricted,
+              onRemove: (i) => removeImageFromEntry(entry, i),
+              guestVisibility:
+                canManageGuests && Boolean(entry.guest_visible)
+                  ? { enabled: true, onToggle: (i) => void toggleImageGuestVisibility(entry, i) }
+                  : undefined,
+            })
         "
         @toggle-like="toggleLike(entry.id)"
         @toggle-comments="toggleComments(entry.id)"
@@ -291,13 +435,19 @@ onMounted(() => {
     </AnimatedList>
 
     <EmptyState v-if="!entries.length">Noch keine Tagebuch-Einträge.</EmptyState>
+    <EmptyState v-else-if="!filteredEntries.length">
+      Keine Tagebuch-Einträge für diesen Sichtbarkeits-Filter gefunden.
+    </EmptyState>
 
     <DiaryNewModal
       v-model="showNewModal"
       :trip-id="tripId"
       @created="onEntryCreated"
       @link-done="markLinkedAsDone"
-      @preview-image="(images, idx, onRemove) => openDiaryPreview(images, idx, true, onRemove)"
+      @preview-image="
+        (images, idx, onRemove, guestVisibility) =>
+          openDiaryPreview(images, idx, { editable: true, onRemove, guestVisibility })
+      "
     />
 
     <DiaryEditModal
@@ -305,7 +455,10 @@ onMounted(() => {
       @updated="onEntryUpdated"
       @removed="removeEntry"
       @link-done="markLinkedAsDone"
-      @preview-image="(images, idx, onRemove) => openDiaryPreview(images, idx, true, onRemove)"
+      @preview-image="
+        (images, idx, onRemove, guestVisibility) =>
+          openDiaryPreview(images, idx, { editable: true, onRemove, guestVisibility })
+      "
     />
 
     <AttachmentPreviewModal
@@ -313,7 +466,9 @@ onMounted(() => {
       :attachments="diaryPreviewImages"
       :initial-index="diaryPreviewIndex"
       :editable="diaryPreviewEditable"
+      :show-guest-visibility-toggle="diaryPreviewShowGuestToggle"
       @remove="handleDiaryPreviewRemove"
+      @toggle-guest-visibility="handleDiaryPreviewToggleGuestVisibility"
     />
   </div>
   <ViewLoadingState v-else />
@@ -336,14 +491,33 @@ onMounted(() => {
   margin: 0;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.diary-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 800px;
+  margin: calc(-1 * var(--space-sm)) auto var(--space-md);
+}
+
 @include container-app-main-down('mobile') {
   .header {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .header-btn {
+  .header-actions {
     width: 100%;
+  }
+
+  .header-btn {
+    flex: 1;
     justify-content: center;
   }
 }
