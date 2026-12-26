@@ -10,6 +10,7 @@ import {
   addCasedRoutePolyline,
   arcPoints,
   arcRoute,
+  bindMarkerActivation,
   cachedEmojiPin,
   cachedImagePin,
   cachedNumberedPreviewPin,
@@ -559,8 +560,8 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
           title: point.title,
           zIndexOffset: isFocused ? FOCUSED_SPOT_Z_INDEX : 0,
         })
-        .addTo(markersLayer)
-        .on('click', () => options.onPointClick(point));
+        .addTo(markersLayer);
+      bindMarkerActivation(marker, () => options.onPointClick(point));
       marker.bindTooltip(point.title, {
         direction: 'top',
         offset: [0, MARKER_TOOLTIP_OFFSET_Y],
@@ -775,7 +776,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     }
 
     const startPt = trackPts[0];
-    leaflet
+    const startMarker = leaflet
       .marker([startPt.lat, startPt.lng], {
         icon: cachedEmojiPin(TRACK_START_ICON, '#3f8f5c'),
         zIndexOffset: 800,
@@ -786,14 +787,14 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
         offset: [0, TRACK_ENDPOINT_TOOLTIP_OFFSET_Y],
         opacity: 0.95,
         className: 'map-marker-tooltip',
-      })
-      .on('click', () => {
-        options.trackPlaybackProgress.value = 0;
-      })
-      .addTo(tracksLayer);
+      });
+    bindMarkerActivation(startMarker, () => {
+      options.trackPlaybackProgress.value = 0;
+    });
+    startMarker.addTo(tracksLayer);
 
     const goalPt = trackPts[trackPts.length - 1];
-    leaflet
+    const goalMarker = leaflet
       .marker([goalPt.lat, goalPt.lng], {
         icon: cachedEmojiPin(TRACK_GOAL_ICON, '#c1503f'),
         zIndexOffset: 800,
@@ -804,11 +805,11 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
         offset: [0, TRACK_ENDPOINT_TOOLTIP_OFFSET_Y],
         opacity: 0.95,
         className: 'map-marker-tooltip',
-      })
-      .on('click', () => {
-        options.trackPlaybackProgress.value = 1;
-      })
-      .addTo(tracksLayer);
+      });
+    bindMarkerActivation(goalMarker, () => {
+      options.trackPlaybackProgress.value = 1;
+    });
+    goalMarker.addTo(tracksLayer);
   }
 
   function renderTracks() {
@@ -1091,9 +1092,8 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
         });
       }
 
-      marker.on('click', (event: leaflet.LeafletMouseEvent) => {
-        leaflet.DomEvent?.stopPropagation?.(event);
-        options.onSelectPreviewPlace?.(place.key);
+      bindMarkerActivation(marker, () => options.onSelectPreviewPlace?.(place.key), {
+        stopPropagation: true,
       });
 
       searchPreviewMarkers.set(place.key, marker);

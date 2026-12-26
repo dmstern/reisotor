@@ -271,4 +271,67 @@ describe('useLeafletTripMap', () => {
     expect(standard.paddingLeft).toBe(32);
     expect(standard.paddingRight).toBe(32);
   });
+
+  it('activates a rendered POI marker via Enter and Space keydown but not Escape', () => {
+    const mapEl = document.createElement('div');
+    document.body.appendChild(mapEl);
+
+    const point: MapPoint = {
+      key: 'spot-42',
+      origin: 'spot',
+      title: 'Castelo de São Jorge',
+      category: 'Aussichtspunkt',
+      lat: 38.7139,
+      lng: -9.1334,
+      icon: TRACK_START_ICON,
+      color: '#9141ac',
+      homeSide: false,
+    };
+    const onPointClick = vi.fn();
+
+    const leafletTripMap = useLeafletTripMap({
+      travelItems: computed(() => []),
+      points: computed(() => [point]),
+      filteredPoints: computed(() => [point]),
+      vacationPoints: computed(() => [point]),
+      homePoints: computed(() => []),
+      visiblePoints: computed(() => [point]),
+      accommodationPoints: computed(() => []),
+      focusedExcursion: computed(() => null),
+      focusedTrack: computed(() => null),
+      focusedTrackPoints: computed(() => []),
+      focusedExcursionTracks: computed(() => []),
+      activePlaybackTrack: computed(() => null),
+      activePlaybackTrackPoints: computed(() => []),
+      focusedDateStations: computed(() => []),
+      excursionPhotoPoints: ref([]),
+      allTripPhotoPoints: ref([]),
+      ownPosition: ref(null),
+      ownHeading: ref(null),
+      currentBearing: ref(0),
+      users: ref([]),
+      trackPlaybackProgress: ref(0),
+      onPointClick,
+    });
+
+    leafletTripMap.initMap(mapEl);
+    leafletTripMap.renderMarkers();
+
+    const markerEl = mapEl.querySelector<HTMLElement>('.leaflet-marker-icon');
+    expect(markerEl).not.toBeNull();
+
+    markerEl!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(onPointClick).toHaveBeenCalledTimes(1);
+    expect(onPointClick).toHaveBeenLastCalledWith(point);
+
+    markerEl!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(onPointClick).toHaveBeenCalledTimes(2);
+    expect(onPointClick).toHaveBeenLastCalledWith(point);
+
+    markerEl!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(onPointClick).toHaveBeenCalledTimes(2);
+
+    leafletTripMap.destroyMap();
+    mapEl.remove();
+  });
 });

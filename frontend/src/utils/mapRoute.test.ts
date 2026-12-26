@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import leaflet from 'leaflet';
-import { imagePin, cachedImagePin, getRouteColor, addCasedRoutePolyline } from './mapRoute';
+import {
+  imagePin,
+  cachedImagePin,
+  getRouteColor,
+  addCasedRoutePolyline,
+  bindMarkerActivation,
+} from './mapRoute';
 
 describe('mapRoute - imagePin and cachedImagePin', () => {
   it('creates an L.DivIcon with thumbnail image and fallback', () => {
@@ -157,5 +163,66 @@ describe('mapRoute - getRouteColor and addCasedRoutePolyline', () => {
     expect(main.options.weight).toBe(4);
     expect(main.options.dashArray).toBe('6 6');
     expect(main.options.className).toBe('route-polyline-main custom-route');
+  });
+});
+
+describe('mapRoute - bindMarkerActivation', () => {
+  it('activates on click, Enter, and Space and ignores unrelated keys', () => {
+    const marker = leaflet.marker([38.71, -9.14]);
+    const onActivate = vi.fn();
+    bindMarkerActivation(marker, onActivate);
+
+    marker.fire('click');
+    expect(onActivate).toHaveBeenCalledTimes(1);
+
+    const enterPrevent = vi.fn();
+    const enterStop = vi.fn();
+    marker.fire('keydown', {
+      originalEvent: { key: 'Enter', preventDefault: enterPrevent, stopPropagation: enterStop },
+    });
+    expect(enterPrevent).toHaveBeenCalledTimes(1);
+    expect(enterStop).toHaveBeenCalledTimes(1);
+    expect(onActivate).toHaveBeenCalledTimes(2);
+
+    const spacePrevent = vi.fn();
+    const spaceStop = vi.fn();
+    marker.fire('keydown', {
+      originalEvent: { key: ' ', preventDefault: spacePrevent, stopPropagation: spaceStop },
+    });
+    expect(spacePrevent).toHaveBeenCalledTimes(1);
+    expect(spaceStop).toHaveBeenCalledTimes(1);
+    expect(onActivate).toHaveBeenCalledTimes(3);
+
+    marker.fire('keydown', {
+      originalEvent: { key: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() },
+    });
+    marker.fire('keydown', {
+      originalEvent: { key: 'Tab', preventDefault: vi.fn(), stopPropagation: vi.fn() },
+    });
+    expect(onActivate).toHaveBeenCalledTimes(3);
+  });
+
+  it('calls DomEvent.stopPropagation when stopPropagation option is enabled', () => {
+    const marker = leaflet.marker([38.71, -9.14]);
+    const onActivate = vi.fn();
+    const domStopSpy = vi.spyOn(leaflet.DomEvent, 'stopPropagation').mockImplementation(() => {
+      return leaflet.DomEvent;
+    });
+
+    bindMarkerActivation(marker, onActivate, { stopPropagation: true });
+
+    const clickEvent = { originalEvent: { stopPropagation: vi.fn() } };
+    marker.fire('click', clickEvent);
+    expect(domStopSpy).toHaveBeenCalledTimes(1);
+    expect(onActivate).toHaveBeenCalledTimes(1);
+
+    const keyEvent = {
+      originalEvent: { key: 'Enter', preventDefault: vi.fn(), stopPropagation: vi.fn() },
+    };
+    marker.fire('keydown', keyEvent);
+    expect(domStopSpy).toHaveBeenCalledTimes(2);
+    expect(onActivate).toHaveBeenCalledTimes(2);
+
+    domStopSpy.mockRestore();
   });
 });
