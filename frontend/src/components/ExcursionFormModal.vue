@@ -12,7 +12,11 @@ import SpotOrderPicker from './SpotOrderPicker.vue';
 import Badge from './primitives/Badge.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
 import FileAttachments from './FileAttachments.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
+import { useTripStore } from '../stores/trip';
+import { useEntityRemindersStore } from '../stores/entityReminders';
+import type { EntityReminderRule } from '../api/types';
 import RichTextEditor from './RichTextEditor.vue';
 import TrackShareWarningModal from './TrackShareWarningModal.vue';
 import DiaryEntryPicker from './DiaryEntryPicker.vue';
@@ -44,6 +48,9 @@ const emit = defineEmits<{
 
 const spotsStore = useSpotsStore();
 const tracksStore = useTracksStore();
+const tripStore = useTripStore();
+const entityRemindersStore = useEntityRemindersStore();
+const draftReminders = ref<EntityReminderRule[] | null>(null);
 const usersRef = toRef(props, 'users');
 
 const tracksToShareOnSave = ref(new Set<number>());
@@ -113,6 +120,8 @@ watch(
 );
 
 function handleClose() {
+  draftReminders.value = null;
+
   if (editingExcursion.value !== null) {
     closeEditExcursionForm();
   } else {
@@ -124,12 +133,25 @@ function handleClose() {
 }
 
 async function handleAddExcursion() {
-  await addExcursion();
+  const pendingReminders = draftReminders.value;
+  const created = await addExcursion();
 
-  if (!showExcursionForm.value) {
-    emit('update:show', false);
-    emit('update:excursion', null);
+  if (created?.id && pendingReminders !== null && tripStore.currentTripId != null) {
+    await entityRemindersStore.setReminders(
+      tripStore.currentTripId,
+      'ideas',
+      created.id,
+      pendingReminders
+    );
   }
+
+  if (showExcursionForm.value) {
+    return;
+  }
+
+  draftReminders.value = null;
+  emit('update:show', false);
+  emit('update:excursion', null);
 }
 
 async function handleSubmitEditExcursion() {
@@ -383,6 +405,15 @@ defineExpose({
         domain="ideas"
         :entity-id="editingExcursion"
         v-model:uploading="isExcursionUploadingAttachments"
+      />
+      <EntityRemindersControl
+        v-if="tripStore.currentTripId"
+        v-model="draftReminders"
+        :trip-id="tripStore.currentTripId"
+        domain="ideas"
+        :entity-id="editingExcursion"
+        :has-time="Boolean(activeExcursionForm.legs?.some((leg) => !!leg.departure_time))"
+        :has-date="!!activeExcursionForm.date"
       />
       <DraftStatusBar
         :status="

@@ -7,6 +7,7 @@ import AppIcon from './AppIcon.vue';
 import WeatherIcon from './WeatherIcon.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
 import FileAttachments from './FileAttachments.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import MapsAppPicker from './MapsAppPicker.vue';
 import CalendarExportDropdown from './CalendarExportDropdown.vue';
 import { useScheduleStore } from '../stores/schedule';
@@ -147,6 +148,16 @@ function onUpdateNote(html: string) {
       :editable="false"
     />
 
+    <EntityRemindersControl
+      v-if="detail.viewingItem.value"
+      class="detail-reminders"
+      :trip-id="detail.viewingItem.value.trip_id"
+      domain="schedule"
+      :entity-id="detail.viewingItem.value.id"
+      :has-time="!!detail.viewingItem.value.time"
+      :has-date="!!detail.viewingItem.value.date"
+    />
+
     <div
       v-if="detail.viewingEffectiveCoords.value || detail.viewingEntry.value"
       class="detail-actions"
@@ -217,6 +228,10 @@ function onUpdateNote(html: string) {
   min-width: 0;
   width: 100%;
   max-width: 100%;
+}
+
+.detail-reminders {
+  margin-top: var(--space-3);
 }
 
 .detail-actions {

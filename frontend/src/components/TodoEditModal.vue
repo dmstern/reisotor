@@ -13,6 +13,7 @@ import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 
 const props = defineProps<{
   item: TodoItem | null;
@@ -246,6 +247,15 @@ function handleDelete() {
           :modified="modified"
         />
       </FormField>
+
+      <EntityRemindersControl
+        v-if="item"
+        :trip-id="item.trip_id"
+        domain="todos"
+        :entity-id="item.id"
+        :has-time="false"
+        :has-date="!!editForm.due_date"
+      />
 
       <DraftStatusBar
         :status="editDraft.status.value"

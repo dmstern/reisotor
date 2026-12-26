@@ -7,6 +7,7 @@ import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import RichTextEditor from './RichTextEditor.vue';
 import FileAttachments from './FileAttachments.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
 import Button from './primitives/Button.vue';
 import ScheduleLocationFields from './ScheduleLocationFields.vue';
@@ -165,6 +166,15 @@ const isNoteModified = computed(
         domain="schedule"
         :entity-id="item.id"
         v-model:uploading="isItemUploadingAttachments"
+      />
+
+      <EntityRemindersControl
+        v-if="item"
+        :trip-id="item.trip_id"
+        domain="schedule"
+        :entity-id="item.id"
+        :has-time="!!editForm.time"
+        :has-date="!!item.date"
       />
 
       <DraftStatusBar

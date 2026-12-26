@@ -1,5 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  deleteEntityReminder,
+  isEntityReminderDomain,
+  listEntityRemindersForTrip,
+  upsertEntityReminder,
+  validateEntityReminderRules,
+} from '../entityReminders.js';
+import {
   getReminderSettings,
   isValidTimeZone,
   parseTimeToMinutes,
@@ -10,6 +17,7 @@ import {
   type ReminderMode,
   type ReminderSettingsPatch,
 } from '../reminders.js';
+import { requireTripMember } from '../tripAccess.js';
 
 const MAX_OFFSET_MINUTES = 10080;
 const MAX_DAYS_VALUE = 365;
@@ -202,4 +210,71 @@ export const remindersRoutes: FastifyPluginAsync = async (app) => {
 
     return updateReminderSettings(req.session.userId!, patch);
   });
+
+  app.get<{ Querystring: { trip_id?: string } }>('/reminders/entities', async (req, reply) => {
+    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+      return;
+    }
+
+    const tripId = Number(req.query.trip_id);
+    return listEntityRemindersForTrip(req.session.userId!, tripId);
+  });
+
+  app.put<{
+    Params: { domain: string; entityId: string };
+    Body: { trip_id?: unknown; reminders?: unknown };
+  }>('/reminders/entities/:domain/:entityId', async (req, reply) => {
+    const { domain, entityId: rawEntityId } = req.params;
+
+    if (!isEntityReminderDomain(domain)) {
+      return reply.code(400).send({ error: `Unbekannte Erinnerungs-Domäne: ${domain}` });
+    }
+
+    const entityId = Number(rawEntityId);
+
+    if (!Number.isInteger(entityId) || entityId <= 0) {
+      return reply.code(400).send({ error: 'Ungültige Element-ID' });
+    }
+
+    const body = req.body ?? {};
+    const tripId = Number(body.trip_id);
+
+    if (!requireTripMember(reply, tripId, req.session.userId)) {
+      return;
+    }
+
+    const checked = validateEntityReminderRules(body.reminders);
+
+    if (!checked.ok) {
+      return reply.code(400).send({ error: checked.error });
+    }
+
+    return upsertEntityReminder({
+      userId: req.session.userId!,
+      tripId,
+      domain,
+      entityId,
+      rules: checked.rules,
+    });
+  });
+
+  app.delete<{ Params: { domain: string; entityId: string } }>(
+    '/reminders/entities/:domain/:entityId',
+    async (req, reply) => {
+      const { domain, entityId: rawEntityId } = req.params;
+
+      if (!isEntityReminderDomain(domain)) {
+        return reply.code(400).send({ error: `Unbekannte Erinnerungs-Domäne: ${domain}` });
+      }
+
+      const entityId = Number(rawEntityId);
+
+      if (!Number.isInteger(entityId) || entityId <= 0) {
+        return reply.code(400).send({ error: 'Ungültige Element-ID' });
+      }
+
+      deleteEntityReminder(req.session.userId!, domain, entityId);
+      return reply.code(204).send();
+    }
+  );
 };

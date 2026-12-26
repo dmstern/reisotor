@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import type { useScheduleItemForm } from '../composables/useScheduleItemForm';
+import { useTripStore } from '../stores/trip';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import RichTextEditor from './RichTextEditor.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
 import Button from './primitives/Button.vue';
 import ScheduleLocationFields from './ScheduleLocationFields.vue';
+
+const tripStore = useTripStore();
 
 const props = defineProps<{
   modelValue: boolean;
@@ -30,6 +34,7 @@ const {
   newLng,
   newSaveAsSpot,
   newNote,
+  newReminders,
   showNewTitleError,
   showNewStartDateError,
   canAddScheduleItem,
@@ -121,6 +126,15 @@ const {
       <FormField icon="note" label="Notiz">
         <RichTextEditor v-model="newNote" placeholder="Notiz" compact expandable />
       </FormField>
+
+      <EntityRemindersControl
+        v-if="tripStore.currentTripId"
+        v-model="newReminders"
+        :trip-id="tripStore.currentTripId"
+        domain="schedule"
+        :has-time="!!newTime"
+        :has-date="!!newStartDate"
+      />
 
       <DraftStatusBar
         :status="newDraft.status.value"

@@ -565,4 +565,33 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
     const reloaded = await demoRequest<typeof initial>('/trips/1/preferences');
     expect(reloaded).toEqual(updated);
   });
+
+  it('unterstützt /reminders/entities GET/PUT/DELETE im Demo-Modus (#1032)', async () => {
+    const initial = await demoRequest<unknown[]>('/reminders/entities?trip_id=1');
+    expect(initial).toEqual([]);
+
+    const saved = await demoRequest<{
+      domain: string;
+      entity_id: number;
+      trip_id: number;
+      reminders: Array<{ type: string; minutes?: number }>;
+    }>('/reminders/entities/schedule/42', {
+      method: 'PUT',
+      body: JSON.stringify({
+        trip_id: 1,
+        reminders: [{ type: 'offset_minutes', minutes: 180 }],
+      }),
+    });
+    expect(saved.domain).toBe('schedule');
+    expect(saved.entity_id).toBe(42);
+    expect(saved.reminders).toEqual([{ type: 'offset_minutes', minutes: 180 }]);
+
+    const list = await demoRequest<Array<{ entity_id: number }>>('/reminders/entities?trip_id=1');
+    expect(list).toHaveLength(1);
+    expect(list[0].entity_id).toBe(42);
+
+    await demoRequest('/reminders/entities/schedule/42', { method: 'DELETE' });
+    const afterDelete = await demoRequest<unknown[]>('/reminders/entities?trip_id=1');
+    expect(afterDelete).toEqual([]);
+  });
 });

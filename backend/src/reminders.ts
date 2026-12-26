@@ -1,5 +1,11 @@
 import { db, purgeOldReminders } from './db/index.js';
 import { sendEventToUser } from './activity.js';
+import {
+  buildEntityOverrideKey,
+  collectDueEntityReminders,
+  getEntityReminderMapForTrip,
+  type EntityReminderRule,
+} from './entityReminders.js';
 import { sendEmailToUser, sendPushToUser } from './push.js';
 import { collectSmartPreTripEntries } from './smartPreTripReminders.js';
 import { collectWeatherChangeEntry } from './weatherChangeReminders.js';
@@ -495,12 +501,14 @@ function insertReminderRow(params: {
   return Number(result.lastInsertRowid);
 }
 
-function collectBriefingEntries(
-  userId: number,
-  trip: TripRow,
-  localDate: string,
-  settings: ReminderSettings
-): { entries: BriefingEntry[]; departureDedupKey: string | null } {
+function collectBriefingEntries(params: {
+  userId: number;
+  trip: TripRow;
+  localDate: string;
+  settings: ReminderSettings;
+  overrideMap: Map<string, EntityReminderRule[]>;
+}): { entries: BriefingEntry[]; departureDedupKey: string | null } {
+  const { userId, trip, localDate, settings, overrideMap } = params;
   const entries: BriefingEntry[] = [];
   let departureDedupKey: string | null = null;
 
@@ -524,9 +532,9 @@ function collectBriefingEntries(
     }
   }
 
-  // 2. Fällige ToDos (nur unzugeordnete oder eigene)
+  // 2. Fällige ToDos (nur unzugeordnete oder eigene, ohne persönlichen Override)
   if (isAnyChannelEnabled(settings.channels.todos)) {
-    const dueTodos = db
+    const allDueTodos = db
       .prepare(
         `SELECT id, title FROM todo_items
          WHERE trip_id = ? AND deleted_at IS NULL AND done = 0 AND due_date = ?
@@ -534,6 +542,9 @@ function collectBriefingEntries(
          ORDER BY id ASC`
       )
       .all(trip.id, localDate, userId) as { id: number; title: string }[];
+    const dueTodos = allDueTodos.filter(
+      (todo) => !overrideMap.has(buildEntityOverrideKey('todos', todo.id))
+    );
 
     if (dueTodos.length === 1) {
       entries.push({
@@ -552,15 +563,18 @@ function collectBriefingEntries(
     }
   }
 
-  // 3. Termine (schedule_items)
+  // 3. Termine (schedule_items, ohne persönlichen Override)
   if (isAnyChannelEnabled(settings.channels.schedule)) {
-    const scheduleItems = db
+    const allScheduleItems = db
       .prepare(
         `SELECT id, title, time FROM schedule_items
          WHERE trip_id = ? AND deleted_at IS NULL AND COALESCE(done, 0) = 0 AND date = ?
          ORDER BY COALESCE(time, '99:99') ASC, id ASC`
       )
       .all(trip.id, localDate) as { id: number; title: string; time: string | null }[];
+    const scheduleItems = allScheduleItems.filter(
+      (item) => !overrideMap.has(buildEntityOverrideKey('schedule', item.id))
+    );
 
     if (scheduleItems.length === 1) {
       const item = scheduleItems[0];
@@ -581,15 +595,18 @@ function collectBriefingEntries(
     }
   }
 
-  // 4. Touren & Reise-Etappen (ideas)
+  // 4. Touren & Reise-Etappen (ideas, ohne persönlichen Override)
   if (isAnyChannelEnabled(settings.channels.ideas)) {
-    const tours = db
+    const allTours = db
       .prepare(
         `SELECT id, title FROM ideas
          WHERE trip_id = ? AND deleted_at IS NULL AND COALESCE(done, 0) = 0 AND date = ?
          ORDER BY id ASC`
       )
       .all(trip.id, localDate) as { id: number; title: string }[];
+    const tours = allTours.filter(
+      (tour) => !overrideMap.has(buildEntityOverrideKey('ideas', tour.id))
+    );
 
     if (tours.length === 1) {
       entries.push({
@@ -608,9 +625,9 @@ function collectBriefingEntries(
     }
   }
 
-  // 5. Geplante Spots (spot_dates) & Unterkunfts-Check-in/-out
+  // 5. Geplante Spots (spot_dates) & Unterkunfts-Check-in/-out (ohne persönlichen Override)
   if (isAnyChannelEnabled(settings.channels.spots)) {
-    const plannedSpots = db
+    const allPlannedSpots = db
       .prepare(
         `SELECT s.id, s.title
          FROM spot_dates sd
@@ -620,6 +637,9 @@ function collectBriefingEntries(
          ORDER BY sd.id ASC`
       )
       .all(trip.id, localDate) as { id: number; title: string }[];
+    const plannedSpots = allPlannedSpots.filter(
+      (spot) => !overrideMap.has(buildEntityOverrideKey('spots', spot.id))
+    );
 
     if (plannedSpots.length === 1) {
       entries.push({
@@ -655,6 +675,10 @@ function collectBriefingEntries(
     }[];
 
     for (const acc of accommodations) {
+      if (overrideMap.has(buildEntityOverrideKey('spots', acc.id))) {
+        continue;
+      }
+
       if (acc.start_date === localDate) {
         const timeHint = acc.checkin ? ` (${acc.checkin})` : '';
         entries.push({
@@ -690,8 +714,9 @@ async function processDailyBriefing(params: {
   settings: ReminderSettings;
   nowIso: string;
   weatherEntryCache: Map<string, BriefingEntry | null>;
+  overrideMap: Map<string, EntityReminderRule[]>;
 }) {
-  const { userId, trip, localParts, settings, nowIso, weatherEntryCache } = params;
+  const { userId, trip, localParts, settings, nowIso, weatherEntryCache, overrideMap } = params;
   const dailyMinutes = parseTimeToMinutes(settings.daily_time);
 
   if (dailyMinutes == null) {
@@ -712,12 +737,13 @@ async function processDailyBriefing(params: {
     return;
   }
 
-  const { entries, departureDedupKey } = collectBriefingEntries(
+  const { entries, departureDedupKey } = collectBriefingEntries({
     userId,
     trip,
-    localParts.date,
-    settings
-  );
+    localDate: localParts.date,
+    settings,
+    overrideMap,
+  });
 
   if (isAnyChannelEnabled(settings.channels.weather)) {
     const weatherCacheKey = `${trip.id}:${localParts.date}:${settings.weather_lead_days}`;
@@ -977,8 +1003,9 @@ async function processTimedEvents(params: {
   localParts: LocalDateTimeParts;
   settings: ReminderSettings;
   nowIso: string;
+  overrideMap: Map<string, EntityReminderRule[]>;
 }) {
-  const { userId, trip, localParts, settings, nowIso } = params;
+  const { userId, trip, localParts, settings, nowIso, overrideMap } = params;
 
   if (settings.timed_event_offsets.length === 0) {
     return;
@@ -988,6 +1015,15 @@ async function processTimedEvents(params: {
   const candidates = collectTimedEventCandidates(trip, localParts.date, nextLocalDate, settings);
 
   for (const candidate of candidates) {
+    if (
+      (candidate.category === 'schedule' ||
+        candidate.category === 'ideas' ||
+        candidate.category === 'spots') &&
+      overrideMap.has(buildEntityOverrideKey(candidate.category, candidate.entityId))
+    ) {
+      continue;
+    }
+
     const eventMinutes = parseTimeToMinutes(candidate.eventTime);
 
     if (eventMinutes == null) {
@@ -1064,6 +1100,76 @@ async function processTimedEvents(params: {
   }
 }
 
+async function processEntityOverrides(params: {
+  userId: number;
+  trip: TripRow;
+  localParts: LocalDateTimeParts;
+  settings: ReminderSettings;
+  nowIso: string;
+  overrideMap: Map<string, EntityReminderRule[]>;
+}) {
+  const { userId, trip, localParts, settings, nowIso, overrideMap } = params;
+
+  if (overrideMap.size === 0) {
+    return;
+  }
+
+  const dueReminders = collectDueEntityReminders({
+    trip,
+    localDate: localParts.date,
+    minutesOfDay: localParts.minutesOfDay,
+    settings,
+    overrideMap,
+  });
+
+  for (const item of dueReminders) {
+    const channel = settings.channels[item.domain];
+    const insertedId = insertReminderRow({
+      userId,
+      tripId: trip.id,
+      dedupKey: item.dedupKey,
+      kind: 'entity_reminder',
+      domain: item.domain,
+      entityId: item.entityId,
+      title: item.title,
+      body: item.body,
+      targetUrl: item.targetUrl,
+      inAppVisible: channel.in_app,
+      createdAt: nowIso,
+    });
+
+    if (insertedId == null) {
+      continue;
+    }
+
+    if (channel.in_app) {
+      sendEventToUser(trip.id, userId, 'reminder', {
+        id: insertedId,
+        trip_id: trip.id,
+        kind: 'entity_reminder',
+      });
+    }
+
+    if (channel.push) {
+      await sendPushToUser(userId, {
+        title: item.title,
+        body: item.body,
+        tripId: trip.id,
+        url: item.targetUrl,
+      });
+    }
+
+    if (channel.email) {
+      await sendEmailToUser(userId, {
+        title: item.title,
+        body: item.body,
+        tripId: trip.id,
+        tripName: trip.name,
+      });
+    }
+  }
+}
+
 /** Prüft für alle aktiven/künftigen Urlaube und deren Mitglieder fällige Tages-Briefings und
  *  Uhrzeit-Vorlauf-Erinnerungen in der jeweiligen Nutzer-Zeitzone. */
 export async function checkReminders(now: Date = new Date()) {
@@ -1097,6 +1203,7 @@ export async function checkReminders(now: Date = new Date()) {
       }
 
       const localParts = getLocalDateTimeParts(now, settings.timezone);
+      const overrideMap = getEntityReminderMapForTrip(userId, trip.id);
       await processDailyBriefing({
         userId,
         trip,
@@ -1104,8 +1211,10 @@ export async function checkReminders(now: Date = new Date()) {
         settings,
         nowIso,
         weatherEntryCache,
+        overrideMap,
       });
-      await processTimedEvents({ userId, trip, localParts, settings, nowIso });
+      await processTimedEvents({ userId, trip, localParts, settings, nowIso, overrideMap });
+      await processEntityOverrides({ userId, trip, localParts, settings, nowIso, overrideMap });
     }
   }
 }

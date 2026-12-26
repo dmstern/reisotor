@@ -15,7 +15,10 @@ import CoverImagePicker from './CoverImagePicker.vue';
 import RichTextEditor from './RichTextEditor.vue';
 import TourAssignDropdown from './TourAssignDropdown.vue';
 import FileAttachments from './FileAttachments.vue';
+import EntityRemindersControl from './EntityRemindersControl.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
+import { useEntityRemindersStore } from '../stores/entityReminders';
+import type { EntityReminderRule } from '../api/types';
 import PickerMenu from './primitives/PickerMenu.vue';
 import InfoPopover from './primitives/InfoPopover.vue';
 import DiaryEntryPicker from './DiaryEntryPicker.vue';
@@ -58,6 +61,8 @@ const emit = defineEmits<{
 }>();
 
 const authStore = useAuthStore();
+const entityRemindersStore = useEntityRemindersStore();
+const draftReminders = ref<EntityReminderRule[] | null>(null);
 const usersRef = toRef(props, 'users');
 const spotScheduledDatesRef = toRef(props, 'spotScheduledDates');
 
@@ -264,6 +269,7 @@ watch(
 
 function handleClose() {
   manualRegionVisible.value = false;
+  draftReminders.value = null;
 
   if (editingSpot.value !== null) {
     closeEditSpotForm();
@@ -276,12 +282,18 @@ function handleClose() {
 }
 
 async function handleAddSpot() {
+  const pendingReminders = draftReminders.value;
   const created = await addSpot();
 
   if (!created || showSpotForm.value) {
     return;
   }
 
+  if (created.id && pendingReminders !== null && props.tripId > 0) {
+    await entityRemindersStore.setReminders(props.tripId, 'spots', created.id, pendingReminders);
+  }
+
+  draftReminders.value = null;
   emit('created', created);
   emit('update:show', false);
   emit('update:spot', null);
@@ -890,6 +902,19 @@ function handleOpenScheduledDate(date: string) {
         domain="spots"
         :entity-id="editingSpot.id"
         v-model:uploading="isSpotUploadingAttachments"
+      />
+      <EntityRemindersControl
+        v-if="tripId > 0"
+        v-model="draftReminders"
+        :trip-id="tripId"
+        domain="spots"
+        :entity-id="editingSpot?.id ?? null"
+        :has-time="isAccommodation && !!activeSpotForm.checkin"
+        :has-date="
+          isAccommodation
+            ? !!activeSpotForm.start_date
+            : (editingSpot?.dates?.length ?? 0) > 0 || spotDiaryReferenceDates.length > 0
+        "
       />
       <DraftStatusBar
         :status="editingSpot !== null ? editSpotDraft.status.value : newSpotDraft.status.value"

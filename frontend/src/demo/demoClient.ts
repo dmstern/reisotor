@@ -163,6 +163,16 @@ function defaultDemoReminderSettings() {
 }
 
 let demoReminderSettings = defaultDemoReminderSettings();
+let demoEntityReminders = new Map<
+  string,
+  {
+    domain: string;
+    entity_id: number;
+    trip_id: number;
+    reminders: Array<Record<string, unknown>>;
+    updated_at: string;
+  }
+>();
 
 function persist() {
   // In-Memory-Store: Änderungen während der laufenden Nutzersitzung bleiben im Speicher
@@ -180,6 +190,7 @@ export function resetDemoStore(baseDate?: Date) {
 
   store = defaultStore(baseDate);
   demoReminderSettings = defaultDemoReminderSettings();
+  demoEntityReminders = new Map();
   const data = createDemoData(baseDate);
   currentDemoUsers = data.users;
   currentDemoUser = currentDemoUsers[0];
@@ -1757,13 +1768,62 @@ function handleMarkReminderRead(ctx: DemoRequestContext, match: RegExpExecArray)
   return undefined;
 }
 
+function handleEntityRemindersList(ctx: DemoRequestContext): unknown {
+  const queryStr = ctx.path.includes('?') ? ctx.path.slice(ctx.path.indexOf('?') + 1) : '';
+  const tripId = Number(new URLSearchParams(queryStr).get('trip_id'));
+  const result = [];
+
+  for (const record of demoEntityReminders.values()) {
+    if (!tripId || record.trip_id === tripId) {
+      result.push(structuredClone(record));
+    }
+  }
+
+  return result;
+}
+
+function handleEntityReminderItem(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const domain = match[1];
+  const entityId = Number(match[2]);
+  const key = `${domain}:${entityId}`;
+
+  if (ctx.method === 'DELETE') {
+    demoEntityReminders.delete(key);
+    return undefined;
+  }
+
+  if (ctx.method === 'PUT' && ctx.body) {
+    const incoming = ctx.body as {
+      trip_id?: number;
+      reminders?: Array<Record<string, unknown>>;
+    };
+    const record = {
+      domain,
+      entity_id: entityId,
+      trip_id: Number(incoming.trip_id ?? 1),
+      reminders: Array.isArray(incoming.reminders) ? structuredClone(incoming.reminders) : [],
+      updated_at: new Date().toISOString(),
+    };
+    demoEntityReminders.set(key, record);
+    return structuredClone(record);
+  }
+
+  return UNHANDLED;
+}
+
 const EXACT_BASE_PATH_ROUTES: Record<string, DemoHandler> = {
   '/push/vapid-public-key': methodOnly('GET', handleVapidPublicKey),
   '/tracks': methodOnly('POST', handleCreateTrack),
   '/reminders/settings': handleReminderSettings,
+  '/reminders/entities': methodOnly('GET', handleEntityRemindersList),
 };
 
 const PATTERN_ROUTES: readonly PatternRoute[] = [
+  {
+    pattern: /^\/reminders\/entities\/(schedule|ideas|todos|spots)\/(-?\d+)$/,
+    methods: ['PUT', 'DELETE'],
+    handler: handleEntityReminderItem,
+  },
   {
     pattern: /^\/notifications\/reminders\/(-?\d+)\/read$/,
     methods: ['POST'],

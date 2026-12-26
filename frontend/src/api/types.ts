@@ -828,6 +828,29 @@ export interface ReminderSettingsPatch {
   channels?: Partial<Record<ReminderCategory, Partial<ReminderChannelConfig>>>;
 }
 
+export type EntityReminderDomain = 'schedule' | 'ideas' | 'todos' | 'spots';
+
+export interface OffsetMinutesReminderRule {
+  type: 'offset_minutes';
+  minutes: number;
+}
+
+export interface DayOffsetTimeReminderRule {
+  type: 'day_offset_time';
+  days_before: number;
+  time: string;
+}
+
+export type EntityReminderRule = OffsetMinutesReminderRule | DayOffsetTimeReminderRule;
+
+export interface EntityReminderRecord {
+  domain: EntityReminderDomain;
+  entity_id: number;
+  trip_id: number;
+  reminders: EntityReminderRule[];
+  updated_at: string;
+}
+
 export type SpotViewMode = 'cards' | 'list';
 export type SpotGroupBy = 'none' | 'category' | 'status';
 export type SpotSortMode = 'alpha' | 'likes' | 'date' | 'distance';

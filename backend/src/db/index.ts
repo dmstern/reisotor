@@ -2681,6 +2681,19 @@ db.exec(`
     updated_at TEXT NOT NULL,
     PRIMARY KEY (trip_id, date)
   );
+
+  CREATE TABLE IF NOT EXISTS user_entity_reminders (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    domain TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    reminders_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, domain, entity_id)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_user_entity_reminders_trip_user
+    ON user_entity_reminders (trip_id, user_id);
 `);
 
 // Einmaliger Backfill für 'departure' aus den bisherigen Push-/E-Mail-Präferenzen (#1029)
