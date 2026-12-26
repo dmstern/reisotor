@@ -696,9 +696,10 @@ const stackTooltip = computed(() => {
   font-size: 0.52rem;
   padding: 1px 4px;
   gap: 2px;
-  background: rgba(15, 23, 42, 0.82);
-  color: #fff;
-  border: none;
+  background: var(--color-surface-glass-dense);
+  backdrop-filter: var(--backdrop-blur-md);
+  color: var(--color-text);
+  border: 1px solid var(--color-surface-glass-border);
   pointer-events: none;
 }
 

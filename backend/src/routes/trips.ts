@@ -15,7 +15,7 @@ import {
   ensureAccessibleBudgetForMember,
   type TripRole,
 } from '../tripAccess.js';
-import { recordActivity } from '../activity.js';
+import { clearPosition, recordActivity } from '../activity.js';
 import { uploadsDir } from '../uploads.js';
 import { resolveCountry, fetchRegionInfo } from '../utils/regionInfo.js';
 import {
@@ -858,6 +858,10 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         }
       })();
 
+      if (newRole === 'guest') {
+        clearPosition(tripId, targetUserId);
+      }
+
       recordActivity(tripId, 'members', targetUserId, 'member_role_updated', req.session.userId!);
       const updatedUser = db
         .prepare('SELECT id, username, avatar FROM users WHERE id = ?')
@@ -915,6 +919,7 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
           targetUserId
         );
       })();
+      clearPosition(tripId, targetUserId);
       recordActivity(
         tripId,
         'members',
