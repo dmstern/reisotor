@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { DiaryImage } from '../api/types';
 
 export interface DiaryPreviewGuestVisibilityOptions {
@@ -12,9 +12,12 @@ export interface DiaryPreviewOpenOptions {
   guestVisibility?: DiaryPreviewGuestVisibilityOptions;
 }
 
+export type DiaryPreviewImagesSource = DiaryImage[] | (() => DiaryImage[]);
+
 export function useDiaryPreview() {
   const diaryPreviewOpen = ref(false);
-  const diaryPreviewImages = ref<DiaryImage[]>([]);
+  const diaryPreviewImagesSource = ref<() => DiaryImage[]>(() => []);
+  const diaryPreviewImages = computed<DiaryImage[]>(() => diaryPreviewImagesSource.value());
   const diaryPreviewIndex = ref(0);
   const diaryPreviewEditable = ref(false);
   const diaryPreviewOnRemove = ref<((idx: number) => void) | null>(null);
@@ -22,11 +25,11 @@ export function useDiaryPreview() {
   const diaryPreviewOnToggleGuestVisibility = ref<((idx: number) => void) | null>(null);
 
   function openDiaryPreview(
-    images: DiaryImage[],
+    images: DiaryPreviewImagesSource,
     index: number,
     options: DiaryPreviewOpenOptions = {}
   ) {
-    diaryPreviewImages.value = images;
+    diaryPreviewImagesSource.value = typeof images === 'function' ? images : () => images;
     diaryPreviewIndex.value = index;
     diaryPreviewEditable.value = Boolean(options.editable);
     diaryPreviewOnRemove.value = options.onRemove ?? null;

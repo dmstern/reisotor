@@ -146,27 +146,53 @@ function onRemoveCurrent() {
         <span v-if="attachments.length > 1" class="preview-counter">
           {{ currentIndex + 1 }} von {{ attachments.length }}
         </span>
-        <Badge
+        <div
           v-if="showGuestVisibilityToggle && isImage(currentAttachment)"
-          :variant="isDiaryImageGuestVisible(currentAttachment) ? 'primary' : 'default'"
-          size="sm"
-          class="preview-guest-badge"
+          class="preview-guest-controls"
         >
-          <AppIcon
+          <Badge
+            :variant="isDiaryImageGuestVisible(currentAttachment) ? 'primary' : 'default'"
+            size="sm"
+            class="preview-guest-badge"
+          >
+            <AppIcon
+              :icon="
+                isDiaryImageGuestVisible(currentAttachment)
+                  ? ACTION_ICONS.guestVisible
+                  : ACTION_ICONS.guestHidden
+              "
+              :size="12"
+              group="actions"
+            />
+            <span>{{
+              isDiaryImageGuestVisible(currentAttachment)
+                ? GUEST_VISIBILITY_BADGE_LABEL
+                : GUEST_VISIBILITY_GROUP_ONLY_LABEL
+            }}</span>
+          </Badge>
+          <Button
+            variant="secondary"
+            size="xs"
             :icon="
               isDiaryImageGuestVisible(currentAttachment)
-                ? ACTION_ICONS.guestVisible
-                : ACTION_ICONS.guestHidden
+                ? ACTION_ICONS.guestHidden
+                : ACTION_ICONS.guestVisible
             "
-            :size="12"
-            group="actions"
-          />
-          <span>{{
-            isDiaryImageGuestVisible(currentAttachment)
-              ? GUEST_VISIBILITY_BADGE_LABEL
-              : GUEST_VISIBILITY_GROUP_ONLY_LABEL
-          }}</span>
-        </Badge>
+            :aria-pressed="!isDiaryImageGuestVisible(currentAttachment)"
+            :title="
+              isDiaryImageGuestVisible(currentAttachment)
+                ? 'Foto für Gäste ausblenden (Nur Reisegruppe)'
+                : 'Foto für Gäste sichtbar machen'
+            "
+            @click="emit('toggleGuestVisibility', currentIndex)"
+          >
+            {{
+              isDiaryImageGuestVisible(currentAttachment)
+                ? 'Für Gäste ausblenden'
+                : 'Für Gäste freigeben'
+            }}
+          </Button>
+        </div>
         <span v-if="currentAttachment.size_bytes" class="preview-size">
           {{ formatFileSize(currentAttachment.size_bytes) }}
         </span>
@@ -268,28 +294,6 @@ function onRemoveCurrent() {
         >
           Löschen
         </Button>
-        <Button
-          v-if="showGuestVisibilityToggle && isImage(currentAttachment)"
-          variant="secondary"
-          :icon="
-            isDiaryImageGuestVisible(currentAttachment)
-              ? ACTION_ICONS.guestHidden
-              : ACTION_ICONS.guestVisible
-          "
-          :aria-pressed="!isDiaryImageGuestVisible(currentAttachment)"
-          :title="
-            isDiaryImageGuestVisible(currentAttachment)
-              ? 'Foto für Gäste ausblenden (Nur Reisegruppe)'
-              : 'Foto für Gäste sichtbar machen'
-          "
-          @click="emit('toggleGuestVisibility', currentIndex)"
-        >
-          {{
-            isDiaryImageGuestVisible(currentAttachment)
-              ? 'Für Gäste ausblenden'
-              : 'Für Gäste freigeben'
-          }}
-        </Button>
         <div class="spacer"></div>
         <Button
           variant="primary"
@@ -314,8 +318,18 @@ function onRemoveCurrent() {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+.preview-guest-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
 }
 
 .preview-stage {

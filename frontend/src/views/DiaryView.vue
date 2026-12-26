@@ -370,6 +370,33 @@ async function updateEntryContent(entry: DiaryEntry, html: string) {
   });
 }
 
+function openEntryImagesPreview(entry: DiaryEntry, idx: number) {
+  const entryId = entry.id;
+  openDiaryPreview(() => entries.value.find((item) => item.id === entryId)?.images ?? [], idx, {
+    editable: !isGuestView.value && !auth.user?.restricted,
+    onRemove: (imageIndex) => {
+      const currentEntry = entries.value.find((item) => item.id === entryId);
+
+      if (currentEntry) {
+        void removeImageFromEntry(currentEntry, imageIndex);
+      }
+    },
+    guestVisibility:
+      canManageGuests.value && Boolean(entry.guest_visible)
+        ? {
+            enabled: true,
+            onToggle: (imageIndex) => {
+              const currentEntry = entries.value.find((item) => item.id === entryId);
+
+              if (currentEntry) {
+                void toggleImageGuestVisibility(currentEntry, imageIndex);
+              }
+            },
+          }
+        : undefined,
+  });
+}
+
 onMounted(() => {
   weather.loadDiaryWeather();
 });
@@ -442,17 +469,7 @@ onMounted(() => {
         @click="clearFocusedEntry"
         @edit="startEditEntry(entry)"
         @toggle-guest-visibility="toggleEntryGuestVisibility"
-        @preview-images="
-          (images, idx) =>
-            openDiaryPreview(images, idx, {
-              editable: !isGuestView && !auth.user?.restricted,
-              onRemove: (i) => removeImageFromEntry(entry, i),
-              guestVisibility:
-                canManageGuests && Boolean(entry.guest_visible)
-                  ? { enabled: true, onToggle: (i) => void toggleImageGuestVisibility(entry, i) }
-                  : undefined,
-            })
-        "
+        @preview-images="(_images, idx) => openEntryImagesPreview(entry, idx)"
         @toggle-like="toggleLike(entry.id)"
         @toggle-comments="toggleComments(entry.id)"
         @submit-comment="(content) => submitComment(entry.id, content)"
