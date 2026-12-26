@@ -245,7 +245,9 @@ const selectSpotByIdStmt = db.prepare('SELECT * FROM spots WHERE id = ?');
 const selectSpotForUpdateStmt = db.prepare(
   'SELECT id, trip_id, lat, lng, maps_link, budget_expense_id, link, vegan, wheelchair, guest_visible FROM spots WHERE id = ?'
 );
-const selectSpotTripIdStmt = db.prepare('SELECT id, trip_id, deleted_at FROM spots WHERE id = ?');
+const selectSpotTripIdStmt = db.prepare(
+  'SELECT id, trip_id, deleted_at, guest_visible FROM spots WHERE id = ?'
+);
 const updateSpotGuestVisibilityStmt = db.prepare('UPDATE spots SET guest_visible = ? WHERE id = ?');
 const selectSpotForDeleteStmt = db.prepare(
   'SELECT trip_id, budget_expense_id FROM spots WHERE id = ?'
@@ -300,7 +302,9 @@ const selectSpotCommentsByTripGuestStmt = db.prepare(
    ORDER BY spot_comments.created_at ASC, spot_comments.id ASC`
 );
 const selectSpotCommentWithTripStmt = db.prepare(
-  `SELECT spot_comments.id, spot_comments.author_id, spots.trip_id FROM spot_comments
+  `SELECT spot_comments.id, spot_comments.author_id, spots.trip_id,
+          spots.deleted_at, spots.guest_visible
+   FROM spot_comments
    JOIN spots ON spots.id = spot_comments.spot_id
    WHERE spot_comments.id = ?`
 );
@@ -1393,7 +1397,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/spots/:id/like', async (req, reply) => {
     const spot = selectSpotTripIdStmt.get(req.params.id) as
-      { id: number; trip_id: number } | undefined;
+      { id: number; trip_id: number; deleted_at: string | null; guest_visible: number } | undefined;
 
     if (!spot) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1401,6 +1405,13 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, spot.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(spot.trip_id, req.session.userId!) &&
+      (!spot.guest_visible || spot.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectSpotLikeStmt.get(req.params.id, req.session.userId) as
@@ -1422,7 +1433,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     '/spots/:id/comments',
     async (req, reply) => {
       const spot = selectSpotTripIdStmt.get(req.params.id) as
-        { id: number; trip_id: number } | undefined;
+        | { id: number; trip_id: number; deleted_at: string | null; guest_visible: number }
+        | undefined;
 
       if (!spot) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1430,6 +1442,13 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, spot.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(spot.trip_id, req.session.userId!) &&
+        (!spot.guest_visible || spot.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       const result = insertSpotCommentStmt.run(
@@ -1446,7 +1465,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete<{ Params: { id: string } }>('/spots/comments/:id', async (req, reply) => {
     const comment = selectSpotCommentWithTripStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          deleted_at: string | null;
+          guest_visible: number;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1454,6 +1480,13 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     if (comment.author_id !== req.session.userId) {
@@ -1476,7 +1509,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const comment = selectSpotCommentWithTripStmt.get(req.params.id) as
-        { id: number; author_id: number; trip_id: number } | undefined;
+        | {
+            id: number;
+            author_id: number;
+            trip_id: number;
+            deleted_at: string | null;
+            guest_visible: number;
+          }
+        | undefined;
 
       if (!comment) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1484,6 +1524,13 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(comment.trip_id, req.session.userId!) &&
+        (!comment.guest_visible || comment.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       if (comment.author_id !== req.session.userId) {
@@ -1499,7 +1546,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/spots/comments/:id/like', async (req, reply) => {
     const comment = selectSpotCommentWithTripStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          deleted_at: string | null;
+          guest_visible: number;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1507,6 +1561,13 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectSpotCommentLikeStmt.get(req.params.id, req.session.userId) as

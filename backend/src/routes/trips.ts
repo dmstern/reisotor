@@ -7,6 +7,7 @@ import { localizeImageUrl } from '../utils/remoteImage.js';
 import { associateUploadWithTrip } from '../uploadRegistry.js';
 import {
   requireTripMember,
+  requireTripParticipant,
   requireTripAdmin,
   getTripRole,
   resolveBooleanFlag,
@@ -248,8 +249,8 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   function enrichTrip<T extends { id: number | string }>(trip: T, userId: number | undefined) {
-    const members = tripMembersStmt.all(trip.id) as TripMemberSummary[];
     const myRole = userId != null ? getTripRole(Number(trip.id), userId) : null;
+    const members = myRole === 'guest' ? [] : (tripMembersStmt.all(trip.id) as TripMemberSummary[]);
     const stats =
       myRole === 'guest'
         ? (guestTripStatsStmt.get(trip.id, trip.id, trip.id) as TripStats)
@@ -745,7 +746,7 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   app.get<{ Params: { id: string } }>('/trips/:id/members', async (req, reply) => {
-    if (!requireTripMember(reply, req.params.id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.params.id, req.session.userId)) {
       return;
     }
 

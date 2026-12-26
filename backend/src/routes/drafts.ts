@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripParticipant } from '../tripAccess.js';
 
 interface DraftRow {
   draft_key: string;
@@ -10,11 +10,11 @@ interface DraftRow {
 
 // Zwischenspeicher für noch nicht abgeschickte Create-/Edit-Formulare (siehe db/index.ts's
 // drafts-Tabelle, frontend/src/composables/useDraftAutosave.ts). Rein persönlich: jede Route filtert
-// zusätzlich zu requireTripMember() nach der eigenen user_id, ein Entwurf ist nie für andere
+// zusätzlich zu requireTripParticipant() nach der eigenen user_id, ein Entwurf ist nie für andere
 // Mitglieder sichtbar.
 export const draftsRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { trip_id?: string } }>('/drafts', async (req, reply) => {
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -33,7 +33,7 @@ export const draftsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const { trip_id, draft_key, data } = req.body ?? {};
 
-      if (!requireTripMember(reply, trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
         return;
       }
 
@@ -53,7 +53,7 @@ export const draftsRoutes: FastifyPluginAsync = async (app) => {
   app.delete<{ Querystring: { trip_id?: string; draft_key?: string } }>(
     '/drafts',
     async (req, reply) => {
-      if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
         return;
       }
 

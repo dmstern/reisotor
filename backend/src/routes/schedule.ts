@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 import { resolveLatLng } from '../utils/mapsLink.js';
@@ -77,7 +77,7 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'trip_id erforderlich' });
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -103,7 +103,7 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
       user_modified,
     } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -164,7 +164,7 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingItem.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingItem.trip_id, req.session.userId)) {
       return;
     }
 
@@ -262,7 +262,7 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, existing.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, existing.trip_id, req.session.userId)) {
         return;
       }
 
@@ -283,7 +283,7 @@ export const scheduleRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingItem.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingItem.trip_id, req.session.userId)) {
       return;
     }
 

@@ -71,7 +71,9 @@ const recordEditorStmt = db.prepare(
 const selectEntryByIdStmt = db.prepare(
   'SELECT e.*, u.username as author_username, u.avatar as author_avatar FROM diary_entries e LEFT JOIN users u ON e.author_id = u.id WHERE e.id = ?'
 );
-const selectEntryTripIdByIdStmt = db.prepare('SELECT id, trip_id FROM diary_entries WHERE id = ?');
+const selectEntryTripIdByIdStmt = db.prepare(
+  'SELECT id, trip_id, guest_visible, is_draft, deleted_at FROM diary_entries WHERE id = ?'
+);
 const deleteDiaryEntryStmt = db.prepare('UPDATE diary_entries SET deleted_at = ? WHERE id = ?');
 
 const selectDiaryLikeStmt = db.prepare(
@@ -122,7 +124,9 @@ const updateDiaryGuestVisibilityStmt = db.prepare(
   'UPDATE diary_entries SET guest_visible = ? WHERE id = ?'
 );
 const selectDiaryCommentWithTripStmt = db.prepare(
-  `SELECT diary_comments.id, diary_comments.author_id, diary_entries.trip_id FROM diary_comments
+  `SELECT diary_comments.id, diary_comments.author_id, diary_entries.trip_id,
+          diary_entries.guest_visible, diary_entries.is_draft, diary_entries.deleted_at
+   FROM diary_comments
    JOIN diary_entries ON diary_entries.id = diary_comments.entry_id
    WHERE diary_comments.id = ?`
 );
@@ -664,7 +668,14 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/diary/:id/like', async (req, reply) => {
     const entry = selectEntryTripIdByIdStmt.get(req.params.id) as
-      { id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          trip_id: number;
+          guest_visible: number;
+          is_draft: number;
+          deleted_at: string | null;
+        }
+      | undefined;
 
     if (!entry) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -672,6 +683,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, entry.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(entry.trip_id, req.session.userId!) &&
+      (!entry.guest_visible || entry.is_draft || entry.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectDiaryLikeStmt.get(req.params.id, req.session.userId) as
@@ -693,7 +711,14 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
     '/diary/:id/comments',
     async (req, reply) => {
       const entry = selectEntryTripIdByIdStmt.get(req.params.id) as
-        { id: number; trip_id: number } | undefined;
+        | {
+            id: number;
+            trip_id: number;
+            guest_visible: number;
+            is_draft: number;
+            deleted_at: string | null;
+          }
+        | undefined;
 
       if (!entry) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -701,6 +726,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, entry.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(entry.trip_id, req.session.userId!) &&
+        (!entry.guest_visible || entry.is_draft || entry.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       const result = insertDiaryCommentStmt.run(
@@ -717,7 +749,15 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete<{ Params: { id: string } }>('/diary/comments/:id', async (req, reply) => {
     const comment = selectDiaryCommentWithTripStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          guest_visible: number;
+          is_draft: number;
+          deleted_at: string | null;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -725,6 +765,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.is_draft || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     if (comment.author_id !== req.session.userId) {
@@ -747,7 +794,15 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const comment = selectDiaryCommentWithTripStmt.get(req.params.id) as
-        { id: number; author_id: number; trip_id: number } | undefined;
+        | {
+            id: number;
+            author_id: number;
+            trip_id: number;
+            guest_visible: number;
+            is_draft: number;
+            deleted_at: string | null;
+          }
+        | undefined;
 
       if (!comment) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -755,6 +810,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(comment.trip_id, req.session.userId!) &&
+        (!comment.guest_visible || comment.is_draft || comment.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       if (comment.author_id !== req.session.userId) {
@@ -770,7 +832,15 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/diary/comments/:id/like', async (req, reply) => {
     const comment = selectDiaryCommentWithTripStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          guest_visible: number;
+          is_draft: number;
+          deleted_at: string | null;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -778,6 +848,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.is_draft || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectDiaryCommentLikeStmt.get(req.params.id, req.session.userId) as

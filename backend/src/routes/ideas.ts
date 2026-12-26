@@ -182,7 +182,9 @@ const softDeleteBudgetItemStmt = db.prepare(
 const softDeleteIdeaStmt = db.prepare(
   'UPDATE ideas SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL'
 );
-const selectIdeaTripIdStmt = db.prepare('SELECT id, trip_id, deleted_at FROM ideas WHERE id = ?');
+const selectIdeaTripIdStmt = db.prepare(
+  'SELECT id, trip_id, deleted_at, guest_visible FROM ideas WHERE id = ?'
+);
 const updateIdeaDoneStmt = db.prepare('UPDATE ideas SET done = ? WHERE id = ?');
 const updateIdeaGuestVisibilityStmt = db.prepare('UPDATE ideas SET guest_visible = ? WHERE id = ?');
 const selectSpotTitleByIdStmt = db.prepare(
@@ -242,7 +244,9 @@ const selectIdeaCommentByIdStmt = db.prepare(
    FROM idea_comments WHERE id = ?`
 );
 const selectIdeaCommentAuthStmt = db.prepare(
-  `SELECT idea_comments.id, idea_comments.author_id, ideas.trip_id FROM idea_comments
+  `SELECT idea_comments.id, idea_comments.author_id, ideas.trip_id,
+          ideas.deleted_at, ideas.guest_visible
+   FROM idea_comments
    JOIN ideas ON ideas.id = idea_comments.idea_id
    WHERE idea_comments.id = ?`
 );
@@ -1086,7 +1090,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/ideas/:id/like', async (req, reply) => {
     const idea = selectIdeaTripIdStmt.get(req.params.id) as
-      { id: number; trip_id: number } | undefined;
+      { id: number; trip_id: number; deleted_at: string | null; guest_visible: number } | undefined;
 
     if (!idea) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1094,6 +1098,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, idea.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(idea.trip_id, req.session.userId!) &&
+      (!idea.guest_visible || idea.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectIdeaLikeStmt.get(req.params.id, req.session.userId) as
@@ -1115,7 +1126,8 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     '/ideas/:id/comments',
     async (req, reply) => {
       const idea = selectIdeaTripIdStmt.get(req.params.id) as
-        { id: number; trip_id: number } | undefined;
+        | { id: number; trip_id: number; deleted_at: string | null; guest_visible: number }
+        | undefined;
 
       if (!idea) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1123,6 +1135,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, idea.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(idea.trip_id, req.session.userId!) &&
+        (!idea.guest_visible || idea.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       const result = insertIdeaCommentStmt.run(
@@ -1139,7 +1158,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete<{ Params: { id: string } }>('/ideas/comments/:id', async (req, reply) => {
     const comment = selectIdeaCommentAuthStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          deleted_at: string | null;
+          guest_visible: number;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1147,6 +1173,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     if (comment.author_id !== req.session.userId) {
@@ -1169,7 +1202,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const comment = selectIdeaCommentAuthStmt.get(req.params.id) as
-        { id: number; author_id: number; trip_id: number } | undefined;
+        | {
+            id: number;
+            author_id: number;
+            trip_id: number;
+            deleted_at: string | null;
+            guest_visible: number;
+          }
+        | undefined;
 
       if (!comment) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1177,6 +1217,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(comment.trip_id, req.session.userId!) &&
+        (!comment.guest_visible || comment.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       if (comment.author_id !== req.session.userId) {
@@ -1192,7 +1239,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/ideas/comments/:id/like', async (req, reply) => {
     const comment = selectIdeaCommentAuthStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          deleted_at: string | null;
+          guest_visible: number;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1200,6 +1254,13 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectIdeaCommentLikeStmt.get(req.params.id, req.session.userId) as

@@ -181,6 +181,7 @@ interface ActivityPushInfo {
   action: string;
   tripName: string;
   actorUsername: string;
+  guestVisible?: boolean;
 }
 
 export const NEW_ELEMENT_ACTIONS = new Set([
@@ -201,6 +202,7 @@ export const NEW_ELEMENT_ACTIONS = new Set([
 export interface SendTripNotificationOptions {
   excludeUserId?: number;
   isUpdate?: boolean;
+  includeGuests?: boolean;
 }
 
 export async function sendPushToTripMembers(
@@ -209,11 +211,13 @@ export async function sendPushToTripMembers(
   domain: PushPreferenceDomain,
   options: SendTripNotificationOptions = {}
 ) {
-  const { excludeUserId, isUpdate = false } = options;
+  const { excludeUserId, isUpdate = false, includeGuests = false } = options;
 
   if (!ensureVapidConfigured()) {
     return;
   }
+
+  const guestFilter = includeGuests ? '' : "AND trip_members.role != 'guest'";
 
   function getPushSubscriptions(): PushSubscriptionRow[] {
     if (isUpdate) {
@@ -227,6 +231,7 @@ export async function sendPushToTripMembers(
              LEFT JOIN push_preferences pref_updates ON pref_updates.user_id = push_subscriptions.user_id
                AND pref_updates.domain = 'activity_updates'
              WHERE trip_members.trip_id = ? AND push_subscriptions.user_id != ?
+               ${guestFilter}
                AND (pref_domain.enabled IS NULL OR pref_domain.enabled = 1)
                AND (pref_updates.enabled IS NULL OR pref_updates.enabled = 1)`
           )
@@ -242,6 +247,7 @@ export async function sendPushToTripMembers(
            LEFT JOIN push_preferences pref_updates ON pref_updates.user_id = push_subscriptions.user_id
              AND pref_updates.domain = 'activity_updates'
            WHERE trip_members.trip_id = ?
+             ${guestFilter}
              AND (pref_domain.enabled IS NULL OR pref_domain.enabled = 1)
              AND (pref_updates.enabled IS NULL OR pref_updates.enabled = 1)`
         )
@@ -256,6 +262,7 @@ export async function sendPushToTripMembers(
            LEFT JOIN push_preferences pref_domain ON pref_domain.user_id = push_subscriptions.user_id
              AND pref_domain.domain = ?
            WHERE trip_members.trip_id = ? AND push_subscriptions.user_id != ?
+             ${guestFilter}
              AND (pref_domain.enabled IS NULL OR pref_domain.enabled = 1)`
         )
         .all(domain, tripId, excludeUserId) as PushSubscriptionRow[];
@@ -268,6 +275,7 @@ export async function sendPushToTripMembers(
          LEFT JOIN push_preferences pref_domain ON pref_domain.user_id = push_subscriptions.user_id
            AND pref_domain.domain = ?
          WHERE trip_members.trip_id = ?
+           ${guestFilter}
            AND (pref_domain.enabled IS NULL OR pref_domain.enabled = 1)`
       )
       .all(domain, tripId) as PushSubscriptionRow[];
@@ -444,11 +452,13 @@ export async function sendEmailToTripMembers(
   domain: PushPreferenceDomain,
   options: SendTripNotificationOptions = {}
 ) {
-  const { excludeUserId, isUpdate = false } = options;
+  const { excludeUserId, isUpdate = false, includeGuests = false } = options;
 
   if (!isEmailConfigured()) {
     return;
   }
+
+  const guestFilter = includeGuests ? '' : "AND trip_members.role != 'guest'";
 
   function getEmailRecipients(): { id: number; email: string; username: string }[] {
     if (isUpdate) {
@@ -462,6 +472,7 @@ export async function sendEmailToTripMembers(
              LEFT JOIN email_preferences pref_updates ON pref_updates.user_id = users.id
                AND pref_updates.domain = 'activity_updates'
              WHERE trip_members.trip_id = ? AND users.id != ?
+               ${guestFilter}
                AND users.email IS NOT NULL AND users.email != ''
                AND (pref_updates.enabled IS NULL OR pref_updates.enabled = 1)`
           )
@@ -477,6 +488,7 @@ export async function sendEmailToTripMembers(
            LEFT JOIN email_preferences pref_updates ON pref_updates.user_id = users.id
              AND pref_updates.domain = 'activity_updates'
            WHERE trip_members.trip_id = ?
+             ${guestFilter}
              AND users.email IS NOT NULL AND users.email != ''
              AND (pref_updates.enabled IS NULL OR pref_updates.enabled = 1)`
         )
@@ -491,6 +503,7 @@ export async function sendEmailToTripMembers(
            JOIN email_preferences pref_domain ON pref_domain.user_id = users.id
              AND pref_domain.domain = ? AND pref_domain.enabled = 1
            WHERE trip_members.trip_id = ? AND users.id != ?
+             ${guestFilter}
              AND users.email IS NOT NULL AND users.email != ''`
         )
         .all(domain, tripId, excludeUserId) as { id: number; email: string; username: string }[];
@@ -503,6 +516,7 @@ export async function sendEmailToTripMembers(
          JOIN email_preferences pref_domain ON pref_domain.user_id = users.id
            AND pref_domain.domain = ? AND pref_domain.enabled = 1
          WHERE trip_members.trip_id = ?
+           ${guestFilter}
            AND users.email IS NOT NULL AND users.email != ''`
       )
       .all(domain, tripId) as { id: number; email: string; username: string }[];
@@ -584,16 +598,17 @@ export async function notifyTripMembers(
   const pushTitle = `${domainLabel} · ${info.tripName}`;
   const body = `${info.actorUsername} hat ${ACTION_LABEL[info.action] ?? 'etwas geändert'}`;
   const isUpdate = !NEW_ELEMENT_ACTIONS.has(info.action);
+  const includeGuests = info.guestVisible ?? false;
   await sendPushToTripMembers(
     tripId,
     { title: pushTitle, body, tripId },
     info.domain as PushPreferenceDomain,
-    { excludeUserId, isUpdate }
+    { excludeUserId, isUpdate, includeGuests }
   );
   await sendEmailToTripMembers(
     tripId,
     { title: domainLabel, body, tripId, tripName: info.tripName },
     info.domain as PushPreferenceDomain,
-    { excludeUserId, isUpdate }
+    { excludeUserId, isUpdate, includeGuests }
   );
 }
