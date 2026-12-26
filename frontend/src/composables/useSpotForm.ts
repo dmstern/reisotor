@@ -524,6 +524,119 @@ export function useSpotForm(options: UseSpotFormOptions) {
     }
   });
 
+  function toValidCoords(lat?: number, lng?: number): { lat: number; lng: number } | null {
+    if (lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng)) {
+      return { lat, lng };
+    }
+
+    return null;
+  }
+
+  function resolveInitialPlaceImages(initialPlace: SpotInitialPlace): string[] {
+    if (initialPlace.images && initialPlace.images.length > 0) {
+      return [...initialPlace.images];
+    }
+
+    if (initialPlace.imageUrl) {
+      return [initialPlace.imageUrl];
+    }
+
+    return [];
+  }
+
+  function applyInitialPlaceToForm(
+    initialPlace: SpotInitialPlace,
+    initialCategory?: string,
+    initialTourTitle?: string
+  ) {
+    const category = initialPlace.category || initialCategory || '';
+    const amount =
+      initialPlace.amount != null && Number.isFinite(initialPlace.amount)
+        ? String(initialPlace.amount)
+        : '';
+
+    hasInitialPlace.value = true;
+    spotForm.value = {
+      ...emptySpotForm(),
+      title: initialPlace.name ?? '',
+      address: initialPlace.address ?? '',
+      maps_link: initialPlace.mapsLink ?? '',
+      link: initialPlace.link ?? '',
+      image_url: initialPlace.imageUrl ?? '',
+      vegan: initialPlace.vegan ?? null,
+      wheelchair: initialPlace.wheelchair ?? null,
+      start_date: initialPlace.startDate ?? '',
+      end_date: initialPlace.endDate ?? '',
+      checkin: initialPlace.checkin ?? '',
+      checkout: initialPlace.checkout ?? '',
+      contact: initialPlace.contact ?? '',
+      amount,
+      category,
+      is_home: isHomeCategory(category),
+      tourTitles: initialTourTitle ? [initialTourTitle] : [],
+    };
+    spotManualPin.value = toValidCoords(initialPlace.lat, initialPlace.lng);
+    selectedSpotCity.value = initialPlace.city ?? null;
+    spotPreviewImages.value = resolveInitialPlaceImages(initialPlace);
+    showSpotLocationSection.value = category === 'Unterkunft' || isHomeCategory(category);
+    showSpotScheduleSection.value = Boolean(initialTourTitle);
+    showSpotCostSection.value = hasPositiveSpotAmount(spotForm.value.amount);
+    showSpotForm.value = true;
+
+    if (!spotForm.value.image_url && (spotForm.value.maps_link || spotForm.value.title)) {
+      lastPreviewFetchKey = '';
+      void fetchSpotPreview(spotForm.value.maps_link, spotForm, {
+        name: spotForm.value.title.trim() || undefined,
+        lat: spotManualPin.value?.lat,
+        lng: spotManualPin.value?.lng,
+        city: initialPlace.city,
+        category: category || undefined,
+      });
+    }
+  }
+
+  function normalizeDraftSpotForm(initialCategory?: string, initialTourTitle?: string) {
+    const category = initialCategory ?? '';
+    const form = spotForm.value;
+
+    hasInitialPlace.value = false;
+    form.category = category;
+    form.is_home = isHomeCategory(category);
+    form.done = Boolean(form.done);
+    showSpotLocationSection.value = category === 'Unterkunft' || isHomeCategory(category);
+
+    if (initialTourTitle) {
+      form.tourTitles = [initialTourTitle];
+    } else if (!Array.isArray(form.tourTitles)) {
+      form.tourTitles = [];
+    }
+
+    if (
+      (!Array.isArray(form.scheduledDates) || form.scheduledDates.length === 0) &&
+      form.scheduledDate
+    ) {
+      form.scheduledDates = [form.scheduledDate];
+      form.scheduledDate = '';
+    } else if (!Array.isArray(form.scheduledDates)) {
+      form.scheduledDates = [];
+    }
+
+    if (!form.scheduledDateDone || typeof form.scheduledDateDone !== 'object') {
+      form.scheduledDateDone = {};
+    }
+
+    if (!Array.isArray(form.diary_ids)) {
+      form.diary_ids = [];
+    }
+
+    form.vegan = form.vegan === 'only' || form.vegan === 'yes' ? form.vegan : null;
+    form.wheelchair =
+      form.wheelchair === 'yes' || form.wheelchair === 'limited' ? form.wheelchair : null;
+    showSpotScheduleSection.value = form.tourTitles.length > 0 || form.scheduledDates.length > 0;
+    showSpotCostSection.value = hasPositiveSpotAmount(form.amount);
+    showSpotForm.value = true;
+  }
+
   function openSpotForm(
     initialCategory?: string,
     initialTourTitle?: string,
@@ -534,113 +647,11 @@ export function useSpotForm(options: UseSpotFormOptions) {
     pendingInitialTourTitle = initialTourTitle ?? null;
 
     if (initialPlace) {
-      hasInitialPlace.value = true;
-      spotForm.value = emptySpotForm();
-      spotForm.value.title = initialPlace.name ?? '';
-      spotForm.value.address = initialPlace.address ?? '';
-      spotForm.value.maps_link = initialPlace.mapsLink ?? '';
-      spotForm.value.link = initialPlace.link ?? '';
-      spotForm.value.image_url = initialPlace.imageUrl ?? '';
-      spotForm.value.vegan = initialPlace.vegan ?? null;
-      spotForm.value.wheelchair = initialPlace.wheelchair ?? null;
-      spotForm.value.start_date = initialPlace.startDate ?? '';
-      spotForm.value.end_date = initialPlace.endDate ?? '';
-      spotForm.value.checkin = initialPlace.checkin ?? '';
-      spotForm.value.checkout = initialPlace.checkout ?? '';
-      spotForm.value.contact = initialPlace.contact ?? '';
-      spotForm.value.amount =
-        initialPlace.amount != null && Number.isFinite(initialPlace.amount)
-          ? String(initialPlace.amount)
-          : '';
-      spotManualPin.value =
-        initialPlace.lat != null &&
-        initialPlace.lng != null &&
-        Number.isFinite(initialPlace.lat) &&
-        Number.isFinite(initialPlace.lng)
-          ? { lat: initialPlace.lat, lng: initialPlace.lng }
-          : null;
-      selectedSpotCity.value = initialPlace.city ?? null;
-
-      if (initialPlace.images && initialPlace.images.length > 0) {
-        spotPreviewImages.value = [...initialPlace.images];
-      } else if (initialPlace.imageUrl) {
-        spotPreviewImages.value = [initialPlace.imageUrl];
-      } else {
-        spotPreviewImages.value = [];
-      }
-
-      const category = initialPlace.category || initialCategory || '';
-      spotForm.value.category = category;
-      spotForm.value.is_home = isHomeCategory(category);
-      showSpotLocationSection.value = category === 'Unterkunft' || isHomeCategory(category);
-      showSpotScheduleSection.value = Boolean(initialTourTitle);
-
-      if (initialTourTitle) {
-        spotForm.value.tourTitles = [initialTourTitle];
-      }
-
-      showSpotCostSection.value = hasPositiveSpotAmount(spotForm.value.amount);
-      showSpotForm.value = true;
-
-      if (!spotForm.value.image_url && (spotForm.value.maps_link || spotForm.value.title)) {
-        lastPreviewFetchKey = '';
-        void fetchSpotPreview(spotForm.value.maps_link, spotForm, {
-          name: spotForm.value.title.trim() || undefined,
-          lat: spotManualPin.value?.lat,
-          lng: spotManualPin.value?.lng,
-          city: initialPlace.city,
-          category: category || undefined,
-        });
-      }
-
+      applyInitialPlaceToForm(initialPlace, initialCategory, initialTourTitle);
       return;
     }
 
-    hasInitialPlace.value = false;
-    const category = initialCategory ?? '';
-    spotForm.value.category = category;
-    spotForm.value.is_home = isHomeCategory(category);
-    spotForm.value.done = Boolean(spotForm.value.done);
-    showSpotLocationSection.value = category === 'Unterkunft' || isHomeCategory(category);
-
-    if (initialTourTitle) {
-      spotForm.value.tourTitles = [initialTourTitle];
-    } else if (!Array.isArray(spotForm.value.tourTitles)) {
-      spotForm.value.tourTitles = [];
-    }
-
-    if (
-      (!Array.isArray(spotForm.value.scheduledDates) ||
-        spotForm.value.scheduledDates.length === 0) &&
-      spotForm.value.scheduledDate
-    ) {
-      spotForm.value.scheduledDates = [spotForm.value.scheduledDate];
-      spotForm.value.scheduledDate = '';
-    } else if (!Array.isArray(spotForm.value.scheduledDates)) {
-      spotForm.value.scheduledDates = [];
-    }
-
-    if (!spotForm.value.scheduledDateDone || typeof spotForm.value.scheduledDateDone !== 'object') {
-      spotForm.value.scheduledDateDone = {};
-    }
-
-    if (!Array.isArray(spotForm.value.diary_ids)) {
-      spotForm.value.diary_ids = [];
-    }
-
-    spotForm.value.vegan =
-      spotForm.value.vegan === 'only' || spotForm.value.vegan === 'yes'
-        ? spotForm.value.vegan
-        : null;
-    spotForm.value.wheelchair =
-      spotForm.value.wheelchair === 'yes' || spotForm.value.wheelchair === 'limited'
-        ? spotForm.value.wheelchair
-        : null;
-
-    showSpotScheduleSection.value =
-      spotForm.value.tourTitles.length > 0 || spotForm.value.scheduledDates.length > 0;
-    showSpotCostSection.value = hasPositiveSpotAmount(spotForm.value.amount);
-    showSpotForm.value = true;
+    normalizeDraftSpotForm(initialCategory, initialTourTitle);
   }
 
   function isScheduledDateDone(date: string): boolean {
@@ -967,6 +978,190 @@ export function useSpotForm(options: UseSpotFormOptions) {
   const spotPreviewImages = ref<string[]>([]);
   const selectedSpotCity = ref<string | null>(null);
 
+  interface SpotPreviewResponse {
+    name: string | null;
+    imageUrl: string | null;
+    images?: string[];
+    category?: string | null;
+    address?: string | null;
+    city?: string | null;
+    amount?: number | null;
+    currency?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+    checkin?: string | null;
+    checkout?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    contact?: string | null;
+    sourceUrl?: string | null;
+    provider?: string | null;
+    attributes?: string[];
+    vegan?: SpotVeganStatus | null;
+    wheelchair?: SpotWheelchairStatus | null;
+  }
+
+  function buildSpotPreviewParams(
+    mapsLink: string,
+    extra?: { name?: string; lat?: number; lng?: number; city?: string; category?: string }
+  ): URLSearchParams {
+    const params = new URLSearchParams();
+
+    if (mapsLink) {
+      params.set('maps_link', mapsLink);
+    }
+
+    if (extra?.name) {
+      params.set('name', extra.name);
+    }
+
+    if (extra?.lat != null) {
+      params.set('lat', String(extra.lat));
+    }
+
+    if (extra?.lng != null) {
+      params.set('lng', String(extra.lng));
+    }
+
+    if (extra?.city) {
+      params.set('city', extra.city);
+    }
+
+    if (extra?.category) {
+      params.set('category', extra.category);
+    }
+
+    params.set('variant', 'polaroid');
+    return params;
+  }
+
+  function applyPreviewTextField(
+    currentValue: string | undefined,
+    nextValue: string | null | undefined,
+    overwrite: boolean
+  ): string | null {
+    if (nextValue && (!currentValue?.trim() || overwrite)) {
+      return nextValue;
+    }
+
+    return null;
+  }
+
+  function applySpotPreviewAttributes(
+    preview: SpotPreviewResponse,
+    form: Ref<SpotFormData>,
+    overwrite: boolean
+  ) {
+    const previewAttributes = deriveAttributesFromPreview(preview);
+
+    if (previewAttributes.vegan && (!form.value.vegan || overwrite)) {
+      form.value.vegan = previewAttributes.vegan;
+      autoPopulatedAttributes.vegan = previewAttributes.vegan;
+    }
+
+    if (previewAttributes.wheelchair && (!form.value.wheelchair || overwrite)) {
+      form.value.wheelchair = previewAttributes.wheelchair;
+      autoPopulatedAttributes.wheelchair = previewAttributes.wheelchair;
+    }
+  }
+
+  function applySpotPreviewDatesAndTimes(preview: SpotPreviewResponse, form: Ref<SpotFormData>) {
+    const checkin = applyPreviewTextField(form.value.checkin, preview.checkin, false);
+
+    if (checkin !== null) {
+      form.value.checkin = checkin;
+    }
+
+    const checkout = applyPreviewTextField(form.value.checkout, preview.checkout, false);
+
+    if (checkout !== null) {
+      form.value.checkout = checkout;
+    }
+
+    const startDate = applyPreviewTextField(form.value.start_date, preview.startDate, false);
+
+    if (startDate !== null) {
+      form.value.start_date = startDate;
+    }
+
+    const endDate = applyPreviewTextField(form.value.end_date, preview.endDate, false);
+
+    if (endDate !== null) {
+      form.value.end_date = endDate;
+    }
+  }
+
+  function applySpotPreviewToForm(
+    preview: SpotPreviewResponse,
+    mapsLink: string,
+    form: Ref<SpotFormData>
+  ) {
+    if (preview.images && preview.images.length > 0) {
+      spotPreviewImages.value = preview.images;
+    } else if (preview.imageUrl) {
+      spotPreviewImages.value = [preview.imageUrl];
+    }
+
+    const isBooking = isBookingLink(mapsLink);
+    const isExternalLink = isBooking || isPlaceLink(mapsLink);
+
+    if (isExternalLink) {
+      form.value.link = preview.sourceUrl || mapsLink;
+    }
+
+    const title = applyPreviewTextField(form.value.title, preview.name, isExternalLink);
+
+    if (title !== null) {
+      form.value.title = title;
+    }
+
+    const imageUrl = applyPreviewTextField(form.value.image_url, preview.imageUrl, isExternalLink);
+
+    if (imageUrl !== null) {
+      form.value.image_url = imageUrl;
+    }
+
+    const category = applyPreviewTextField(form.value.category, preview.category, isExternalLink);
+
+    if (category !== null) {
+      form.value.category = category;
+    }
+
+    const address = applyPreviewTextField(form.value.address, preview.address, isExternalLink);
+
+    if (address !== null) {
+      form.value.address = address;
+    }
+
+    if (
+      preview.amount != null &&
+      (form.value.amount === '' || Number(form.value.amount) === 0 || isBooking)
+    ) {
+      form.value.amount = String(preview.amount);
+    }
+
+    applySpotPreviewDatesAndTimes(preview, form);
+
+    const contact = applyPreviewTextField(form.value.contact, preview.contact, isExternalLink);
+
+    if (contact !== null) {
+      form.value.contact = contact;
+    }
+
+    applySpotPreviewAttributes(preview, form, isExternalLink);
+
+    if (preview.lat == null || preview.lng == null) {
+      return;
+    }
+
+    const pin = { lat: preview.lat, lng: preview.lng };
+    spotManualPin.value = pin;
+
+    if (editingSpot.value !== null) {
+      editSpotManualPin.value = pin;
+    }
+  }
+
   async function fetchSpotPreview(
     mapsLink: string,
     form: Ref<SpotFormData>,
@@ -987,137 +1182,14 @@ export function useSpotForm(options: UseSpotFormOptions) {
     isFetchingSpotPreview.value = true;
 
     try {
-      const params = new URLSearchParams();
-
-      if (mapsLink) {
-        params.set('maps_link', mapsLink);
-      }
-
-      if (extra?.name) {
-        params.set('name', extra.name);
-      }
-
-      if (extra?.lat != null) {
-        params.set('lat', String(extra.lat));
-      }
-
-      if (extra?.lng != null) {
-        params.set('lng', String(extra.lng));
-      }
-
-      if (extra?.city) {
-        params.set('city', extra.city);
-      }
-
-      if (extra?.category) {
-        params.set('category', extra.category);
-      }
-
-      params.set('variant', 'polaroid');
-
-      const preview = await api.get<{
-        name: string | null;
-        imageUrl: string | null;
-        images?: string[];
-        category?: string | null;
-        address?: string | null;
-        city?: string | null;
-        amount?: number | null;
-        currency?: string | null;
-        lat?: number | null;
-        lng?: number | null;
-        checkin?: string | null;
-        checkout?: string | null;
-        startDate?: string | null;
-        endDate?: string | null;
-        contact?: string | null;
-        sourceUrl?: string | null;
-        provider?: string | null;
-        attributes?: string[];
-        vegan?: SpotVeganStatus | null;
-        wheelchair?: SpotWheelchairStatus | null;
-      }>(`/spots/preview?${params.toString()}`);
+      const params = buildSpotPreviewParams(mapsLink, extra);
+      const preview = await api.get<SpotPreviewResponse>(`/spots/preview?${params.toString()}`);
 
       if (reqId !== previewRequestId) {
         return;
       }
 
-      if (preview.images && preview.images.length > 0) {
-        spotPreviewImages.value = preview.images;
-      } else if (preview.imageUrl) {
-        spotPreviewImages.value = [preview.imageUrl];
-      }
-
-      const isBooking = isBookingLink(mapsLink);
-      const isExternalLink = isBooking || isPlaceLink(mapsLink);
-
-      if (isExternalLink) {
-        form.value.link = preview.sourceUrl || mapsLink;
-      }
-
-      if (preview.name && (!form.value.title.trim() || isExternalLink)) {
-        form.value.title = preview.name;
-      }
-
-      if (preview.imageUrl && (!form.value.image_url.trim() || isExternalLink)) {
-        form.value.image_url = preview.imageUrl;
-      }
-
-      if (preview.category && (!form.value.category?.trim() || isExternalLink)) {
-        form.value.category = preview.category;
-      }
-
-      if (preview.address && (!form.value.address?.trim() || isExternalLink)) {
-        form.value.address = preview.address;
-      }
-
-      if (
-        preview.amount != null &&
-        (form.value.amount === '' || Number(form.value.amount) === 0 || isBooking)
-      ) {
-        form.value.amount = String(preview.amount);
-      }
-
-      if (preview.checkin && !form.value.checkin?.trim()) {
-        form.value.checkin = preview.checkin;
-      }
-
-      if (preview.checkout && !form.value.checkout?.trim()) {
-        form.value.checkout = preview.checkout;
-      }
-
-      if (preview.startDate && !form.value.start_date?.trim()) {
-        form.value.start_date = preview.startDate;
-      }
-
-      if (preview.endDate && !form.value.end_date?.trim()) {
-        form.value.end_date = preview.endDate;
-      }
-
-      if (preview.contact && (!form.value.contact?.trim() || isExternalLink)) {
-        form.value.contact = preview.contact;
-      }
-
-      const previewAttributes = deriveAttributesFromPreview(preview);
-
-      if (previewAttributes.vegan && (!form.value.vegan || isExternalLink)) {
-        form.value.vegan = previewAttributes.vegan;
-        autoPopulatedAttributes.vegan = previewAttributes.vegan;
-      }
-
-      if (previewAttributes.wheelchair && (!form.value.wheelchair || isExternalLink)) {
-        form.value.wheelchair = previewAttributes.wheelchair;
-        autoPopulatedAttributes.wheelchair = previewAttributes.wheelchair;
-      }
-
-      if (preview.lat != null && preview.lng != null) {
-        const pin = { lat: preview.lat, lng: preview.lng };
-        spotManualPin.value = pin;
-
-        if (editingSpot.value !== null) {
-          editSpotManualPin.value = pin;
-        }
-      }
+      applySpotPreviewToForm(preview, mapsLink, form);
     } catch {
       // Vorschau fehlgeschlagen
     } finally {
@@ -1151,55 +1223,61 @@ export function useSpotForm(options: UseSpotFormOptions) {
     }
   }
 
-  function spotToBody(
+  function resolveSpotBodyCoords(
     formData: SpotFormData,
     manual?: { lat: number; lng: number } | null,
     fallback?: { lat?: number | null; lng?: number | null }
-  ) {
+  ): { lat: number | null | undefined; lng: number | null | undefined } {
     const parsed = parseLatLngFromMapsLink(formData.maps_link);
-    let lat: number | null | undefined;
-    let lng: number | null | undefined;
 
-    if (manual !== undefined) {
-      if (manual !== null) {
-        lat = manual.lat;
-        lng = manual.lng;
-      } else if (!formData.maps_link) {
-        lat = null;
-        lng = null;
-      } else {
-        lat = parsed?.lat ?? undefined;
-        lng = parsed?.lng ?? undefined;
-      }
-    } else {
-      lat = parsed?.lat ?? fallback?.lat ?? undefined;
-      lng = parsed?.lng ?? fallback?.lng ?? undefined;
+    if (manual === undefined) {
+      return {
+        lat: parsed?.lat ?? fallback?.lat ?? undefined,
+        lng: parsed?.lng ?? fallback?.lng ?? undefined,
+      };
     }
 
-    const isAccommodation = formData.category === 'Unterkunft';
-    const parsedAmount =
-      formData.amount !== '' && formData.amount != null ? Number(formData.amount) : undefined;
-    const hasValidAmount =
-      parsedAmount != null && Number.isFinite(parsedAmount) && parsedAmount > 0;
+    if (manual !== null) {
+      return { lat: manual.lat, lng: manual.lng };
+    }
 
-    let paidByUserId: number | null | undefined;
+    if (!formData.maps_link) {
+      return { lat: null, lng: null };
+    }
+
+    return { lat: parsed?.lat ?? undefined, lng: parsed?.lng ?? undefined };
+  }
+
+  function resolveSpotPaidByUserId(
+    formData: SpotFormData,
+    hasValidAmount: boolean
+  ): number | null | undefined {
+    const isAccommodation = formData.category === 'Unterkunft';
 
     if (isAccommodation) {
       if (formData.paid_by_user_id) {
-        paidByUserId = Number(formData.paid_by_user_id);
-      } else if (hasValidAmount) {
-        if (users.value.length === 1) {
-          paidByUserId = users.value[0].id;
-        } else {
-          paidByUserId = auth.user?.id ?? undefined;
-        }
+        return Number(formData.paid_by_user_id);
       }
-    } else if (hasValidAmount && formData.paid_by_user_id) {
-      paidByUserId = Number(formData.paid_by_user_id);
-    } else {
-      paidByUserId = null;
+
+      if (!hasValidAmount) {
+        return undefined;
+      }
+
+      if (users.value.length === 1) {
+        return users.value[0].id;
+      }
+
+      return auth.user?.id ?? undefined;
     }
 
+    if (hasValidAmount && formData.paid_by_user_id) {
+      return Number(formData.paid_by_user_id);
+    }
+
+    return null;
+  }
+
+  function buildSpotDatesPayload(formData: SpotFormData) {
     let normalizedDates = Array.isArray(formData.scheduledDates) ? formData.scheduledDates : [];
 
     if (normalizedDates.length === 0 && formData.scheduledDate) {
@@ -1212,6 +1290,22 @@ export function useSpotForm(options: UseSpotFormOptions) {
     }));
     const effectiveDone =
       datesPayload.length > 0 ? datesPayload.some((entry) => entry.done) : Boolean(formData.done);
+
+    return { datesPayload, effectiveDone };
+  }
+
+  function spotToBody(
+    formData: SpotFormData,
+    manual?: { lat: number; lng: number } | null,
+    fallback?: { lat?: number | null; lng?: number | null }
+  ) {
+    const { lat, lng } = resolveSpotBodyCoords(formData, manual, fallback);
+    const parsedAmount =
+      formData.amount !== '' && formData.amount != null ? Number(formData.amount) : undefined;
+    const hasValidAmount =
+      parsedAmount != null && Number.isFinite(parsedAmount) && parsedAmount > 0;
+    const paidByUserId = resolveSpotPaidByUserId(formData, hasValidAmount);
+    const { datesPayload, effectiveDone } = buildSpotDatesPayload(formData);
 
     return {
       trip_id: tripId,

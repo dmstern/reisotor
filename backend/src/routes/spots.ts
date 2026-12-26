@@ -400,6 +400,377 @@ function syncSpotDates(spotId: number, tripId: number, dates: SpotDateInput[]) {
   syncTx();
 }
 
+interface SpotPreviewState {
+  name: string | null;
+  imageUrl: string | null;
+  images: string[];
+  category: string | null;
+  address: string | null;
+  city: string | null;
+  amount: number | null;
+  currency: string | null;
+  lat: number | null;
+  lng: number | null;
+  checkin: string | null;
+  checkout: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  contact: string | null;
+  sourceUrl: string | null;
+  provider: PlaceLinkProviderId | null;
+  attributes: PlaceAttribute[];
+}
+
+interface SpotPreviewQuery {
+  maps_link?: string;
+  name?: string;
+  lat?: string;
+  lng?: string;
+  city?: string;
+  category?: string;
+  variant?: string;
+  limit?: string;
+}
+
+function createInitialSpotPreviewState(query: SpotPreviewQuery): SpotPreviewState {
+  const parsedLat = query.lat != null ? parseFloat(query.lat) : undefined;
+  const parsedLng = query.lng != null ? parseFloat(query.lng) : undefined;
+
+  return {
+    name: query.name?.trim() || null,
+    imageUrl: null,
+    images: [],
+    category: query.category?.trim() || null,
+    address: null,
+    city: query.city?.trim() || null,
+    amount: null,
+    currency: null,
+    lat: Number.isFinite(parsedLat) ? parsedLat! : null,
+    lng: Number.isFinite(parsedLng) ? parsedLng! : null,
+    checkin: null,
+    checkout: null,
+    startDate: null,
+    endDate: null,
+    contact: null,
+    sourceUrl: null,
+    provider: null,
+    attributes: [],
+  };
+}
+
+function appendUniqueImages(target: string[], candidates: readonly string[]): void {
+  for (const img of candidates) {
+    if (!target.includes(img)) {
+      target.push(img);
+    }
+  }
+}
+
+function applyPreviewImages(
+  state: SpotPreviewState,
+  imageUrl?: string | null,
+  images?: readonly string[]
+): void {
+  if (imageUrl) {
+    state.imageUrl = imageUrl;
+    state.images.push(imageUrl);
+  }
+
+  if (images) {
+    appendUniqueImages(state.images, images);
+  }
+}
+
+function applyCommonPreviewFields(
+  state: SpotPreviewState,
+  preview: {
+    name?: string | null;
+    imageUrl?: string | null;
+    images?: string[];
+    address?: string | null;
+    city?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+    contact?: string | null;
+    sourceUrl?: string | null;
+  }
+): void {
+  if (preview.name && !state.name) {
+    state.name = preview.name;
+  }
+
+  applyPreviewImages(state, preview.imageUrl, preview.images);
+
+  if (preview.address) {
+    state.address = preview.address;
+  }
+
+  if (preview.city && !state.city) {
+    state.city = preview.city;
+  }
+
+  if (preview.lat != null && state.lat == null) {
+    state.lat = preview.lat;
+  }
+
+  if (preview.lng != null && state.lng == null) {
+    state.lng = preview.lng;
+  }
+
+  if (preview.contact) {
+    state.contact = preview.contact;
+  }
+
+  if (preview.sourceUrl) {
+    state.sourceUrl = preview.sourceUrl;
+  }
+}
+
+function applyBookingExtraFields(
+  state: SpotPreviewState,
+  bookingPreview: NonNullable<Awaited<ReturnType<typeof fetchAccommodationPreview>>>
+): void {
+  state.category = 'Unterkunft';
+
+  if (bookingPreview.amount != null) {
+    state.amount = bookingPreview.amount;
+  }
+
+  if (bookingPreview.currency) {
+    state.currency = bookingPreview.currency;
+  }
+
+  if (bookingPreview.checkin) {
+    state.checkin = bookingPreview.checkin;
+  }
+
+  if (bookingPreview.checkout) {
+    state.checkout = bookingPreview.checkout;
+  }
+
+  if (bookingPreview.startDate) {
+    state.startDate = bookingPreview.startDate;
+  }
+
+  if (bookingPreview.endDate) {
+    state.endDate = bookingPreview.endDate;
+  }
+}
+
+async function resolveLinkPreview(state: SpotPreviewState, mapsLink: string): Promise<void> {
+  if (isExternalPlaceLinkUrl(mapsLink)) {
+    const placePreview = await fetchExternalPlacePreview(mapsLink);
+
+    if (!placePreview) {
+      return;
+    }
+
+    state.provider = placePreview.provider;
+    state.attributes = placePreview.attributes;
+    applyCommonPreviewFields(state, placePreview);
+
+    if (placePreview.category && !state.category) {
+      state.category = placePreview.category;
+    }
+
+    return;
+  }
+
+  if (isBookingLinkUrl(mapsLink)) {
+    const bookingPreview = await fetchAccommodationPreview(mapsLink);
+
+    if (!bookingPreview) {
+      return;
+    }
+
+    applyCommonPreviewFields(state, bookingPreview);
+    applyBookingExtraFields(state, bookingPreview);
+    return;
+  }
+
+  const linkPreview = await fetchPlacePreview(mapsLink);
+
+  if (linkPreview.name && !state.name) {
+    state.name = linkPreview.name;
+  }
+
+  applyPreviewImages(state, linkPreview.imageUrl);
+}
+
+async function appendFetchedPhotos(
+  state: SpotPreviewState,
+  photoLimit: number,
+  isBanner: boolean
+): Promise<void> {
+  if (!state.name) {
+    return;
+  }
+
+  const photos = await fetchPlacePhotos(
+    {
+      name: state.name,
+      lat: Number.isFinite(state.lat) ? state.lat! : undefined,
+      lng: Number.isFinite(state.lng) ? state.lng! : undefined,
+      city: state.city || undefined,
+      category: state.category || undefined,
+      isBanner,
+    },
+    photoLimit
+  );
+
+  appendUniqueImages(state.images, photos);
+
+  if (!state.imageUrl && state.images.length > 0) {
+    state.imageUrl = state.images[0];
+  }
+}
+
+function toSpotPreviewResponse(state: SpotPreviewState) {
+  const derivedAttributes = deriveSpotAttributesFromPreview(state.attributes);
+
+  return {
+    name: state.name,
+    imageUrl: state.imageUrl,
+    images: state.images,
+    category: state.category,
+    address: state.address,
+    city: state.city,
+    amount: state.amount,
+    currency: state.currency,
+    lat: state.lat,
+    lng: state.lng,
+    checkin: state.checkin,
+    checkout: state.checkout,
+    startDate: state.startDate,
+    endDate: state.endDate,
+    contact: state.contact,
+    sourceUrl: state.sourceUrl,
+    provider: state.provider,
+    attributes: state.attributes,
+    vegan: derivedAttributes.vegan,
+    wheelchair: derivedAttributes.wheelchair,
+  };
+}
+
+async function localizeAndAssociateSpotImage(
+  imageUrl: string | undefined,
+  tripId: number,
+  userId: number | undefined
+): Promise<string | undefined> {
+  const localized = await localizeImageUrl(imageUrl, {
+    skipIfRestricted: isUserRestricted(userId),
+  });
+
+  if (localized?.startsWith('/api/uploads/')) {
+    associateUploadWithTrip(localized.slice('/api/uploads/'.length), tripId, userId);
+  }
+
+  return localized;
+}
+
+async function resolveSpotCoordsFromLink(
+  mapsLink: string | undefined,
+  initialLat: number | undefined,
+  initialLng: number | undefined
+): Promise<{
+  lat: number | undefined;
+  lng: number | undefined;
+  resolvedExternalPreview: Awaited<ReturnType<typeof fetchExternalPlacePreview>>;
+}> {
+  let lat = initialLat;
+  let lng = initialLng;
+  let resolvedExternalPreview: Awaited<ReturnType<typeof fetchExternalPlacePreview>> = null;
+
+  if ((lat != null && lng != null) || !mapsLink) {
+    return { lat, lng, resolvedExternalPreview };
+  }
+
+  if (isExternalPlaceLinkUrl(mapsLink)) {
+    resolvedExternalPreview = await fetchExternalPlacePreview(mapsLink);
+    lat = resolvedExternalPreview?.lat ?? undefined;
+    lng = resolvedExternalPreview?.lng ?? undefined;
+  } else if (isBookingLinkUrl(mapsLink)) {
+    const accPreview = await fetchAccommodationPreview(mapsLink);
+    lat = accPreview?.lat ?? undefined;
+    lng = accPreview?.lng ?? undefined;
+  }
+
+  if (lat == null || lng == null) {
+    const resolved = await resolveLatLng(mapsLink);
+    lat = resolved?.lat;
+    lng = resolved?.lng;
+  }
+
+  return { lat, lng, resolvedExternalPreview };
+}
+
+function sanitizeSpotNote(
+  note: string | undefined,
+  noteFormat: SpotBody['note_format']
+): string | null {
+  if (!note) {
+    return null;
+  }
+
+  return noteFormat === 'html' ? sanitizeHtml(note) : note;
+}
+
+async function resolveSpotAttributes(options: {
+  body: SpotBody;
+  existing?: SpotRow;
+  resolvedExternalPreview: Awaited<ReturnType<typeof fetchExternalPlacePreview>>;
+}): Promise<{ vegan: 'only' | 'yes' | null; wheelchair: 'yes' | 'limited' | null }> {
+  const { body, existing, resolvedExternalPreview } = options;
+  let vegan =
+    body.vegan !== undefined ? normalizeSpotVegan(body.vegan) : normalizeSpotVegan(existing?.vegan);
+  let wheelchair =
+    body.wheelchair !== undefined
+      ? normalizeSpotWheelchair(body.wheelchair)
+      : normalizeSpotWheelchair(existing?.wheelchair);
+
+  const shouldDeriveVegan = body.vegan === undefined && !vegan;
+  const shouldDeriveWheelchair = body.wheelchair === undefined && !wheelchair;
+  const linkChanged = existing ? body.maps_link !== existing.maps_link : true;
+
+  if (
+    (shouldDeriveVegan || shouldDeriveWheelchair) &&
+    body.maps_link &&
+    linkChanged &&
+    isExternalPlaceLinkUrl(body.maps_link)
+  ) {
+    const placePreview =
+      resolvedExternalPreview ?? (await fetchExternalPlacePreview(body.maps_link));
+    const derived = deriveSpotAttributesFromPreview(placePreview?.attributes);
+
+    if (shouldDeriveVegan) {
+      vegan = derived.vegan;
+    }
+
+    if (shouldDeriveWheelchair) {
+      wheelchair = derived.wheelchair;
+    }
+  }
+
+  return { vegan, wheelchair };
+}
+
+function recordDiaryLinkUpdates(
+  spotId: number,
+  tripId: number,
+  diaryIds: number[] | undefined,
+  userId: number
+): void {
+  if (!Array.isArray(diaryIds)) {
+    return;
+  }
+
+  const changedDiaryIds = syncPublishedDiaryLinksForSpot(spotId, tripId, diaryIds);
+
+  for (const diaryEntryId of changedDiaryIds) {
+    recordActivity(tripId, 'diary', diaryEntryId, 'updated', userId);
+  }
+}
+
 export const spotsRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { trip_id?: string } }>('/spots', async (req, reply) => {
     if (!req.query.trip_id) {
@@ -437,229 +808,104 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
   // sobald ein Maps-Link eingetippt wurde. Dieser Endpunkt erfordert zwar Authentifizierung (via requireAuth in app.ts),
   // hat aber bewusst keinen trip_id-Bezug, da er lediglich ein öffentliches Vorschau-Snippet aus einem Link auflöst
   // und keine Datenbank- oder Trip-Daten liest. Daher ist requireTripMember hier nicht erforderlich.
-  app.get<{
-    Querystring: {
-      maps_link?: string;
-      name?: string;
-      lat?: string;
-      lng?: string;
-      city?: string;
-      category?: string;
-      variant?: string;
-      limit?: string;
-    };
-  }>('/spots/preview', async (req) => {
-    const { maps_link, name, lat, lng, city, category, variant, limit } = req.query;
-    const photoLimit = parsePreviewPhotoLimit(limit);
+  app.get<{ Querystring: SpotPreviewQuery }>('/spots/preview', async (req) => {
+    const state = createInitialSpotPreviewState(req.query);
+    const photoLimit = parsePreviewPhotoLimit(req.query.limit);
+    const isBanner = req.query.variant === 'banner';
 
-    const parsedLat = lat != null ? parseFloat(lat) : undefined;
-    const parsedLng = lng != null ? parseFloat(lng) : undefined;
-    const isBanner = variant === 'banner';
-
-    let previewName: string | null = name?.trim() || null;
-    let previewImage: string | null = null;
-    const previewImages: string[] = [];
-    let previewCategory: string | null = category?.trim() || null;
-    let previewAddress: string | null = null;
-    let previewCity: string | null = city?.trim() || null;
-    let previewAmount: number | null = null;
-    let previewCurrency: string | null = null;
-    let previewLat: number | null = Number.isFinite(parsedLat) ? parsedLat! : null;
-    let previewLng: number | null = Number.isFinite(parsedLng) ? parsedLng! : null;
-    let previewCheckin: string | null = null;
-    let previewCheckout: string | null = null;
-    let previewStartDate: string | null = null;
-    let previewEndDate: string | null = null;
-    let previewContact: string | null = null;
-    let previewSourceUrl: string | null = null;
-    let previewProvider: PlaceLinkProviderId | null = null;
-    let previewAttributes: PlaceAttribute[] = [];
-
-    if (maps_link && isExternalPlaceLinkUrl(maps_link)) {
-      const placePreview = await fetchExternalPlacePreview(maps_link);
-
-      if (placePreview) {
-        previewProvider = placePreview.provider;
-        previewAttributes = placePreview.attributes;
-
-        if (placePreview.name && !previewName) {
-          previewName = placePreview.name;
-        }
-
-        if (placePreview.imageUrl) {
-          previewImage = placePreview.imageUrl;
-          previewImages.push(placePreview.imageUrl);
-        }
-
-        for (const img of placePreview.images ?? []) {
-          if (!previewImages.includes(img)) {
-            previewImages.push(img);
-          }
-        }
-
-        if (placePreview.category && !previewCategory) {
-          previewCategory = placePreview.category;
-        }
-
-        if (placePreview.address) {
-          previewAddress = placePreview.address;
-        }
-
-        if (placePreview.city && !previewCity) {
-          previewCity = placePreview.city;
-        }
-
-        if (placePreview.lat != null && previewLat == null) {
-          previewLat = placePreview.lat;
-        }
-
-        if (placePreview.lng != null && previewLng == null) {
-          previewLng = placePreview.lng;
-        }
-
-        if (placePreview.contact) {
-          previewContact = placePreview.contact;
-        }
-
-        if (placePreview.sourceUrl) {
-          previewSourceUrl = placePreview.sourceUrl;
-        }
-      }
-    } else if (maps_link && isBookingLinkUrl(maps_link)) {
-      const bookingPreview = await fetchAccommodationPreview(maps_link);
-
-      if (bookingPreview) {
-        if (bookingPreview.name && !previewName) {
-          previewName = bookingPreview.name;
-        }
-
-        if (bookingPreview.imageUrl) {
-          previewImage = bookingPreview.imageUrl;
-          previewImages.push(bookingPreview.imageUrl);
-        }
-
-        for (const img of bookingPreview.images ?? []) {
-          if (!previewImages.includes(img)) {
-            previewImages.push(img);
-          }
-        }
-
-        previewCategory = 'Unterkunft';
-
-        if (bookingPreview.address) {
-          previewAddress = bookingPreview.address;
-        }
-
-        if (bookingPreview.city && !previewCity) {
-          previewCity = bookingPreview.city;
-        }
-
-        if (bookingPreview.amount != null) {
-          previewAmount = bookingPreview.amount;
-        }
-
-        if (bookingPreview.currency) {
-          previewCurrency = bookingPreview.currency;
-        }
-
-        if (bookingPreview.lat != null && previewLat == null) {
-          previewLat = bookingPreview.lat;
-        }
-
-        if (bookingPreview.lng != null && previewLng == null) {
-          previewLng = bookingPreview.lng;
-        }
-
-        if (bookingPreview.checkin) {
-          previewCheckin = bookingPreview.checkin;
-        }
-
-        if (bookingPreview.checkout) {
-          previewCheckout = bookingPreview.checkout;
-        }
-
-        if (bookingPreview.startDate) {
-          previewStartDate = bookingPreview.startDate;
-        }
-
-        if (bookingPreview.endDate) {
-          previewEndDate = bookingPreview.endDate;
-        }
-
-        if (bookingPreview.contact) {
-          previewContact = bookingPreview.contact;
-        }
-
-        if (bookingPreview.sourceUrl) {
-          previewSourceUrl = bookingPreview.sourceUrl;
-        }
-      }
-    } else if (maps_link) {
-      const linkPreview = await fetchPlacePreview(maps_link);
-
-      if (linkPreview.name && !previewName) {
-        previewName = linkPreview.name;
-      }
-
-      if (linkPreview.imageUrl) {
-        previewImage = linkPreview.imageUrl;
-        previewImages.push(linkPreview.imageUrl);
-      }
+    if (req.query.maps_link) {
+      await resolveLinkPreview(state, req.query.maps_link);
     }
 
-    if (previewName) {
-      const photos = await fetchPlacePhotos(
-        {
-          name: previewName,
-          lat: Number.isFinite(previewLat) ? previewLat! : undefined,
-          lng: Number.isFinite(previewLng) ? previewLng! : undefined,
-          city: previewCity || undefined,
-          category: previewCategory || undefined,
-          isBanner,
-        },
-        photoLimit
-      );
-
-      for (const photo of photos) {
-        if (!previewImages.includes(photo)) {
-          previewImages.push(photo);
-        }
-      }
-
-      if (!previewImage && previewImages.length > 0) {
-        previewImage = previewImages[0];
-      }
-    }
-
-    const derivedAttributes = deriveSpotAttributesFromPreview(previewAttributes);
-
-    return {
-      name: previewName,
-      imageUrl: previewImage,
-      images: previewImages,
-      category: previewCategory,
-      address: previewAddress,
-      city: previewCity,
-      amount: previewAmount,
-      currency: previewCurrency,
-      lat: previewLat,
-      lng: previewLng,
-      checkin: previewCheckin,
-      checkout: previewCheckout,
-      startDate: previewStartDate,
-      endDate: previewEndDate,
-      contact: previewContact,
-      sourceUrl: previewSourceUrl,
-      provider: previewProvider,
-      attributes: previewAttributes,
-      vegan: derivedAttributes.vegan,
-      wheelchair: derivedAttributes.wheelchair,
-    };
+    await appendFetchedPhotos(state, photoLimit, isBanner);
+    return toSpotPreviewResponse(state);
   });
+
+  function buildSpotPersistenceFields(options: {
+    body: SpotBody;
+    imageUrl: string | undefined;
+    lat: number | undefined;
+    lng: number | undefined;
+    spotLink: string | null;
+    budgetExpenseId: number | null;
+    spotVegan: 'only' | 'yes' | null;
+    spotWheelchair: 'yes' | 'limited' | null;
+  }) {
+    const { body, imageUrl, lat, lng, spotLink, budgetExpenseId, spotVegan, spotWheelchair } =
+      options;
+    const isHtml = body.note_format === 'html';
+
+    return [
+      body.title,
+      imageUrl ?? null,
+      body.category ?? null,
+      sanitizeSpotNote(body.note, body.note_format),
+      isHtml ? 'html' : 'legacy',
+      body.maps_link ?? null,
+      lat ?? null,
+      lng ?? null,
+      body.is_home ? 1 : 0,
+      body.address ?? null,
+      body.start_date ?? null,
+      body.end_date ?? null,
+      body.checkin ?? null,
+      body.checkout ?? null,
+      body.contact ?? null,
+      body.amount ?? null,
+      body.paid_by_user_id ?? null,
+      budgetExpenseId,
+      spotLink,
+      spotVegan,
+      spotWheelchair,
+    ];
+  }
+
+  function resolvePostSpotLink(body: SpotBody): string | null {
+    const rawLink =
+      body.link?.trim() ||
+      (isBookingLinkUrl(body.maps_link) || isExternalPlaceLinkUrl(body.maps_link)
+        ? body.maps_link?.trim()
+        : null);
+
+    return rawLink ? cleanExternalUrl(rawLink) : null;
+  }
+
+  function resolvePutSpotLink(
+    body: SpotBody,
+    existingLink: string | null | undefined
+  ): string | null {
+    if (body.link === undefined) {
+      return existingLink ?? null;
+    }
+
+    return body.link?.trim() ? cleanExternalUrl(body.link.trim()) : null;
+  }
+
+  function syncPostSpotDoneAndDates(spotId: number, tripId: number, body: SpotBody): void {
+    if (Array.isArray(body.dates) && body.dates.length > 0) {
+      syncSpotDates(spotId, tripId, body.dates);
+    }
+
+    if (body.done || body.dates?.some((entry) => Boolean(entry.done))) {
+      updateSpotDoneStmt.run(1, spotId);
+    }
+  }
+
+  function syncPutSpotDoneAndDates(spotId: number, tripId: number, body: SpotBody): void {
+    if (Array.isArray(body.dates)) {
+      syncSpotDates(spotId, tripId, body.dates);
+    }
+
+    if (body.done !== undefined) {
+      updateSpotDoneStmt.run(body.done ? 1 : 0, spotId);
+    } else if (Array.isArray(body.dates) && body.dates.some((entry) => Boolean(entry.done))) {
+      updateSpotDoneStmt.run(1, spotId);
+    }
+  }
 
   app.post<{ Body: SpotBody }>('/spots', async (req, reply) => {
     const body = req.body;
-    const { trip_id, title, category, note, maps_link, is_home } = body;
+    const { trip_id, category, maps_link } = body;
 
     if (!requireTripMember(reply, trip_id, req.session.userId)) {
       return;
@@ -669,39 +915,17 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       ensureTripCategory(trip_id, 'spot', category);
     }
 
-    let { lat, lng, image_url } = body;
-    image_url = await localizeImageUrl(image_url, {
-      skipIfRestricted: isUserRestricted(req.session.userId),
-    });
-
-    if (image_url?.startsWith('/api/uploads/')) {
-      associateUploadWithTrip(image_url.slice('/api/uploads/'.length), trip_id, req.session.userId);
-    }
-
-    let resolvedExternalPreview: Awaited<ReturnType<typeof fetchExternalPlacePreview>> = null;
-
-    if ((lat == null || lng == null) && maps_link) {
-      if (isExternalPlaceLinkUrl(maps_link)) {
-        resolvedExternalPreview = await fetchExternalPlacePreview(maps_link);
-        lat = resolvedExternalPreview?.lat ?? undefined;
-        lng = resolvedExternalPreview?.lng ?? undefined;
-      } else if (isBookingLinkUrl(maps_link)) {
-        const accPreview = await fetchAccommodationPreview(maps_link);
-        lat = accPreview?.lat ?? undefined;
-        lng = accPreview?.lng ?? undefined;
-      }
-
-      if (lat == null || lng == null) {
-        const resolved = await resolveLatLng(maps_link);
-        lat = resolved?.lat;
-        lng = resolved?.lng;
-      }
-    }
+    let imageUrl = await localizeAndAssociateSpotImage(body.image_url, trip_id, req.session.userId);
+    const { lat, lng, resolvedExternalPreview } = await resolveSpotCoordsFromLink(
+      maps_link,
+      body.lat,
+      body.lng
+    );
 
     // Kein eigenes Bild hinterlegt, aber ein Standort bekannt: automatisches Vorschaubild
     // (Kartenausschnitt) statt eines leeren Platzhalters.
-    if (!image_url && lat != null && lng != null) {
-      image_url = tilePreviewUrl(lat, lng);
+    if (!imageUrl && lat != null && lng != null) {
+      imageUrl = tilePreviewUrl(lat, lng);
     }
 
     const { budgetExpenseId } = planBudgetExpense({
@@ -709,155 +933,52 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       existingBudgetExpenseId: null,
       body,
     });
-    const isHtml = body.note_format === 'html';
-    const rawLink =
-      body.link?.trim() ||
-      (isBookingLinkUrl(maps_link) || isExternalPlaceLinkUrl(maps_link) ? maps_link?.trim() : null);
-    const spotLink = rawLink ? cleanExternalUrl(rawLink) : null;
-    let processedNote: string | null = null;
-
-    if (note) {
-      processedNote = isHtml ? sanitizeHtml(note) : note;
-    }
-
-    let spotVegan: 'only' | 'yes' | null =
-      body.vegan !== undefined ? normalizeSpotVegan(body.vegan) : null;
-    let spotWheelchair: 'yes' | 'limited' | null =
-      body.wheelchair !== undefined ? normalizeSpotWheelchair(body.wheelchair) : null;
-
-    if (
-      (body.vegan === undefined || body.wheelchair === undefined) &&
-      maps_link &&
-      isExternalPlaceLinkUrl(maps_link)
-    ) {
-      const placePreview = resolvedExternalPreview ?? (await fetchExternalPlacePreview(maps_link));
-      const derived = deriveSpotAttributesFromPreview(placePreview?.attributes);
-
-      if (body.vegan === undefined) {
-        spotVegan = derived.vegan;
-      }
-
-      if (body.wheelchair === undefined) {
-        spotWheelchair = derived.wheelchair;
-      }
-    }
+    const { vegan: spotVegan, wheelchair: spotWheelchair } = await resolveSpotAttributes({
+      body,
+      resolvedExternalPreview,
+    });
+    const fields = buildSpotPersistenceFields({
+      body,
+      imageUrl,
+      lat,
+      lng,
+      spotLink: resolvePostSpotLink(body),
+      budgetExpenseId,
+      spotVegan,
+      spotWheelchair,
+    });
 
     const result = db
       .prepare(
         `INSERT INTO spots (
-           trip_id, title, image_url, category, note, note_format, maps_link, lat, lng, created_by, is_home,
+           trip_id, created_by,
+           title, image_url, category, note, note_format, maps_link, lat, lng, is_home,
            address, start_date, end_date, checkin, checkout, contact, amount, paid_by_user_id, budget_expense_id,
            link, vegan, wheelchair
          )
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(
-        trip_id,
-        title,
-        image_url ?? null,
-        category ?? null,
-        processedNote,
-        isHtml ? 'html' : 'legacy',
-        maps_link ?? null,
-        lat ?? null,
-        lng ?? null,
-        req.session.userId,
-        is_home ? 1 : 0,
-        body.address ?? null,
-        body.start_date ?? null,
-        body.end_date ?? null,
-        body.checkin ?? null,
-        body.checkout ?? null,
-        body.contact ?? null,
-        body.amount ?? null,
-        body.paid_by_user_id ?? null,
-        budgetExpenseId,
-        spotLink,
-        spotVegan,
-        spotWheelchair
-      );
+      .run(trip_id, req.session.userId, ...fields);
     const createdSpotId = result.lastInsertRowid as number;
 
-    if (Array.isArray(body.dates) && body.dates.length > 0) {
-      syncSpotDates(createdSpotId, trip_id, body.dates);
-    }
-
-    if (body.done || body.dates?.some((entry) => Boolean(entry.done))) {
-      updateSpotDoneStmt.run(1, createdSpotId);
-    }
-
-    if (Array.isArray(body.diary_ids)) {
-      const changedDiaryIds = syncPublishedDiaryLinksForSpot(
-        createdSpotId,
-        trip_id,
-        body.diary_ids
-      );
-
-      for (const diaryEntryId of changedDiaryIds) {
-        recordActivity(trip_id, 'diary', diaryEntryId, 'updated', req.session.userId!);
-      }
-    }
-
+    syncPostSpotDoneAndDates(createdSpotId, trip_id, body);
+    recordDiaryLinkUpdates(createdSpotId, trip_id, body.diary_ids, req.session.userId!);
     recordActivity(trip_id, 'spots', createdSpotId, 'created', req.session.userId!);
     reply.code(201);
     const createdRow = selectSpotByIdStmt.get(createdSpotId) as Record<string, unknown>;
     return serializeSpot(createdRow);
   });
 
-  app.put<{ Params: { id: string }; Body: SpotBody }>('/spots/:id', async (req, reply) => {
-    const existing = selectSpotForUpdateStmt.get(req.params.id) as SpotRow | undefined;
-
-    if (!existing) {
-      return reply.code(404).send({ error: 'Nicht gefunden' });
-    }
-
-    if (!requireTripMember(reply, existing.trip_id, req.session.userId)) {
-      return;
-    }
-
-    const body = req.body;
-    const { title, category, note, maps_link, is_home } = body;
-
-    if (category?.trim()) {
-      ensureTripCategory(existing.trip_id, 'spot', category);
-    }
-
-    let { lat, lng, image_url } = body;
-    image_url = await localizeImageUrl(image_url, {
-      skipIfRestricted: isUserRestricted(req.session.userId),
-    });
-
-    if (image_url?.startsWith('/api/uploads/')) {
-      associateUploadWithTrip(
-        image_url.slice('/api/uploads/'.length),
-        existing.trip_id,
-        req.session.userId
-      );
-    }
-
-    let resolvedExternalPreview: Awaited<ReturnType<typeof fetchExternalPlacePreview>> = null;
-
-    if ((lat == null || lng == null) && maps_link) {
-      if (isExternalPlaceLinkUrl(maps_link)) {
-        resolvedExternalPreview = await fetchExternalPlacePreview(maps_link);
-        lat = resolvedExternalPreview?.lat ?? undefined;
-        lng = resolvedExternalPreview?.lng ?? undefined;
-      } else if (isBookingLinkUrl(maps_link)) {
-        const accPreview = await fetchAccommodationPreview(maps_link);
-        lat = accPreview?.lat ?? undefined;
-        lng = accPreview?.lng ?? undefined;
-      }
-
-      if (lat == null || lng == null) {
-        const resolved = await resolveLatLng(maps_link);
-        lat = resolved?.lat;
-        lng = resolved?.lng;
-      }
-    }
+  function resolvePutSpotCoords(
+    resolved: { lat: number | undefined; lng: number | undefined },
+    existing: SpotRow,
+    mapsLink: string | undefined
+  ): { lat: number | undefined; lng: number | undefined } {
+    let { lat, lng } = resolved;
 
     // Schlägt die (erneute) Auflösung fehl, obwohl weiterhin ein Maps-Link hinterlegt ist,
     // bisherige Koordinaten behalten statt sie zu löschen (siehe gleiches Muster in trips.ts).
-    if ((lat == null || lng == null) && maps_link) {
+    if ((lat == null || lng == null) && mapsLink) {
       lat = lat ?? existing.lat ?? undefined;
       lng = lng ?? existing.lng ?? undefined;
     }
@@ -871,8 +992,37 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       lng = existing.lng ?? undefined;
     }
 
-    if (!image_url && lat != null && lng != null) {
-      image_url = tilePreviewUrl(lat, lng);
+    return { lat, lng };
+  }
+
+  app.put<{ Params: { id: string }; Body: SpotBody }>('/spots/:id', async (req, reply) => {
+    const existing = selectSpotForUpdateStmt.get(req.params.id) as SpotRow | undefined;
+
+    if (!existing) {
+      return reply.code(404).send({ error: 'Nicht gefunden' });
+    }
+
+    if (!requireTripMember(reply, existing.trip_id, req.session.userId)) {
+      return;
+    }
+
+    const body = req.body;
+    const { category, maps_link } = body;
+
+    if (category?.trim()) {
+      ensureTripCategory(existing.trip_id, 'spot', category);
+    }
+
+    let imageUrl = await localizeAndAssociateSpotImage(
+      body.image_url,
+      existing.trip_id,
+      req.session.userId
+    );
+    const resolvedCoords = await resolveSpotCoordsFromLink(maps_link, body.lat, body.lng);
+    const { lat, lng } = resolvePutSpotCoords(resolvedCoords, existing, maps_link);
+
+    if (!imageUrl && lat != null && lng != null) {
+      imageUrl = tilePreviewUrl(lat, lng);
     }
 
     const { budgetExpenseId, staleIdToDelete } = planBudgetExpense({
@@ -881,106 +1031,36 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       existingBudgetExpenseId: existing.budget_expense_id,
       body,
     });
-    const isHtml = body.note_format === 'html';
-    let spotLink: string | null = existing.link ?? null;
-
-    if (body.link !== undefined) {
-      spotLink = body.link?.trim() ? cleanExternalUrl(body.link.trim()) : null;
-    }
-
-    let processedNote: string | null = null;
-
-    if (note) {
-      processedNote = isHtml ? sanitizeHtml(note) : note;
-    }
-
-    let spotVegan: 'only' | 'yes' | null =
-      body.vegan !== undefined
-        ? normalizeSpotVegan(body.vegan)
-        : normalizeSpotVegan(existing.vegan);
-    let spotWheelchair: 'yes' | 'limited' | null =
-      body.wheelchair !== undefined
-        ? normalizeSpotWheelchair(body.wheelchair)
-        : normalizeSpotWheelchair(existing.wheelchair);
-
-    const shouldDeriveVegan = body.vegan === undefined && !spotVegan;
-    const shouldDeriveWheelchair = body.wheelchair === undefined && !spotWheelchair;
-
-    if (
-      (shouldDeriveVegan || shouldDeriveWheelchair) &&
-      maps_link &&
-      maps_link !== existing.maps_link &&
-      isExternalPlaceLinkUrl(maps_link)
-    ) {
-      const placePreview = resolvedExternalPreview ?? (await fetchExternalPlacePreview(maps_link));
-      const derived = deriveSpotAttributesFromPreview(placePreview?.attributes);
-
-      if (shouldDeriveVegan) {
-        spotVegan = derived.vegan;
-      }
-
-      if (shouldDeriveWheelchair) {
-        spotWheelchair = derived.wheelchair;
-      }
-    }
+    const { vegan: spotVegan, wheelchair: spotWheelchair } = await resolveSpotAttributes({
+      body,
+      existing,
+      resolvedExternalPreview: resolvedCoords.resolvedExternalPreview,
+    });
+    const fields = buildSpotPersistenceFields({
+      body,
+      imageUrl,
+      lat,
+      lng,
+      spotLink: resolvePutSpotLink(body, existing.link),
+      budgetExpenseId,
+      spotVegan,
+      spotWheelchair,
+    });
 
     db.prepare(
       `UPDATE spots SET title = ?, image_url = ?, category = ?, note = ?, note_format = ?, maps_link = ?, lat = ?, lng = ?, is_home = ?,
          address = ?, start_date = ?, end_date = ?, checkin = ?, checkout = ?, contact = ?, amount = ?,
          paid_by_user_id = ?, budget_expense_id = ?, link = ?, vegan = ?, wheelchair = ?
        WHERE id = ?`
-    ).run(
-      title,
-      image_url ?? null,
-      category ?? null,
-      processedNote,
-      isHtml ? 'html' : 'legacy',
-      maps_link ?? null,
-      lat ?? null,
-      lng ?? null,
-      is_home ? 1 : 0,
-      body.address ?? null,
-      body.start_date ?? null,
-      body.end_date ?? null,
-      body.checkin ?? null,
-      body.checkout ?? null,
-      body.contact ?? null,
-      body.amount ?? null,
-      body.paid_by_user_id ?? null,
-      budgetExpenseId,
-      spotLink,
-      spotVegan,
-      spotWheelchair,
-      req.params.id
-    );
+    ).run(...fields, req.params.id);
 
     // Erst jetzt löschen: die spots-Zeile verweist nicht mehr auf die alte Ausgabe.
     if (staleIdToDelete) {
       deleteBudgetItemStmt.run(staleIdToDelete);
     }
 
-    if (Array.isArray(body.dates)) {
-      syncSpotDates(existing.id, existing.trip_id, body.dates);
-    }
-
-    if (body.done !== undefined) {
-      updateSpotDoneStmt.run(body.done ? 1 : 0, existing.id);
-    } else if (Array.isArray(body.dates) && body.dates.some((entry) => Boolean(entry.done))) {
-      updateSpotDoneStmt.run(1, existing.id);
-    }
-
-    if (Array.isArray(body.diary_ids)) {
-      const changedDiaryIds = syncPublishedDiaryLinksForSpot(
-        existing.id,
-        existing.trip_id,
-        body.diary_ids
-      );
-
-      for (const diaryEntryId of changedDiaryIds) {
-        recordActivity(existing.trip_id, 'diary', diaryEntryId, 'updated', req.session.userId!);
-      }
-    }
-
+    syncPutSpotDoneAndDates(existing.id, existing.trip_id, body);
+    recordDiaryLinkUpdates(existing.id, existing.trip_id, body.diary_ids, req.session.userId!);
     recordActivity(
       existing.trip_id,
       'spots',
