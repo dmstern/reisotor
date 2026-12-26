@@ -162,6 +162,8 @@ export const DOMAIN_LABEL: Record<string, string> = {
   diary: 'Tagebuch',
   notes: 'Notizen',
   members: 'Mitglieder',
+  departure: 'Abreise',
+  weather: 'Wetter',
   version: 'Neue Versionen',
 };
 
@@ -571,6 +573,81 @@ export async function sendEmailToAllSubscribers(
       }
     })
   );
+}
+
+/** Versendet eine Push-Benachrichtigung direkt an alle aktiven Abos einer einzelnen Nutzer:in
+ *  (z. B. für persönliche Erinnerungen aus reminders.ts). Räumt tote Abos (404/410) selbst auf. */
+export async function sendPushToUser(userId: number, payload: Record<string, unknown>) {
+  if (!ensureVapidConfigured()) {
+    return;
+  }
+
+  const subs = db
+    .prepare('SELECT * FROM push_subscriptions WHERE user_id = ?')
+    .all(userId) as PushSubscriptionRow[];
+
+  if (!subs.length) {
+    return;
+  }
+
+  const body = JSON.stringify(payload);
+  await Promise.all(
+    subs.map(async (sub) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          body
+        );
+      } catch (err) {
+        const statusCode = (err as { statusCode?: number }).statusCode;
+        const HTTP_GONE = 410;
+
+        if (statusCode === 404 || statusCode === HTTP_GONE) {
+          db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(sub.endpoint);
+        }
+      }
+    })
+  );
+}
+
+/** Versendet eine Benachrichtigungs-E-Mail direkt an eine einzelne Nutzer:in (z. B. Erinnerungen). */
+export async function sendEmailToUser(
+  userId: number,
+  params: {
+    title: string;
+    body: string;
+    tripId?: number;
+    tripName?: string;
+    actionUrl?: string;
+    actionLabel?: string;
+  }
+) {
+  if (!isEmailConfigured()) {
+    return;
+  }
+
+  const user = db
+    .prepare("SELECT email, username FROM users WHERE id = ? AND email IS NOT NULL AND email != ''")
+    .get(userId) as { email: string; username: string } | undefined;
+
+  if (!user) {
+    return;
+  }
+
+  try {
+    await sendActivityEmail({
+      to: user.email,
+      username: user.username,
+      tripId: params.tripId,
+      tripName: params.tripName,
+      title: params.title,
+      body: params.body,
+      actionUrl: params.actionUrl,
+      actionLabel: params.actionLabel,
+    });
+  } catch (err) {
+    console.warn(`[Mailer] Erinnerungs-Mail an ${user.email} fehlgeschlagen:`, err);
+  }
 }
 
 /** Best-effort – wird von activity.ts's recordActivity() nach jeder Mutation angestoßen, blockiert

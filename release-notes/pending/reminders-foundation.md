@@ -1,0 +1,5 @@
+### Einstellungen, Benachrichtigungen und Synchronisation
+
+- ⏰ **Persönliche Erinnerungen**: Ein neuer Bereich in den Benachrichtigungs-Einstellungen trennt persönliche, zeitzonenbewusste Erinnerungen klar von Aktivitäten anderer Mitreisender und lässt sich getrennt für In-App-Glocke, Push und E-Mail konfigurieren.
+- 📅 **Tages-Briefing zur Wunsch-Uhrzeit**: Abreise-Countdown, fällige Aufgaben, Termine, Touren, geplante Spots sowie Check-in und Check-out von Unterkünften werden gebündelt zu deiner gewählten Uhrzeit zugestellt.
+- 🔔 **Vorlauf-Erinnerungen und Glocke**: Vor Terminen, Tour-Abfahrten sowie Check-in und Check-out mit konkreter Uhrzeit erinnern frei wählbare Vorläufe rechtzeitig direkt per Glocke, Push oder E-Mail inkl. direkter Sprungnavigation.

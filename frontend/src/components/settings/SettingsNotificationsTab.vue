@@ -8,6 +8,7 @@ import Divider from '../primitives/Divider.vue';
 import Select from '../primitives/Select.vue';
 import SegmentedToggle from '../SegmentedToggle.vue';
 import SettingsCardHeader from './SettingsCardHeader.vue';
+import SettingsRemindersCard from './SettingsRemindersCard.vue';
 import { usePushSettings } from '../../composables/usePushSettings';
 import { useAppSettingsReset } from '../../composables/useAppSettingsReset';
 import { useUiSettingsStore, TOAST_TIMEOUT_OPTIONS } from '../../stores/uiSettings';
@@ -89,9 +90,11 @@ onMounted(() => {
       </div>
     </Card>
 
+    <SettingsRemindersCard :push-supported="pushSupported" :push-enabled="pushEnabled" />
+
     <Card>
       <SettingsCardHeader
-        title="Benachrichtigungen"
+        title="Aktivitäten von Mitreisenden"
         :icon="BELL_ICON"
         show-reset
         :is-default="isPushDefault"

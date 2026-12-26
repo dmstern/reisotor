@@ -122,6 +122,8 @@ const DOMAIN_EMOJI: Record<string, string> = {
   diary: '📔',
   notes: '📝',
   members: '👥',
+  departure: '✈️',
+  weather: '🌦️',
 };
 
 function toggle() {
@@ -194,11 +196,16 @@ onUnmounted(() => {
 
 async function selectNotification(notification: NotificationItem) {
   shouldRestoreFocusOnClose = false;
-  notifications.markRead(notification.id);
+  notifications.markRead(notification.id, notification.kind ?? 'activity');
   close();
 
   if (notification.domain === 'schedule') {
     drawers.openCalendar();
+    return;
+  }
+
+  if (notification.kind === 'reminder' && notification.target_url) {
+    router.push(notification.target_url);
     return;
   }
 
@@ -437,19 +444,25 @@ function dismissPwaInstall() {
               aria-hidden="true"
             ></div>
 
-            <!-- Aktivitäts-Benachrichtigungen -->
+            <!-- Aktivitäts-Benachrichtigungen & persönliche Erinnerungen -->
             <button
               v-for="n in notifications.items"
-              :key="n.id"
+              :key="`${n.kind ?? 'activity'}-${n.id}`"
               type="button"
               class="notification-row"
-              :class="{ unread: !n.read }"
+              :class="{ unread: !n.read, reminder: n.kind === 'reminder' }"
               @click="selectNotification(n)"
             >
               <span class="row-emoji" aria-hidden="true">{{ DOMAIN_EMOJI[n.domain] ?? '🔔' }}</span>
               <span class="row-body">
-                <span class="row-text">
-                  <strong>{{ n.actor.username }}</strong> hat {{ n.action_label }}
+                <template v-if="n.kind === 'reminder'">
+                  <span class="row-text reminder-title">
+                    <strong>{{ n.title }}</strong>
+                  </span>
+                  <span v-if="n.body" class="row-reminder-body">{{ n.body }}</span>
+                </template>
+                <span v-else class="row-text">
+                  <strong>{{ n.actor?.username }}</strong> hat {{ n.action_label }}
                   <span class="row-domain">· {{ n.domain_label }}</span>
                 </span>
                 <span class="row-time">{{ formatDateTime(n.created_at) }}</span>
@@ -640,6 +653,12 @@ function dismissPwaInstall() {
 
 .row-domain {
   color: var(--color-text-muted);
+}
+
+.row-reminder-body {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  line-height: var(--line-height-snug);
 }
 
 .row-time {

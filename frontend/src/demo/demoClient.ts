@@ -133,6 +133,37 @@ const demoAdminSettings = {
 };
 let currentDemoUser: User = currentDemoUsers[0];
 
+const DEMO_REMINDER_TWO_WEEKS = 14;
+const DEMO_REMINDER_ONE_WEEK = 7;
+const DEMO_REMINDER_PACKING_LEAD = 5;
+const DEMO_REMINDER_SHOPPING_LEAD = 4;
+
+function defaultDemoReminderSettings() {
+  return {
+    timezone: 'Europe/Berlin',
+    daily_time: '08:30',
+    timed_event_offsets: [60],
+    departure_days: [DEMO_REMINDER_TWO_WEEKS, DEMO_REMINDER_ONE_WEEK, 2, 1],
+    packing_mode: 'smart',
+    packing_days: [DEMO_REMINDER_PACKING_LEAD, 1],
+    shopping_mode: 'smart',
+    shopping_days: [DEMO_REMINDER_SHOPPING_LEAD, 1],
+    weather_lead_days: DEMO_REMINDER_ONE_WEEK,
+    channels: {
+      departure: { in_app: true, push: true, email: false },
+      todos: { in_app: true, push: true, email: false },
+      shopping: { in_app: true, push: true, email: false },
+      packing: { in_app: true, push: true, email: false },
+      schedule: { in_app: true, push: true, email: false },
+      ideas: { in_app: true, push: true, email: false },
+      spots: { in_app: true, push: true, email: false },
+      weather: { in_app: true, push: true, email: false },
+    },
+  };
+}
+
+let demoReminderSettings = defaultDemoReminderSettings();
+
 function persist() {
   // In-Memory-Store: Änderungen während der laufenden Nutzersitzung bleiben im Speicher
   // erhalten, ohne in localStorage festzufrieren.
@@ -148,6 +179,7 @@ export function resetDemoStore(baseDate?: Date) {
   }
 
   store = defaultStore(baseDate);
+  demoReminderSettings = defaultDemoReminderSettings();
   const data = createDemoData(baseDate);
   currentDemoUsers = data.users;
   currentDemoUser = currentDemoUsers[0];
@@ -1678,12 +1710,65 @@ const EXACT_PATH_ROUTES: Record<string, DemoHandler> = {
   '/users': handleUsersCollection,
 };
 
+function handleReminderSettings(ctx: DemoRequestContext): unknown {
+  if (ctx.method === 'GET') {
+    return structuredClone(demoReminderSettings);
+  }
+
+  if (ctx.method === 'PUT' && ctx.body) {
+    const incoming = ctx.body as Record<string, unknown>;
+    const nextChannels = structuredClone(demoReminderSettings.channels) as Record<
+      string,
+      { in_app: boolean; push: boolean; email: boolean }
+    >;
+
+    if (incoming.channels && typeof incoming.channels === 'object') {
+      for (const [cat, cfg] of Object.entries(incoming.channels as Record<string, unknown>)) {
+        if (cat in nextChannels && cfg && typeof cfg === 'object') {
+          nextChannels[cat] = {
+            ...nextChannels[cat],
+            ...(cfg as Partial<{ in_app: boolean; push: boolean; email: boolean }>),
+          };
+        }
+      }
+    }
+
+    demoReminderSettings = {
+      ...demoReminderSettings,
+      ...(incoming as Partial<typeof demoReminderSettings>),
+      channels: nextChannels as typeof demoReminderSettings.channels,
+    };
+    return structuredClone(demoReminderSettings);
+  }
+
+  return UNHANDLED;
+}
+
+function handleMarkReminderRead(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const reminderId = Number(match[1]);
+  const list = store['/notifications'] ?? [];
+
+  for (const entry of list) {
+    if (entry.kind === 'reminder' && entry.id === reminderId) {
+      entry.read = true;
+    }
+  }
+
+  return undefined;
+}
+
 const EXACT_BASE_PATH_ROUTES: Record<string, DemoHandler> = {
   '/push/vapid-public-key': methodOnly('GET', handleVapidPublicKey),
   '/tracks': methodOnly('POST', handleCreateTrack),
+  '/reminders/settings': handleReminderSettings,
 };
 
 const PATTERN_ROUTES: readonly PatternRoute[] = [
+  {
+    pattern: /^\/notifications\/reminders\/(-?\d+)\/read$/,
+    methods: ['POST'],
+    handler: handleMarkReminderRead,
+  },
   { pattern: /^\/admin\/messages\//, matchTarget: 'path', handler: handleAdminMessageItem },
   { pattern: /^\/trips\/(-?\d+)\/preferences$/, handler: handleTripPreferences },
   { pattern: /^\/trips\/(-?\d+)\/categories$/, methods: ['GET'], handler: handleTripCategoriesGet },

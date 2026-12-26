@@ -42,6 +42,7 @@ describe('NotificationInbox', () => {
   let router: ReturnType<typeof createRouter>;
 
   beforeEach(async () => {
+    document.body.innerHTML = '';
     pinia = createPinia();
     setActivePinia(pinia);
     router = createRouter({
@@ -185,6 +186,53 @@ describe('NotificationInbox', () => {
 
     expect(bellBtn.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(bellBtn);
+
+    app.unmount();
+    container.remove();
+  });
+
+  it('renders personal reminder items with title & body and counts them in unread badge', async () => {
+    const notifications = useNotificationsStore();
+    notifications.items = [
+      {
+        id: 42,
+        kind: 'reminder',
+        reminder_kind: 'daily_briefing',
+        trip_id: 1,
+        domain: 'todos',
+        entity_id: 7,
+        action: 'daily_briefing',
+        action_label: '',
+        domain_label: 'ToDos',
+        title: 'Tages-Briefing · Sommerurlaub',
+        body: 'ToDo fällig: Reisepass prüfen',
+        target_url: '/trip/1/listen?tab=todo#todo-7',
+        created_at: new Date().toISOString(),
+        read: false,
+        actor: null,
+      },
+    ];
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () => h(NotificationInbox),
+    });
+    app.use(pinia);
+    app.use(router);
+    app.mount(container);
+
+    const badge = container.querySelector('.unread-badge');
+    expect(badge?.textContent?.trim()).toBe('1');
+
+    const bellBtn = container.querySelector('.bell-btn') as HTMLButtonElement;
+    bellBtn.click();
+    await nextTick();
+    await nextTick();
+
+    const dropdown = document.body.querySelector('.notification-dropdown') as HTMLElement;
+    expect(dropdown.textContent).toContain('Tages-Briefing · Sommerurlaub');
+    expect(dropdown.textContent).toContain('ToDo fällig: Reisepass prüfen');
 
     app.unmount();
     container.remove();

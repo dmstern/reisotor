@@ -96,6 +96,31 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('unterstützt /reminders/settings GET/PUT und /notifications/reminders/:id/read im Demo-Modus (#1029)', async () => {
+    const initial = await demoRequest<{ daily_time: string; timed_event_offsets: number[] }>(
+      '/reminders/settings'
+    );
+    expect(initial.daily_time).toBe('08:30');
+    expect(initial.timed_event_offsets).toEqual([60]);
+
+    const updated = await demoRequest<{
+      daily_time: string;
+      channels: { todos: { email: boolean } };
+    }>('/reminders/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        daily_time: '09:15',
+        channels: { todos: { email: true } },
+      }),
+    });
+    expect(updated.daily_time).toBe('09:15');
+    expect(updated.channels.todos.email).toBe(true);
+
+    await expect(
+      demoRequest('/notifications/reminders/1/read', { method: 'POST' })
+    ).resolves.toBeUndefined();
+  });
+
   it('erlaubt das Ändern von Avatar und Benutzername in der Demo (Issue #234)', async () => {
     const updatedAvatar = await demoRequest<{ avatar: string }>('/users/me/avatar', {
       method: 'PUT',

@@ -1,13 +1,10 @@
 import { SECTION_ICONS } from './sectionIcons';
 
-// Dieselben 12 Domain-Keys wie backend/src/push.ts's PUSH_PREFERENCE_DOMAINS - 10
-// Aktivitäts-Domänen (recordActivity()) plus 'departure' für die Abreise-Erinnerung
-// (departureReminders.ts) und 'version' für neue App-Releases. 'travel' entfällt seit #176 -
-// Reise-Etappen laufen jetzt als Touren (role gesetzt) über die 'ideas'-Domäne.
+// Aktivitäts-Domänen (recordActivity()) plus 'version' für neue App-Releases.
+// 'departure' lebt seit #1029 im eigenen Erinnerungs-Subsystem (SettingsRemindersCard.vue).
 export const NOTIFICATION_DOMAINS = [
   'schedule',
   'members',
-  'departure',
   'version',
   'budget',
   'ideas',
@@ -38,7 +35,6 @@ interface DomainMeta {
 export const NOTIFICATION_DOMAIN_META: Record<NotificationDomain, DomainMeta> = {
   schedule: { label: 'Kalender', icon: SECTION_ICONS.calendar },
   members: { label: 'Mitglieder', icon: '👥' },
-  departure: { label: 'Abreise-Erinnerung', icon: '✈️' },
   version: { label: 'Neue Versionen', icon: '🚀' },
   budget: { label: 'Budget', icon: SECTION_ICONS.budget },
   ideas: { label: 'Touren', icon: SECTION_ICONS.excursions },
@@ -54,7 +50,7 @@ export const NOTIFICATION_DOMAIN_META: Record<NotificationDomain, DomainMeta> = 
 // eigener "Level"-Zustand nötig, ein Level ist nur eine bestimmte An/Aus-Kombination dieser
 // Domänen. "chatty" sind die Listen, deren Einträge oft einzeln angehakt werden (Hauptquelle vieler
 // Pushes) - die bleiben bei "Ausgewogen" bewusst aus, aber einzeln zuschaltbar.
-const ESSENTIAL: NotificationDomain[] = ['schedule', 'members', 'departure', 'version'];
+const ESSENTIAL: NotificationDomain[] = ['schedule', 'members', 'version'];
 const NORMAL: NotificationDomain[] = ['budget', 'ideas', 'spots', 'diary', 'notes'];
 const _CHATTY: NotificationDomain[] = ['packing', 'shopping', 'todos'];
 

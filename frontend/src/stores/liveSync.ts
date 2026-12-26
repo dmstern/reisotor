@@ -200,6 +200,9 @@ export const useLiveSyncStore = defineStore('liveSync', () => {
         // Ignoriere unparsebare Events statt die Verbindung abzubrechen.
       }
     });
+    source.addEventListener('reminder', () => {
+      notificationVersion.value++;
+    });
     source.addEventListener('presence', (event) => {
       try {
         const data = JSON.parse((event as MessageEvent).data) as { online: number[] };

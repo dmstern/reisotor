@@ -771,21 +771,61 @@ export interface Attachment {
   url: string;
 }
 
-/** Ein Eintrag der Notification-Inbox (#97) - direkt aus dem bestehenden trip_activity-Log
- *  (backend/src/activity.ts) abgeleitet, siehe routes/notifications.ts. `domain`/`action` folgen
- *  denselben Werten wie liveSync.ts's ActivityRow (u. a. 'schedule'/'packing'/…/'members',
- *  'created'/'updated'/'deleted'/'liked'/'commented'/…). */
+/** Ein Eintrag der Notification-Inbox (#97 & #1029) – entweder eine Aktivität anderer Mitglieder
+ *  (kind: 'activity') oder eine persönliche In-App-Erinnerung (kind: 'reminder'). */
 export interface NotificationItem {
   id: number;
+  kind?: 'activity' | 'reminder';
+  reminder_kind?: string;
   trip_id: number;
   domain: string;
   entity_id: number | null;
   action: string;
   created_at: string;
-  actor: { id: number; username: string; avatar: string | null };
+  actor: { id: number; username: string; avatar: string | null } | null;
   domain_label: string;
   action_label: string;
+  title?: string;
+  body?: string;
+  target_url?: string | null;
   read: boolean;
+}
+
+export type ReminderCategory =
+  'departure' | 'todos' | 'shopping' | 'packing' | 'schedule' | 'ideas' | 'spots' | 'weather';
+
+export type ReminderMode = 'smart' | 'fixed';
+
+export interface ReminderChannelConfig {
+  in_app: boolean;
+  push: boolean;
+  email: boolean;
+}
+
+export interface ReminderSettings {
+  timezone: string;
+  daily_time: string;
+  timed_event_offsets: number[];
+  departure_days: number[];
+  packing_mode: ReminderMode;
+  packing_days: number[];
+  shopping_mode: ReminderMode;
+  shopping_days: number[];
+  weather_lead_days: number;
+  channels: Record<ReminderCategory, ReminderChannelConfig>;
+}
+
+export interface ReminderSettingsPatch {
+  timezone?: string;
+  daily_time?: string;
+  timed_event_offsets?: number[];
+  departure_days?: number[];
+  packing_mode?: ReminderMode;
+  packing_days?: number[];
+  shopping_mode?: ReminderMode;
+  shopping_days?: number[];
+  weather_lead_days?: number;
+  channels?: Partial<Record<ReminderCategory, Partial<ReminderChannelConfig>>>;
 }
 
 export type SpotViewMode = 'cards' | 'list';
