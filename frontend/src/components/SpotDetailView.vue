@@ -78,7 +78,6 @@ const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
 const hasCoordinates = computed(() => props.spot.lat != null && props.spot.lng != null);
 const showRegularSpotReminders = computed(
   () =>
-    !props.readOnly &&
     !isAccommodation.value &&
     props.spot.id > 0 &&
     props.spot.trip_id > 0 &&
