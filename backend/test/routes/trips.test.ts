@@ -528,8 +528,8 @@ describe('trips routes', () => {
       const found = listRes.json().find((entry: { id: number }) => entry.id === tripId);
       expect(found).toBeDefined();
       expect(found.members).toEqual([
-        { id: 1, username: 'testuser', avatar: '🧪' },
-        { id: partnerId, username: 'partner', avatar: '🧭' },
+        { id: 1, username: 'testuser', avatar: '🧪', role: 'admin' },
+        { id: partnerId, username: 'partner', avatar: '🧭', role: 'member' },
       ]);
       expect(found.stats).toEqual({
         spots: 1,

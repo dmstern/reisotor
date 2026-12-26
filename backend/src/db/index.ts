@@ -2618,6 +2618,31 @@ db.exec(`
   );
 `);
 
+// Rollenbasierte Berechtigungen pro Urlaub & Einladungs-Links (Issue #1026, Phase 1 von #619):
+// Bestehende Mitglieder bestehender Urlaube werden einmalig (gated auf fehlende Spalte `role`)
+// auf 'admin' gesetzt, damit bestehende Urlaube nahtlos weiterverwaltet werden können.
+const hadTripMembersRoleColumn = hasColumn('trip_members', 'role');
+ensureColumn('trip_members', 'role', "TEXT NOT NULL DEFAULT 'member'");
+
+if (!hadTripMembersRoleColumn) {
+  db.exec("UPDATE trip_members SET role = 'admin'");
+}
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS trip_invite_links (
+    id INTEGER PRIMARY KEY,
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('member', 'guest')),
+    token TEXT NOT NULL UNIQUE,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(trip_id, role)
+  );
+  CREATE INDEX IF NOT EXISTS idx_trip_invite_links_token ON trip_invite_links (token);
+`);
+
 /**
  * Leert alle Anwendungs-Tabellen in der Datenbank und setzt Auto-Inkrement-Sequenzen zurück.
  * Optional werden auch hochgeladene Dateien bereinigt.
