@@ -36,7 +36,7 @@ export const useScheduleStore = defineStore('schedule', () => {
   async function load() {
     const tripId = tripStore.currentTripId;
 
-    if (tripId == null) {
+    if (tripId == null || !tripStore.currentTrip || tripStore.isGuestRole) {
       items.value = [];
       loaded.value = false;
       return;
@@ -46,7 +46,7 @@ export const useScheduleStore = defineStore('schedule', () => {
     loaded.value = true;
   }
 
-  watch(() => tripStore.currentTripId, load, { immediate: true });
+  watch(() => [tripStore.currentTripId, tripStore.currentTrip?.my_role], load, { immediate: true });
   watch(() => liveSync.domainVersion.schedule, load);
 
   async function create(body: ScheduleFormData) {
