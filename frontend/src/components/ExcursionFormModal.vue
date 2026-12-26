@@ -283,9 +283,22 @@ defineExpose({
           label="Datum (sonst „In Planung“)"
           class="tour-date-field"
           :modified="isEditTourDateModified"
-          v-slot="{ id, modified }"
         >
-          <Input :id="id" v-model="activeExcursionForm.date" type="date" :modified="modified" />
+          <template #extra>
+            <EntityRemindersControl
+              v-if="tripStore.currentTripId"
+              v-model="draftReminders"
+              align="right"
+              :trip-id="tripStore.currentTripId"
+              domain="ideas"
+              :entity-id="editingExcursion"
+              :has-time="Boolean(activeExcursionForm.legs?.some((leg) => !!leg.departure_time))"
+              :has-date="!!activeExcursionForm.date"
+            />
+          </template>
+          <template #default="{ id, modified }">
+            <Input :id="id" v-model="activeExcursionForm.date" type="date" :modified="modified" />
+          </template>
         </FormField>
         <FormField
           :icon="ACTION_ICONS.done"
@@ -405,15 +418,6 @@ defineExpose({
         domain="ideas"
         :entity-id="editingExcursion"
         v-model:uploading="isExcursionUploadingAttachments"
-      />
-      <EntityRemindersControl
-        v-if="tripStore.currentTripId"
-        v-model="draftReminders"
-        :trip-id="tripStore.currentTripId"
-        domain="ideas"
-        :entity-id="editingExcursion"
-        :has-time="Boolean(activeExcursionForm.legs?.some((leg) => !!leg.departure_time))"
-        :has-date="!!activeExcursionForm.date"
       />
       <DraftStatusBar
         :status="

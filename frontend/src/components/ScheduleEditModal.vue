@@ -101,8 +101,21 @@ const isNoteModified = computed(
       </FormField>
 
       <div class="row">
-        <FormField icon="date" label="Startdatum" required v-slot="{ id }">
-          <Input :id="id" :model-value="item?.date" type="date" disabled readonly />
+        <FormField icon="date" label="Startdatum" required>
+          <template #extra>
+            <EntityRemindersControl
+              v-if="item"
+              align="right"
+              :trip-id="item.trip_id"
+              domain="schedule"
+              :entity-id="item.id"
+              :has-time="!!editForm.time"
+              :has-date="!!item.date"
+            />
+          </template>
+          <template #default="{ id }">
+            <Input :id="id" :model-value="item?.date" type="date" disabled readonly />
+          </template>
         </FormField>
         <FormField
           icon="time"
@@ -166,15 +179,6 @@ const isNoteModified = computed(
         domain="schedule"
         :entity-id="item.id"
         v-model:uploading="isItemUploadingAttachments"
-      />
-
-      <EntityRemindersControl
-        v-if="item"
-        :trip-id="item.trip_id"
-        domain="schedule"
-        :entity-id="item.id"
-        :has-time="!!editForm.time"
-        :has-date="!!item.date"
       />
 
       <DraftStatusBar

@@ -319,7 +319,6 @@ const costToggleAriaLabel = computed(
 
           <EntityRemindersControl
             v-if="excursion.date && excursion.id > 0 && excursion.trip_id > 0"
-            variant="popover"
             size="xs"
             :trip-id="excursion.trip_id"
             domain="ideas"

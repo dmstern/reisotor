@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { IconBell, IconBellOff, IconRotateClockwise } from '@tabler/icons-vue';
 import AnimatedList from './primitives/AnimatedList.vue';
 import Button from './primitives/Button.vue';
-import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import IconButton from './primitives/IconButton.vue';
 import Input from './primitives/Input.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
@@ -66,20 +65,16 @@ const props = withDefaults(
     hasTime?: boolean;
     hasDate?: boolean;
     modelValue?: EntityReminderRule[] | null;
-    variant?: 'collapsible' | 'popover';
     size?: 'xs' | 'sm';
     align?: 'left' | 'right';
-    compact?: boolean;
   }>(),
   {
     entityId: null,
     hasTime: false,
     hasDate: true,
     modelValue: undefined,
-    variant: 'collapsible',
-    size: 'sm',
+    size: 'xs',
     align: 'left',
-    compact: false,
   }
 );
 
@@ -231,22 +226,6 @@ const globalSummary = computed(() => {
   }
 
   return `Standard: Tages-Briefing (${dailyTime})`;
-});
-
-const statusLabel = computed(() => {
-  if (!props.hasDate) {
-    return 'Ab Datum';
-  }
-
-  if (mode.value === 'muted') {
-    return 'Stumm';
-  }
-
-  if (mode.value === 'custom') {
-    return customRules.value.length === 1 ? '1 Regel' : `${customRules.value.length} Regeln`;
-  }
-
-  return 'Standard';
 });
 
 const triggerTitle = computed(() => {
@@ -450,8 +429,7 @@ function ruleKey(rule: EntityReminderRule, index: number): string {
 </script>
 
 <template>
-  <!-- Popover-Variante: dezenter Glocken-Trigger neben Datum/Uhrzeit auf Detailseiten -->
-  <span v-if="variant === 'popover'" class="entity-reminders-popover-wrap">
+  <span class="entity-reminders-popover-wrap">
     <Button
       ref="triggerRef"
       type="button"
@@ -667,194 +645,9 @@ function ruleKey(rule: EntityReminderRule, index: number): string {
       </PickerMenu>
     </Teleport>
   </span>
-
-  <!-- Collapsible-Variante: ruhiges, eingeklapptes Fieldset in Edit- und Add-Dialogen -->
-  <CollapsibleFieldset
-    v-else
-    class="entity-reminders-fieldset"
-    :class="{
-      'entity-reminders-fieldset--custom': mode === 'custom',
-      'entity-reminders-fieldset--muted': mode === 'muted',
-      'entity-reminders-fieldset--compact': compact,
-    }"
-    label="Erinnerungen"
-    :icon="mode === 'muted' ? BELL_OFF_ICON : BELL_ICON"
-    :count="statusLabel"
-    :title="triggerTitle"
-    data-testid="entity-reminders-control"
-  >
-    <div class="entity-reminders-body">
-      <div class="entity-reminders-body__meta">
-        <span v-if="!hasDate" class="entity-reminders__hint">
-          Sobald ein Datum gesetzt ist, greifen deine Erinnerungen für dieses Element.
-        </span>
-        <span
-          v-else-if="mode === 'default'"
-          class="entity-reminders__summary"
-          data-testid="entity-reminders-summary"
-        >
-          {{ globalSummary }}
-        </span>
-        <span
-          v-else-if="mode === 'muted'"
-          class="entity-reminders__summary entity-reminders__summary--muted"
-          data-testid="entity-reminders-muted"
-        >
-          Für dich stummgeschaltet
-        </span>
-        <span v-else class="entity-reminders__summary">Eigene Regeln für dieses Element</span>
-        <span class="entity-reminders__privacy-hint">Nur für dich</span>
-      </div>
-
-      <template v-if="!hasDate" />
-
-      <div v-else-if="mode === 'default'" class="entity-reminders__actions">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          :icon="ACTION_ICONS.edit"
-          data-testid="entity-reminders-customize"
-          @click="startCustomize"
-        >
-          Anpassen
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          :icon="BELL_OFF_ICON"
-          data-testid="entity-reminders-mute"
-          @click="mute"
-        >
-          Stummschalten
-        </Button>
-      </div>
-
-      <div v-else-if="mode === 'muted'" class="entity-reminders__actions">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          :icon="ACTION_ICONS.edit"
-          data-testid="entity-reminders-customize"
-          @click="startCustomize"
-        >
-          Anpassen
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          :icon="RESET_ICON"
-          data-testid="entity-reminders-reset"
-          @click="resetToDefault"
-        >
-          Auf Standard zurücksetzen
-        </Button>
-      </div>
-
-      <template v-else>
-        <AnimatedList tag="div" class="entity-reminders__list" :animate-height="true">
-          <div
-            v-for="(rule, index) in customRules"
-            :key="ruleKey(rule, index)"
-            class="entity-reminders__row"
-            data-testid="entity-reminder-row"
-          >
-            <Select
-              class="entity-reminders__type-select"
-              size="sm"
-              :model-value="rule.type"
-              :options="ruleTypeOptions(rule)"
-              aria-label="Erinnerungstyp"
-              @update:model-value="(val) => changeRuleType(index, val)"
-            />
-
-            <Select
-              v-if="rule.type === 'offset_minutes'"
-              class="entity-reminders__value-select"
-              size="sm"
-              :model-value="rule.minutes"
-              :options="OFFSET_MINUTE_OPTIONS"
-              aria-label="Vorlaufzeit"
-              @update:model-value="(val) => changeOffsetMinutes(index, val)"
-            />
-
-            <template v-else>
-              <Select
-                class="entity-reminders__value-select"
-                size="sm"
-                :model-value="rule.days_before"
-                :options="DAY_OFFSET_OPTIONS"
-                aria-label="Tage vorher"
-                @update:model-value="(val) => changeDaysBefore(index, val)"
-              />
-              <Input
-                class="entity-reminders__time-input"
-                type="time"
-                size="sm"
-                :model-value="rule.time"
-                aria-label="Erinnerungsuhrzeit"
-                @update:model-value="(val) => changeRuleTime(index, val)"
-              />
-            </template>
-
-            <IconButton
-              type="button"
-              variant="ghost"
-              size="xs"
-              :icon="ACTION_ICONS.delete"
-              aria-label="Erinnerung entfernen"
-              data-testid="entity-reminder-remove"
-              @click="removeRule(index)"
-            />
-          </div>
-        </AnimatedList>
-
-        <div class="entity-reminders__footer">
-          <Button
-            v-if="canAddRule"
-            type="button"
-            variant="secondary"
-            size="sm"
-            :icon="ACTION_ICONS.add"
-            data-testid="entity-reminders-add"
-            @click="addRule"
-          >
-            Erinnerung hinzufügen
-          </Button>
-          <div class="entity-reminders__footer-secondary">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              :icon="BELL_OFF_ICON"
-              data-testid="entity-reminders-mute"
-              @click="mute"
-            >
-              Stummschalten
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              :icon="RESET_ICON"
-              data-testid="entity-reminders-reset"
-              @click="resetToDefault"
-            >
-              Auf Standard zurücksetzen
-            </Button>
-          </div>
-        </div>
-      </template>
-    </div>
-  </CollapsibleFieldset>
 </template>
 
 <style scoped lang="scss">
-@use '../styles/breakpoints' as *;
-
 .entity-reminders-popover-wrap {
   display: inline-flex;
   align-items: center;
@@ -891,115 +684,6 @@ function ruleKey(rule: EntityReminderRule, index: number): string {
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--color-primary);
-}
-
-.entity-reminders-fieldset--custom :deep(.collapsible-toggle .label-inner > :first-child) {
-  color: var(--color-primary);
-}
-
-.entity-reminders-fieldset--muted :deep(.collapsible-toggle .label-inner > :first-child) {
-  color: var(--color-text-muted);
-  opacity: 0.7;
-}
-
-.entity-reminders-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.entity-reminders-body__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.entity-reminders__privacy-hint {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
-
-.entity-reminders__hint {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  line-height: var(--line-height-snug);
-}
-
-.entity-reminders__summary {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  line-height: var(--line-height-snug);
-}
-
-.entity-reminders__summary--muted {
-  font-style: italic;
-}
-
-.entity-reminders__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5, 0.375rem);
-}
-
-.entity-reminders__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.entity-reminders__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5, 0.375rem);
-}
-
-.entity-reminders__type-select {
-  flex: 1 1 8.5rem;
-  min-width: 7.5rem;
-}
-
-.entity-reminders__value-select {
-  flex: 1 1 9.5rem;
-  min-width: 8rem;
-}
-
-.entity-reminders__time-input {
-  width: 7.5rem;
-  flex: 0 0 auto;
-}
-
-.entity-reminders__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-top: var(--space-1);
-}
-
-.entity-reminders__footer-secondary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-@include media-down('mobile') {
-  .entity-reminders__row {
-    align-items: stretch;
-  }
-
-  .entity-reminders__time-input {
-    width: auto;
-    flex: 1 1 6.5rem;
-  }
 }
 
 :global(.entity-reminders-popover-menu.picker-menu) {

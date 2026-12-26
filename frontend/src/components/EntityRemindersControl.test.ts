@@ -67,7 +67,16 @@ describe('EntityRemindersControl (#1032)', () => {
     await nextTick();
   }
 
-  it('zeigt die globale Standard-Regel mit und ohne Uhrzeit-Kontext an', async () => {
+  async function openPopover(): Promise<HTMLButtonElement> {
+    const trigger = container.querySelector(
+      '[data-testid="entity-reminders-trigger"]'
+    ) as HTMLButtonElement;
+    trigger.click();
+    await nextTick();
+    return trigger;
+  }
+
+  it('öffnet per Glocken-Klick und zeigt die globale Standard-Regel mit und ohne Uhrzeit-Kontext an', async () => {
     const settingsStore = useReminderSettingsStore(pinia);
     settingsStore.settings = makeDefaultSettings();
 
@@ -80,8 +89,10 @@ describe('EntityRemindersControl (#1032)', () => {
         modelValue: null,
       })
     );
+    expect(document.body.querySelector('[data-testid="entity-reminders-summary"]')).toBeNull();
+    await openPopover();
     expect(
-      container.querySelector('[data-testid="entity-reminders-summary"]')?.textContent?.trim()
+      document.body.querySelector('[data-testid="entity-reminders-summary"]')?.textContent?.trim()
     ).toBe('Standard: Tages-Briefing (08:30) + 1 Std. vorher');
 
     app?.unmount();
@@ -96,12 +107,13 @@ describe('EntityRemindersControl (#1032)', () => {
         modelValue: null,
       })
     );
+    await openPopover();
     expect(
-      container.querySelector('[data-testid="entity-reminders-summary"]')?.textContent?.trim()
+      document.body.querySelector('[data-testid="entity-reminders-summary"]')?.textContent?.trim()
     ).toBe('Standard: Tages-Briefing (08:30)');
   });
 
-  it('unterstützt Hinzufügen, Entfernen mehrerer Regeln und Stummschalten im v-model-Modus', async () => {
+  it('unterstützt Hinzufügen, Entfernen mehrerer Regeln, Stummschalten und Trigger-Status im v-model-Modus', async () => {
     const settingsStore = useReminderSettingsStore(pinia);
     settingsStore.settings = makeDefaultSettings();
 
@@ -119,40 +131,54 @@ describe('EntityRemindersControl (#1032)', () => {
       })
     );
 
+    const trigger = await openPopover();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
     // Anpassen starten -> legt 1. Regel an
     (
-      container.querySelector('[data-testid="entity-reminders-customize"]') as HTMLButtonElement
+      document.body.querySelector('[data-testid="entity-reminders-customize"]') as HTMLButtonElement
     ).click();
     await nextTick();
     expect(model.value).toEqual([{ type: 'offset_minutes', minutes: 60 }]);
-    expect(container.querySelectorAll('[data-testid="entity-reminder-row"]')).toHaveLength(1);
+    expect(document.body.querySelectorAll('[data-testid="entity-reminder-row"]')).toHaveLength(1);
+    expect(trigger.classList.contains('is-custom')).toBe(true);
+    expect(trigger.querySelector('.entity-reminders-trigger__dot')).not.toBeNull();
 
     // 2. Regel hinzufügen
-    (container.querySelector('[data-testid="entity-reminders-add"]') as HTMLButtonElement).click();
+    (
+      document.body.querySelector('[data-testid="entity-reminders-add"]') as HTMLButtonElement
+    ).click();
     await nextTick();
     expect(model.value).toHaveLength(2);
-    expect(container.querySelectorAll('[data-testid="entity-reminder-row"]')).toHaveLength(2);
+    expect(document.body.querySelectorAll('[data-testid="entity-reminder-row"]')).toHaveLength(2);
 
     // Erste Regel entfernen
     (
-      container.querySelectorAll('[data-testid="entity-reminder-remove"]')[0] as HTMLButtonElement
+      document.body.querySelectorAll(
+        '[data-testid="entity-reminder-remove"]'
+      )[0] as HTMLButtonElement
     ).click();
     await nextTick();
     expect(model.value).toHaveLength(1);
 
     // Stummschalten -> []
-    (container.querySelector('[data-testid="entity-reminders-mute"]') as HTMLButtonElement).click();
+    (
+      document.body.querySelector('[data-testid="entity-reminders-mute"]') as HTMLButtonElement
+    ).click();
     await nextTick();
     expect(model.value).toEqual([]);
-    expect(container.querySelector('[data-testid="entity-reminders-muted"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="entity-reminders-muted"]')).not.toBeNull();
+    expect(trigger.classList.contains('is-muted')).toBe(true);
 
     // Auf Standard zurücksetzen -> null
     (
-      container.querySelector('[data-testid="entity-reminders-reset"]') as HTMLButtonElement
+      document.body.querySelector('[data-testid="entity-reminders-reset"]') as HTMLButtonElement
     ).click();
     await nextTick();
     expect(model.value).toBeNull();
-    expect(container.querySelector('[data-testid="entity-reminders-summary"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="entity-reminders-summary"]')).not.toBeNull();
+    expect(trigger.classList.contains('is-muted')).toBe(false);
+    expect(trigger.classList.contains('is-custom')).toBe(false);
   });
 
   it('speichert Änderungen im persistierten Modus direkt über den Store', async () => {
@@ -180,7 +206,10 @@ describe('EntityRemindersControl (#1032)', () => {
       })
     );
 
-    (container.querySelector('[data-testid="entity-reminders-mute"]') as HTMLButtonElement).click();
+    await openPopover();
+    (
+      document.body.querySelector('[data-testid="entity-reminders-mute"]') as HTMLButtonElement
+    ).click();
     await nextTick();
     expect(api.put).toHaveBeenCalledWith('/reminders/entities/todos/99', {
       trip_id: 7,
@@ -189,91 +218,10 @@ describe('EntityRemindersControl (#1032)', () => {
     expect(entityStore.getOverride(7, 'todos', 99)).toEqual([]);
 
     (
-      container.querySelector('[data-testid="entity-reminders-reset"]') as HTMLButtonElement
+      document.body.querySelector('[data-testid="entity-reminders-reset"]') as HTMLButtonElement
     ).click();
     await nextTick();
     expect(api.delete).toHaveBeenCalledWith('/reminders/entities/todos/99');
     expect(entityStore.getOverride(7, 'todos', 99)).toBeUndefined();
-  });
-
-  it('startet im Collapsible-Modus eingeklappt mit Status-Anzeige', async () => {
-    const settingsStore = useReminderSettingsStore(pinia);
-    settingsStore.settings = makeDefaultSettings();
-
-    const model = ref<EntityReminderRule[] | null>(null);
-    await mountWithPinia(() =>
-      h(EntityRemindersControl, {
-        tripId: 1,
-        domain: 'todos',
-        hasTime: false,
-        hasDate: true,
-        modelValue: model.value,
-        'onUpdate:modelValue': (val: EntityReminderRule[] | null) => {
-          model.value = val;
-        },
-      })
-    );
-
-    const toggle = container.querySelector('.collapsible-toggle') as HTMLButtonElement;
-    expect(toggle).not.toBeNull();
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.textContent).toContain('Erinnerungen');
-    expect(toggle.textContent).toContain('Standard');
-
-    toggle.click();
-    await nextTick();
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-
-    (container.querySelector('[data-testid="entity-reminders-mute"]') as HTMLButtonElement).click();
-    await nextTick();
-    expect(toggle.textContent).toContain('Stumm');
-  });
-
-  it('öffnet im Popover-Modus erst per Glocken-Klick und zeigt Status-Klassen am Trigger', async () => {
-    const settingsStore = useReminderSettingsStore(pinia);
-    settingsStore.settings = makeDefaultSettings();
-
-    const model = ref<EntityReminderRule[] | null>(null);
-    await mountWithPinia(() =>
-      h(EntityRemindersControl, {
-        tripId: 1,
-        domain: 'ideas',
-        variant: 'popover',
-        size: 'xs',
-        hasTime: true,
-        hasDate: true,
-        modelValue: model.value,
-        'onUpdate:modelValue': (val: EntityReminderRule[] | null) => {
-          model.value = val;
-        },
-      })
-    );
-
-    const trigger = container.querySelector(
-      '[data-testid="entity-reminders-trigger"]'
-    ) as HTMLButtonElement;
-    expect(trigger).not.toBeNull();
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(document.body.querySelector('[data-testid="entity-reminders-summary"]')).toBeNull();
-
-    trigger.click();
-    await nextTick();
-    expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    expect(
-      document.body.querySelector('[data-testid="entity-reminders-summary"]')?.textContent?.trim()
-    ).toBe('Standard: Tages-Briefing (08:30) + 1 Std. vorher');
-
-    (
-      document.body.querySelector('[data-testid="entity-reminders-customize"]') as HTMLButtonElement
-    ).click();
-    await nextTick();
-    expect(trigger.classList.contains('is-custom')).toBe(true);
-    expect(trigger.querySelector('.entity-reminders-trigger__dot')).not.toBeNull();
-
-    (
-      document.body.querySelector('[data-testid="entity-reminders-mute"]') as HTMLButtonElement
-    ).click();
-    await nextTick();
-    expect(trigger.classList.contains('is-muted')).toBe(true);
   });
 });

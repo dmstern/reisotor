@@ -145,8 +145,21 @@ function discardDraft() {
           </Select>
         </FormField>
 
-        <FormField icon="date" label="Fällig" v-slot="{ id }">
-          <Input :id="id" v-model="newForm.due_date" type="date" />
+        <FormField icon="date" label="Fällig">
+          <template #extra>
+            <EntityRemindersControl
+              v-if="tripStore.currentTripId && newForm.due_date"
+              v-model="draftReminders"
+              align="right"
+              :trip-id="tripStore.currentTripId"
+              domain="todos"
+              :has-time="false"
+              :has-date="!!newForm.due_date"
+            />
+          </template>
+          <template #default="{ id }">
+            <Input :id="id" v-model="newForm.due_date" type="date" />
+          </template>
         </FormField>
 
         <FormField icon="period" label="Zeitraum" v-slot="{ id }">
@@ -170,17 +183,6 @@ function discardDraft() {
           <Input :id="id" v-model="newForm.note" type="text" placeholder="Notiz" />
         </FormField>
       </div>
-
-      <EntityRemindersControl
-        v-if="tripStore.currentTripId && newForm.due_date"
-        v-model="draftReminders"
-        class="todo-add-reminders"
-        :trip-id="tripStore.currentTripId"
-        domain="todos"
-        :has-time="false"
-        :has-date="!!newForm.due_date"
-        compact
-      />
     </Accordion>
 
     <DraftStatusBar

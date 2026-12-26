@@ -82,7 +82,6 @@ const emit = defineEmits<{
         </Badge>
         <EntityRemindersControl
           v-if="item.due_date && !item.done && item.id > 0 && item.trip_id > 0"
-          variant="popover"
           size="xs"
           :trip-id="item.trip_id"
           domain="todos"

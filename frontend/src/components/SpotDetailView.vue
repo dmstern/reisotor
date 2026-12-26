@@ -137,7 +137,6 @@ const linkedDiaryEntries = computed(() =>
           <SpotDoneStatus :spot="spot" :scheduled-date="scheduledDate" :expanded="true" />
           <EntityRemindersControl
             v-if="showRegularSpotReminders"
-            variant="popover"
             size="xs"
             :trip-id="spot.trip_id"
             domain="spots"

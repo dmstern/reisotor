@@ -87,16 +87,28 @@ const {
           required
           :invalid="showNewStartDateError"
           :error="showNewStartDateError ? 'Dieses Feld muss noch ausgefüllt werden.' : undefined"
-          v-slot="{ id, invalid }"
         >
-          <Input
-            :id="id"
-            v-model="newStartDate"
-            type="date"
-            required
-            :invalid="invalid"
-            @blur="newStartDateTouched = true"
-          />
+          <template #extra>
+            <EntityRemindersControl
+              v-if="tripStore.currentTripId"
+              v-model="newReminders"
+              align="right"
+              :trip-id="tripStore.currentTripId"
+              domain="schedule"
+              :has-time="!!newTime"
+              :has-date="!!newStartDate"
+            />
+          </template>
+          <template #default="{ id, invalid }">
+            <Input
+              :id="id"
+              v-model="newStartDate"
+              type="date"
+              required
+              :invalid="invalid"
+              @blur="newStartDateTouched = true"
+            />
+          </template>
         </FormField>
         <FormField icon="time" label="Startzeit" v-slot="{ id }">
           <Input :id="id" v-model="newTime" type="time" />
@@ -126,15 +138,6 @@ const {
       <FormField icon="note" label="Notiz">
         <RichTextEditor v-model="newNote" placeholder="Notiz" compact expandable />
       </FormField>
-
-      <EntityRemindersControl
-        v-if="tripStore.currentTripId"
-        v-model="newReminders"
-        :trip-id="tripStore.currentTripId"
-        domain="schedule"
-        :has-time="!!newTime"
-        :has-date="!!newStartDate"
-      />
 
       <DraftStatusBar
         :status="newDraft.status.value"

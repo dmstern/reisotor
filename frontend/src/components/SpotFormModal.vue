@@ -504,13 +504,22 @@ function handleOpenScheduledDate(date: string) {
 
       <template v-if="activeSpotForm.category === 'Unterkunft'">
         <div class="row">
-          <FormField
-            icon="date"
-            label="Check-in-Datum"
-            :modified="isEditSpotStartDateModified"
-            v-slot="{ modified }"
-          >
-            <Input v-model="activeSpotForm.start_date" type="date" :modified="modified" />
+          <FormField icon="date" label="Check-in-Datum" :modified="isEditSpotStartDateModified">
+            <template #extra>
+              <EntityRemindersControl
+                v-if="tripId > 0"
+                v-model="draftReminders"
+                align="right"
+                :trip-id="tripId"
+                domain="spots"
+                :entity-id="editingSpot?.id ?? null"
+                :has-time="!!activeSpotForm.checkin"
+                :has-date="!!activeSpotForm.start_date"
+              />
+            </template>
+            <template #default="{ modified }">
+              <Input v-model="activeSpotForm.start_date" type="date" :modified="modified" />
+            </template>
           </FormField>
           <FormField
             icon="date"
@@ -695,6 +704,17 @@ function handleOpenScheduledDate(date: string) {
               <AppIcon :icon="ACTION_ICONS.calendarPlus" :size="15" group="actions" />
               <span>Datum hinzufügen</span>
             </Button>
+            <EntityRemindersControl
+              v-if="tripId > 0 && !isAccommodation"
+              v-model="draftReminders"
+              :trip-id="tripId"
+              domain="spots"
+              :entity-id="editingSpot?.id ?? null"
+              :has-time="false"
+              :has-date="
+                (editingSpot?.dates?.length ?? 0) > 0 || spotDiaryReferenceDates.length > 0
+              "
+            />
             <Teleport to="body">
               <PickerMenu
                 :open="addSchedulePopoverOpen"
@@ -902,19 +922,6 @@ function handleOpenScheduledDate(date: string) {
         domain="spots"
         :entity-id="editingSpot.id"
         v-model:uploading="isSpotUploadingAttachments"
-      />
-      <EntityRemindersControl
-        v-if="tripId > 0"
-        v-model="draftReminders"
-        :trip-id="tripId"
-        domain="spots"
-        :entity-id="editingSpot?.id ?? null"
-        :has-time="isAccommodation && !!activeSpotForm.checkin"
-        :has-date="
-          isAccommodation
-            ? !!activeSpotForm.start_date
-            : (editingSpot?.dates?.length ?? 0) > 0 || spotDiaryReferenceDates.length > 0
-        "
       />
       <DraftStatusBar
         :status="editingSpot !== null ? editSpotDraft.status.value : newSpotDraft.status.value"

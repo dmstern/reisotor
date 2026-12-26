@@ -109,7 +109,6 @@ const addressChunks = computed(() => {
         />
         <EntityRemindersControl
           v-if="showAccommodationReminders"
-          variant="popover"
           size="xs"
           :trip-id="spot.trip_id"
           domain="spots"

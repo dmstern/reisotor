@@ -85,7 +85,6 @@ function onUpdateNote(html: string) {
       </span>
       <EntityRemindersControl
         v-if="detail.viewingItem.value?.date && detail.viewingItem.value.id > 0"
-        variant="popover"
         size="xs"
         :trip-id="detail.viewingItem.value.trip_id"
         domain="schedule"

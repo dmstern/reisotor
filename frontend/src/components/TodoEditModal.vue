@@ -202,8 +202,21 @@ function handleDelete() {
         </Select>
       </FormField>
 
-      <FormField icon="date" label="Fällig" :modified="isDueDateModified" v-slot="{ id, modified }">
-        <Input :id="id" v-model="editForm.due_date" type="date" :modified="modified" />
+      <FormField icon="date" label="Fällig" :modified="isDueDateModified">
+        <template #extra>
+          <EntityRemindersControl
+            v-if="item"
+            align="right"
+            :trip-id="item.trip_id"
+            domain="todos"
+            :entity-id="item.id"
+            :has-time="false"
+            :has-date="!!editForm.due_date"
+          />
+        </template>
+        <template #default="{ id, modified }">
+          <Input :id="id" v-model="editForm.due_date" type="date" :modified="modified" />
+        </template>
       </FormField>
 
       <FormField
@@ -247,15 +260,6 @@ function handleDelete() {
           :modified="modified"
         />
       </FormField>
-
-      <EntityRemindersControl
-        v-if="item"
-        :trip-id="item.trip_id"
-        domain="todos"
-        :entity-id="item.id"
-        :has-time="false"
-        :has-date="!!editForm.due_date"
-      />
 
       <DraftStatusBar
         :status="editDraft.status.value"
