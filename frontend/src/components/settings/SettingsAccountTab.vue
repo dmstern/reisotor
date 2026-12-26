@@ -824,7 +824,14 @@ h3 {
   max-height: 220px;
   overflow-y: auto;
   margin-top: 0;
-  padding-right: var(--space-xs);
+  padding: var(--space-xs);
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
+}
+
+.emoji-scroll:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
 }
 
 .emoji-category + .emoji-category {
