@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { uploadsDir } from '../uploads.js';
 import { isUserRestricted } from '../registrationConfig.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripParticipant } from '../tripAccess.js';
 import { registerUpload } from '../uploadRegistry.js';
 import { downloadRemoteImage } from '../utils/remoteImage.js';
 
@@ -39,7 +39,7 @@ export const imagesRoutes: FastifyPluginAsync = async (app) => {
     }
 
     if (req.body?.trip_id != null) {
-      if (!requireTripMember(reply, req.body.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, req.body.trip_id, req.session.userId)) {
         return;
       }
     }

@@ -16,6 +16,37 @@ export const TRIP_ROLE_RANK: Record<TripRole, number> = {
 const stmtGetTripRole = db.prepare(
   'SELECT role FROM trip_members WHERE trip_id = ? AND user_id = ?'
 );
+const stmtGetTripDefaultGuestVisible = db.prepare(
+  'SELECT default_guest_visible FROM trips WHERE id = ?'
+);
+
+export function getTripDefaultGuestVisible(tripId: number): 0 | 1 {
+  const row = stmtGetTripDefaultGuestVisible.get(tripId) as
+    { default_guest_visible?: number } | undefined;
+  return row?.default_guest_visible ? 1 : 0;
+}
+
+export function resolveBooleanFlag(
+  explicitValue: boolean | number | undefined,
+  fallback: boolean | number | null | undefined = 0
+): 0 | 1 {
+  if (explicitValue !== undefined) {
+    return explicitValue ? 1 : 0;
+  }
+
+  return fallback ? 1 : 0;
+}
+
+export function resolveGuestVisibleFlag(
+  tripId: number,
+  explicitValue: boolean | number | undefined
+): 0 | 1 {
+  if (explicitValue !== undefined) {
+    return explicitValue ? 1 : 0;
+  }
+
+  return getTripDefaultGuestVisible(tripId);
+}
 
 export function getTripRole(tripId: number, userId: number): TripRole | null {
   const row = stmtGetTripRole.get(tripId, userId) as { role: string } | undefined;
@@ -35,6 +66,15 @@ export function isTripAdmin(tripId: number, userId: number): boolean {
   return getTripRole(tripId, userId) === 'admin';
 }
 
+export function isTripGuest(tripId: number, userId: number): boolean {
+  return getTripRole(tripId, userId) === 'guest';
+}
+
+export function isTripParticipant(tripId: number, userId: number): boolean {
+  const role = getTripRole(tripId, userId);
+  return role === 'admin' || role === 'member';
+}
+
 /** Zentraler Zugriffs-Check für praktisch jede Urlaub-bezogene Route (siehe routes/*.ts): sendet
  *  bei fehlender Mitgliedschaft (oder fehlendem/ungültigem trip_id) selbst eine 403-Antwort und
  *  gibt zurück, ob die Route fortfahren darf. Aufrufer müssen bei `false` sofort `return`en, ohne
@@ -48,6 +88,35 @@ export function requireTripMember(
 
   if (id == null || !Number.isFinite(id) || userId == null || !isTripMember(id, userId)) {
     reply.code(403).send({ error: 'Kein Zugriff auf diesen Urlaub' });
+    return false;
+  }
+
+  return true;
+}
+
+/** Zugriffs-Check für aktive Reisegruppen-Mitglieder (`admin` oder `member`): schließt `guest`
+ *  explizit aus (403), Nicht-Mitglieder erhalten weiterhin die generische 403-Meldung. */
+export function requireTripParticipant(
+  reply: FastifyReply,
+  tripId: number | string | null | undefined,
+  userId: number | undefined
+): boolean {
+  const id = typeof tripId === 'string' ? Number(tripId) : tripId;
+
+  if (id == null || !Number.isFinite(id) || userId == null) {
+    reply.code(403).send({ error: 'Kein Zugriff auf diesen Urlaub' });
+    return false;
+  }
+
+  const role = getTripRole(id, userId);
+
+  if (role === null) {
+    reply.code(403).send({ error: 'Kein Zugriff auf diesen Urlaub' });
+    return false;
+  }
+
+  if (role === 'guest') {
+    reply.code(403).send({ error: 'Gäste haben für diese Aktion keine Berechtigung' });
     return false;
   }
 

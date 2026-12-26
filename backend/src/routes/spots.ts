@@ -12,7 +12,13 @@ import { cleanExternalUrl } from '../utils/webMetadata.js';
 import { fetchPlacePhotos } from '../utils/placePhoto.js';
 import { localizeImageUrl } from '../utils/remoteImage.js';
 import { associateUploadWithTrip } from '../uploadRegistry.js';
-import { requireTripMember } from '../tripAccess.js';
+import {
+  isTripGuest,
+  requireTripMember,
+  requireTripParticipant,
+  resolveBooleanFlag,
+  resolveGuestVisibleFlag,
+} from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 import { ensureTripCategory } from './tripCategories.js';
@@ -66,6 +72,7 @@ interface SpotBody {
   dates?: SpotDateInput[];
   diary_ids?: number[];
   done?: boolean | number;
+  guest_visible?: boolean | number;
 }
 
 interface SpotRow {
@@ -79,6 +86,7 @@ interface SpotRow {
   link?: string | null;
   vegan?: string | null;
   wheelchair?: string | null;
+  guest_visible?: number;
 }
 
 function normalizeSpotVegan(value: unknown): 'only' | 'yes' | null {
@@ -230,11 +238,15 @@ function planBudgetExpense({
 const selectSpotsByTripStmt = db.prepare(
   'SELECT * FROM spots WHERE trip_id = ? AND deleted_at IS NULL ORDER BY title COLLATE NOCASE'
 );
+const selectGuestSpotsByTripStmt = db.prepare(
+  'SELECT * FROM spots WHERE trip_id = ? AND deleted_at IS NULL AND guest_visible = 1 ORDER BY title COLLATE NOCASE'
+);
 const selectSpotByIdStmt = db.prepare('SELECT * FROM spots WHERE id = ?');
 const selectSpotForUpdateStmt = db.prepare(
-  'SELECT id, trip_id, lat, lng, maps_link, budget_expense_id, link, vegan, wheelchair FROM spots WHERE id = ?'
+  'SELECT id, trip_id, lat, lng, maps_link, budget_expense_id, link, vegan, wheelchair, guest_visible FROM spots WHERE id = ?'
 );
-const selectSpotTripIdStmt = db.prepare('SELECT id, trip_id FROM spots WHERE id = ?');
+const selectSpotTripIdStmt = db.prepare('SELECT id, trip_id, deleted_at FROM spots WHERE id = ?');
+const updateSpotGuestVisibilityStmt = db.prepare('UPDATE spots SET guest_visible = ? WHERE id = ?');
 const selectSpotForDeleteStmt = db.prepare(
   'SELECT trip_id, budget_expense_id FROM spots WHERE id = ?'
 );
@@ -274,6 +286,17 @@ const selectSpotCommentsByTripStmt = db.prepare(
    FROM spot_comments
    JOIN spots ON spots.id = spot_comments.spot_id
    WHERE spots.trip_id = ? AND spots.deleted_at IS NULL
+   ORDER BY spot_comments.created_at ASC, spot_comments.id ASC`
+);
+const selectSpotCommentsByTripGuestStmt = db.prepare(
+  `SELECT spot_comments.*,
+     (SELECT COUNT(*) FROM spot_comment_likes WHERE comment_id = spot_comments.id) AS like_count,
+     CASE WHEN EXISTS (
+       SELECT 1 FROM spot_comment_likes WHERE comment_id = spot_comments.id AND user_id = ?
+     ) THEN 1 ELSE 0 END AS liked
+   FROM spot_comments
+   JOIN spots ON spots.id = spot_comments.spot_id
+   WHERE spots.trip_id = ? AND spots.deleted_at IS NULL AND spots.guest_visible = 1
    ORDER BY spot_comments.created_at ASC, spot_comments.id ASC`
 );
 const selectSpotCommentWithTripStmt = db.prepare(
@@ -343,9 +366,26 @@ function datesForSpots(spotIds: number[]): Map<number, SpotDateRow[]> {
   return map;
 }
 
-function serializeSpot(row: Record<string, unknown>, preloadedDates?: SpotDateRow[]) {
+function serializeSpot(
+  row: Record<string, unknown>,
+  preloadedDates?: SpotDateRow[],
+  guestOnly = false
+) {
   const id = Number(row.id);
   const dates = preloadedDates ?? (selectSpotDatesBySpotStmt.all(id) as SpotDateRow[]);
+
+  if (guestOnly) {
+    // Serverseitiges Stripping sensibler Felder (Unterkünfte & Kosten) für Gast-Sessions (#1027).
+    const {
+      amount: _amount,
+      paid_by_user_id: _paidByUserId,
+      budget_expense_id: _budgetExpenseId,
+      contact: _contact,
+      ...safeRow
+    } = row;
+    return { ...safeRow, dates };
+  }
+
   return { ...row, dates };
 }
 
@@ -781,9 +821,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    const rows = selectSpotsByTripStmt.all(req.query.trip_id) as Record<string, unknown>[];
+    const guestOnly = isTripGuest(Number(req.query.trip_id), req.session.userId!);
+    const rows = (
+      guestOnly
+        ? selectGuestSpotsByTripStmt.all(req.query.trip_id)
+        : selectSpotsByTripStmt.all(req.query.trip_id)
+    ) as Record<string, unknown>[];
     const datesMap = datesForSpots(rows.map((row) => Number(row.id)));
-    return rows.map((row) => serializeSpot(row, datesMap.get(Number(row.id)) ?? []));
+    return rows.map((row) => serializeSpot(row, datesMap.get(Number(row.id)) ?? [], guestOnly));
   });
 
   const DEFAULT_PREVIEW_PHOTO_LIMIT = 10;
@@ -830,9 +875,19 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     budgetExpenseId: number | null;
     spotVegan: 'only' | 'yes' | null;
     spotWheelchair: 'yes' | 'limited' | null;
+    guestVisible: 0 | 1;
   }) {
-    const { body, imageUrl, lat, lng, spotLink, budgetExpenseId, spotVegan, spotWheelchair } =
-      options;
+    const {
+      body,
+      imageUrl,
+      lat,
+      lng,
+      spotLink,
+      budgetExpenseId,
+      spotVegan,
+      spotWheelchair,
+      guestVisible,
+    } = options;
     const isHtml = body.note_format === 'html';
 
     return [
@@ -857,6 +912,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       spotLink,
       spotVegan,
       spotWheelchair,
+      guestVisible,
     ];
   }
 
@@ -907,7 +963,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     const body = req.body;
     const { trip_id, category, maps_link } = body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -937,6 +993,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       body,
       resolvedExternalPreview,
     });
+    const guestVisible = resolveGuestVisibleFlag(trip_id, body.guest_visible);
     const fields = buildSpotPersistenceFields({
       body,
       imageUrl,
@@ -946,6 +1003,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       budgetExpenseId,
       spotVegan,
       spotWheelchair,
+      guestVisible,
     });
 
     const result = db
@@ -954,9 +1012,9 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
            trip_id, created_by,
            title, image_url, category, note, note_format, maps_link, lat, lng, is_home,
            address, start_date, end_date, checkin, checkout, contact, amount, paid_by_user_id, budget_expense_id,
-           link, vegan, wheelchair
+           link, vegan, wheelchair, guest_visible
          )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(trip_id, req.session.userId, ...fields);
     const createdSpotId = result.lastInsertRowid as number;
@@ -1002,7 +1060,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existing.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existing.trip_id, req.session.userId)) {
       return;
     }
 
@@ -1036,6 +1094,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       existing,
       resolvedExternalPreview: resolvedCoords.resolvedExternalPreview,
     });
+    const guestVisible = resolveBooleanFlag(body.guest_visible, existing.guest_visible);
     const fields = buildSpotPersistenceFields({
       body,
       imageUrl,
@@ -1045,12 +1104,13 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       budgetExpenseId,
       spotVegan,
       spotWheelchair,
+      guestVisible,
     });
 
     db.prepare(
       `UPDATE spots SET title = ?, image_url = ?, category = ?, note = ?, note_format = ?, maps_link = ?, lat = ?, lng = ?, is_home = ?,
          address = ?, start_date = ?, end_date = ?, checkin = ?, checkout = ?, contact = ?, amount = ?,
-         paid_by_user_id = ?, budget_expense_id = ?, link = ?, vegan = ?, wheelchair = ?
+         paid_by_user_id = ?, budget_expense_id = ?, link = ?, vegan = ?, wheelchair = ?, guest_visible = ?
        WHERE id = ?`
     ).run(...fields, req.params.id);
 
@@ -1072,6 +1132,27 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     return serializeSpot(updatedRow);
   });
 
+  app.patch<{ Params: { id: string }; Body: { guest_visible: boolean | number } }>(
+    '/spots/:id/guest-visibility',
+    async (req, reply) => {
+      const spot = selectSpotTripIdStmt.get(req.params.id) as
+        { id: number; trip_id: number; deleted_at: string | null } | undefined;
+
+      if (!spot || spot.deleted_at) {
+        return reply.code(404).send({ error: 'Nicht gefunden' });
+      }
+
+      if (!requireTripParticipant(reply, spot.trip_id, req.session.userId)) {
+        return;
+      }
+
+      const nextGuestVisible = req.body?.guest_visible ? 1 : 0;
+      updateSpotGuestVisibilityStmt.run(nextGuestVisible, spot.id);
+      recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
+      return { id: spot.id, guest_visible: nextGuestVisible === 1 };
+    }
+  );
+
   // "Gemacht"-Status (#800): unabhängig vom gesetzten Datum jederzeit umschaltbar.
   app.post<{ Params: { id: string }; Body: { done: boolean } }>(
     '/spots/:id/done',
@@ -1083,7 +1164,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, spot.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, spot.trip_id, req.session.userId)) {
         return;
       }
 
@@ -1106,7 +1187,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, spot.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, spot.trip_id, req.session.userId)) {
         return;
       }
 
@@ -1150,7 +1231,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, spot.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, spot.trip_id, req.session.userId)) {
         return;
       }
 
@@ -1207,7 +1288,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, spot.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, spot.trip_id, req.session.userId)) {
         return;
       }
 
@@ -1239,7 +1320,7 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existing.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existing.trip_id, req.session.userId)) {
       return;
     }
 
@@ -1275,6 +1356,16 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    if (isTripGuest(Number(req.query.trip_id), req.session.userId!)) {
+      return db
+        .prepare(
+          `SELECT spot_likes.* FROM spot_likes
+           JOIN spots ON spots.id = spot_likes.spot_id
+           WHERE spots.trip_id = ? AND spots.deleted_at IS NULL AND spots.guest_visible = 1`
+        )
+        .all(req.query.trip_id);
+    }
+
     return db
       .prepare(
         `SELECT spot_likes.* FROM spot_likes
@@ -1291,6 +1382,10 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (isTripGuest(Number(req.query.trip_id), req.session.userId!)) {
+      return selectSpotCommentsByTripGuestStmt.all(req.session.userId ?? null, req.query.trip_id);
     }
 
     return selectSpotCommentsByTripStmt.all(req.session.userId ?? null, req.query.trip_id);

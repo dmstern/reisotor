@@ -2643,6 +2643,14 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_trip_invite_links_token ON trip_invite_links (token);
 `);
 
+// Granulare Gast-Sichtbarkeit (Issue #1027, Phase 2 von #619):
+// Privacy-by-Default (Opt-in): bestehende und neue Urlaube sowie Einträge starten mit 0.
+// location_tracks.visibility bleibt standardmäßig 'private' und akzeptiert zusätzlich 'guests'.
+ensureColumn('trips', 'default_guest_visible', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('diary_entries', 'guest_visible', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('spots', 'guest_visible', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('ideas', 'guest_visible', 'INTEGER NOT NULL DEFAULT 0');
+
 /**
  * Leert alle Anwendungs-Tabellen in der Datenbank und setzt Auto-Inkrement-Sequenzen zurück.
  * Optional werden auch hochgeladene Dateien bereinigt.

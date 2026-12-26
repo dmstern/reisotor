@@ -9,6 +9,7 @@ import {
   requireTripMember,
   requireTripAdmin,
   getTripRole,
+  resolveBooleanFlag,
   VALID_TRIP_ROLES,
   ensureAccessibleBudgetForMember,
   type TripRole,
@@ -37,6 +38,7 @@ interface TripBody {
   image_url?: string;
   packing_category_required?: boolean;
   weather_model?: string;
+  default_guest_visible?: boolean | number;
   create_default_entries?: boolean;
 }
 
@@ -236,17 +238,29 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
        (SELECT COALESCE(SUM(MIN(packed_count, quantity)), 0) FROM packing_items WHERE trip_id = ? AND deleted_at IS NULL) AS packing_packed`
   );
 
+  const guestTripStatsStmt = db.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM spots WHERE trip_id = ? AND deleted_at IS NULL AND guest_visible = 1) AS spots,
+       (SELECT COUNT(*) FROM ideas WHERE trip_id = ? AND deleted_at IS NULL AND guest_visible = 1) AS tours,
+       (SELECT COUNT(*) FROM diary_entries WHERE trip_id = ? AND deleted_at IS NULL AND is_draft = 0 AND guest_visible = 1) AS diary,
+       0 AS packing_total,
+       0 AS packing_packed`
+  );
+
   function enrichTrip<T extends { id: number | string }>(trip: T, userId: number | undefined) {
     const members = tripMembersStmt.all(trip.id) as TripMemberSummary[];
-    const stats = tripStatsStmt.get(
-      trip.id,
-      trip.id,
-      trip.id,
-      userId ?? -1,
-      trip.id,
-      trip.id
-    ) as TripStats;
     const myRole = userId != null ? getTripRole(Number(trip.id), userId) : null;
+    const stats =
+      myRole === 'guest'
+        ? (guestTripStatsStmt.get(trip.id, trip.id, trip.id) as TripStats)
+        : (tripStatsStmt.get(
+            trip.id,
+            trip.id,
+            trip.id,
+            userId ?? -1,
+            trip.id,
+            trip.id
+          ) as TripStats);
     return {
       ...trip,
       my_role: myRole,
@@ -326,9 +340,10 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
 
     const packingCategoryRequired = req.body.packing_category_required !== false ? 1 : 0;
     const weatherModel = req.body.weather_model?.trim() || 'ecmwf_ifs025';
+    const defaultGuestVisible = req.body.default_guest_visible ? 1 : 0;
     const result = db
       .prepare(
-        'INSERT INTO trips (name, destination, start_date, end_date, maps_link, lat, lng, image_url, packing_category_required, weather_model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO trips (name, destination, start_date, end_date, maps_link, lat, lng, image_url, packing_category_required, weather_model, default_guest_visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(
         name,
@@ -340,7 +355,8 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         lng ?? null,
         image_url ?? null,
         packingCategoryRequired,
-        weatherModel
+        weatherModel,
+        defaultGuestVisible
       );
     const tripId = result.lastInsertRowid as number;
 
@@ -402,9 +418,15 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const existing = db
-      .prepare('SELECT lat, lng, weather_model FROM trips WHERE id = ?')
+      .prepare('SELECT lat, lng, weather_model, default_guest_visible FROM trips WHERE id = ?')
       .get(req.params.id) as
-      { lat: number | null; lng: number | null; weather_model: string | null } | undefined;
+      | {
+          lat: number | null;
+          lng: number | null;
+          weather_model: string | null;
+          default_guest_visible: number | null;
+        }
+      | undefined;
 
     if (!existing) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -467,10 +489,14 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
     const weatherModelChanged = Boolean(
       req.body.weather_model && req.body.weather_model.trim() !== existing.weather_model
     );
+    const defaultGuestVisible = resolveBooleanFlag(
+      req.body.default_guest_visible,
+      existing.default_guest_visible
+    );
 
     const result = db
       .prepare(
-        'UPDATE trips SET name = ?, destination = ?, start_date = ?, end_date = ?, maps_link = ?, lat = ?, lng = ?, image_url = ?, packing_category_required = ?, weather_model = ? WHERE id = ?'
+        'UPDATE trips SET name = ?, destination = ?, start_date = ?, end_date = ?, maps_link = ?, lat = ?, lng = ?, image_url = ?, packing_category_required = ?, weather_model = ?, default_guest_visible = ? WHERE id = ?'
       )
       .run(
         name,
@@ -483,6 +509,7 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
         image_url ?? null,
         packingCategoryRequired,
         weatherModel,
+        defaultGuestVisible,
         req.params.id
       );
 
