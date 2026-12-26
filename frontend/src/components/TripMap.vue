@@ -367,6 +367,13 @@ function clearTrackFocus() {
   leafletTripMap.updateTrackPlaybackMarker();
 }
 
+async function isCurrentTripGuest(tripId: number): Promise<boolean> {
+  await tripStore.ensureLoaded();
+  return (
+    tripStore.isGuestRole || tripStore.trips.find((trip) => trip.id === tripId)?.my_role === 'guest'
+  );
+}
+
 async function loadAll() {
   const tripId = tripStore.currentTripId;
 
@@ -374,7 +381,8 @@ async function loadAll() {
     return;
   }
 
-  await Promise.all([scheduleStore.load(), loadAllTripPhotos()]);
+  const isGuest = await isCurrentTripGuest(tripId);
+  await Promise.all([isGuest ? Promise.resolve() : scheduleStore.load(), loadAllTripPhotos()]);
 }
 
 onMounted(async () => {
@@ -384,10 +392,15 @@ onMounted(async () => {
     nextTick(updateTeleportReady);
   }
 
+  const tripId = tripStore.currentTripId;
+  const isGuest = tripId != null ? await isCurrentTripGuest(tripId) : false;
+
   const [, , usersRes] = await Promise.all([
     loadAll(),
     spotsStore.load(),
-    api.get<User[]>(`/trips/${tripStore.currentTripId}/members`),
+    isGuest || tripId == null
+      ? Promise.resolve<User[]>([])
+      : api.get<User[]>(`/trips/${tripId}/members`),
   ]);
   users.value = usersRes;
   photos.setupPhotoListeners();
