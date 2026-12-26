@@ -12,6 +12,13 @@
 
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import {
+  extractBranchIssueNumbers,
+  extractIssueNumbers,
+  fetchIssueSafe,
+  formatInspectReminder,
+  inspectReferencedIssues,
+} from '../../../../scripts/issue-checklist-sync.mjs';
 
 const CODE_REVIEW_LABELS = {
   needed: {
@@ -623,23 +630,60 @@ function printBoard() {
 }
 
 /**
+ * Print a best-effort reminder if referenced issues (or parent issues) have open checklist items.
+ */
+function reportChecklistReminder({ issueNumbers, prNumber, toStderr }) {
+  if (issueNumbers.length === 0) {
+    return;
+  }
+
+  try {
+    const reports = inspectReferencedIssues({
+      issueNumbers,
+      prNumber: prNumber ?? null,
+      fetcher: fetchIssueSafe,
+    });
+    const reminder = formatInspectReminder(reports);
+
+    if (!reminder) {
+      return;
+    }
+
+    if (toStderr) {
+      console.error(reminder);
+      return;
+    }
+
+    console.log('');
+    console.log(reminder);
+  } catch {
+    // Checklist inspection is best-effort and must never block label recommendation.
+  }
+}
+
+/**
  * Recommend review:* labels for an existing PR or the current branch diff against origin/main.
  */
 function recommendLabels(args) {
   const ghFlagsOnly = args.includes('--gh-flags');
+  const skipIssueCheck = args.includes('--no-issue-check');
   const positional = args.filter((arg) => !arg.startsWith('--'));
   const prNumber = positional[0]?.replace(/^#/, '');
 
   let files = [];
   let title = '';
   let uiChangedLines = 0;
+  let referencedIssueNumbers = [];
 
   if (prNumber) {
-    const prData = runGhJson(['pr', 'view', prNumber, '--json', 'title,files']);
+    const prData = runGhJson(['pr', 'view', prNumber, '--json', 'title,body,files']);
     const prFiles = prData.files ?? [];
     files = prFiles.map((fileItem) => fileItem.path);
     title = prData.title ?? '';
     uiChangedLines = countUiChangedLinesFromPrFiles(prFiles);
+    referencedIssueNumbers = extractIssueNumbers(`${title}\n${prData.body ?? ''}`, {
+      exclude: [prNumber],
+    });
   } else {
     const diffRange = 'origin/main...HEAD';
     const rawFiles = runGit(['diff', '--name-only', diffRange]);
@@ -651,6 +695,19 @@ function recommendLabels(args) {
     title = selectBranchTitle(commitSubjects);
     const numstatOutput = runGit(['diff', '--numstat', '--no-renames', diffRange]);
     uiChangedLines = countUiChangedLinesFromNumstat(numstatOutput);
+
+    if (!skipIssueCheck) {
+      try {
+        const branchName = runGit(['branch', '--show-current']);
+        const commitBodies = runGit(['log', '--format=%B', 'origin/main..HEAD']);
+        referencedIssueNumbers = [
+          ...extractBranchIssueNumbers(branchName),
+          ...extractIssueNumbers(commitBodies),
+        ];
+      } catch {
+        referencedIssueNumbers = [];
+      }
+    }
   }
 
   const classification = classifyPrManualTest({
@@ -667,11 +724,18 @@ function recommendLabels(args) {
 
   if (ghFlagsOnly) {
     console.log(recommended.map((label) => `--label "${label}"`).join(' '));
-    return;
+  } else {
+    console.log(`Empfohlene Labels: ${recommended.join(', ')}`);
+    console.log(`Begründung: ${classification.reason}`);
   }
 
-  console.log(`Empfohlene Labels: ${recommended.join(', ')}`);
-  console.log(`Begründung: ${classification.reason}`);
+  if (!skipIssueCheck) {
+    reportChecklistReminder({
+      issueNumbers: referencedIssueNumbers,
+      prNumber,
+      toStderr: ghFlagsOnly,
+    });
+  }
 }
 
 /**
@@ -689,8 +753,9 @@ Commands:
            [--discussed true|false] [--ready true|false] [--dry-run]
       Update code-review, manual-test, discussion, and ready labels on a PR.
 
-  recommend [pr] [--gh-flags]
+  recommend [pr] [--gh-flags] [--no-issue-check]
       Recommend appropriate review:* labels from changed files (PR or current branch).
+      Also warns about open checklist items on referenced issues unless --no-issue-check is set.
 
   board
       Print a Markdown table of all open PRs across all review dimensions.`);

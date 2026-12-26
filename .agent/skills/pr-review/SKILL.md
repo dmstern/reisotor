@@ -82,12 +82,12 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
    gh pr view <nr> --json number,title,body,state,isDraft,baseRefName,headRefName,headRefOid,labels,files,additions,deletions,statusCheckRollup
    ```
 
-   Falls im Body `Fixes #...` / `Closes #...` steht, auch das zugehörige Issue kurz via `gh issue view <issue-nr> --json number,title,body,labels` lesen.
+   Bei **jeder** Issue-Referenz (`Fixes`/`Closes`/`Part of`/`#<nr>`) im PR-Titel oder -Body das zugehörige Issue kurz via `gh issue view <issue-nr> --json number,title,body,labels` lesen und zusätzlich `node scripts/issue-checklist-sync.mjs inspect --pr <nr>` ausführen.
 
 2. **Diff & betroffene Dateien prüfen:**
    - Diff laden (`gh pr diff <nr>`). Bei großen PRs zuerst `files` sichten und gezielt relevante Dateien im lokalen Repo oder per `git diff origin/<baseRefName>...HEAD -- <pfad>` lesen.
    - Prüfkriterien durchgehen:
-     1. **Anforderung & Scope:** Erfüllt der PR das Issue/Ziel ohne ungewollten Scope-Creep?
+     1. **Anforderung & Scope:** Erfüllt der PR das Issue/Ziel ohne ungewollten Scope-Creep? Bei Cluster-/Teilpaket-PRs sauber `Part of #<nr>: <Paket>` (bzw. `Fixes #<nr>` beim letzten offenen Paket / Sub-Issue) verknüpft oder Checklisten-Punkt abgehakt?
      2. **Korrektheit & Edge-Cases:** Logik, Fehlerbehandlung, Race Conditions, Offline-Sync/Optimistic-State, Boundary-Werte.
      3. **Sicherheit & Datenmodell:** Input-Validierung, Auth/`trip_members`-Zugriffsprüfung, XSS/Sanitizing, rein additive DB-Migrationen + Migrationstest (`backend/test/unit/dbMigration.test.ts`).
      4. **Clean Code & Architektur (`AGENTS.md`):** SoC/DRY/KISS, keine Magic Numbers, geschweifte Klammern bei `if`/`for`, frühe Returns, keine ungenutzten Props/Dead Code.

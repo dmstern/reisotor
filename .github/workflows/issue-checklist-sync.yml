@@ -1,0 +1,93 @@
+name: Issue Checklist Sync
+
+on:
+  pull_request:
+    types: [closed]
+  issues:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR-Nummer für manuellen sync-pr Lauf (optional)'
+        required: false
+        type: string
+      issue_number:
+        description: 'Geschlossene Issue-Nummer für manuellen sync-issue Lauf (optional)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Nur prüfen, nichts ändern'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: issue-checklist-sync
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  sync-pr:
+    name: Sync checklist items from merged PR
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true) ||
+      (github.event_name == 'workflow_dispatch' && inputs.pr_number != '')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Sync issue checklists from PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.pr_number || github.event.pull_request.number }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          EXTRA_ARGS=""
+          if [ "$DRY_RUN" = "true" ]; then
+            EXTRA_ARGS="--dry-run"
+          fi
+          node scripts/issue-checklist-sync.mjs sync-pr "$PR_NUMBER" $EXTRA_ARGS --comment-on-mismatch --summary-file "$GITHUB_STEP_SUMMARY"
+
+  sync-issue:
+    name: Sync parent checklist for closed sub-issue
+    if: >-
+      (github.event_name == 'issues' && github.event.issue.state_reason != 'not_planned') ||
+      (github.event_name == 'workflow_dispatch' && inputs.issue_number != '')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Sync parent issue checklist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.issue_number || github.event.issue.number }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          EXTRA_ARGS=""
+          if [ "$DRY_RUN" = "true" ]; then
+            EXTRA_ARGS="--dry-run"
+          fi
+          node scripts/issue-checklist-sync.mjs sync-issue "$ISSUE_NUMBER" $EXTRA_ARGS --summary-file "$GITHUB_STEP_SUMMARY"

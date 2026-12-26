@@ -50,3 +50,21 @@ flowchart TD
 - **`⚠️ needs-refinement` vs. `🚦️ complexity:*`:** `needs-refinement` beantwortet _„Wissen wir schon genau, WAS gebaut werden soll?“_, während `🚦️ complexity:*` beantwortet _„Wie komplex wird die Umsetzung und welches Modell braucht der Agent?“_. Ein unlares Issue kann bereits grob eingeschätzt sein (`T4` solange vage) oder erhält sein `🚦️ complexity:*`-Label spätestens beim Wechsel auf `✅️ dev-ready` bzw. im `/triage`-Gate.
 - **Zero-Code-Triage-Gate vor dem Start:** Sobald ein Agent auf ein Issue angesetzt wird (mit oder ohne `✅️ dev-ready`), liest er **vorab keinen Code** (`.agent/skills/triage/SKILL.md`), prüft nur `gh issue view`, ergänzt ein fehlendes `🚦️ complexity:*`-Label und stoppt mit dem Triage-Kompass, falls ein Modellwechsel nötig ist.
 - **Übergang zum PR:** Nach erfolgreicher Umsetzung legt der Agent automatisch einen Nicht-Draft-PR mit `👀️ review:needed` an — bei sichtbaren UI-/Frontend-Änderungen (`frontend/src/**/*.{vue,scss,css}`) verpflichtend zusätzlich mit `🧪️ review:needs-manual-test`; ab dort greift der Lebenszyklus aus [`PR_REVIEW_GUIDE.md`](./PR_REVIEW_GUIDE.md).
+
+## 4. Große Issues, Cluster & automatischer Checklisten-Sync
+
+Größere Vorhaben nutzen im Repo zwei Muster, die beide automatisch über [`.github/workflows/issue-checklist-sync.yml`](../.github/workflows/issue-checklist-sync.yml) und [`scripts/issue-checklist-sync.mjs`](../scripts/issue-checklist-sync.mjs) (mit Concurrency-Lock gegen parallele Merges) synchronisiert werden:
+
+1. **Inline-Checkliste im Sammel-Issue (z. B. `- [ ] **Paket C** – ...`):**
+   - Bei Teilpaketen **nicht** `Fixes #<nr>` verwenden (schließt das Sammel-Issue zu früh), sondern im PR-Body eine eigene Zeile setzen:
+     `Part of #<nr>: <Paket/Stichwort>` (z. B. `Part of #969: Paket C`; erst beim letzten offenen Paket `Fixes #<nr>`).
+   - Beim **Merge** hakt der Workflow genau den eindeutig passenden offenen Punkt auf `- [x]` ab und hängt optional `(#<pr-nr>)` an. Bei fehlendem oder mehrdeutigem Treffer einer expliziten `Part of`-Zeile kommentiert der Workflow einmalig idempotent am PR.
+2. **Eltern-Issue mit Sub-Issues (z. B. `- [ ] #998 — **Paket 1 ...**`):**
+   - Der PR nutzt regulär `Fixes #<sub-nr>`. Sobald das Sub-Issue geschlossen wird (außer `not_planned`), hakt der Workflow den passenden Checklisten-Punkt im referenzierten Eltern-Issue automatisch ab (Abhängigkeitshinweise wie _„Abhängig von #694“_ werden bewusst ignoriert).
+
+**Lokale Helfer & Stolperdraht:**
+
+- `node .agent/skills/pr-review/scripts/pr-labels.mjs recommend --gh-flags` prüft referenzierte Issues (inkl. Branch-/Commit-Refs) automatisch mit und meldet offene Checklisten-Punkte auf `stderr` (ohne `--gh-flags`-Stdout zu verändern).
+- Manuelle Prüfung oder gezieltes Nachtragen eines einzelnen Punkts:
+  - `node scripts/issue-checklist-sync.mjs inspect [--pr <nr> | --issue <nr>]`
+  - `node scripts/issue-checklist-sync.mjs check <issue-nr> --match "<Paket>" --pr <pr-nr>`
