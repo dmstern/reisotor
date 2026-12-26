@@ -47,7 +47,11 @@ import {
   resolveSpotStatus,
   type SpotStatusSummary,
 } from '../utils/spotStatus';
-import { matchesGuestVisibilityFilter, type GuestVisibilityFilter } from '../utils/guestVisibility';
+import {
+  isGuestVisible,
+  matchesGuestVisibilityFilter,
+  type GuestVisibilityFilter,
+} from '../utils/guestVisibility';
 
 export type SpotsGroupItem = { kind: 'spot'; spot: Spot };
 
@@ -682,7 +686,14 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
         return false;
       }
 
-      if (!matchesGuestVisibilityFilter(item.spot.guest_visible, guestVisibilityFilter.value)) {
+      if (tripStore.guestPreview && !isGuestVisible(item.spot.guest_visible)) {
+        return false;
+      }
+
+      if (
+        !tripStore.guestPreview &&
+        !matchesGuestVisibilityFilter(item.spot.guest_visible, guestVisibilityFilter.value)
+      ) {
         return false;
       }
 
@@ -759,10 +770,15 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       const query = searchQuery.value.trim().toLowerCase();
 
       for (const excursion of excursionsStore.excursions) {
+        if (tripStore.guestPreview && !isGuestVisible(excursion.guest_visible)) {
+          continue;
+        }
+
         if (
           !isTourRoleMatch(excursion.role) ||
           !isTourStatusMatch(excursion) ||
-          !matchesGuestVisibilityFilter(excursion.guest_visible, guestVisibilityFilter.value)
+          (!tripStore.guestPreview &&
+            !matchesGuestVisibilityFilter(excursion.guest_visible, guestVisibilityFilter.value))
         ) {
           continue;
         }

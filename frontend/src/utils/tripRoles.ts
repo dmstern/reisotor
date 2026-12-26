@@ -54,6 +54,14 @@ export function isTripAdmin(trip?: Pick<Trip, 'my_role'> | null): boolean {
   return (trip.my_role ?? 'admin') === 'admin';
 }
 
+export function isTripGuest(trip?: Pick<Trip, 'my_role'> | null): boolean {
+  if (!trip) {
+    return false;
+  }
+
+  return trip.my_role === 'guest';
+}
+
 export function getTripRoleLabel(role: TripRole): string {
   return TRIP_ROLE_META[role]?.label ?? role;
 }

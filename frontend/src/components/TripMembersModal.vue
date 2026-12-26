@@ -6,7 +6,12 @@ import type { Trip, TripMember } from '../api/types';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useToast } from '../composables/useToast';
-import { getTripRoleBadgeVariant, getTripRoleLabel, sortTripMembers } from '../utils/tripRoles';
+import {
+  getTripRoleBadgeVariant,
+  getTripRoleLabel,
+  isTripGuest,
+  sortTripMembers,
+} from '../utils/tripRoles';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import Modal from './Modal.vue';
 import TripRolesModal from './TripRolesModal.vue';
@@ -38,6 +43,23 @@ const error = ref('');
 const showRolesModal = ref(false);
 
 const sortedMembers = computed(() => sortTripMembers(members.value));
+const canPreviewAsGuest = computed(() => Boolean(props.trip?.id) && !isTripGuest(props.trip));
+
+async function startGuestPreview() {
+  const tripId = props.trip?.id;
+
+  if (!tripId || !canPreviewAsGuest.value) {
+    return;
+  }
+
+  if (tripStore.currentTripId !== tripId) {
+    tripStore.selectTrip(tripId);
+  }
+
+  tripStore.enterGuestPreview();
+  close();
+  await router.push(`/trip/${tripId}`);
+}
 
 const isOnlyAdminWithOthers = computed(() => {
   const selfId = authStore.user?.id;
@@ -150,6 +172,10 @@ async function leaveTrip() {
                 <strong>Mitreisende:r:</strong> Plant gemeinsam alle Inhalte, verwaltet aber keine
                 Urlaubs-Einstellungen oder Mitglieder.
               </p>
+              <p>
+                <strong>Gast / Zuschauer:in:</strong> Sieht nur freigegebene Highlights (Tagebuch,
+                Karte &amp; Touren) im lesenden Fotoalbum-Modus.
+              </p>
             </div>
           </InfoPopover>
           <Button type="button" variant="ghost" size="xs" @click="showRolesModal = true">
@@ -181,24 +207,36 @@ async function leaveTrip() {
       </AnimatedList>
 
       <div class="modal-footer">
-        <Button
-          v-if="authStore.user"
-          type="button"
-          variant="danger"
-          secondary
-          size="sm"
-          :icon="ACTION_ICONS.logout"
-          :loading="leaving"
-          :disabled="leaving || isOnlyAdminWithOthers"
-          :title="
-            isOnlyAdminWithOthers
-              ? 'Mindestens ein Trip-Admin muss im Urlaub verbleiben.'
-              : 'Diesen Urlaub verlassen'
-          "
-          @click="leaveTrip"
-        >
-          Urlaub verlassen
-        </Button>
+        <div class="modal-footer-left">
+          <Button
+            v-if="authStore.user"
+            type="button"
+            variant="danger"
+            secondary
+            size="sm"
+            :icon="ACTION_ICONS.logout"
+            :loading="leaving"
+            :disabled="leaving || isOnlyAdminWithOthers"
+            :title="
+              isOnlyAdminWithOthers
+                ? 'Mindestens ein Trip-Admin muss im Urlaub verbleiben.'
+                : 'Diesen Urlaub verlassen'
+            "
+            @click="leaveTrip"
+          >
+            Urlaub verlassen
+          </Button>
+          <Button
+            v-if="canPreviewAsGuest"
+            type="button"
+            variant="secondary"
+            size="sm"
+            :icon="ACTION_ICONS.show"
+            @click="startGuestPreview"
+          >
+            Als Gast ansehen
+          </Button>
+        </div>
         <Button type="button" variant="secondary" size="sm" @click="close">Schließen</Button>
       </div>
     </div>
@@ -325,6 +363,13 @@ async function leaveTrip() {
   justify-content: space-between;
   gap: var(--space-2);
   padding-top: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.modal-footer-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 </style>

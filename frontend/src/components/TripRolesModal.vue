@@ -20,44 +20,59 @@ interface TripRolePermissionRow {
   description: string;
   admin: { allowed: boolean; text: string };
   member: { allowed: boolean; text: string };
+  guest: { allowed: boolean; text: string };
 }
 
 const permissions: TripRolePermissionRow[] = [
   {
-    title: 'Urlaubsplanung & Inhalte',
-    description: 'Termine, Karte/Spots/Touren, Tagebuch, Notizen, Listen, Budget & Papierkorb',
+    title: 'Freigegebene Highlights (Tagebuch, Karte & Touren)',
+    description: 'Für Gäste freigegebene Einträge, Spots, Touren, Tracks & Fotos ansehen',
     admin: { allowed: true, text: 'Lesen & Bearbeiten' },
     member: { allowed: true, text: 'Lesen & Bearbeiten' },
+    guest: { allowed: true, text: 'Nur lesen + Likes/Kommentare' },
+  },
+  {
+    title: 'Interne Planung & Listen',
+    description:
+      'Kalender, Pack-/Einkaufs-/ToDo-Listen, Notizen, Budget, Papierkorb & Live-Standort',
+    admin: { allowed: true, text: 'Lesen & Bearbeiten' },
+    member: { allowed: true, text: 'Lesen & Bearbeiten' },
+    guest: { allowed: false, text: 'Nicht sichtbar' },
   },
   {
     title: 'Urlaubs-Stammdaten & Einstellungen',
     description: 'Titel, Zeitraum, Zielort, Banner, Wettermodell & Urlaubs-Optionen bearbeiten',
     admin: { allowed: true, text: 'Vollzugriff' },
     member: { allowed: false, text: 'Kein Zugriff' },
+    guest: { allowed: false, text: 'Kein Zugriff' },
   },
   {
     title: 'Kategorien verwalten',
     description: 'Eigene Spot- & Ausgaben-Kategorien anlegen, umbenennen oder entfernen',
     admin: { allowed: true, text: 'Vollzugriff' },
     member: { allowed: false, text: 'Kein Zugriff' },
+    guest: { allowed: false, text: 'Kein Zugriff' },
   },
   {
     title: 'Mitglieder & Einladungs-Links',
     description: 'Personen einladen, Rollen vergeben, entfernen sowie Einladungs-Links steuern',
     admin: { allowed: true, text: 'Vollzugriff' },
     member: { allowed: false, text: 'Nur ansehen' },
+    guest: { allowed: false, text: 'Nicht sichtbar' },
   },
   {
     title: 'Urlaub löschen',
     description: 'Den gesamten Urlaub dauerhaft entfernen',
     admin: { allowed: true, text: 'Erlaubt' },
     member: { allowed: false, text: 'Nicht erlaubt' },
+    guest: { allowed: false, text: 'Nicht erlaubt' },
   },
   {
     title: 'Urlaub selbst verlassen',
     description: 'Eigene Mitgliedschaft im Urlaub beenden',
     admin: { allowed: true, text: 'Sofern mind. 1 weiterer Admin bleibt' },
     member: { allowed: true, text: 'Jederzeit möglich' },
+    guest: { allowed: true, text: 'Jederzeit möglich' },
   },
 ];
 
@@ -98,6 +113,12 @@ function close() {
                   <span class="role-desc">Standard beim Einladen</span>
                 </div>
               </th>
+              <th :class="['role-col', { 'is-highlighted': initialRole === 'guest' }]">
+                <div class="role-header">
+                  <Badge variant="default">Gast</Badge>
+                  <span class="role-desc">Fotoalbum / Lesemodus</span>
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -128,6 +149,18 @@ function close() {
                     />
                   </span>
                   <span>{{ item.member.text }}</span>
+                </div>
+              </td>
+              <td :class="['role-col', { 'is-highlighted': initialRole === 'guest' }]">
+                <div class="cell-content">
+                  <span class="icon-wrap" :class="item.guest.allowed ? 'allowed' : 'denied'">
+                    <AppIcon
+                      :icon="item.guest.allowed ? ACTION_ICONS.done : ACTION_ICONS.private"
+                      :size="14"
+                      group="actions"
+                    />
+                  </span>
+                  <span>{{ item.guest.text }}</span>
                 </div>
               </td>
             </tr>
@@ -174,6 +207,27 @@ function close() {
               </span>
               <div class="role-card-item-text">
                 <strong>{{ item.title }}:</strong> {{ item.member.text }}
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="role-card" :class="{ 'is-highlighted': initialRole === 'guest' }">
+          <div class="role-card-header">
+            <Badge variant="default">Gast</Badge>
+            <span class="role-desc">Fotoalbum / Lesemodus</span>
+          </div>
+          <ul class="role-card-list">
+            <li v-for="item in permissions" :key="item.title" class="role-card-item">
+              <span class="icon-wrap" :class="item.guest.allowed ? 'allowed' : 'denied'">
+                <AppIcon
+                  :icon="item.guest.allowed ? ACTION_ICONS.done : ACTION_ICONS.private"
+                  :size="14"
+                  group="actions"
+                />
+              </span>
+              <div class="role-card-item-text">
+                <strong>{{ item.title }}:</strong> {{ item.guest.text }}
               </div>
             </li>
           </ul>
@@ -231,11 +285,11 @@ function close() {
 }
 
 .feature-col {
-  width: 44%;
+  width: 34%;
 }
 
 .role-col {
-  width: 28%;
+  width: 22%;
 
   &.is-highlighted {
     background: color-mix(in srgb, var(--color-primary) 7%, transparent);

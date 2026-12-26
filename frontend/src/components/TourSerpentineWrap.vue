@@ -31,6 +31,7 @@ const props = defineProps<{
     excursionId?: number | null
   ) => void;
   setTourWrapRef?: (excursionId: number, el: Element | ComponentPublicInstance | null) => void;
+  readOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -180,6 +181,7 @@ function creatorLabel(userId: number | null | undefined): string | null {
                     ? getTourLayover(excursion, items, cell.globalIndex)
                     : null
                 "
+                :read-only="readOnly"
                 @edit="emit('editSpot', cell.spot)"
                 @open="(spot) => emit('openSpot', spot)"
               />
@@ -193,7 +195,7 @@ function creatorLabel(userId: number | null | undefined): string | null {
               :to-spot="cell.toSpot"
               :leg="cell.leg"
               :is-rtl="cell.isRtl"
-              @click="emit('openLegModal', cell.fromSpot, cell.toSpot)"
+              @click="!readOnly && emit('openLegModal', cell.fromSpot, cell.toSpot)"
             />
           </template>
         </div>
@@ -207,12 +209,12 @@ function creatorLabel(userId: number | null | undefined): string | null {
           :leg="row.rowBreak.leg"
           :align-side="row.rowBreak.alignSide"
           :single-col="cols === 1"
-          @click="emit('openLegModal', row.rowBreak.fromSpot, row.rowBreak.toSpot)"
+          @click="!readOnly && emit('openLegModal', row.rowBreak.fromSpot, row.rowBreak.toSpot)"
         />
       </div>
 
       <div
-        v-if="items.length > 0"
+        v-if="!readOnly && items.length > 0"
         class="tour-add-spot-row"
         :class="{ 'single-col': cols === 1 }"
         :style="{ '--last-spot-col': lastSpotCol }"

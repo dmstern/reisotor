@@ -11,6 +11,8 @@ import { ACTION_ICONS } from '../utils/actionIcons';
 import {
   canManageGuestVisibility,
   GUEST_VISIBILITY_FILTER_LABELS,
+  isDiaryImageGuestVisible,
+  isGuestVisible,
   matchesGuestVisibilityFilter,
   type GuestVisibilityFilter,
 } from '../utils/guestVisibility';
@@ -109,7 +111,8 @@ const {
 } = preview;
 
 // 5b. Guest Visibility Filter (Admin & Mitreisende)
-const canManageGuests = computed(() => canManageGuestVisibility(trip.value));
+const isGuestView = computed(() => tripStore.isGuestView);
+const canManageGuests = computed(() => !isGuestView.value && canManageGuestVisibility(trip.value));
 const guestVisibilityFilter = ref<GuestVisibilityFilter>('all');
 
 const diaryFilterSections = computed<FilterDropdownSection[]>(() => [
@@ -156,6 +159,17 @@ function onDiaryFilterSelect(payload: { sectionKey: string; value: string }) {
 }
 
 const filteredEntries = computed(() => {
+  if (tripStore.guestPreview) {
+    return entries.value
+      .filter((entry) => !entry.is_draft && isGuestVisible(entry.guest_visible))
+      .map((entry) => ({
+        ...entry,
+        images: Array.isArray(entry.images)
+          ? entry.images.filter((img) => isDiaryImageGuestVisible(img))
+          : [],
+      }));
+  }
+
   if (!canManageGuests.value || guestVisibilityFilter.value === 'all') {
     return entries.value;
   }
@@ -164,6 +178,16 @@ const filteredEntries = computed(() => {
     matchesGuestVisibilityFilter(entry.guest_visible, guestVisibilityFilter.value)
   );
 });
+
+function visibleExcursionsForEntry(entry: DiaryEntry) {
+  const list = excursionsForEntry(entry);
+  return tripStore.guestPreview ? list.filter((item) => isGuestVisible(item.guest_visible)) : list;
+}
+
+function visibleSpotsForEntry(entry: DiaryEntry) {
+  const list = spotsForEntry(entry);
+  return tripStore.guestPreview ? list.filter((item) => isGuestVisible(item.guest_visible)) : list;
+}
 
 // 6. Modals & Hash Navigation
 const showNewModal = ref(false);
@@ -364,7 +388,7 @@ onMounted(() => {
           @select="onDiaryFilterSelect"
           @reset="guestVisibilityFilter = 'all'"
         />
-        <Button class="header-btn" @click="openNewEntry">
+        <Button v-if="!isGuestView" class="header-btn" @click="openNewEntry">
           <AppIcon :icon="ACTION_ICONS.write" :size="14" group="actions" /> Neuer Eintrag
         </Button>
       </div>
@@ -402,21 +426,22 @@ onMounted(() => {
         :co-editors="coEditorsFor(entry)"
         :weather="weatherForEntry(entry)"
         :has-map="hasMapContent(entry)"
-        :excursions="excursionsForEntry(entry)"
-        :spots="spotsForEntry(entry)"
+        :excursions="visibleExcursionsForEntry(entry)"
+        :spots="visibleSpotsForEntry(entry)"
         :like-count="likesFor(entry.id).length"
         :liked="likedByMe(entry.id)"
         :comment-count="commentsFor(entry.id).length"
         :comments="commentItemsFor(entry.id)"
         :comments-open="openComments.has(entry.id)"
         :can-manage-guest-visibility="canManageGuests"
+        :read-only="isGuestView"
         @click="clearFocusedEntry"
         @edit="startEditEntry(entry)"
         @toggle-guest-visibility="toggleEntryGuestVisibility"
         @preview-images="
           (images, idx) =>
             openDiaryPreview(images, idx, {
-              editable: !auth.user?.restricted,
+              editable: !isGuestView && !auth.user?.restricted,
               onRemove: (i) => removeImageFromEntry(entry, i),
               guestVisibility:
                 canManageGuests && Boolean(entry.guest_visible)
@@ -434,12 +459,16 @@ onMounted(() => {
       />
     </AnimatedList>
 
-    <EmptyState v-if="!entries.length">Noch keine Tagebuch-Einträge.</EmptyState>
+    <EmptyState v-if="!filteredEntries.length && isGuestView">
+      Noch keine Tagebuch-Einträge für Gäste freigegeben.
+    </EmptyState>
+    <EmptyState v-else-if="!entries.length">Noch keine Tagebuch-Einträge.</EmptyState>
     <EmptyState v-else-if="!filteredEntries.length">
       Keine Tagebuch-Einträge für diesen Sichtbarkeits-Filter gefunden.
     </EmptyState>
 
     <DiaryNewModal
+      v-if="!isGuestView"
       v-model="showNewModal"
       :trip-id="tripId"
       @created="onEntryCreated"
@@ -451,6 +480,7 @@ onMounted(() => {
     />
 
     <DiaryEditModal
+      v-if="!isGuestView"
       v-model:entry="editingEntry"
       @updated="onEntryUpdated"
       @removed="removeEntry"

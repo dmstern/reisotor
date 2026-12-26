@@ -45,8 +45,6 @@ const RESTRICTED_MAX_MEMBERS = 3;
 const USER_SEARCH_DEBOUNCE_MS = 300;
 const MIN_SEARCH_CHARS = 2;
 
-// Phase 1 (#1026): Gast-Rolle & Gast-Link werden erst in Phase 3 (#1028) freigeschaltet.
-// Die Slot-Struktur ist bereits auf ['member', 'guest'] vorbereitet.
 interface InviteSlotConfig {
   role: InviteLinkRole;
   title: string;
@@ -60,16 +58,27 @@ const ACTIVE_INVITE_SLOTS: InviteSlotConfig[] = [
     description:
       'Jede Person mit diesem Link kann dem Urlaub nach Anmeldung als Mitreisende:r beitreten.',
   },
+  {
+    role: 'guest',
+    title: 'Einladungs-Link für Gäste (Fotoalbum)',
+    description:
+      'Jede Person mit diesem Link kann dem Urlaub nach Anmeldung im lesenden Fotoalbum-Modus als Gast beitreten.',
+  },
 ];
 
-const DIRECT_INVITE_ROLE_OPTIONS: Array<{ value: 'member' | 'admin'; label: string }> = [
+const DIRECT_INVITE_ROLE_OPTIONS: Array<{ value: TripRole; label: string }> = [
   { value: 'member', label: 'Mitreisende:r' },
+  { value: 'guest', label: 'Gast / Zuschauer:in' },
   { value: 'admin', label: 'Trip-Admin' },
 ];
 
 const props = defineProps<{
   tripId: number;
   trip?: Trip | null;
+}>();
+
+const emit = defineEmits<{
+  (e: 'preview-as-guest'): void;
 }>();
 
 const tripStore = useTripStore();
@@ -89,7 +98,7 @@ const inviteLinks = ref<Record<InviteLinkRole, TripInviteLink>>({
 });
 
 const query = ref('');
-const inviteRole = ref<'member' | 'admin'>('member');
+const inviteRole = ref<TripRole>('member');
 const results = ref<User[]>([]);
 const loading = ref(false);
 const searching = ref(false);
@@ -129,19 +138,28 @@ function isLastAdminWithOthers(member: TripMember): boolean {
   return member.role === 'admin' && adminCount.value <= 1 && members.value.length > 1;
 }
 
-function getRoleSelectOptions(member: TripMember): Array<{ value: TripRole; label: string }> {
-  if (member.role === 'guest') {
-    return [
-      { value: 'guest', label: 'Gast' },
-      { value: 'member', label: 'Mitreisende:r' },
-      { value: 'admin', label: 'Trip-Admin' },
-    ];
-  }
-
+function getRoleSelectOptions(): Array<{ value: TripRole; label: string }> {
   return [
     { value: 'admin', label: 'Trip-Admin' },
     { value: 'member', label: 'Mitreisende:r' },
+    { value: 'guest', label: 'Gast / Zuschauer:in' },
   ];
+}
+
+const canPreviewAsGuest = computed(() => Boolean(props.tripId) && trip.value?.my_role !== 'guest');
+
+async function startGuestPreview() {
+  if (!props.tripId || !canPreviewAsGuest.value) {
+    return;
+  }
+
+  if (tripStore.currentTripId !== props.tripId) {
+    tripStore.selectTrip(props.tripId);
+  }
+
+  tripStore.enterGuestPreview();
+  emit('preview-as-guest');
+  await router.push(`/trip/${props.tripId}`);
 }
 
 function getInviteSlotUrl(role: InviteLinkRole): string {
@@ -463,12 +481,34 @@ async function regenerateInviteLink(role: InviteLinkRole) {
               <strong>Mitreisende:r:</strong> Plant gemeinsam alle Inhalte, verwaltet aber keine
               Urlaubs-Einstellungen oder Mitglieder.
             </p>
+            <p>
+              <strong>Gast / Zuschauer:in:</strong> Sieht nur freigegebene Highlights (Tagebuch,
+              Karte &amp; Touren) im lesenden Fotoalbum-Modus und darf liken &amp; kommentieren.
+            </p>
           </div>
         </InfoPopover>
         <Button type="button" variant="ghost" size="xs" @click="showRolesModal = true">
           Rollen-Übersicht
         </Button>
       </div>
+    </div>
+
+    <div v-if="canPreviewAsGuest" class="guest-preview-bar">
+      <div class="guest-preview-copy">
+        <strong class="guest-preview-title">Gast-Vorschau</strong>
+        <p class="hint">
+          Prüfe den Urlaub 1:1 aus Sicht von Gästen, um freigegebene Inhalte und Fotos zu testen.
+        </p>
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        :icon="ACTION_ICONS.show"
+        @click="startGuestPreview"
+      >
+        Als Gast ansehen
+      </Button>
     </div>
 
     <div v-if="initialLoading" class="loading-state">
@@ -492,7 +532,7 @@ async function regenerateInviteLink(role: InviteLinkRole) {
           <Select
             v-if="canManage"
             :model-value="member.role"
-            :options="getRoleSelectOptions(member)"
+            :options="getRoleSelectOptions()"
             size="sm"
             class="member-role-select"
             :aria-label="`Rolle für ${member.username}`"
@@ -621,10 +661,10 @@ async function regenerateInviteLink(role: InviteLinkRole) {
 
     <!-- 3. Einladungs-Links (nur Trip-Admins) -->
     <div v-if="canManage" class="invite-links-section">
-      <div class="section-title">Einladungs-Link</div>
+      <div class="section-title">Einladungs-Links</div>
       <div v-if="inviteLinksLoading" class="loading-state">
         <LoadingSpinner size="sm" />
-        <span>Einladungs-Link laden…</span>
+        <span>Einladungs-Links laden…</span>
       </div>
       <Card v-for="slot in ACTIVE_INVITE_SLOTS" v-else :key="slot.role" class="invite-link-card">
         <div class="invite-link-header">
@@ -721,6 +761,31 @@ async function regenerateInviteLink(role: InviteLinkRole) {
   p {
     margin: 0;
   }
+}
+
+.guest-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-muted);
+  flex-wrap: wrap;
+}
+
+.guest-preview-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.guest-preview-title {
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
 }
 
 .loading-state {

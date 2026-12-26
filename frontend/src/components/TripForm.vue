@@ -493,7 +493,11 @@ function onSubmit() {
     </div>
 
     <div v-if="showTabs && activeTab === 'permissions'" class="tab-content permissions-tab">
-      <TripPermissionsSettings v-if="props.tripId" :trip-id="props.tripId" />
+      <TripPermissionsSettings
+        v-if="props.tripId"
+        :trip-id="props.tripId"
+        @preview-as-guest="emit('cancel')"
+      />
     </div>
 
     <div v-if="activeTab !== 'categories' && activeTab !== 'permissions'" class="actions-row">

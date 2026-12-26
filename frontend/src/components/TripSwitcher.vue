@@ -8,13 +8,14 @@ import Modal from './Modal.vue';
 import TripForm from './TripForm.vue';
 import EditButton from './EditButton.vue';
 import AppIcon from './AppIcon.vue';
+import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
 import PremiumBadge from './PremiumBadge.vue';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import { isTripAdmin } from '../utils/tripRoles';
+import { isTripAdmin, isTripGuest } from '../utils/tripRoles';
 
 const DEFAULT_MENU_WIDTH = 260;
 const VIEWPORT_PADDING = 8;
@@ -191,6 +192,9 @@ function selectAndClose(id: number) {
             class="trip-select"
             @click="selectAndClose(trip.id)"
           />
+          <Badge v-if="isTripGuest(trip)" variant="default" size="sm" class="trip-role-badge">
+            Gast
+          </Badge>
           <div v-if="isTripAdmin(trip)" class="row-actions">
             <EditButton
               size="md"

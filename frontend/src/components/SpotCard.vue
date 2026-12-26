@@ -52,6 +52,8 @@ const props = withDefaults(
     layout?: SpotViewMode;
     /** Zeigt Gast-Sichtbarkeits-Badge & 1-Klick-Umschalter (nur für Admin & Mitreisende) */
     canManageGuestVisibility?: boolean;
+    /** Lesemodus für Gäste / Gast-Vorschau (blendet Kosten & Anhänge aus) */
+    readOnly?: boolean;
   }>(),
   {
     highlighted: false,
@@ -64,6 +66,7 @@ const props = withDefaults(
     accommodationDistance: null,
     layout: 'cards',
     canManageGuestVisibility: false,
+    readOnly: false,
   }
 );
 
@@ -77,7 +80,9 @@ const drawers = useDrawersStore();
 
 const isListRow = computed(() => props.layout === 'list');
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
-const hasSpotCost = computed(() => props.spot.amount != null && props.spot.amount > 0);
+const hasSpotCost = computed(
+  () => !props.readOnly && props.spot.amount != null && props.spot.amount > 0
+);
 const hasSpotDistance = computed(
   () => !isAccommodation.value && Boolean(props.accommodationDistance)
 );
@@ -201,7 +206,7 @@ function onCardKeydown(event: KeyboardEvent) {
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
-              v-if="spot.lat == null || spot.lng == null"
+              v-if="!readOnly && (spot.lat == null || spot.lng == null)"
               :spot="spot"
               :expanded="false"
               @edit="emit('edit', spot)"
@@ -342,7 +347,7 @@ function onCardKeydown(event: KeyboardEvent) {
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
-              v-if="spot.lat == null || spot.lng == null"
+              v-if="!readOnly && (spot.lat == null || spot.lng == null)"
               :spot="spot"
               :expanded="false"
               @edit="emit('edit', spot)"
@@ -394,7 +399,13 @@ function onCardKeydown(event: KeyboardEvent) {
         <div class="card-footer-row" :class="{ 'has-layover': layoverMinutes != null }">
           <div class="card-footer-left">
             <div class="card-attachments-wrap">
-              <FileAttachments domain="spots" :entity-id="spot.id" :editable="false" collapsed />
+              <FileAttachments
+                v-if="!readOnly"
+                domain="spots"
+                :entity-id="spot.id"
+                :editable="false"
+                collapsed
+              />
             </div>
 
             <Badge

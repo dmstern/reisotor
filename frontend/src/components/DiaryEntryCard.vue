@@ -52,6 +52,8 @@ const props = withDefaults(
     commentsOpen?: boolean;
     /** Zeigt Gast-Sichtbarkeits-Badge & 1-Klick-Umschalter (nur für Admin & Mitreisende) */
     canManageGuestVisibility?: boolean;
+    /** Lesemodus für Gäste / Gast-Vorschau (blendet Bearbeiten & Checklisten-Toggles aus) */
+    readOnly?: boolean;
   }>(),
   {
     index: 0,
@@ -70,6 +72,7 @@ const props = withDefaults(
     comments: () => [],
     commentsOpen: false,
     canManageGuestVisibility: false,
+    readOnly: false,
   }
 );
 
@@ -159,7 +162,7 @@ function excursionTooltip(ex: Excursion): string {
         <AppIcon :icon="ACTION_ICONS.show" :size="12" group="actions" />
         <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
       </Badge>
-      <div class="entry-actions">
+      <div v-if="!readOnly" class="entry-actions">
         <IconButton
           v-if="canManageGuestVisibility && !entry.is_draft"
           size="md"
@@ -191,8 +194,8 @@ function excursionTooltip(ex: Excursion): string {
       class="content"
       :content="entry.content"
       :format="entry.content_format"
-      interactive
-      @update:content="(html) => emit('updateContent', entry, html)"
+      :interactive="!readOnly"
+      @update:content="(html) => !readOnly && emit('updateContent', entry, html)"
     />
 
     <div class="diary-polaroid-wrap" v-if="validImages.length">

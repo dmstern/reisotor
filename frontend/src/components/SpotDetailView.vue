@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import type { Spot } from '../api/types';
 import { useDiaryStore } from '../stores/diary';
+import { useTripStore } from '../stores/trip';
+import { isGuestVisible } from '../utils/guestVisibility';
 import { imageDisplayUrl } from '../utils/imageDisplayUrl';
 import { formatTravelDuration } from '../utils/travelDuration';
 import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
@@ -39,6 +41,7 @@ const props = withDefaults(
     accommodationDistance?: SpotAccommodationDistanceInfo | null;
     layoverMinutes?: number | null;
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+    readOnly?: boolean;
   }>(),
   {
     payerLabel: null,
@@ -46,6 +49,7 @@ const props = withDefaults(
     accommodationDistance: null,
     layoverMinutes: null,
     headingTag: 'h2',
+    readOnly: false,
   }
 );
 
@@ -61,6 +65,7 @@ const emit = defineEmits<{
 }>();
 
 const diaryStore = useDiaryStore();
+const tripStore = useTripStore();
 const showComments = ref(false);
 
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
@@ -68,7 +73,10 @@ const hasCoordinates = computed(() => props.spot.lat != null && props.spot.lng !
 
 const linkedDiaryEntries = computed(() =>
   diaryStore.entries.filter(
-    (entry) => !entry.is_draft && (entry.spot_ids ?? []).includes(props.spot.id)
+    (entry) =>
+      !entry.is_draft &&
+      (entry.spot_ids ?? []).includes(props.spot.id) &&
+      (!tripStore.guestPreview || isGuestVisible(entry.guest_visible))
   )
 );
 </script>
@@ -90,7 +98,7 @@ const linkedDiaryEntries = computed(() =>
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
-              v-if="!hasCoordinates"
+              v-if="!readOnly && !hasCoordinates"
               :spot="spot"
               :expanded="true"
               @edit="emit('edit', spot)"
@@ -99,6 +107,7 @@ const linkedDiaryEntries = computed(() =>
           </div>
 
           <EditButton
+            v-if="!readOnly"
             size="md"
             shape="squircle"
             variant="ghost"
@@ -170,7 +179,7 @@ const linkedDiaryEntries = computed(() =>
         :maps-link="spot.maps_link"
       />
     </div>
-    <div v-else class="map-actions map-actions--missing">
+    <div v-else-if="!readOnly" class="map-actions map-actions--missing">
       <Button
         variant="tonal"
         size="sm"
@@ -194,8 +203,8 @@ const linkedDiaryEntries = computed(() =>
         class="spot-detail-note"
         :content="spot.note"
         :format="spot.note_format"
-        interactive
-        @update:content="(html) => emit('update-note', html)"
+        :interactive="!readOnly"
+        @update:content="(html) => !readOnly && emit('update-note', html)"
       />
     </div>
 
@@ -205,9 +214,11 @@ const linkedDiaryEntries = computed(() =>
       :payer-label="payerLabel"
       :has-multiple-members="hasMultipleMembers"
       :accommodation-distance="accommodationDistance"
+      :hide-sensitive-fields="readOnly"
     />
 
     <FileAttachments
+      v-if="!readOnly"
       class="spot-detail-attachments"
       domain="spots"
       :entity-id="spot.id"

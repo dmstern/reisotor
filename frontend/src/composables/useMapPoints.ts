@@ -22,6 +22,7 @@ import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { excursionStationKeys, type ExcursionStation } from '../utils/excursionStations';
 import { toLocalDateString } from '../utils/dateFormat';
 import { buildSpotStatusMap, extractSpotScheduledDates } from '../utils/spotStatus';
+import { isGuestVisible } from '../utils/guestVisibility';
 
 export type MapOrigin = 'travel' | 'spot' | 'location';
 
@@ -174,6 +175,10 @@ export function useMapPoints(options: UseMapPointsOptions) {
     }
 
     for (const spot of spotsStore.spots) {
+      if (tripStore.guestPreview && !isGuestVisible(spot.guest_visible)) {
+        continue;
+      }
+
       if (spot.lat != null && spot.lng != null) {
         const meta = spotCategoryMeta(spot.category);
         result.push({

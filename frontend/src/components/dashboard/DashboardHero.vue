@@ -7,6 +7,7 @@ import { formatTripDateRange } from '../../utils/dateFormat';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { isTripAdmin } from '../../utils/tripRoles';
 import AppIcon from '../AppIcon.vue';
+import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 
 const props = defineProps<{
@@ -14,15 +15,19 @@ const props = defineProps<{
   departureCountdown?: DepartureCountdown | null;
   vacationPhase?: VacationPhase | null;
   isTripOver?: boolean;
+  isGuestView?: boolean;
+  isGuestPreview?: boolean;
+  leaving?: boolean;
 }>();
 
 defineEmits<{
   (e: 'edit'): void;
   (e: 'share'): void;
   (e: 'members'): void;
+  (e: 'leave'): void;
 }>();
 
-const canAdmin = computed(() => isTripAdmin(props.trip));
+const canAdmin = computed(() => !props.isGuestView && isTripAdmin(props.trip));
 
 const heroStyle = computed(() => {
   if (!props.trip?.image_url) {
@@ -42,9 +47,27 @@ const heroStyle = computed(() => {
 <template>
   <header class="hero card" :style="heroStyle" :class="{ 'has-image': trip?.image_url }">
     <div class="hero-header">
-      <h1>{{ trip?.name || 'Euer Urlaub' }}</h1>
+      <div class="hero-title-group">
+        <h1>{{ trip?.name || 'Euer Urlaub' }}</h1>
+        <Badge v-if="isGuestView" variant="default" size="sm" class="guest-role-badge">Gast</Badge>
+      </div>
       <div class="banner-actions">
-        <template v-if="canAdmin">
+        <template v-if="isGuestView && trip">
+          <Button
+            variant="overlay"
+            size="md"
+            :icon="ACTION_ICONS.logout"
+            class="banner-action-btn"
+            :loading="leaving"
+            :disabled="leaving || isGuestPreview"
+            :title="isGuestPreview ? 'In der Gast-Vorschau deaktiviert' : 'Diesen Urlaub verlassen'"
+            aria-label="Urlaub verlassen"
+            @click="$emit('leave')"
+          >
+            <span class="banner-action-label">Urlaub verlassen</span>
+          </Button>
+        </template>
+        <template v-else-if="canAdmin">
           <Button
             variant="overlay"
             size="md"
@@ -170,13 +193,25 @@ const heroStyle = computed(() => {
   margin-bottom: var(--space-sm);
 }
 
+.hero-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .hero-header h1 {
   margin: 0;
   min-width: 0;
-  flex: 1 1 auto;
   overflow-wrap: break-word;
   word-break: break-word;
   color: var(--color-primary-dark);
+}
+
+.guest-role-badge {
+  flex-shrink: 0;
 }
 
 .banner-actions {

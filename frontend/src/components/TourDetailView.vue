@@ -2,7 +2,9 @@
 import { computed, ref, useId } from 'vue';
 import type { Excursion, Spot, TravelItem } from '../api/types';
 import { useDiaryStore } from '../stores/diary';
+import { useTripStore } from '../stores/trip';
 import { useExcursionsStore } from '../stores/excursions';
+import { isGuestVisible } from '../utils/guestVisibility';
 import { useDrawersStore } from '../stores/drawers';
 import { useCalendarSettingsStore } from '../stores/calendarSettings';
 import { useExcursionStations } from '../composables/useExcursionStations';
@@ -40,9 +42,11 @@ const props = withDefaults(
     stations: Spot[];
     travelItems: TravelItem[];
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+    readOnly?: boolean;
   }>(),
   {
     headingTag: 'h2',
+    readOnly: false,
   }
 );
 
@@ -58,6 +62,7 @@ const emit = defineEmits<{
 }>();
 
 const diaryStore = useDiaryStore();
+const tripStore = useTripStore();
 const excursionsStore = useExcursionsStore();
 const drawers = useDrawersStore();
 const calendarSettings = useCalendarSettingsStore();
@@ -91,7 +96,10 @@ function onToggleDone(nextDone: boolean) {
 
 const linkedDiaryEntries = computed(() =>
   diaryStore.entries.filter(
-    (entry) => !entry.is_draft && (entry.excursion_ids ?? []).includes(props.excursion.id)
+    (entry) =>
+      !entry.is_draft &&
+      (entry.excursion_ids ?? []).includes(props.excursion.id) &&
+      (!tripStore.guestPreview || isGuestVisible(entry.guest_visible))
   )
 );
 
@@ -233,6 +241,7 @@ const costToggleAriaLabel = computed(
           </div>
 
           <EditButton
+            v-if="!readOnly"
             size="md"
             shape="squircle"
             variant="ghost"
@@ -248,7 +257,7 @@ const costToggleAriaLabel = computed(
         <div v-if="hasScheduleRow" class="tour-detail-meta-row">
           <div v-if="plannedDateLabel || weatherSummary" class="tour-detail-date-weather">
             <Button
-              v-if="plannedDateLabel"
+              v-if="plannedDateLabel && !readOnly"
               variant="ghost"
               size="sm"
               class="tour-detail-date-btn"
@@ -264,6 +273,15 @@ const costToggleAriaLabel = computed(
               />
               <span>{{ plannedDateLabel }}</span>
             </Button>
+            <span v-else-if="plannedDateLabel" class="tour-detail-date-btn">
+              <AppIcon
+                :icon="FORM_FIELD_ICONS.date"
+                :size="15"
+                group="formFields"
+                aria-hidden="true"
+              />
+              <span>{{ plannedDateLabel }}</span>
+            </span>
 
             <span
               v-if="plannedDateLabel && weatherSummary"
@@ -318,7 +336,7 @@ const costToggleAriaLabel = computed(
         </div>
 
         <div
-          v-if="transportSummary.length > 0 || costSummary.hasCosts"
+          v-if="transportSummary.length > 0 || (!readOnly && costSummary.hasCosts)"
           class="tour-detail-summary-row"
         >
           <div
@@ -345,7 +363,7 @@ const costToggleAriaLabel = computed(
           </div>
 
           <button
-            v-if="costSummary.hasCosts"
+            v-if="!readOnly && costSummary.hasCosts"
             type="button"
             class="tour-detail-cost-toggle"
             :class="{ 'is-open': showCostBreakdown }"
@@ -376,7 +394,7 @@ const costToggleAriaLabel = computed(
         </div>
 
         <Accordion
-          v-if="costSummary.hasCosts"
+          v-if="!readOnly && costSummary.hasCosts"
           :id="costBreakdownId"
           class="tour-detail-cost-accordion"
           :expanded="showCostBreakdown"
@@ -473,7 +491,7 @@ const costToggleAriaLabel = computed(
       </div>
 
       <div class="tour-detail-header-controls">
-        <div class="tour-detail-status">
+        <div v-if="!readOnly" class="tour-detail-status">
           <ToggleSwitch
             :id="doneToggleId"
             size="sm"
@@ -513,12 +531,13 @@ const costToggleAriaLabel = computed(
         class="tour-detail-note"
         :content="excursion.note"
         :format="excursion.note_format"
-        interactive
-        @update:content="(html) => emit('update-note', html)"
+        :interactive="!readOnly"
+        @update:content="(html) => !readOnly && emit('update-note', html)"
       />
     </div>
 
     <FileAttachments
+      v-if="!readOnly"
       class="tour-detail-attachments"
       domain="ideas"
       :entity-id="excursion.id"

@@ -2,6 +2,7 @@ import { computed, onMounted, ref, unref, watch, type ComputedRef, type Ref } fr
 import { api } from '../api/client';
 import type { DiaryComment, DiaryEntry, DiaryLike, User } from '../api/types';
 import { useAuthStore } from '../stores/auth';
+import { useTripStore } from '../stores/trip';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
 import { useScheduleStore } from '../stores/schedule';
@@ -20,6 +21,7 @@ export interface UseDiaryDataOptions {
 export function useDiaryData(options: UseDiaryDataOptions) {
   const { tripId, onSocialLoaded } = options;
   const auth = useAuthStore();
+  const tripStore = useTripStore();
   const excursionsStore = useExcursionsStore();
   const spotsStore = useSpotsStore();
   const scheduleStore = useScheduleStore();
@@ -67,10 +69,12 @@ export function useDiaryData(options: UseDiaryDataOptions) {
         api.get<DiaryEntry[]>(`/diary?trip_id=${currentTripId}`),
         api.get<DiaryLike[]>(`/diary/likes?trip_id=${currentTripId}`),
         api.get<DiaryComment[]>(`/diary/comments?trip_id=${currentTripId}`),
-        api.get<User[]>(`/trips/${currentTripId}/members`),
+        tripStore.isGuestRole
+          ? Promise.resolve<User[]>([])
+          : api.get<User[]>(`/trips/${currentTripId}/members`),
         excursionsStore.load(),
         spotsStore.load(),
-        scheduleStore.load(),
+        tripStore.isGuestRole ? Promise.resolve() : scheduleStore.load(),
       ]);
       entries.value = entriesRes.map((e) => ({
         ...e,
