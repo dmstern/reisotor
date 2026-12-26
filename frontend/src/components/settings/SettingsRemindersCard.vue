@@ -7,6 +7,7 @@ import CollapseTransition from '../primitives/CollapseTransition.vue';
 import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
 import Divider from '../primitives/Divider.vue';
 import Input from '../primitives/Input.vue';
+import Select from '../primitives/Select.vue';
 import AppIcon from '../AppIcon.vue';
 import SegmentedToggle from '../SegmentedToggle.vue';
 import SettingsCardHeader from './SettingsCardHeader.vue';
@@ -16,6 +17,7 @@ import {
   DEFAULT_REMINDER_PACKING_DAYS,
   DEFAULT_REMINDER_SHOPPING_DAYS,
   DEFAULT_REMINDER_TIMED_OFFSETS,
+  DEFAULT_REMINDER_WEATHER_LEAD_DAYS,
   REMINDER_CATEGORIES,
   useReminderSettingsStore,
 } from '../../stores/reminderSettings';
@@ -69,6 +71,14 @@ const PRE_TRIP_DAY_OPTIONS: { days: number; label: string }[] = [
   { days: 1, label: '1 Tag' },
 ];
 
+const WEATHER_LEAD_DAY_OPTIONS: { value: number; label: string }[] = [
+  { value: 3, label: '3 Tage vor Abreise & während der Reise' },
+  { value: 5, label: '5 Tage vor Abreise & während der Reise' },
+  { value: 7, label: '7 Tage vor Abreise & während der Reise (Standard)' },
+  { value: 10, label: '10 Tage vor Abreise & während der Reise' },
+  { value: 14, label: '14 Tage vor Abreise & während der Reise' },
+];
+
 const REMINDER_CATEGORY_META: Record<ReminderCategory, { label: string; icon: IconDef }> = {
   departure: { label: 'Abreise-Countdown', icon: SECTION_ICON_DEFS.travel },
   todos: { label: 'Fällige ToDos', icon: SECTION_ICON_DEFS.todo },
@@ -94,6 +104,9 @@ const packingDays = computed(
 const shoppingMode = computed<ReminderMode>(() => reminderStore.settings?.shopping_mode ?? 'smart');
 const shoppingDays = computed(
   () => reminderStore.settings?.shopping_days ?? DEFAULT_REMINDER_SHOPPING_DAYS
+);
+const weatherLeadDays = computed(
+  () => reminderStore.settings?.weather_lead_days ?? DEFAULT_REMINDER_WEATHER_LEAD_DAYS
 );
 const timezoneLabel = computed(() => reminderStore.settings?.timezone ?? 'Europe/Berlin');
 
@@ -127,6 +140,7 @@ const isDefault = computed(() => {
     sameNumberSet(current.packing_days, DEFAULT_REMINDER_PACKING_DAYS) &&
     current.shopping_mode === 'smart' &&
     sameNumberSet(current.shopping_days, DEFAULT_REMINDER_SHOPPING_DAYS) &&
+    current.weather_lead_days === DEFAULT_REMINDER_WEATHER_LEAD_DAYS &&
     channelsDefault
   );
 });
@@ -181,6 +195,16 @@ async function toggleShoppingDay(days: number) {
     ? shoppingDays.value.filter((item) => item !== days)
     : [...shoppingDays.value, days];
   await reminderStore.update({ shopping_days: next });
+}
+
+async function onWeatherLeadDaysChange(value: string) {
+  const parsed = Number(value);
+
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    return;
+  }
+
+  await reminderStore.update({ weather_lead_days: parsed });
 }
 
 function getChannelValue(
@@ -387,6 +411,27 @@ onMounted(() => {
           </CollapseTransition>
         </div>
       </div>
+
+      <Divider spacing="md" />
+
+      <div class="reminder-field">
+        <label for="reminder-weather-lead-days" class="field-label time-field-label">
+          <span>Wetter-Überwachung</span>
+          <span class="field-hint">
+            Meldet relevante Wetter-Umschwünge und neu auftretende Unwetter-Warnungen einmal täglich
+            im Briefing.
+          </span>
+          <span class="weather-select-wrap">
+            <Select
+              id="reminder-weather-lead-days"
+              :model-value="weatherLeadDays"
+              :options="WEATHER_LEAD_DAY_OPTIONS"
+              size="sm"
+              @update:model-value="onWeatherLeadDaysChange"
+            />
+          </span>
+        </label>
+      </div>
     </div>
 
     <CollapsibleFieldset
@@ -506,6 +551,11 @@ onMounted(() => {
 .time-input-wrap {
   width: 100%;
   max-width: 180px;
+}
+
+.weather-select-wrap {
+  width: 100%;
+  max-width: 380px;
 }
 
 .pill-group {

@@ -487,6 +487,9 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
     // falsch - sie werden gelöscht und asynchron neu geholt.
     if (locationChanged || weatherModelChanged) {
       db.prepare('DELETE FROM trip_weather_snapshots WHERE trip_id = ?').run(req.params.id);
+      db.prepare('DELETE FROM trip_weather_forecast_baselines WHERE trip_id = ?').run(
+        req.params.id
+      );
       refreshTripWeatherSnapshots(Number(req.params.id)).catch((err) =>
         app.log.error(
           err,

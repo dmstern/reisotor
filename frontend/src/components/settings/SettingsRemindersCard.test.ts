@@ -126,4 +126,21 @@ describe('SettingsRemindersCard (#1030)', () => {
       container.querySelector('[aria-label="Einkäufe vor dem Urlaub: Eigene Vorlauf-Tage"]')
     ).not.toBeNull();
   });
+
+  it('aktualisiert das Wetter-Vorlauf-Fenster (weather_lead_days) über das Select-Feld (#1031)', async () => {
+    await mountCard();
+
+    const weatherSelect = container.querySelector(
+      '#reminder-weather-lead-days'
+    ) as HTMLSelectElement | null;
+    expect(weatherSelect).not.toBeNull();
+    expect(weatherSelect?.value).toBe('7');
+
+    weatherSelect!.value = '14';
+    weatherSelect!.dispatchEvent(new Event('change'));
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(api.put).toHaveBeenCalledWith('/reminders/settings', { weather_lead_days: 14 });
+  });
 });

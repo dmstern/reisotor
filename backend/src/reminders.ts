@@ -2,6 +2,7 @@ import { db, purgeOldReminders } from './db/index.js';
 import { sendEventToUser } from './activity.js';
 import { sendEmailToUser, sendPushToUser } from './push.js';
 import { collectSmartPreTripEntries } from './smartPreTripReminders.js';
+import { collectWeatherChangeEntry } from './weatherChangeReminders.js';
 
 export const REMINDER_CATEGORIES = [
   'departure',
@@ -107,6 +108,9 @@ export interface TripRow {
   name: string;
   start_date: string | null;
   end_date: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  weather_model?: string | null;
 }
 
 export interface BriefingEntry {
@@ -685,8 +689,9 @@ async function processDailyBriefing(params: {
   localParts: LocalDateTimeParts;
   settings: ReminderSettings;
   nowIso: string;
+  weatherEntryCache: Map<string, BriefingEntry | null>;
 }) {
-  const { userId, trip, localParts, settings, nowIso } = params;
+  const { userId, trip, localParts, settings, nowIso, weatherEntryCache } = params;
   const dailyMinutes = parseTimeToMinutes(settings.daily_time);
 
   if (dailyMinutes == null) {
@@ -713,6 +718,25 @@ async function processDailyBriefing(params: {
     localParts.date,
     settings
   );
+
+  if (isAnyChannelEnabled(settings.channels.weather)) {
+    const weatherCacheKey = `${trip.id}:${localParts.date}:${settings.weather_lead_days}`;
+    let weatherEntry = weatherEntryCache.get(weatherCacheKey);
+
+    if (weatherEntry === undefined) {
+      weatherEntry = await collectWeatherChangeEntry({
+        trip,
+        localDate: localParts.date,
+        settings,
+        nowIso,
+      });
+      weatherEntryCache.set(weatherCacheKey, weatherEntry);
+    }
+
+    if (weatherEntry) {
+      entries.push(weatherEntry);
+    }
+  }
 
   if (entries.length === 0) {
     return;
@@ -1048,7 +1072,7 @@ export async function checkReminders(now: Date = new Date()) {
   const cutoffDate = addDaysToIsoDate(utcToday, TRIP_LOOKBACK_DAYS);
   const trips = db
     .prepare(
-      `SELECT id, name, start_date, end_date FROM trips
+      `SELECT id, name, start_date, end_date, lat, lng, weather_model FROM trips
        WHERE end_date IS NULL OR end_date = '' OR end_date >= ?`
     )
     .all(cutoffDate) as TripRow[];
@@ -1059,6 +1083,7 @@ export async function checkReminders(now: Date = new Date()) {
 
   const membersStmt = db.prepare('SELECT user_id FROM trip_members WHERE trip_id = ?');
   const settingsCache = new Map<number, ReminderSettings>();
+  const weatherEntryCache = new Map<string, BriefingEntry | null>();
 
   for (const trip of trips) {
     const members = membersStmt.all(trip.id) as { user_id: number }[];
@@ -1072,7 +1097,14 @@ export async function checkReminders(now: Date = new Date()) {
       }
 
       const localParts = getLocalDateTimeParts(now, settings.timezone);
-      await processDailyBriefing({ userId, trip, localParts, settings, nowIso });
+      await processDailyBriefing({
+        userId,
+        trip,
+        localParts,
+        settings,
+        nowIso,
+        weatherEntryCache,
+      });
       await processTimedEvents({ userId, trip, localParts, settings, nowIso });
     }
   }

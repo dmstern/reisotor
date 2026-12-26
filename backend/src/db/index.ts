@@ -2669,6 +2669,18 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_user_reminders_inbox
     ON user_reminders (user_id, trip_id, in_app_visible, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS trip_weather_forecast_baselines (
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    weathercode INTEGER,
+    temp_max REAL,
+    temp_min REAL,
+    precipitation_probability REAL,
+    alerted_types_json TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (trip_id, date)
+  );
 `);
 
 // Einmaliger Backfill für 'departure' aus den bisherigen Push-/E-Mail-Präferenzen (#1029)
