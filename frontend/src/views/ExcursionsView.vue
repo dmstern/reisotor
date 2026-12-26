@@ -2246,7 +2246,7 @@ onUnmounted(() => {
                     kannst sie auf der Karte nachverfolgen, mit Mitreisenden teilen oder Touren
                     zuordnen.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“ oder
                     direkt über den Button auf der Karte.
                   </p>
@@ -2256,7 +2256,7 @@ onUnmounted(() => {
                     <strong>Spots</strong> sind einzelne Orte (Restaurants, Sehenswürdigkeiten,
                     Strände, …) – als Ideensammlung oder zur Reiseplanung.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag oder
                     eine Tour, um sie einzutakten.
                   </p>
@@ -2393,7 +2393,7 @@ onUnmounted(() => {
                     kannst sie auf der Karte nachverfolgen, mit Mitreisenden teilen oder Touren
                     zuordnen.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“ oder
                     direkt über den Button auf der Karte.
                   </p>
@@ -2403,7 +2403,7 @@ onUnmounted(() => {
                     <strong>Spots</strong> sind einzelne Orte (Restaurants, Sehenswürdigkeiten,
                     Strände, …) – als Ideensammlung oder zur Reiseplanung.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag oder
                     eine Tour, um sie einzutakten.
                   </p>
