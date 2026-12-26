@@ -1056,7 +1056,7 @@ const isFeedbackActive = computed(() =>
   padding: var(--space-2) var(--space-3);
   min-block-size: 44px;
   cursor: pointer;
-  border-radius: var(--control-radius-sm) var(--control-radius-sm) 0 0;
+  border-radius: var(--control-radius-sm);
   position: relative;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1068,6 +1068,11 @@ const isFeedbackActive = computed(() =>
 .legal-tab-btn:hover {
   color: var(--color-text);
   background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+}
+
+.legal-tab-btn:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: -3px;
 }
 
 .legal-tab-btn.active {
