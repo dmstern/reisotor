@@ -83,6 +83,24 @@ const activeMapFilterCount = computed(
     props.tourRoleFilter.length
 );
 
+const accommodationMenuTitle = computed(() => {
+  if (!props.accommodationPointsCount) {
+    if (props.totalAccommodationsCount === 0) {
+      return 'Keine Unterkünfte für diesen Urlaub eingetragen';
+    }
+
+    if (activeMapFilterCount.value > 0) {
+      return 'Keine Unterkünfte im aktuellen Filter';
+    }
+
+    return 'Unterkünfte haben keinen Standort auf der Karte (Standort im Spot per Maps-Link oder Pin festlegen)';
+  }
+
+  return props.accommodationPointsCount === 1
+    ? 'Auf die Unterkunft fokussieren'
+    : 'Auf die Unterkünfte fokussieren';
+});
+
 const mapFilterSections = computed<FilterDropdownSection[]>(() => {
   const sections: FilterDropdownSection[] = [
     {
@@ -238,7 +256,7 @@ defineExpose({
   <FilterDropdownMenu
     ref="filterDropdownRef"
     class="map-filter-dropdown"
-    button-class="fit-btn map-filter-btn"
+    button-class="map-filter-btn"
     button-variant="floating"
     button-shape="circle"
     menu-class="map-filter-popover-menu"
@@ -336,15 +354,7 @@ defineExpose({
       />
       <DropdownMenuItem
         :disabled="!accommodationPointsCount"
-        :title="
-          !accommodationPointsCount
-            ? totalAccommodationsCount > 0
-              ? 'Unterkünfte haben keinen Standort auf der Karte (Standort im Spot per Maps-Link oder Pin festlegen)'
-              : 'Keine Unterkünfte für diesen Urlaub eingetragen'
-            : accommodationPointsCount === 1
-              ? 'Auf die Unterkunft fokussieren'
-              : 'Auf die Unterkünfte fokussieren'
-        "
+        :title="accommodationMenuTitle"
         :icon="MAP_TOOL_ICONS.accommodation"
         label="Auf Unterkünfte fokussieren"
         @click="selectFocus(() => emit('fit-accommodations'))"
@@ -453,16 +463,7 @@ defineExpose({
   top: var(--fit-btn-top-inset, var(--fit-btn-inset));
   right: var(--fit-btn-right-inset, var(--fit-btn-inset));
   z-index: 1000;
-}
-
-.map-filter-dropdown :deep(.map-filter-btn) {
-  position: relative;
-  top: auto;
-  right: auto;
-  width: var(--fit-btn-size);
-  height: var(--fit-btn-size);
-  min-width: var(--fit-btn-size);
-  min-height: var(--fit-btn-size);
+  --control-height-md: var(--fit-btn-size);
 }
 
 .fit-btn {

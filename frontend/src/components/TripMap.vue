@@ -22,7 +22,6 @@ import { useLeafletTripMap } from '../composables/useLeafletTripMap';
 import type { DrawerNearbyPlace, DrawerSearchBounds } from '../composables/useDrawerNearbySearch';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { TOUR_ROLE_META } from '../utils/travelRole';
-import AppIcon from './AppIcon.vue';
 import Button from './primitives/Button.vue';
 import IconButton from './primitives/IconButton.vue';
 import EmptyState from './primitives/EmptyState.vue';
@@ -82,6 +81,7 @@ const AREA_SUMMARY_LABELS: Record<MapAreaFilter, string> = {
 };
 
 const areaFilter = ref<MapAreaFilter[]>([]);
+let suppressNextAreaFit = false;
 const tripMapToolsRef = ref<InstanceType<typeof TripMapTools> | null>(null);
 
 function toggleArrayValue<T extends string>(current: readonly T[], value: T): T[] {
@@ -109,7 +109,10 @@ function toggleTourRoleFilter(value: string) {
 }
 
 function resetMapFilters() {
-  areaFilter.value = [];
+  if (areaFilter.value.length > 0) {
+    areaFilter.value = [];
+  }
+
   emit('update:categoryFilter', []);
   emit('update:statusFilter', []);
   emit('update:tourRoleFilter', []);
@@ -532,6 +535,11 @@ watch(isNarrowLayout, () => {
 watch(
   () => tripStore.currentTripId,
   async () => {
+    if (areaFilter.value.length > 0) {
+      suppressNextAreaFit = true;
+      areaFilter.value = [];
+    }
+
     await loadAll();
     leafletTripMap.renderMarkers();
     leafletTripMap.renderRoutes();
@@ -614,7 +622,13 @@ watch(
 
 watch(
   areaFilter,
-  () => {
+  async () => {
+    if (suppressNextAreaFit) {
+      suppressNextAreaFit = false;
+      return;
+    }
+
+    await nextTick();
     leafletTripMap.renderMarkers();
     leafletTripMap.renderRoutes();
     leafletTripMap.fitAll();
@@ -781,15 +795,17 @@ watch(
       </Transition>
       <Transition name="map-filter-pill-fade">
         <div v-if="showActiveFilterPill" class="map-filter-pill" role="status" aria-live="polite">
-          <button
-            type="button"
-            class="map-filter-pill-trigger"
+          <Button
+            variant="ghost"
+            size="sm"
+            shape="pill"
+            :icon="ACTION_ICONS.filter"
             title="Kartenfilter öffnen"
+            class="map-filter-pill-trigger"
             @click="tripMapToolsRef?.openFilterMenu()"
           >
-            <AppIcon :icon="ACTION_ICONS.filter" :size="14" group="actions" />
             <span class="map-filter-pill-label">{{ activeFilterSummaryLabel }}</span>
-          </button>
+          </Button>
           <IconButton
             variant="ghost"
             size="sm"
@@ -1192,39 +1208,57 @@ watch(
   z-index: 1000;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2xs);
   height: var(--fit-btn-size, 44px);
-  max-width: min(260px, calc(100% - var(--fit-btn-size, 44px) - 76px));
-  @include concentric-pill(var(--space-1), var(--space-3), $circle-end: true);
+  box-sizing: border-box;
+  max-width: min(
+    260px,
+    calc(
+      100% - 2 *
+        var(--fit-btn-size, 44px) - var(--fit-btn-right-inset, var(--space-3)) - var(--space-3) -
+        2 * var(--space-2)
+    )
+  );
+  @include concentric-pill(
+    var(--space-2xs),
+    var(--space-2xs),
+    $circle-start: true,
+    $circle-end: true
+  );
   background: var(--color-surface-glass-dense, var(--color-surface));
   backdrop-filter: var(--backdrop-blur-md);
-  border: 1.5px solid var(--color-primary);
+  border: 2px solid var(--color-primary);
   box-shadow: var(--shadow-md);
   color: var(--color-primary-dark);
 }
 
-.map-filter-pill-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: inherit;
-  cursor: pointer;
+@container trip-map (min-width: 720px) {
+  .map-filter-pill {
+    max-width: min(
+      260px,
+      calc(
+        100% - var(--spots-col-right-px, 0px) - var(--fit-btn-right-inset, var(--space-4)) - var(
+            --fit-btn-size,
+            44px
+          ) - var(--space-3) - var(--space-2)
+      )
+    );
+  }
 }
 
-.map-filter-pill-trigger:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: var(--focus-ring-offset, 2px);
-  border-radius: var(--radius-pill);
+.map-filter-pill-trigger {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--control-height-sm, 36px);
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+  color: inherit;
 }
 
 .map-filter-pill-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
