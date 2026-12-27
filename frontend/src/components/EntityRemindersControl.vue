@@ -29,7 +29,8 @@ const POPOVER_HEIGHT_PX = 160;
 const POPOVER_Z_INDEX = 1101;
 const POPOVER_BACKDROP_Z_INDEX = 1100;
 const TRIGGER_ICON_SIZE_XS = 14;
-const TRIGGER_ICON_SIZE_SM = 16;
+const TRIGGER_ICON_SIZE_SM = 18;
+const TRIGGER_ICON_SIZE_MD = 20;
 
 const BELL_ICON: IconDef = { id: 'bell', emoji: '🔔', outline: IconBell };
 const BELL_OFF_ICON: IconDef = { id: 'bell-off', emoji: '🔕', outline: IconBellOff };
@@ -65,7 +66,7 @@ const props = withDefaults(
     hasTime?: boolean;
     hasDate?: boolean;
     modelValue?: EntityReminderRule[] | null;
-    size?: 'xs' | 'sm';
+    size?: 'xs' | 'sm' | 'md';
     align?: 'left' | 'right';
   }>(),
   {
@@ -248,9 +249,17 @@ const triggerTitle = computed(() => {
   return `Persönliche Erinnerungen (${globalSummary.value})`;
 });
 
-const triggerIconSize = computed(() =>
-  props.size === 'xs' ? TRIGGER_ICON_SIZE_XS : TRIGGER_ICON_SIZE_SM
-);
+const triggerIconSize = computed(() => {
+  if (props.size === 'xs') {
+    return TRIGGER_ICON_SIZE_XS;
+  }
+
+  if (props.size === 'sm') {
+    return TRIGGER_ICON_SIZE_SM;
+  }
+
+  return TRIGGER_ICON_SIZE_MD;
+});
 
 const canAddRule = computed(() => customRules.value.length < MAX_ENTITY_REMINDERS);
 

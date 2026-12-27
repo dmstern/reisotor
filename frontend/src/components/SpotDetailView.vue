@@ -254,7 +254,7 @@ const linkedDiaryEntries = computed(() =>
           />
           <EntityRemindersControl
             v-if="showRegularSpotReminders"
-            size="xs"
+            size="md"
             :trip-id="spot.trip_id"
             domain="spots"
             :entity-id="spot.id"
