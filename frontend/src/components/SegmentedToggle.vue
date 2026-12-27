@@ -9,6 +9,17 @@ import type { IconDef } from '../utils/icon';
 // Pille gleitet zwischen den Optionen statt nur die Farbe hart umzuschalten. Die exakte Position
 // und Breite wird wie bei NavBar.vue / TabBar.vue am aktiven Button gemessen, damit die Pille bei
 // beliebigen Textlängen, Gaps und Auflösungen exakt zentriert hinter dem Label sitzt.
+export interface SegmentedToggleOption {
+  value: string;
+  label: string;
+  dot?: boolean;
+  icon?: IconDef;
+  iconGroup?: IconGroup;
+  forceStyle?: IconStyle;
+  forceVariant?: IconVariant;
+  disabled?: boolean;
+}
+
 const props = withDefaults(
   defineProps<{
     modelValue: string;
@@ -25,16 +36,7 @@ const props = withDefaults(
     // forceStyle/forceVariant: optional, an das AppIcon durchgereicht (siehe dortige Props) - nötig
     // für Optionen, die IMMER eine bestimmte Darstellung zeigen sollen (z. B. IconStyleSettings.vue's
     // Emoji/Symbole- bzw. Outline/Gefüllt-Beispiel-Icons), unabhängig vom aktuell aktiven Store-Wert.
-    options: {
-      value: string;
-      label: string;
-      dot?: boolean;
-      icon?: IconDef;
-      iconGroup?: IconGroup;
-      forceStyle?: IconStyle;
-      forceVariant?: IconVariant;
-      disabled?: boolean;
-    }[];
+    options: SegmentedToggleOption[];
   }>(),
   {
     disabled: false,

@@ -129,7 +129,7 @@ describe('SpotFormModal', () => {
     expect(homeBtn?.getAttribute('aria-pressed')).toBe('false');
 
     const infoBtn = document.querySelector(
-      '.spot-region-header .info-popover-btn'
+      '.spot-region-card .info-popover-btn'
     ) as HTMLButtonElement;
     expect(infoBtn).not.toBeNull();
     infoBtn.click();
