@@ -9,6 +9,7 @@ import Button from './primitives/Button.vue';
 import IconButton from './primitives/IconButton.vue';
 import LocationSearchBar from './LocationSearchBar.vue';
 import LocationPolaroidCard from './LocationPolaroidCard.vue';
+import MapScrollLockHint from './MapScrollLockHint.vue';
 import type { IconDef } from '../utils/icon';
 import { usePlaceSearch, type PlaceSearchResult } from '../composables/usePlaceSearch';
 import { useLocationDetails } from '../composables/useLocationDetails';
@@ -98,6 +99,7 @@ const emit = defineEmits<{
 const slots = useSlots();
 
 const mapEl = ref<HTMLDivElement | null>(null);
+const isScrollHintVisible = ref(false);
 const polaroidCardEl = ref<HTMLDivElement | null>(null);
 const searchBarEl = ref<HTMLElement | null>(null);
 const previewCandidates = ref<PlaceSearchResult[]>([]);
@@ -716,6 +718,13 @@ defineExpose({
       <div class="map-canvas-wrap">
         <div ref="mapEl" class="location-picker-map"></div>
 
+        <MapScrollLockHint
+          :active="!isMobileMapExpanded"
+          :target-el="mapEl"
+          align="bottom-right-offset"
+          @visible-change="isScrollHintVisible = $event"
+        />
+
         <!-- Floating Map Hint when no location set -->
         <div
           v-if="
@@ -729,14 +738,18 @@ defineExpose({
           <span>Tippe auf die Karte, um den Standort zu setzen</span>
         </div>
 
-        <!-- Mobile Expand / Collapse Button -->
+        <!-- Map Expand / Unlock Button (Mobile: Vorschau aufklappen, Desktop: Mausrad-Zoom freigeben) -->
         <Button
           :variant="isMobileMapExpanded ? 'primary' : 'overlay'"
           shape="pill"
           size="xs"
           class="mobile-map-expand-btn"
-          :class="{ 'is-expanded': isMobileMapExpanded }"
+          :class="{
+            'is-expanded': isMobileMapExpanded,
+            'is-scroll-hint-highlighted': isScrollHintVisible && !isMobileMapExpanded,
+          }"
           :aria-expanded="isMobileMapExpanded"
+          :title="isMobileMapExpanded ? 'Mausrad-Zoom wieder sperren' : 'Mausrad-Zoom freigeben'"
           :icon="isMobileMapExpanded ? ACTION_ICONS.done : ACTION_ICONS.maximize"
           data-testid="mobile-map-expand-btn"
           @click.stop="toggleMobileMapExpanded"
@@ -873,6 +886,8 @@ defineExpose({
 .map-canvas-wrap {
   position: relative;
   width: 100%;
+  border-radius: var(--radius-md-squircle);
+  corner-shape: squircle;
 }
 
 .location-picker-map {
@@ -906,7 +921,31 @@ defineExpose({
 }
 
 .map-canvas-wrap .mobile-map-expand-btn {
-  display: none;
+  display: inline-flex;
+  position: absolute;
+  bottom: calc(12px + (var(--control-height-lg, 52px) - var(--control-height-xs, 30px)) / 2);
+  right: calc(12px + var(--control-height-lg, 52px) + var(--space-2));
+  z-index: var(--z-fab, 120);
+  transition:
+    box-shadow var(--duration-slow, 0.42s) var(--ease-out, ease-out),
+    transform var(--duration-slow, 0.42s) var(--ease-out, ease-out);
+}
+
+.map-canvas-wrap .mobile-map-expand-btn.is-scroll-hint-highlighted {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-primary) 65%, white),
+    var(--shadow-md);
+  transform: scale(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-canvas-wrap .mobile-map-expand-btn {
+    transition: none;
+  }
+
+  .map-canvas-wrap .mobile-map-expand-btn.is-scroll-hint-highlighted {
+    transform: none;
+  }
 }
 
 @include container-down('tablet-sm') {
@@ -947,11 +986,9 @@ defineExpose({
   }
 
   .map-canvas-wrap .mobile-map-expand-btn {
-    display: inline-flex;
-    position: absolute;
     bottom: 12px;
     left: 12px;
-    z-index: var(--z-fab, 120);
+    right: auto;
   }
 }
 

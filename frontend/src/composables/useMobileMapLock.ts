@@ -11,8 +11,9 @@ interface MobileMapLockOptions {
 }
 
 /**
- * Sperrt eine Leaflet-Karte auf schmalen Containern als reine Vorschau, damit beim Scrollen
- * nicht versehentlich gezoomt/verschoben wird. Per `toggleExpanded` lässt sie sich bewusst freigeben.
+ * Sperrt auf schmalen Containern alle Leaflet-Gesten als reine Vorschau und deaktiviert auf Desktop
+ * das Mausrad-Zoomen, damit beim Scrollen über die Karte nicht versehentlich gezoomt wird.
+ * Per `toggleExpanded` lässt sich die Karte bewusst freigeben.
  */
 export function useMobileMapLock(options: MobileMapLockOptions) {
   const isExpanded = ref(false);
@@ -35,15 +36,12 @@ export function useMobileMapLock(options: MobileMapLockOptions) {
     }
 
     const isMobile = isMobileLayout();
-
-    if (!isMobile) {
-      isExpanded.value = false;
-    }
-
-    const isLocked = isMobile && !isExpanded.value;
+    const isLocked = !isExpanded.value;
 
     for (const handler of LOCKABLE_HANDLERS) {
-      if (isLocked) {
+      const shouldDisable = isMobile ? isLocked : handler === 'scrollWheelZoom' && isLocked;
+
+      if (shouldDisable) {
         map[handler]?.disable?.();
       } else {
         map[handler]?.enable?.();

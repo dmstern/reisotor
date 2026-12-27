@@ -8,6 +8,7 @@ import { addCasedRoutePolyline, arcPoints, cachedEmojiPin, getRouteColor } from 
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { useMobileMapLock } from '../composables/useMobileMapLock';
 import Button from './primitives/Button.vue';
+import MapScrollLockHint from './MapScrollLockHint.vue';
 
 const TOOLTIP_OFFSET_Y = -28;
 const MIN_VISIBLE_MAP_WIDTH_PX = 80;
@@ -45,6 +46,7 @@ const emit = defineEmits<{
 const DESKTOP_CARD_FALLBACK_WIDTH_PX = 272;
 
 const mapEl = ref<HTMLDivElement | null>(null);
+const isScrollHintVisible = ref(false);
 let map: leaflet.Map | null = null;
 let markersLayer: leaflet.LayerGroup | null = null;
 let routesLayer: leaflet.LayerGroup | null = null;
@@ -278,6 +280,8 @@ onMounted(async () => {
     zoomControl: false,
     attributionControl: false,
     rotateControl: false,
+    shiftKeyRotate: false,
+    scrollWheelZoom: false,
   });
   leaflet
     .tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 })
@@ -342,13 +346,22 @@ defineExpose({
   <div class="leg-mini-map-wrap" :class="{ 'is-map-expanded': isMapExpanded }">
     <div ref="mapEl" class="leg-mini-map" data-testid="leg-mini-map"></div>
 
-    <!-- Nur auf Mobile sichtbar: Karte bewusst zum Zoomen/Verschieben freigeben -->
+    <MapScrollLockHint
+      :active="!isMapExpanded"
+      :target-el="mapEl"
+      align="bottom-right"
+      @visible-change="isScrollHintVisible = $event"
+    />
+
+    <!-- Karte bewusst zum Zoomen/Verschieben freigeben -->
     <Button
       :variant="isMapExpanded ? 'primary' : 'overlay'"
       shape="pill"
       size="xs"
       class="leg-map-expand-btn"
+      :class="{ 'is-scroll-hint-highlighted': isScrollHintVisible && !isMapExpanded }"
       :aria-expanded="isMapExpanded"
+      :title="isMapExpanded ? 'Mausrad-Zoom wieder sperren' : 'Mausrad-Zoom freigeben'"
       :icon="isMapExpanded ? ACTION_ICONS.done : ACTION_ICONS.maximize"
       data-testid="leg-map-expand-btn"
       @click.stop="onToggleExpanded"
@@ -372,13 +385,40 @@ $leg-map-expanded-height: 320px;
 }
 
 .leg-mini-map {
+  position: relative;
+  isolation: isolate;
+  z-index: var(--z-canvas, 0);
   height: 420px;
   width: 100%;
   background: var(--color-hover);
 }
 
 .leg-map-expand-btn {
-  display: none;
+  display: inline-flex;
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: var(--z-fab, 120);
+  transition:
+    box-shadow var(--duration-slow, 0.42s) var(--ease-out, ease-out),
+    transform var(--duration-slow, 0.42s) var(--ease-out, ease-out);
+}
+
+.leg-map-expand-btn.is-scroll-hint-highlighted {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-primary) 65%, white),
+    var(--shadow-md);
+  transform: scale(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leg-map-expand-btn {
+    transition: none;
+  }
+
+  .leg-map-expand-btn.is-scroll-hint-highlighted {
+    transform: none;
+  }
 }
 
 @include container-down('tablet-sm') {
@@ -393,11 +433,9 @@ $leg-map-expanded-height: 320px;
   }
 
   .leg-map-expand-btn {
-    display: inline-flex;
-    position: absolute;
     bottom: 12px;
     left: 12px;
-    z-index: var(--z-fab, 120);
+    right: auto;
   }
 }
 </style>

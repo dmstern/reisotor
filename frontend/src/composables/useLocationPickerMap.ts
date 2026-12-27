@@ -99,20 +99,24 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
 
     const isMobile = isMobileLayout();
     const isLockedPreview = !options.disableMobileLock && isMobile && !isMobileMapExpanded.value;
+    const isScrollZoomLocked = !options.disableMobileLock && !isMobileMapExpanded.value;
 
-    if (isLockedPreview) {
-      map.dragging?.disable?.();
-      map.touchZoom?.disable?.();
-      map.doubleClickZoom?.disable?.();
-      map.scrollWheelZoom?.disable?.();
-      marker?.dragging?.disable?.();
-    } else {
-      map.dragging?.enable?.();
-      map.touchZoom?.enable?.();
-      map.doubleClickZoom?.enable?.();
-      map.scrollWheelZoom?.enable?.();
-      marker?.dragging?.enable?.();
-    }
+    const toggleHandler = (
+      handler: { enable?: () => unknown; disable?: () => unknown } | undefined,
+      disabled: boolean
+    ) => {
+      if (disabled) {
+        handler?.disable?.();
+      } else {
+        handler?.enable?.();
+      }
+    };
+
+    toggleHandler(map.dragging, isLockedPreview);
+    toggleHandler(map.touchZoom, isLockedPreview);
+    toggleHandler(map.doubleClickZoom, isLockedPreview);
+    toggleHandler(marker?.dragging, isLockedPreview);
+    toggleHandler(map.scrollWheelZoom, isScrollZoomLocked);
   }
 
   function toggleMobileMapExpanded() {
@@ -486,6 +490,8 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
         .map(options.mapEl.value, {
           zoomControl: false,
           rotateControl: false,
+          shiftKeyRotate: false,
+          scrollWheelZoom: Boolean(options.disableMobileLock),
         })
         .setView([initial.lat, initial.lng], initialZoom);
       map.attributionControl.setPrefix(LEAFLET_ATTRIBUTION_PREFIX);
