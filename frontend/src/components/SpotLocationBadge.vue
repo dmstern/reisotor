@@ -179,20 +179,18 @@ function onEditClick(closePopover?: () => void) {
   border-radius: var(--radius-pill);
   background: var(--color-warning-tint);
   color: var(--color-warning-dark);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent);
+  border: none;
   box-shadow: var(--shadow-xs);
   flex-shrink: 0;
   transition:
     transform var(--transition-fast),
     box-shadow var(--transition-fast),
-    background-color var(--transition-fast),
-    border-color var(--transition-fast);
+    background-color var(--transition-fast);
 }
 
 .spot-location-badge.is-clickable:hover {
   transform: translateY(-1px);
   box-shadow: var(--shadow-sm);
-  border-color: var(--color-warning);
 }
 
 .spot-location-badge-action-btn {

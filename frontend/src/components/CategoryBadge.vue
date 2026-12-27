@@ -61,35 +61,29 @@ const meta = computed(() => {
 .category-badge {
   --category-badge-bg: color-mix(in srgb, var(--category-color) 12%, var(--color-surface, #ffffff));
   --category-badge-text: color-mix(in srgb, var(--category-color) 78%, #0f172a);
-  --category-badge-border: color-mix(in srgb, var(--category-color) 30%, transparent);
 
   font-size: var(--font-size-xs);
   max-width: 120px;
   font-weight: 600;
   background: var(--category-badge-bg);
   color: var(--category-badge-text);
-  border: 1px solid var(--category-badge-border);
   transition:
     background-color var(--transition-fast),
-    border-color var(--transition-fast),
     color var(--transition-fast);
 }
 
 .category-badge.is-translucent {
   --category-badge-bg: color-mix(in srgb, var(--category-color) 11%, transparent);
-  --category-badge-border: color-mix(in srgb, var(--category-color) 24%, transparent);
 }
 
 /* Dunkel-Modus: Strahlend helle Textfarbe (80% weiß gemischt) und satterer Tint-Hintergrund für hohe Leuchtkraft */
 :root[data-theme='dark'] .category-badge {
   --category-badge-bg: color-mix(in srgb, var(--category-color) 22%, var(--color-surface, #1e1e24));
   --category-badge-text: color-mix(in srgb, var(--category-color) 20%, #ffffff);
-  --category-badge-border: color-mix(in srgb, var(--category-color) 38%, transparent);
 }
 
 :root[data-theme='dark'] .category-badge.is-translucent {
   --category-badge-bg: color-mix(in srgb, var(--category-color) 16%, transparent);
-  --category-badge-border: color-mix(in srgb, var(--category-color) 26%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -100,12 +94,10 @@ const meta = computed(() => {
       var(--color-surface, #1e1e24)
     );
     --category-badge-text: color-mix(in srgb, var(--category-color) 20%, #ffffff);
-    --category-badge-border: color-mix(in srgb, var(--category-color) 38%, transparent);
   }
 
   :root:not([data-theme='light']) .category-badge.is-translucent {
     --category-badge-bg: color-mix(in srgb, var(--category-color) 16%, transparent);
-    --category-badge-border: color-mix(in srgb, var(--category-color) 26%, transparent);
   }
 }
 

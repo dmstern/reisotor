@@ -68,7 +68,6 @@ function handleClick(ev: MouseEvent) {
   border-radius: var(--radius-pill);
   background: var(--color-warning-tint, rgba(245, 158, 11, 0.15));
   color: var(--color-warning-dark, #b45309);
-  border: 1px solid var(--color-warning-border, rgba(245, 158, 11, 0.35));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   transition:
     transform var(--transition-fast),
