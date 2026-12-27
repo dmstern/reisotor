@@ -7,8 +7,6 @@ import SpotCard from './SpotCard.vue';
 import type { Spot } from '../api/types';
 import { api } from '../api/client';
 
-import type { CommentItem } from './Comments.vue';
-
 describe('SpotCard', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -35,9 +33,6 @@ describe('SpotCard', () => {
 
   function mountComponent(props: {
     spot: Spot;
-    likeCount: number;
-    liked: boolean;
-    comments: CommentItem[];
     layoverMinutes?: number | null;
     iconOnlyCategory?: boolean;
     accommodationDistance?: any;
@@ -53,9 +48,6 @@ describe('SpotCard', () => {
   it('renders polaroid preview with category badge, clamped note and chevron without social row', async () => {
     const html = await mountComponent({
       spot: mockSpot,
-      likeCount: 5,
-      liked: false,
-      comments: [],
     });
 
     expect(html).toContain('spot-card');
@@ -74,9 +66,6 @@ describe('SpotCard', () => {
   it('renders layover badge when layoverMinutes is provided', async () => {
     const html = await mountComponent({
       spot: mockSpot,
-      likeCount: 0,
-      liked: false,
-      comments: [],
       layoverMinutes: 45,
     });
 
@@ -89,9 +78,6 @@ describe('SpotCard', () => {
     const spotNoCoords = { ...mockSpot, lat: null, lng: null };
     const html = await mountComponent({
       spot: spotNoCoords,
-      likeCount: 0,
-      liked: false,
-      comments: [],
     });
 
     expect(html).toContain('spot-location-badge');
@@ -101,9 +87,6 @@ describe('SpotCard', () => {
   it('renders accommodation distance badge when accommodationDistance is provided', async () => {
     const html = await mountComponent({
       spot: mockSpot,
-      likeCount: 0,
-      liked: false,
-      comments: [],
       accommodationDistance: {
         accommodationId: 10,
         accommodationTitle: 'Hotel Central',
@@ -128,18 +111,12 @@ describe('SpotCard', () => {
 
     const pricedHtml = await mountComponent({
       spot: pricedSpot,
-      likeCount: 0,
-      liked: false,
-      comments: [],
     });
     expect(pricedHtml).toContain('spot-cost-badge');
     expect(pricedHtml).toContain('14,50\u00A0€');
 
     const zeroHtml = await mountComponent({
       spot: { ...mockSpot, amount: 0 },
-      likeCount: 0,
-      liked: false,
-      comments: [],
     });
     expect(zeroHtml).not.toContain('spot-cost-badge');
   });
@@ -147,9 +124,6 @@ describe('SpotCard', () => {
   it('renders compact list row with scrollRight chevron and plain-text metadata when layout is list', async () => {
     const listHtml = await mountComponent({
       spot: { ...mockSpot, amount: 14.5, paid_by_user_id: 1 },
-      likeCount: 3,
-      liked: false,
-      comments: [],
       layout: 'list',
       accommodationDistance: {
         accommodationId: 10,
@@ -188,9 +162,6 @@ describe('SpotCard', () => {
       render: () =>
         h(SpotCard, {
           spot: options.spot,
-          likeCount: 0,
-          liked: false,
-          comments: [],
           onOpen,
         }),
     });
@@ -255,18 +226,12 @@ describe('SpotCard', () => {
   it('renders SpotVeganBadge in both card and list layouts when spot.vegan is set', async () => {
     const veganOnlyHtml = await mountComponent({
       spot: { ...mockSpot, vegan: 'only' },
-      likeCount: 0,
-      liked: false,
-      comments: [],
       layout: 'cards',
     });
     expect(veganOnlyHtml).toContain('Rein vegan');
 
     const veganOptionsListHtml = await mountComponent({
       spot: { ...mockSpot, vegan: 'yes' },
-      likeCount: 0,
-      liked: false,
-      comments: [],
       layout: 'list',
     });
     expect(veganOptionsListHtml).toContain('Vegane Optionen');
@@ -275,9 +240,6 @@ describe('SpotCard', () => {
   it('renders SpotWheelchairBadge in both card and list layouts when spot.wheelchair is set', async () => {
     const accessibleCardHtml = await mountComponent({
       spot: { ...mockSpot, wheelchair: 'yes' },
-      likeCount: 0,
-      liked: false,
-      comments: [],
       layout: 'cards',
     });
     expect(accessibleCardHtml).toContain('spot-wheelchair-badge');
@@ -285,9 +247,6 @@ describe('SpotCard', () => {
 
     const limitedListHtml = await mountComponent({
       spot: { ...mockSpot, wheelchair: 'limited' },
-      likeCount: 0,
-      liked: false,
-      comments: [],
       layout: 'list',
     });
     expect(limitedListHtml).toContain('spot-wheelchair-badge');

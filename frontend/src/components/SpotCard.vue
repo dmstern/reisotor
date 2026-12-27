@@ -6,7 +6,6 @@ import { imageDisplayUrl } from '../utils/imageDisplayUrl';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import CategoryBadge from './CategoryBadge.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
-import type { CommentItem } from './Comments.vue';
 import FileAttachments from './FileAttachments.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import SpotLocationBadge from './SpotLocationBadge.vue';
@@ -30,9 +29,6 @@ import {
 const props = withDefaults(
   defineProps<{
     spot: Spot;
-    likeCount: number;
-    liked: boolean;
-    comments: CommentItem[];
     highlighted?: boolean;
     focused?: boolean;
     /** Anzeigename der Person, die den Spot bezahlt hat (bei gesetztem paid_by_user_id). */

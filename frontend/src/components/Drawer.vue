@@ -778,6 +778,10 @@ onBeforeUnmount(() => {
     --concentric-child-radius: calc(
       var(--drawer-radius) - var(--drawer-padding) - var(--border-width)
     );
+    --card-radius: max(
+      calc(var(--drawer-radius) - var(--drawer-padding) - var(--border-width)),
+      var(--radius-sm)
+    );
   }
 }
 
