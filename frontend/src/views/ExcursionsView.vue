@@ -3517,6 +3517,7 @@ onUnmounted(() => {
   --spots-col-pad: var(--space-lg);
   padding: 0 var(--spots-col-pad) var(--spots-col-pad);
   --category-nav-clearance: 0px;
+  @include concentric-parent(var(--radius-lg-squircle), var(--spots-col-pad), 1px);
 }
 
 /* Wie bei Apple Maps: nur im "voll"-Zustand ist die Liste selbst scrollbar. In "angeschnitten"/
@@ -4010,12 +4011,12 @@ onUnmounted(() => {
 }
 
 .tour-detail-back-btn {
-  margin-left: calc(var(--space-2) * -1);
   color: var(--color-text-muted);
-}
-
-.spots-col.collapsed .tour-detail-back-btn {
-  margin-left: 0;
+  @include concentric-child(
+    $fallback: var(--control-radius-md),
+    $min: var(--control-radius-sm),
+    $squircle: true
+  );
 }
 
 .tour-drill-forward-enter-active,
