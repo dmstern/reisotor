@@ -406,6 +406,23 @@ describe('useSpotForm - openSpotForm', () => {
     expect(spotForm.value.done).toBe(false);
   });
 
+  it('does not inherit done state onto a newly added future date for an undated done spot', () => {
+    const { openSpotForm, spotForm, addScheduleDateVal, submitAddSpotToDate, isScheduledDateDone } =
+      useSpotForm({
+        tripId: 1,
+        users: ref([]),
+        spotScheduledDates: ref(new Map()),
+      });
+
+    openSpotForm();
+    spotForm.value.done = true;
+    addScheduleDateVal.value = '2099-07-05';
+    submitAddSpotToDate();
+
+    expect(isScheduledDateDone('2099-07-05')).toBe(false);
+    expect(spotForm.value.done).toBe(false);
+  });
+
   it('initializes scheduledDates and scheduledDateDone from existing spot on startEditSpot', () => {
     const { startEditSpot, editSpotForm, isScheduledDateDone, toggleScheduledDateDone } =
       useSpotForm({

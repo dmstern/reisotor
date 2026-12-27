@@ -643,7 +643,13 @@ const costToggleAriaLabel = computed(
             @update:model-value="onToggleDone"
           />
           <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-          <label :for="doneToggleId" class="tour-detail-done-label">Gemacht</label>
+          <label
+            :for="doneToggleId"
+            class="tour-detail-done-label"
+            :class="{ 'is-disabled': isDoneFutureDisabled }"
+            :title="doneToggleTitle"
+            >Gemacht</label
+          >
         </div>
 
         <SocialRow
@@ -1151,6 +1157,11 @@ const costToggleAriaLabel = computed(
   color: var(--color-text);
   cursor: pointer;
   user-select: none;
+}
+
+.tour-detail-done-label.is-disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
 }
 
 .tour-detail-comments-accordion {

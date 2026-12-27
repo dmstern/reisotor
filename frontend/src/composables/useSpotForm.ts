@@ -961,9 +961,13 @@ export function useSpotForm(options: UseSpotFormOptions) {
     }
 
     if (!form.scheduledDates.includes(date)) {
-      const inheritDone = form.scheduledDates.length === 0 && Boolean(form.done);
+      const inheritDone =
+        form.scheduledDates.length === 0 && Boolean(form.done) && !isFutureDate(date);
       form.scheduledDates = [...form.scheduledDates, date].sort();
       form.scheduledDateDone = { ...(form.scheduledDateDone ?? {}), [date]: inheritDone };
+      form.done = form.scheduledDates.some((scheduledDate) =>
+        Boolean(form.scheduledDateDone?.[scheduledDate])
+      );
     }
 
     addScheduleDateVal.value = '';
