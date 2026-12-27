@@ -5,7 +5,6 @@ import { createPinia, setActivePinia } from 'pinia';
 import { renderToString } from 'vue/server-renderer';
 import ExcursionCard from './ExcursionCard.vue';
 import type { Excursion, Spot, TravelItem } from '../api/types';
-import type { CommentItem } from './Comments.vue';
 
 describe('ExcursionCard', () => {
   beforeEach(() => {
@@ -48,9 +47,6 @@ describe('ExcursionCard', () => {
 
   function mountComponent(props: {
     excursion: Excursion;
-    likeCount: number;
-    liked: boolean;
-    comments: CommentItem[];
     stations: Spot[];
     travelItems: TravelItem[];
     highlighted?: boolean;
@@ -66,9 +62,6 @@ describe('ExcursionCard', () => {
   it('rendert den kompakten Listen-Eintrag mit Titel, Route, Badges und Rechts-Pfeil ohne Edit-Button und Notiz', async () => {
     const html = await mountComponent({
       excursion: mockExcursion,
-      likeCount: 3,
-      liked: false,
-      comments: [],
       stations: mockStations,
       travelItems: [],
     });
@@ -87,7 +80,8 @@ describe('ExcursionCard', () => {
     expect(html).toContain('Parkplatz → Wasserfall');
     expect(html).toContain('excursion-card');
     expect(html).toContain('tour-status-meta');
-    expect(html).toContain('is-readonly');
+    expect(html).not.toContain('social-row');
+    expect(html).not.toContain('is-readonly');
     expect(html).toContain('tour-detail-chevron');
     expect(html).toContain('role="button"');
     expect(html).toContain('tabindex="0"');
@@ -108,9 +102,6 @@ describe('ExcursionCard', () => {
 
     const html = await mountComponent({
       excursion: travelExcursion,
-      likeCount: 0,
-      liked: false,
-      comments: [],
       stations: mockStations,
       travelItems: [],
     });
@@ -122,9 +113,6 @@ describe('ExcursionCard', () => {
   it('rendert is-map-focused ohne new-highlight wenn focused gesetzt ist', async () => {
     const html = await mountComponent({
       excursion: mockExcursion,
-      likeCount: 0,
-      liked: false,
-      comments: [],
       stations: mockStations,
       travelItems: [],
       focused: true,

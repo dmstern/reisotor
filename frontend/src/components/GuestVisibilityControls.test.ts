@@ -140,9 +140,6 @@ describe('Guest visibility UI controls (#1027)', () => {
       render: () =>
         h(SpotCard, {
           spot,
-          likeCount: 0,
-          liked: false,
-          comments: [],
           canManageGuestVisibility: true,
         }),
     });
@@ -204,9 +201,6 @@ describe('Guest visibility UI controls (#1027)', () => {
       render: () =>
         h(ExcursionCard, {
           excursion,
-          likeCount: 0,
-          liked: false,
-          comments: [],
           stations: [],
           travelItems: [],
           canManageGuestVisibility: true,

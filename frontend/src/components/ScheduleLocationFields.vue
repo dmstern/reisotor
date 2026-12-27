@@ -20,7 +20,7 @@ import IconButton from './primitives/IconButton.vue';
 import Input from './primitives/Input.vue';
 import Kicker from './primitives/Kicker.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import AppIcon from './AppIcon.vue';
 
 const ScheduleLocationMiniMap = defineAsyncComponent(() => import('./ScheduleLocationMiniMap.vue'));
@@ -982,11 +982,11 @@ onBeforeUnmount(() => {
                     <div class="option-content">
                       <div class="option-title-row">
                         <span class="option-title">{{ spot.title }}</span>
-                        <CategoryChip
+                        <CategoryBadge
                           v-if="spot.category"
                           :category="spot.category"
                           type="spot"
-                          class="option-category-chip"
+                          class="option-category-badge"
                         />
                       </div>
                       <span v-if="spot.address" class="option-subtitle">{{ spot.address }}</span>
@@ -1080,11 +1080,11 @@ onBeforeUnmount(() => {
                     <div class="option-content">
                       <div class="option-title-row">
                         <span class="option-title">{{ place.name }}</span>
-                        <CategoryChip
+                        <CategoryBadge
                           v-if="place.category"
                           :category="place.category"
                           type="spot"
-                          class="option-category-chip"
+                          class="option-category-badge"
                         />
                       </div>
                       <span class="option-subtitle">{{
@@ -1728,7 +1728,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.option-category-chip {
+.option-category-badge {
   margin-left: auto;
   flex-shrink: 0;
 }

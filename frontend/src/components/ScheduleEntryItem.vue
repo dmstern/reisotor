@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { CalendarEntry } from '../api/types';
 import Checkbox from './primitives/Checkbox.vue';
+import Card from './primitives/Card.vue';
 import AppIcon from './AppIcon.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
 import CalendarExportDropdown from './CalendarExportDropdown.vue';
@@ -51,8 +52,10 @@ const hasObjectJump = computed(() => jumpLabel.value !== undefined);
 </script>
 
 <template>
-  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions, vuejs-accessibility/click-events-have-key-events -->
-  <li
+  <Card
+    tag="li"
+    interactive
+    :button-role="false"
     class="item clickable animate-cascade"
     :class="{ 'item--todo': entry.kind === 'todo' }"
     tabindex="0"
@@ -113,7 +116,7 @@ const hasObjectJump = computed(() => jumpLabel.value !== undefined);
       </span>
       <CalendarExportDropdown :entry="entry" variant="ghost" />
     </div>
-  </li>
+  </Card>
 </template>
 
 <style lang="scss" scoped>
@@ -122,40 +125,14 @@ const hasObjectJump = computed(() => jumpLabel.value !== undefined);
   align-items: flex-start;
   gap: var(--space-sm);
   padding: var(--space-md) var(--space-lg);
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-border);
   border-left: 3px solid var(--entry-cat-color, var(--color-primary));
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
-  min-width: 0;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    transform var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.item.clickable {
-  cursor: pointer;
 }
 
 @include can-hover {
-  .item.clickable:hover {
-    background: var(--color-hover);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
-  }
-
   .item.clickable:hover .todo-nav-indicator {
     color: var(--color-primary);
     transform: translateX(3px);
   }
-}
-
-.item.clickable:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: var(--focus-ring-offset, 2px);
-  box-shadow: var(--focus-ring-halo);
 }
 
 .item-leading {

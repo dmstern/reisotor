@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { IdeaRole } from '../api/types';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import { TOUR_ROLE_META, type TourRoleFilterOption } from '../utils/travelRole';
 import { TOUR_COLOR, TRAVEL_COLOR } from '../utils/scheduleCategory';
 
@@ -37,7 +37,7 @@ const customMeta = computed(() => {
 </script>
 
 <template>
-  <CategoryChip
+  <CategoryBadge
     class="tour-type-badge"
     :category="meta.label"
     :custom-meta="customMeta"

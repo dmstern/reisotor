@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { CalendarEntry } from '../api/types';
 import type { DayWeatherEntry } from '../utils/dayWeather';
-import Card from './primitives/Card.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import EmptyState from './primitives/EmptyState.vue';
@@ -34,7 +33,7 @@ defineEmits<{
 </script>
 
 <template>
-  <Card class="day-detail">
+  <section class="day-detail">
     <div class="day-detail-head">
       <div class="day-detail-title-group">
         <h3>{{ formatDay }}</h3>
@@ -53,7 +52,7 @@ defineEmits<{
       <div
         v-for="entry in weatherEntries"
         :key="entry.key"
-        class="day-meta-pill weather-pill"
+        class="day-weather-item"
         :title="`${entry.label}: ${weatherCodeMeta(entry.weather.weatherCode).label}`"
       >
         <WeatherIcon :code="entry.weather.weatherCode" :size="16" />
@@ -109,7 +108,7 @@ defineEmits<{
         Noch keine Termine an diesem Tag.
       </EmptyState>
     </AnimatedList>
-  </Card>
+  </section>
 </template>
 
 <style scoped>
@@ -117,16 +116,21 @@ defineEmits<{
   container-type: inline-size;
   container-name: day-detail;
   min-width: 0;
+  margin-top: var(--space-sm);
 }
 
 .day-detail-head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-sm);
   margin-bottom: var(--space-md);
   flex-wrap: wrap;
   min-width: 0;
+}
+
+.day-detail-head:has(+ .day-meta-bar) {
+  margin-bottom: var(--space-xs);
 }
 
 .day-detail-title-group {
@@ -157,27 +161,18 @@ defineEmits<{
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs) var(--space-md);
   margin-bottom: var(--space-lg);
 }
 
-.day-meta-pill {
+.day-weather-item {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-pill);
   font-size: var(--font-size-xs);
-  border: var(--border-width) solid var(--color-border-divider);
-  background: var(--color-hover);
   color: var(--color-text);
   max-width: 100%;
   min-width: 0;
-}
-
-.day-meta-pill.weather-pill {
-  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 
 .meta-label {

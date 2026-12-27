@@ -13,7 +13,7 @@ import SegmentedToggle from './SegmentedToggle.vue';
 import Button from './primitives/Button.vue';
 import Badge from './primitives/Badge.vue';
 import AnimatedList from './primitives/AnimatedList.vue';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { UNCATEGORIZED_LABEL } from '../utils/budgetBreakdown';
@@ -316,7 +316,7 @@ function resetDropdownFilters() {
           <span class="row-meta">
             <Badge v-if="item.date">{{ item.date }}</Badge>
             <Badge v-if="item.amount < 0" variant="success">Gutschrift</Badge>
-            <CategoryChip v-if="item.category" type="expense" :category="item.category" />
+            <CategoryBadge v-if="item.category" type="expense" :category="item.category" />
             <Badge v-if="store.budgets.length >= 2 && budgetNameFor(item.budget_id)">
               {{ budgetNameFor(item.budget_id) }}
             </Badge>

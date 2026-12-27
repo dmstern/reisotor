@@ -436,7 +436,7 @@ const costToggleAriaLabel = computed(
 
           <EntityRemindersControl
             v-if="excursion.date && excursion.id > 0 && excursion.trip_id > 0"
-            size="xs"
+            size="sm"
             :trip-id="excursion.trip_id"
             domain="ideas"
             :entity-id="excursion.id"
@@ -787,7 +787,7 @@ const costToggleAriaLabel = computed(
   padding-top: var(--space-1);
 }
 
-.tour-detail-title-group :deep(.category-chip) {
+.tour-detail-title-group :deep(.category-badge) {
   max-width: 100%;
 }
 

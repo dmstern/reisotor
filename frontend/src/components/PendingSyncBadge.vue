@@ -54,7 +54,7 @@ function onClick(event: MouseEvent) {
   border-radius: var(--radius-pill);
   color: var(--color-primary-contrast, #ffffff);
   background: var(--color-accent);
-  border: var(--border-width) solid transparent;
+  border: none;
   flex-shrink: 0;
   cursor: pointer;
   transition:

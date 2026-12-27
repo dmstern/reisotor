@@ -5,8 +5,8 @@ import { useTripCategoriesStore } from '../stores/tripCategories';
 import AppIcon from './AppIcon.vue';
 import Badge from './primitives/Badge.vue';
 
-// Wiederverwendbarer Kategorie-Chip (Icon + Label, eingefärbt nach spotCategoryMeta oder expenseCategoryMeta)
-// – nutzt das primitive Badge.vue für konsistente Chip-/Badge-Darstellung und berücksichtigt Custom-Kategorien.
+// Wiederverwendbares Kategorie-Badge (Icon + Label, eingefärbt nach spotCategoryMeta oder expenseCategoryMeta)
+// – nutzt das primitive Badge.vue für konsistente Badge-Darstellung und berücksichtigt Custom-Kategorien.
 const props = withDefaults(
   defineProps<{
     category: string | null | undefined;
@@ -43,7 +43,7 @@ const meta = computed(() => {
 <template>
   <Badge
     v-if="category && meta"
-    class="category-chip"
+    class="category-badge"
     :class="{ 'is-icon-only': iconOnly, 'is-translucent': translucent }"
     :translucent="translucent"
     :title="category"
@@ -53,65 +53,61 @@ const meta = computed(() => {
   >
     <!-- Das Icon im bunten Badge übernimmt die kontrastoptimierte Textfarbe (#142, #audit) -->
     <AppIcon :icon="meta.tabler" group="categories" :size="size" color="currentColor" />
-    <span class="category-chip-label" :class="{ 'sr-only': iconOnly }">{{ category }}</span>
+    <span class="category-badge-label" :class="{ 'sr-only': iconOnly }">{{ category }}</span>
   </Badge>
 </template>
 
 <style scoped>
-.category-chip {
-  --chip-bg: color-mix(in srgb, var(--category-color) 12%, var(--color-surface, #ffffff));
-  --chip-text: color-mix(in srgb, var(--category-color) 78%, #0f172a);
-  --chip-border: color-mix(in srgb, var(--category-color) 30%, transparent);
+.category-badge {
+  --category-badge-bg: color-mix(in srgb, var(--category-color) 12%, var(--color-surface, #ffffff));
+  --category-badge-text: color-mix(in srgb, var(--category-color) 78%, #0f172a);
 
   font-size: var(--font-size-xs);
   max-width: 120px;
   font-weight: 600;
-  background: var(--chip-bg);
-  color: var(--chip-text);
-  border: 1px solid var(--chip-border);
+  background: var(--category-badge-bg);
+  color: var(--category-badge-text);
   transition:
     background-color var(--transition-fast),
-    border-color var(--transition-fast),
     color var(--transition-fast);
 }
 
-.category-chip.is-translucent {
-  --chip-bg: color-mix(in srgb, var(--category-color) 11%, transparent);
-  --chip-border: color-mix(in srgb, var(--category-color) 24%, transparent);
+.category-badge.is-translucent {
+  --category-badge-bg: color-mix(in srgb, var(--category-color) 11%, transparent);
 }
 
 /* Dunkel-Modus: Strahlend helle Textfarbe (80% weiß gemischt) und satterer Tint-Hintergrund für hohe Leuchtkraft */
-:root[data-theme='dark'] .category-chip {
-  --chip-bg: color-mix(in srgb, var(--category-color) 22%, var(--color-surface, #1e1e24));
-  --chip-text: color-mix(in srgb, var(--category-color) 20%, #ffffff);
-  --chip-border: color-mix(in srgb, var(--category-color) 38%, transparent);
+:root[data-theme='dark'] .category-badge {
+  --category-badge-bg: color-mix(in srgb, var(--category-color) 22%, var(--color-surface, #1e1e24));
+  --category-badge-text: color-mix(in srgb, var(--category-color) 20%, #ffffff);
 }
 
-:root[data-theme='dark'] .category-chip.is-translucent {
-  --chip-bg: color-mix(in srgb, var(--category-color) 16%, transparent);
-  --chip-border: color-mix(in srgb, var(--category-color) 26%, transparent);
+:root[data-theme='dark'] .category-badge.is-translucent {
+  --category-badge-bg: color-mix(in srgb, var(--category-color) 16%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .category-chip {
-    --chip-bg: color-mix(in srgb, var(--category-color) 22%, var(--color-surface, #1e1e24));
-    --chip-text: color-mix(in srgb, var(--category-color) 20%, #ffffff);
-    --chip-border: color-mix(in srgb, var(--category-color) 38%, transparent);
+  :root:not([data-theme='light']) .category-badge {
+    --category-badge-bg: color-mix(
+      in srgb,
+      var(--category-color) 22%,
+      var(--color-surface, #1e1e24)
+    );
+    --category-badge-text: color-mix(in srgb, var(--category-color) 20%, #ffffff);
   }
 
-  :root:not([data-theme='light']) .category-chip.is-translucent {
-    --chip-bg: color-mix(in srgb, var(--category-color) 16%, transparent);
-    --chip-border: color-mix(in srgb, var(--category-color) 26%, transparent);
+  :root:not([data-theme='light']) .category-badge.is-translucent {
+    --category-badge-bg: color-mix(in srgb, var(--category-color) 16%, transparent);
   }
 }
 
-.category-chip.is-icon-only {
+.category-badge.is-icon-only {
   padding: 3px var(--space-1-5);
   gap: 0;
   max-width: none;
 }
 
-.category-chip-label {
+.category-badge-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

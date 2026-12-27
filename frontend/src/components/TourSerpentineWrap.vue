@@ -4,10 +4,8 @@ import type { Excursion, Spot, User } from '../api/types';
 import type { TourLineData } from '../composables/useTourSerpentine';
 import type { TourSerpentineRow } from '../utils/tourSerpentine';
 import SpotCard from './SpotCard.vue';
-import type { CommentItem } from './Comments.vue';
 import TourLegConnector from './TourLegConnector.vue';
 import TourSpotAssignDropdown from './TourSpotAssignDropdown.vue';
-import { useAuthStore } from '../stores/auth';
 import { useSpotsStore } from '../stores/spots';
 
 const props = defineProps<{
@@ -19,7 +17,6 @@ const props = defineProps<{
   highlightedIds: Set<number>;
   dayFocusHighlightedIds: Set<number>;
   users: User[];
-  spotCommentItemsFor: (spotId: number) => CommentItem[];
   getTourLayover: (
     excursion: Excursion,
     items: Array<{ spot: Spot }>,
@@ -42,7 +39,6 @@ const emit = defineEmits<{
   (e: 'createSpotForTour'): void;
 }>();
 
-const auth = useAuthStore();
 const spotsStore = useSpotsStore();
 
 const lastSpotCol = computed(() => {
@@ -172,9 +168,6 @@ function creatorLabel(userId: number | null | undefined): string | null {
                 :highlighted="highlightedIds.has(cell.spot.id)"
                 :focused="dayFocusHighlightedIds.has(cell.spot.id)"
                 :payer-label="creatorLabel(cell.spot.paid_by_user_id)"
-                :like-count="spotsStore.likeCountFor(cell.spot.id)"
-                :liked="spotsStore.likedByMe(cell.spot.id, auth.user?.id)"
-                :comments="spotCommentItemsFor(cell.spot.id)"
                 :has-multiple-members="users.length > 1"
                 :layover-minutes="
                   cell.globalIndex > 0 && cell.globalIndex < items.length - 1

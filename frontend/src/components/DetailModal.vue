@@ -86,11 +86,6 @@ const hasPhoto = computed(() => {
                 style="
                   --badge-bg: var(--detail-theme-tint, var(--color-primary-tint));
                   --badge-color: var(--detail-theme-color, var(--color-primary));
-                  --badge-border: color-mix(
-                    in srgb,
-                    var(--detail-theme-color, var(--color-primary)) 25%,
-                    transparent
-                  );
                 "
               >
                 <AppIcon

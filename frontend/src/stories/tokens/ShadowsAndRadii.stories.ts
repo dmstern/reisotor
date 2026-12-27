@@ -72,7 +72,7 @@ export const ShadowsAndRadiiSystem: Story = {
           var: '--radius-pill',
           px: '9999px',
           shape: 'pill',
-          usage: 'Pillen für CategoryChips, Badges, TabBar-Indikatoren & Filter-Toggles',
+          usage: 'Pillen für CategoryBadges, Badges, TabBar-Indikatoren & Filter-Toggles',
         },
         {
           var: '--radius-full',

@@ -17,7 +17,7 @@ import SegmentedToggle from './SegmentedToggle.vue';
 import CategoryIconPickerModal from './CategoryIconPickerModal.vue';
 import TripCategoryRow from './TripCategoryRow.vue';
 import TripCategoryFormFields from './TripCategoryFormFields.vue';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import TripCategoryAffectedItems from './TripCategoryAffectedItems.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 
@@ -240,7 +240,7 @@ watch([() => filteredCategories.value.length, activeType], () => {
             <div class="preview-diff-row" aria-label="Vorher-Nachher-Vorschau">
               <div class="preview-stage">
                 <span class="stage-tag">Vorher</span>
-                <CategoryChip
+                <CategoryBadge
                   :category="editingCategory?.name"
                   :type="activeType"
                   :custom-meta="beforeCategoryMeta"
@@ -249,7 +249,7 @@ watch([() => filteredCategories.value.length, activeType], () => {
               <IconArrowRight class="diff-arrow" aria-hidden="true" :size="16" />
               <div class="preview-stage">
                 <span class="stage-tag">Nachher</span>
-                <CategoryChip
+                <CategoryBadge
                   :category="afterCategoryMeta?.label"
                   :type="activeType"
                   :custom-meta="afterCategoryMeta"

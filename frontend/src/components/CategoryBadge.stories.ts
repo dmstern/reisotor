@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import { SPOT_CATEGORY_SUGGESTIONS } from '../utils/spotCategory';
 import { EXPENSE_CATEGORY_SUGGESTIONS } from '../utils/expenseCategory';
 import { STRESS_STRINGS, STRESS_CONTAINERS } from '../stories/stressFixtures';
@@ -8,10 +8,18 @@ const ALL_CATEGORY_OPTIONS = [
   ...new Set([...SPOT_CATEGORY_SUGGESTIONS, ...EXPENSE_CATEGORY_SUGGESTIONS]),
 ].sort((a, b) => a.localeCompare(b, 'de'));
 
-const meta: Meta<typeof CategoryChip> = {
-  title: 'Components/Feedback & Badges/CategoryChip',
-  component: CategoryChip,
+const meta: Meta<typeof CategoryBadge> = {
+  title: 'Components/Feedback & Badges/CategoryBadge',
+  component: CategoryBadge,
   tags: ['autodocs'],
+  parameters: {
+    docs: {
+      description: {
+        component:
+          'Domain-Wrapper um das `Badge`-Primitive für Spot- und Ausgaben-Kategorien (Icon + kontrastoptimierte Kategoriefarbe).',
+      },
+    },
+  },
   argTypes: {
     category: {
       control: { type: 'select' },
@@ -25,7 +33,7 @@ const meta: Meta<typeof CategoryChip> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof CategoryChip>;
+type Story = StoryObj<typeof CategoryBadge>;
 
 export const Default: Story = {
   args: {
@@ -50,7 +58,7 @@ export const IconOnly: Story = {
 
 export const AllSpotCategoriesShowcase: Story = {
   render: () => ({
-    components: { CategoryChip },
+    components: { CategoryBadge },
     setup() {
       const categories = SPOT_CATEGORY_SUGGESTIONS;
       return { categories };
@@ -59,7 +67,7 @@ export const AllSpotCategoriesShowcase: Story = {
       <div>
         <h4 style="margin: 0 0 12px; font-size: 0.95rem;">Spot-Kategorien ({{ categories.length }})</h4>
         <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 4px;">
-          <CategoryChip v-for="cat in categories" :key="cat" :category="cat" type="spot" />
+          <CategoryBadge v-for="cat in categories" :key="cat" :category="cat" type="spot" />
         </div>
       </div>
     `,
@@ -68,7 +76,7 @@ export const AllSpotCategoriesShowcase: Story = {
 
 export const AllExpenseCategoriesShowcase: Story = {
   render: () => ({
-    components: { CategoryChip },
+    components: { CategoryBadge },
     setup() {
       const categories = EXPENSE_CATEGORY_SUGGESTIONS;
       return { categories };
@@ -77,7 +85,7 @@ export const AllExpenseCategoriesShowcase: Story = {
       <div>
         <h4 style="margin: 0 0 12px; font-size: 0.95rem;">Ausgaben-Kategorien ({{ categories.length }})</h4>
         <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 4px;">
-          <CategoryChip v-for="cat in categories" :key="cat" :category="cat" type="expense" />
+          <CategoryBadge v-for="cat in categories" :key="cat" :category="cat" type="expense" />
         </div>
       </div>
     `,
@@ -86,14 +94,14 @@ export const AllExpenseCategoriesShowcase: Story = {
 
 export const StressTest: Story = {
   render: () => ({
-    components: { CategoryChip },
+    components: { CategoryBadge },
     setup() {
       return { STRESS_STRINGS, STRESS_CONTAINERS };
     },
     template: `
       <div :style="STRESS_CONTAINERS.narrow" style="display: flex; flex-direction: column; gap: 8px;">
-        <CategoryChip :category="STRESS_STRINGS.longWord" />
-        <CategoryChip :category="STRESS_STRINGS.specialChars" />
+        <CategoryBadge :category="STRESS_STRINGS.longWord" />
+        <CategoryBadge :category="STRESS_STRINGS.specialChars" />
       </div>
     `,
   }),

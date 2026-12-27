@@ -4,15 +4,13 @@ import type { Spot, SpotViewMode } from '../api/types';
 import { useDrawersStore } from '../stores/drawers';
 import { imageDisplayUrl } from '../utils/imageDisplayUrl';
 import { spotCategoryMeta } from '../utils/spotCategory';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
-import type { CommentItem } from './Comments.vue';
 import FileAttachments from './FileAttachments.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import SpotLocationBadge from './SpotLocationBadge.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
 import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
-import SocialRow from './SocialRow.vue';
 import AppIcon from './AppIcon.vue';
 import Badge from './primitives/Badge.vue';
 import Card from './primitives/Card.vue';
@@ -31,9 +29,6 @@ import {
 const props = withDefaults(
   defineProps<{
     spot: Spot;
-    likeCount: number;
-    liked: boolean;
-    comments: CommentItem[];
     highlighted?: boolean;
     focused?: boolean;
     /** Anzeigename der Person, die den Spot bezahlt hat (bei gesetztem paid_by_user_id). */
@@ -200,7 +195,7 @@ function onCardKeydown(event: KeyboardEvent) {
                 {{ spot.title }}
               </button>
             </component>
-            <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
+            <CategoryBadge :category="spot.category" :icon-only="iconOnlyCategory" />
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
@@ -242,10 +237,7 @@ function onCardKeydown(event: KeyboardEvent) {
           />
         </div>
 
-        <div
-          v-if="hasSpotCost || hasSpotDistance || likeCount > 0 || comments.length > 0"
-          class="spot-list-meta"
-        >
+        <div v-if="hasSpotCost || hasSpotDistance" class="spot-list-meta">
           <span v-if="hasSpotCost" class="spot-list-meta-item" :title="spotCostTooltip">
             <AppIcon
               :icon="FORM_FIELD_ICONS.amount"
@@ -296,15 +288,6 @@ function onCardKeydown(event: KeyboardEvent) {
               >
             </span>
           </span>
-
-          <SocialRow
-            v-if="likeCount > 0 || comments.length > 0"
-            class="spot-list-social"
-            readonly
-            :like-count="likeCount"
-            :liked="liked"
-            :comment-count="comments.length"
-          />
         </div>
       </div>
     </div>
@@ -320,7 +303,7 @@ function onCardKeydown(event: KeyboardEvent) {
                 {{ spot.title }}
               </button>
             </component>
-            <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
+            <CategoryBadge :category="spot.category" :icon-only="iconOnlyCategory" />
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
@@ -430,12 +413,6 @@ function onCardKeydown(event: KeyboardEvent) {
           </div>
 
           <div class="card-footer-right">
-            <SocialRow
-              readonly
-              :like-count="likeCount"
-              :liked="liked"
-              :comment-count="comments.length"
-            />
             <AppIcon
               :icon="ACTION_ICONS.scrollRight"
               :size="16"
@@ -509,7 +486,7 @@ function onCardKeydown(event: KeyboardEvent) {
   box-shadow: var(--shadow-xs);
 }
 
-.card-title-block :deep(.category-chip) {
+.card-title-block :deep(.category-badge) {
   max-width: 100%;
   cursor: inherit;
   transition:
@@ -911,10 +888,6 @@ function onCardKeydown(event: KeyboardEvent) {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   opacity: 0.6;
-}
-
-.spot-list-social {
-  margin-left: auto;
 }
 
 .spot-list-trailing {

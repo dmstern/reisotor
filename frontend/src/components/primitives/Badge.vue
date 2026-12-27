@@ -99,7 +99,7 @@ const hasCount = computed(
   white-space: nowrap;
   background: var(--color-hover);
   color: var(--color-text-muted);
-  border: 1px solid var(--color-border-strong);
+  border: none;
   margin: 0;
   max-width: 100%;
   box-sizing: border-box;
@@ -134,78 +134,64 @@ const hasCount = computed(
 .badge--primary {
   background: var(--color-primary-tint);
   color: var(--color-primary-dark);
-  border-color: transparent;
 }
 
 .badge--success {
   background: var(--color-success-tint);
   color: var(--color-success-dark, var(--color-success));
-  border-color: transparent;
 }
 
 .badge--danger {
   background: var(--color-danger-tint);
   color: var(--color-danger-dark, var(--color-danger));
-  border-color: transparent;
 }
 
 .badge--accent {
   background: var(--color-highlight);
   color: var(--color-accent-dark, var(--color-accent));
-  border-color: var(--color-highlight-border);
 }
 
 .badge--warning {
   background: var(--color-warning-tint);
   color: var(--color-warning-dark);
-  border-color: transparent;
 }
 
 .badge--accent-secondary {
   background: var(--color-accent-secondary-bg);
   color: var(--color-accent-secondary);
-  border-color: transparent;
 }
 
 .badge--custom {
   background: var(--badge-bg, var(--color-hover));
   color: var(--badge-color, var(--color-text));
-  border-color: var(--badge-border, transparent);
 }
 
 .badge--default.badge--translucent {
   background: var(--color-control-hover-bg);
-  border-color: color-mix(in srgb, var(--color-border-strong) 50%, transparent);
 }
 
 .badge--primary.badge--translucent {
   background: var(--color-control-active-tint);
-  border-color: color-mix(in srgb, var(--color-primary) 24%, transparent);
 }
 
 .badge--success.badge--translucent {
   background: color-mix(in srgb, var(--color-success) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-success) 24%, transparent);
 }
 
 .badge--danger.badge--translucent {
   background: color-mix(in srgb, var(--color-danger) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-danger) 24%, transparent);
 }
 
 .badge--warning.badge--translucent {
   background: color-mix(in srgb, var(--color-warning) 16%, transparent);
-  border-color: color-mix(in srgb, var(--color-warning) 26%, transparent);
 }
 
 .badge--accent.badge--translucent {
   background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-accent) 26%, transparent);
 }
 
 .badge--accent-secondary.badge--translucent {
   background: color-mix(in srgb, var(--color-accent-secondary) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-accent-secondary) 24%, transparent);
 }
 
 .badge--interactive {
@@ -216,8 +202,7 @@ const hasCount = computed(
     transform var(--transition-fast),
     box-shadow var(--transition-fast),
     background-color var(--transition-fast),
-    color var(--transition-fast),
-    border-color var(--transition-fast);
+    color var(--transition-fast);
 }
 
 .badge--interactive:hover {

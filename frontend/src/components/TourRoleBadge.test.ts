@@ -28,8 +28,8 @@ describe('TourRoleBadge', () => {
     const { container, cleanUp } = mountBadge();
     expect(container.textContent).toContain('Ausflug');
     expect(container.querySelector('.tour-type-badge')?.getAttribute('title')).toBe('Ausflug');
-    expect(container.querySelector('.category-chip-label')?.textContent).toBe('Ausflug');
-    expect(container.querySelector('.tour-type-badge')?.classList.contains('category-chip')).toBe(
+    expect(container.querySelector('.category-badge-label')?.textContent).toBe('Ausflug');
+    expect(container.querySelector('.tour-type-badge')?.classList.contains('category-badge')).toBe(
       true
     );
     cleanUp();
@@ -59,7 +59,7 @@ describe('TourRoleBadge', () => {
     cleanUp();
   });
 
-  it('forwards translucent prop to CategoryChip', () => {
+  it('forwards translucent prop to CategoryBadge', () => {
     const { container, cleanUp } = mountBadge({ role: 'onward', translucent: true });
     expect(container.querySelector('.tour-type-badge')?.classList.contains('is-translucent')).toBe(
       true

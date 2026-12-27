@@ -72,7 +72,6 @@ describe('TourSerpentineWrap', () => {
       highlightedIds: new Set(),
       dayFocusHighlightedIds: new Set(),
       users: [],
-      spotCommentItemsFor: () => [],
       getTourLayover: () => null,
     });
 
@@ -101,7 +100,6 @@ describe('TourSerpentineWrap', () => {
       dayFocusHighlightedIds: new Set([1]),
       spotScheduledDates: new Map(),
       users: [],
-      spotCommentItemsFor: () => [],
       getTourLayover: () => null,
     });
 
@@ -131,7 +129,6 @@ describe('TourSerpentineWrap', () => {
           highlightedIds: new Set<number>(),
           dayFocusHighlightedIds: new Set<number>(),
           users: [],
-          spotCommentItemsFor: () => [],
           getTourLayover: () => null,
           setTourWrapRef,
         }),

@@ -2,16 +2,16 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createApp, h } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { renderToString } from 'vue/server-renderer';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 
-describe('CategoryChip', () => {
+describe('CategoryBadge', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
   });
 
   function mountComponent(props: { category: string | null | undefined; iconOnly?: boolean }) {
     const app = createApp({
-      render: () => h(CategoryChip, props),
+      render: () => h(CategoryBadge, props),
     });
     app.use(createPinia());
     return renderToString(app);
@@ -20,7 +20,7 @@ describe('CategoryChip', () => {
   it('renders category text and accessible attributes by default', async () => {
     const html = await mountComponent({ category: 'Sehenswürdigkeit' });
     expect(html).toContain('Sehenswürdigkeit');
-    expect(html).toContain('category-chip-label');
+    expect(html).toContain('category-badge-label');
     expect(html).toContain('title="Sehenswürdigkeit"');
     expect(html).not.toContain('is-icon-only');
     expect(html).not.toContain('sr-only');
@@ -29,7 +29,7 @@ describe('CategoryChip', () => {
   it('hides text label visually in iconOnly mode using sr-only while keeping icon and title', async () => {
     const html = await mountComponent({ category: 'Sehenswürdigkeit', iconOnly: true });
     expect(html).toContain('is-icon-only');
-    expect(html).toContain('category-chip-label');
+    expect(html).toContain('category-badge-label');
     expect(html).toContain('sr-only');
     expect(html).toContain('Sehenswürdigkeit');
     expect(html).toContain('title="Sehenswürdigkeit"');
@@ -42,21 +42,21 @@ describe('CategoryChip', () => {
     expect(htmlUndefined).toBe('<!---->');
   });
 
-  it('renders expense category chip when type is expense', async () => {
+  it('renders expense category badge when type is expense', async () => {
     const app = createApp({
-      render: () => h(CategoryChip, { category: 'Essen & Trinken', type: 'expense' }),
+      render: () => h(CategoryBadge, { category: 'Essen & Trinken', type: 'expense' }),
     });
     app.use(createPinia());
     const html = await renderToString(app);
     expect(html).toContain('Essen &amp; Trinken');
-    expect(html).toContain('category-chip');
+    expect(html).toContain('category-badge');
     expect(html).toContain('--category-color:#e34948');
   });
 
   it('renders custom category using customMeta', async () => {
     const app = createApp({
       render: () =>
-        h(CategoryChip, {
+        h(CategoryBadge, {
           category: 'Tauchkurs',
           customMeta: {
             label: 'Tauchkurs',
@@ -74,7 +74,7 @@ describe('CategoryChip', () => {
 
   it('applies translucent classes when translucent is true', async () => {
     const app = createApp({
-      render: () => h(CategoryChip, { category: 'Sehenswürdigkeit', translucent: true }),
+      render: () => h(CategoryBadge, { category: 'Sehenswürdigkeit', translucent: true }),
     });
     app.use(createPinia());
     const html = await renderToString(app);

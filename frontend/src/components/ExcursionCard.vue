@@ -3,9 +3,7 @@ import { computed } from 'vue';
 import type { Excursion, Spot, TravelItem } from '../api/types';
 import { useDrawersStore } from '../stores/drawers';
 import { useExcursionStations } from '../composables/useExcursionStations';
-import type { CommentItem } from './Comments.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
-import SocialRow from './SocialRow.vue';
 import Badge from './primitives/Badge.vue';
 import Card from './primitives/Card.vue';
 import TourRoleBadge from './TourRoleBadge.vue';
@@ -19,9 +17,6 @@ import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 const props = withDefaults(
   defineProps<{
     excursion: Excursion;
-    likeCount: number;
-    liked: boolean;
-    comments: CommentItem[];
     stations: Spot[];
     travelItems: TravelItem[];
     highlighted?: boolean;
@@ -148,21 +143,10 @@ function onCardKeydown(event: KeyboardEvent) {
           :travel-duration="travelDuration"
         />
 
-        <div
-          v-if="excursion.done || excursion.date || likeCount > 0 || comments.length > 0"
-          class="card-actions-wrapper"
-        >
+        <div v-if="excursion.done || excursion.date" class="card-actions-wrapper">
           <div class="card-actions">
             <ExcursionDoneStatus :excursion="excursion" :expanded="false" />
           </div>
-
-          <SocialRow
-            :readonly="true"
-            :like-count="likeCount"
-            :liked="liked"
-            :comment-count="comments.length"
-            :comments-open="false"
-          />
         </div>
       </div>
     </div>
@@ -355,7 +339,7 @@ function onCardKeydown(event: KeyboardEvent) {
   min-width: 0;
 }
 
-.card-title-row :deep(.category-chip) {
+.card-title-row :deep(.category-badge) {
   max-width: 100%;
 }
 
@@ -396,10 +380,6 @@ function onCardKeydown(event: KeyboardEvent) {
   margin-top: auto;
   position: relative;
   z-index: 2;
-}
-
-.card-actions-wrapper > :deep(.social-row) {
-  margin-left: auto;
 }
 
 .card-actions {

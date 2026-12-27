@@ -56,8 +56,4 @@ const tooltip = computed(() =>
 .spot-wheelchair-badge {
   flex-shrink: 0;
 }
-
-.spot-wheelchair-badge--yes {
-  border-color: color-mix(in srgb, var(--color-primary) 38%, transparent);
-}
 </style>
