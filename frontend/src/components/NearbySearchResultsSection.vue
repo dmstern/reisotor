@@ -18,7 +18,7 @@ import { formatTravelDuration } from '../utils/travelDuration';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { prefersReducedMotion } from '../utils/listTransition';
 import AppIcon from './AppIcon.vue';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
 import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
 import Alert from './primitives/Alert.vue';
@@ -270,7 +270,7 @@ const displayRows = computed(() =>
               <span class="nearby-row-content">
                 <span class="nearby-row-title-wrap">
                   <span class="nearby-row-title">{{ row.place.name }}</span>
-                  <CategoryChip
+                  <CategoryBadge
                     v-if="row.place.category"
                     :category="row.place.category"
                     :size="11"

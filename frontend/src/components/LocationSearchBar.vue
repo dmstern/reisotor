@@ -8,7 +8,7 @@ import Input from './primitives/Input.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import InfoPopover from './primitives/InfoPopover.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
 import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
 import type {
@@ -624,7 +624,7 @@ defineExpose({
               <div class="location-item-content">
                 <div class="location-item-title-row">
                   <span class="location-item-name">{{ place.name }}</span>
-                  <CategoryChip
+                  <CategoryBadge
                     v-if="place.category"
                     :category="place.category"
                     type="spot"

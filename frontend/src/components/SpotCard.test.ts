@@ -50,7 +50,7 @@ describe('SpotCard', () => {
     return renderToString(app);
   }
 
-  it('renders polaroid preview with category chip, clamped note and chevron without social row', async () => {
+  it('renders polaroid preview with category badge, clamped note and chevron without social row', async () => {
     const html = await mountComponent({
       spot: mockSpot,
       likeCount: 5,
@@ -61,7 +61,7 @@ describe('SpotCard', () => {
     expect(html).toContain('spot-card');
     expect(html).toContain('Schloss Sanssouci');
     expect(html).toContain('Historisches Schloss von Friedrich dem Großen');
-    expect(html).toContain('category-chip');
+    expect(html).toContain('category-badge');
     expect(html).toContain('Sehenswürdigkeit');
     expect(html).not.toContain('social-row');
     expect(html).not.toContain('is-readonly');
@@ -207,7 +207,7 @@ describe('SpotCard', () => {
     };
   }
 
-  it('ignores clicks on status badges while category chip and keyboard open the detail view', async () => {
+  it('ignores clicks on status badges while category badge and keyboard open the detail view', async () => {
     const pendingSpotNoCoords: Spot = {
       ...mockSpot,
       lat: null,
@@ -223,13 +223,13 @@ describe('SpotCard', () => {
       const titleBtn = container.querySelector('.spot-card-title-btn') as HTMLButtonElement;
       const locationBadge = container.querySelector('.spot-location-badge') as HTMLElement;
       const pendingBadge = container.querySelector('.pending-sync-badge') as HTMLElement;
-      const categoryChip = container.querySelector('.category-chip') as HTMLElement;
+      const categoryBadge = container.querySelector('.category-badge') as HTMLElement;
 
       expect(cardEl.getAttribute('role')).toBeNull();
       expect(titleBtn).not.toBeNull();
       expect(locationBadge).not.toBeNull();
       expect(pendingBadge).not.toBeNull();
-      expect(categoryChip).not.toBeNull();
+      expect(categoryBadge).not.toBeNull();
 
       locationBadge.click();
       pendingBadge.click();
@@ -240,7 +240,7 @@ describe('SpotCard', () => {
       await nextTick();
       expect(onOpen).toHaveBeenCalledTimes(1);
 
-      categoryChip.click();
+      categoryBadge.click();
       await nextTick();
       expect(onOpen).toHaveBeenCalledTimes(2);
 

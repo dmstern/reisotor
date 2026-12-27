@@ -10,7 +10,7 @@ import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDi
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import AppIcon from './AppIcon.vue';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import EditButton from './EditButton.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import SpotLocationBadge from './SpotLocationBadge.vue';
@@ -137,7 +137,7 @@ const linkedDiaryEntries = computed(() =>
             >
               {{ spot.title }}
             </component>
-            <CategoryChip
+            <CategoryBadge
               :category="spot.category"
               :icon-only="false"
               :class="{
@@ -442,7 +442,7 @@ const linkedDiaryEntries = computed(() =>
   padding-top: var(--space-1);
 }
 
-.spot-detail-title-group :deep(.category-chip) {
+.spot-detail-title-group :deep(.category-badge) {
   max-width: 100%;
 }
 

@@ -4,7 +4,7 @@ import type { Spot, SpotViewMode } from '../api/types';
 import { useDrawersStore } from '../stores/drawers';
 import { imageDisplayUrl } from '../utils/imageDisplayUrl';
 import { spotCategoryMeta } from '../utils/spotCategory';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
 import type { CommentItem } from './Comments.vue';
 import FileAttachments from './FileAttachments.vue';
@@ -199,7 +199,7 @@ function onCardKeydown(event: KeyboardEvent) {
                 {{ spot.title }}
               </button>
             </component>
-            <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
+            <CategoryBadge :category="spot.category" :icon-only="iconOnlyCategory" />
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
@@ -307,7 +307,7 @@ function onCardKeydown(event: KeyboardEvent) {
                 {{ spot.title }}
               </button>
             </component>
-            <CategoryChip :category="spot.category" :icon-only="iconOnlyCategory" />
+            <CategoryBadge :category="spot.category" :icon-only="iconOnlyCategory" />
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
@@ -490,7 +490,7 @@ function onCardKeydown(event: KeyboardEvent) {
   box-shadow: var(--shadow-xs);
 }
 
-.card-title-block :deep(.category-chip) {
+.card-title-block :deep(.category-badge) {
   max-width: 100%;
   cursor: inherit;
   transition:

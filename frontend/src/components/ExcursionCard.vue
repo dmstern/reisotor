@@ -343,7 +343,7 @@ function onCardKeydown(event: KeyboardEvent) {
   min-width: 0;
 }
 
-.card-title-row :deep(.category-chip) {
+.card-title-row :deep(.category-badge) {
   max-width: 100%;
 }
 

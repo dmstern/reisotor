@@ -8,7 +8,7 @@ import AppIcon from './AppIcon.vue';
 import Button from './primitives/Button.vue';
 import Input from './primitives/Input.vue';
 import FormField from './FormField.vue';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import ColorSwatchPicker from './primitives/ColorSwatchPicker.vue';
 
 export interface CategoryFormData {
@@ -54,7 +54,7 @@ function updateField<K extends keyof CategoryFormData>(field: K, val: CategoryFo
     <!-- Vorschau-Zeile -->
     <div v-if="showPreview" class="preview-row">
       <span class="preview-label">Vorschau:</span>
-      <CategoryChip
+      <CategoryBadge
         :category="modelValue.name || 'Kategorie-Name'"
         :type="activeType"
         :custom-meta="{

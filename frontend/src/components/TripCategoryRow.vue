@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import EditButton from './EditButton.vue';
-import CategoryChip from './CategoryChip.vue';
+import CategoryBadge from './CategoryBadge.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 
 export interface DisplayCategory {
@@ -47,7 +47,7 @@ const usageLabel = computed(() => {
     }"
   >
     <div class="category-main">
-      <CategoryChip :category="category.name" :type="activeType" />
+      <CategoryBadge :category="category.name" :type="activeType" />
 
       <div class="category-meta">
         <!-- Standardkategorie auf Standard zurücksetzen -->

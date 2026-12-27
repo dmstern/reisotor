@@ -787,7 +787,7 @@ const costToggleAriaLabel = computed(
   padding-top: var(--space-1);
 }
 
-.tour-detail-title-group :deep(.category-chip) {
+.tour-detail-title-group :deep(.category-badge) {
   max-width: 100%;
 }
 
