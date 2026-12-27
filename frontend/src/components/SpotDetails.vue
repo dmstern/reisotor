@@ -119,21 +119,25 @@ const addressChunks = computed(() => {
           {{ formatAccommodationDate(spot.start_date) || '?' }} –
           {{ formatAccommodationDate(spot.end_date) || '?' }}
         </span>
-        <CopyButton
-          v-if="periodText"
-          :text="periodText"
-          label="Zeitraum kopieren"
-          toast-message="Zeitraum in die Zwischenablage kopiert."
-        />
-        <EntityRemindersControl
-          v-if="showAccommodationReminders"
-          size="xs"
-          :trip-id="spot.trip_id"
-          domain="spots"
-          :entity-id="spot.id"
-          :has-time="!!spot.checkin"
-          :has-date="!!spot.start_date"
-        />
+        <template v-if="showAccommodationReminders || periodText" #actions>
+          <EntityRemindersControl
+            v-if="showAccommodationReminders"
+            size="sm"
+            align="right"
+            :trip-id="spot.trip_id"
+            domain="spots"
+            :entity-id="spot.id"
+            :has-time="!!spot.checkin"
+            :has-date="!!spot.start_date"
+          />
+          <CopyButton
+            v-if="periodText"
+            size="lg"
+            :text="periodText"
+            label="Zeitraum kopieren"
+            toast-message="Zeitraum in die Zwischenablage kopiert."
+          />
+        </template>
       </DetailRow>
       <DetailRow
         v-if="spot.address"
@@ -146,11 +150,14 @@ const addressChunks = computed(() => {
             idx < addressChunks.length - 1 ? ' ' : ''
           }}
         </template>
-        <CopyButton
-          :text="spot.address"
-          label="Adresse kopieren"
-          toast-message="Adresse in die Zwischenablage kopiert."
-        />
+        <template #actions>
+          <CopyButton
+            size="lg"
+            :text="spot.address"
+            label="Adresse kopieren"
+            toast-message="Adresse in die Zwischenablage kopiert."
+          />
+        </template>
       </DetailRow>
       <template v-if="isAccommodation">
         <DetailRow
@@ -160,12 +167,14 @@ const addressChunks = computed(() => {
           :class="{ 'detail-field-highlight': isFieldHighlighted('checkin_checkout') }"
         >
           <span class="detail-chunk">{{ spot.checkin || '–' }} · {{ spot.checkout || '–' }}</span>
-          <CopyButton
-            v-if="checkinCheckoutText"
-            :text="checkinCheckoutText"
-            label="Check-in/-out kopieren"
-            toast-message="Check-in/-out in die Zwischenablage kopiert."
-          />
+          <template v-if="checkinCheckoutText" #actions>
+            <CopyButton
+              size="lg"
+              :text="checkinCheckoutText"
+              label="Check-in/-out kopieren"
+              toast-message="Check-in/-out in die Zwischenablage kopiert."
+            />
+          </template>
         </DetailRow>
         <DetailRow
           v-if="!hideSensitiveFields && spot.contact && parseContact(spot.contact).kind === 'phone'"
@@ -174,11 +183,14 @@ const addressChunks = computed(() => {
           :class="{ 'detail-field-highlight': isFieldHighlighted('contact') }"
         >
           <a :href="parseContact(spot.contact).href" @click.stop>{{ spot.contact }}</a>
-          <CopyButton
-            :text="spot.contact"
-            label="Telefonnummer kopieren"
-            toast-message="Telefonnummer in die Zwischenablage kopiert."
-          />
+          <template #actions>
+            <CopyButton
+              size="lg"
+              :text="spot.contact"
+              label="Telefonnummer kopieren"
+              toast-message="Telefonnummer in die Zwischenablage kopiert."
+            />
+          </template>
         </DetailRow>
         <DetailRow
           v-else-if="
@@ -189,11 +201,14 @@ const addressChunks = computed(() => {
           :class="{ 'detail-field-highlight': isFieldHighlighted('contact') }"
         >
           <a :href="parseContact(spot.contact).href" @click.stop>{{ spot.contact }}</a>
-          <CopyButton
-            :text="spot.contact"
-            label="E-Mail-Adresse kopieren"
-            toast-message="E-Mail-Adresse in die Zwischenablage kopiert."
-          />
+          <template #actions>
+            <CopyButton
+              size="lg"
+              :text="spot.contact"
+              label="E-Mail-Adresse kopieren"
+              toast-message="E-Mail-Adresse in die Zwischenablage kopiert."
+            />
+          </template>
         </DetailRow>
         <DetailRow
           v-else-if="!hideSensitiveFields && spot.contact"
@@ -202,11 +217,14 @@ const addressChunks = computed(() => {
           :class="{ 'detail-field-highlight': isFieldHighlighted('contact') }"
         >
           <RichTextDisplay class="contact-text" :content="spot.contact" />
-          <CopyButton
-            :text="spot.contact"
-            label="Kontakt kopieren"
-            toast-message="Kontakt in die Zwischenablage kopiert."
-          />
+          <template #actions>
+            <CopyButton
+              size="lg"
+              :text="spot.contact"
+              label="Kontakt kopieren"
+              toast-message="Kontakt in die Zwischenablage kopiert."
+            />
+          </template>
         </DetailRow>
       </template>
       <DetailRow
@@ -228,11 +246,14 @@ const addressChunks = computed(() => {
         >
           · bezahlt</span
         >
-        <CopyButton
-          :text="formatEuroAmount(spot.amount!).replace('\u00A0', ' ')"
-          label="Kosten kopieren"
-          toast-message="Kosten in die Zwischenablage kopiert."
-        />
+        <template #actions>
+          <CopyButton
+            size="lg"
+            :text="formatEuroAmount(spot.amount!).replace('\u00A0', ' ')"
+            label="Kosten kopieren"
+            toast-message="Kosten in die Zwischenablage kopiert."
+          />
+        </template>
       </DetailRow>
       <DetailRow
         v-if="spot.link"
@@ -250,15 +271,18 @@ const addressChunks = computed(() => {
           <span>{{ linkLabel(spot.link) }}</span>
           <AppIcon :icon="ACTION_ICONS.externalLink" :size="12" group="actions" />
         </a>
-        <CopyButton
-          :text="spot.link"
-          :label="isAccommodation ? 'Buchungs-Link kopieren' : 'Link kopieren'"
-          :toast-message="
-            isAccommodation
-              ? 'Buchungs-Link in die Zwischenablage kopiert.'
-              : 'Link in die Zwischenablage kopiert.'
-          "
-        />
+        <template #actions>
+          <CopyButton
+            size="lg"
+            :text="spot.link"
+            :label="isAccommodation ? 'Buchungs-Link kopieren' : 'Link kopieren'"
+            :toast-message="
+              isAccommodation
+                ? 'Buchungs-Link in die Zwischenablage kopiert.'
+                : 'Link in die Zwischenablage kopiert.'
+            "
+          />
+        </template>
       </DetailRow>
       <DetailRow
         v-if="!isAccommodation && accommodationDistance"
