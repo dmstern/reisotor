@@ -31,7 +31,8 @@ Bei Endnutzer-relevanten Änderungen Fragment unter `release-notes/pending/<slug
   - `### Einstellungen, Benachrichtigungen und Synchronisation`
   - `### Demo und Feedback`
   - `### Weitere Verbesserungen und Fehlerbehebungen`
-  - _(Sonderkategorie `### Highlights`: Technisch erlaubt, wird aber **nicht** von einzelnen PR-Agenten vergeben, sondern erst bei der Release-Kuratierung ausgewählt, da `### Highlights` im UI alle übrigen Kategorien in ein `<CollapsibleFieldset>` einklappt.)_
+  - _(Sonderkategorie `### Highlights`: Technisch erlaubt, wird aber **nicht** von einzelnen PR-Agenten vergeben, sondern erst bei der Release-Kuratierung über den Skill [`.agent/skills/release-notes-review/SKILL.md`](../.agent/skills/release-notes-review/SKILL.md) ausgewählt, da `### Highlights` im UI alle übrigen Kategorien in ein `<CollapsibleFieldset>` einklappt.)_
+- **Pre-Release-Kuratierung:** Kurz vor einem Release prüft der Skill [`.agent/skills/release-notes-review/SKILL.md`](../.agent/skills/release-notes-review/SKILL.md) die Pending-Fragmente gegen den Git-Log seit dem letzten Release-Tag, streicht Überflüssiges, bündelt Duplikate, enttechnisiert Formulierungen und legt bei größeren Releases `release-notes/pending/highlights.md` an.
 - **Entscheidungskriterien (Upgrade-Perspektive gegenüber dem letzten Release `$LAST_TAG`):**
   Vor dem Anlegen oder Bearbeiten kurz prüfen, ob die betroffene Funktion im letzten Release (`LAST_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "v1.0.0")`) schon existierte (`git log $LAST_TAG -- <pfad>` oder `git grep <begriff> $LAST_TAG`):
   1. **Feature gab es im letzten Release noch NICHT:**
