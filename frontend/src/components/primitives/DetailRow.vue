@@ -106,7 +106,7 @@ const resolvedIcon = computed<IconDef | undefined>(() => {
 
 .detail-row__value--with-actions {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
 }
@@ -123,24 +123,22 @@ const resolvedIcon = computed<IconDef | undefined>(() => {
   justify-content: flex-end;
   gap: var(--space-1);
   flex-shrink: 0;
-  min-height: calc(var(--font-size-sm) * var(--line-height-snug));
 }
 
 .detail-row__actions :deep(.copy-btn--sm) {
   margin-left: 0;
-  margin-block: -2px;
+  margin-block: 0;
+}
+
+.detail-row__actions :deep(.copy-btn--lg) {
+  width: var(--control-height-sm, 36px);
+  height: var(--control-height-sm, 36px);
+  min-width: var(--control-height-sm, 36px);
+  min-height: var(--control-height-sm, 36px);
 }
 
 .detail-row__actions :deep(.entity-reminders-popover-wrap) {
   display: inline-flex;
   align-items: center;
-}
-
-.detail-row__actions :deep(.entity-reminders-trigger) {
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
-  min-height: 22px;
-  margin-block: -2px;
 }
 </style>

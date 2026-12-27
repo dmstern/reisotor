@@ -122,7 +122,7 @@ const addressChunks = computed(() => {
         <template v-if="showAccommodationReminders || periodText" #actions>
           <EntityRemindersControl
             v-if="showAccommodationReminders"
-            size="xs"
+            size="sm"
             align="right"
             :trip-id="spot.trip_id"
             domain="spots"
@@ -132,6 +132,7 @@ const addressChunks = computed(() => {
           />
           <CopyButton
             v-if="periodText"
+            size="lg"
             :text="periodText"
             label="Zeitraum kopieren"
             toast-message="Zeitraum in die Zwischenablage kopiert."
@@ -151,6 +152,7 @@ const addressChunks = computed(() => {
         </template>
         <template #actions>
           <CopyButton
+            size="lg"
             :text="spot.address"
             label="Adresse kopieren"
             toast-message="Adresse in die Zwischenablage kopiert."
@@ -167,6 +169,7 @@ const addressChunks = computed(() => {
           <span class="detail-chunk">{{ spot.checkin || '–' }} · {{ spot.checkout || '–' }}</span>
           <template v-if="checkinCheckoutText" #actions>
             <CopyButton
+              size="lg"
               :text="checkinCheckoutText"
               label="Check-in/-out kopieren"
               toast-message="Check-in/-out in die Zwischenablage kopiert."
@@ -182,6 +185,7 @@ const addressChunks = computed(() => {
           <a :href="parseContact(spot.contact).href" @click.stop>{{ spot.contact }}</a>
           <template #actions>
             <CopyButton
+              size="lg"
               :text="spot.contact"
               label="Telefonnummer kopieren"
               toast-message="Telefonnummer in die Zwischenablage kopiert."
@@ -199,6 +203,7 @@ const addressChunks = computed(() => {
           <a :href="parseContact(spot.contact).href" @click.stop>{{ spot.contact }}</a>
           <template #actions>
             <CopyButton
+              size="lg"
               :text="spot.contact"
               label="E-Mail-Adresse kopieren"
               toast-message="E-Mail-Adresse in die Zwischenablage kopiert."
@@ -214,6 +219,7 @@ const addressChunks = computed(() => {
           <RichTextDisplay class="contact-text" :content="spot.contact" />
           <template #actions>
             <CopyButton
+              size="lg"
               :text="spot.contact"
               label="Kontakt kopieren"
               toast-message="Kontakt in die Zwischenablage kopiert."
@@ -242,6 +248,7 @@ const addressChunks = computed(() => {
         >
         <template #actions>
           <CopyButton
+            size="lg"
             :text="formatEuroAmount(spot.amount!).replace('\u00A0', ' ')"
             label="Kosten kopieren"
             toast-message="Kosten in die Zwischenablage kopiert."
@@ -266,6 +273,7 @@ const addressChunks = computed(() => {
         </a>
         <template #actions>
           <CopyButton
+            size="lg"
             :text="spot.link"
             :label="isAccommodation ? 'Buchungs-Link kopieren' : 'Link kopieren'"
             :toast-message="
