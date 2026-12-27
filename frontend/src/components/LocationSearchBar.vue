@@ -696,8 +696,9 @@ defineExpose({
               aria-hidden="true"
             />
             <span>
-              Tipp: Mit der globalen Suche in der Spot-Übersicht siehst du alle Ergebnisse bequem
-              auf der Karte.
+              Tipp: Drücke <strong>Enter</strong>, um die Treffer auf der Karte anzuzeigen. Wenn du
+              noch bequemer durch die Suchergebnisse auf der Karte blättern möchtest, schließe den
+              Dialog und nutze die globale Suche in der Spots-Übersicht.
             </span>
           </div>
         </div>

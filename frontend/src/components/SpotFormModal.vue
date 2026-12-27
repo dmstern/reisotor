@@ -373,6 +373,7 @@ function handleOpenScheduledDate(date: string) {
           :reference-points="editingSpot !== null ? editSpotReferencePoints : spotReferencePoints"
           :title-required="true"
           :title-invalid="showSpotTitleError"
+          :show-global-search-hint="editingSpot === null"
           :modified="isEditSpotLocationModified"
           :modified-fields="{
             title: isEditSpotTitleModified,

@@ -513,7 +513,8 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     const listbox = withHint.container.querySelector('ul[role="listbox"]');
     expect(hint).not.toBeNull();
     expect(listbox?.contains(hint)).toBe(false);
-    expect(hint?.textContent).toContain('globalen Suche in der Spot-Übersicht');
+    expect(hint?.textContent).toContain('Drücke Enter');
+    expect(hint?.textContent).toContain('globale Suche in der Spots-Übersicht');
     withHint.cleanUp();
   });
 });
