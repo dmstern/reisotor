@@ -1,3 +1,3 @@
 ### Design und Bedienung
 
-- 🎨 **Eigene Farben für Barrierefreiheit- und Gast-Badges**: Hinweise zur Barrierefreiheit erscheinen jetzt in einem klaren Hellblau (analog zum bekannten Rollstuhl-Symbol), und der Hinweis „Für Gäste sichtbar“ hebt sich in einem warmen Goldton deutlich von der allgemeinen Akzentfarbe ab – sowohl an Karten und Detailansichten als auch bei den aktiven Filter-Chips.
+- 🎨 **Ruhigere Badges & eigene Farben für Barrierefreiheit und Gäste**: Status- und Kategorie-Badges verzichten auf äußere Rahmen. Hinweise zur Barrierefreiheit erscheinen nun in klarem Hellblau, und „Für Gäste sichtbar“ hebt sich in einem warmen Goldton deutlich ab.
