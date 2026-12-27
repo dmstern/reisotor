@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import type { Excursion } from '../api/types';
 import type { ExcursionStation } from '../utils/excursionStations';
 import { useExcursionsStore } from '../stores/excursions';
+import { useTripStore } from '../stores/trip';
 import { orderExcursionCoverStations } from '../utils/excursionCoverOrder';
 import PolaroidStack from './primitives/PolaroidStack.vue';
 import AppIcon from './AppIcon.vue';
@@ -17,6 +18,7 @@ const props = defineProps<{
 }>();
 
 const excursionsStore = useExcursionsStore();
+const tripStore = useTripStore();
 
 const coverStations = computed(() =>
   orderExcursionCoverStations({
@@ -53,7 +55,7 @@ const coverStations = computed(() =>
     </div>
 
     <!-- Floating Paperclip Badge im eingeklappten Zustand (#396 Pattern) -->
-    <div class="tour-collapsed-attachments">
+    <div v-if="!tripStore.isGuestView" class="tour-collapsed-attachments">
       <FileAttachments domain="ideas" :entity-id="excursion.id" :editable="false" collapsed />
     </div>
   </div>
