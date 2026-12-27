@@ -205,6 +205,14 @@ const spotDiaryReferenceDates = computed(() => {
 });
 
 const manualRegionVisible = ref(false);
+const regionNoticeDismissed = ref(false);
+
+const showSpotRegionInfoNotice = computed(
+  () =>
+    !regionNoticeDismissed.value &&
+    Boolean(activeSpotForm.value.is_home) &&
+    isVacationCategory(activeSpotForm.value.category)
+);
 
 const showSpotRegionSection = computed(() => {
   const cat = activeSpotForm.value.category;
@@ -252,9 +260,19 @@ function enableSpotRegionManual() {
 }
 
 watch(
+  () => activeSpotForm.value.is_home,
+  (isHome) => {
+    if (!isHome) {
+      regionNoticeDismissed.value = false;
+    }
+  }
+);
+
+watch(
   () => [props.show, props.spot, props.initialPlace],
   ([show, spot, initialPlace]) => {
     manualRegionVisible.value = false;
+    regionNoticeDismissed.value = false;
 
     if (show) {
       if (spot) {
@@ -456,17 +474,20 @@ function handleOpenScheduledDate(date: string) {
             </p>
           </InfoPopover>
         </template>
-        <p
-          v-if="activeSpotForm.is_home && isVacationCategory(activeSpotForm.category)"
-          class="spot-region-warning-text"
+        <Alert
+          v-if="showSpotRegionInfoNotice"
+          variant="info"
+          size="sm"
+          dismissible
+          dismiss-label="Hinweis schließen"
+          class="spot-region-info-alert"
+          @dismiss="regionNoticeDismissed = true"
         >
-          <AppIcon :icon="ACTION_ICONS.warning" :size="13" group="actions" />
-          <span>
-            Orte der Kategorie „{{ activeSpotForm.category || 'Unterkunft' }}“ liegen üblicherweise
-            am Reiseziel. Als Heimatort wird dieser Ort auf der Karte separat außerhalb der
-            Urlaubsregion geführt.
-          </span>
-        </p>
+          <strong>Bist du sicher?</strong> Orte der Kategorie „{{
+            activeSpotForm.category || 'Unterkunft'
+          }}“ liegen üblicherweise am Reiseziel. Als Heimatort wird dieser Ort auf der Karte separat
+          außerhalb der Urlaubsregion geführt.
+        </Alert>
       </SegmentedToggleCard>
       <div v-else class="spot-region-override-row">
         <button
@@ -1049,16 +1070,6 @@ function handleOpenScheduledDate(date: string) {
     color: var(--color-primary);
     background-color: var(--color-hover);
   }
-}
-
-.spot-region-warning-text {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-snug);
-  color: var(--color-warning-dark, #92400e);
 }
 
 .spot-region-override-btn:focus-visible {
