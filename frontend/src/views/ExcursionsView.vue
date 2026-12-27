@@ -3750,7 +3750,7 @@ onUnmounted(() => {
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      --spots-col-pad: var(--space-xl);
+      --spots-col-pad: var(--drawer-padding);
       padding: var(--spots-col-pad);
       --concentric-child-radius: calc(
         var(--drawer-radius) - var(--spots-col-pad) - var(--border-width)

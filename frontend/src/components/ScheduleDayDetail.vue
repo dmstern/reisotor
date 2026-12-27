@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { CalendarEntry } from '../api/types';
 import type { DayWeatherEntry } from '../utils/dayWeather';
-import Card from './primitives/Card.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import EmptyState from './primitives/EmptyState.vue';
@@ -34,7 +33,7 @@ defineEmits<{
 </script>
 
 <template>
-  <Card class="day-detail">
+  <section class="day-detail">
     <div class="day-detail-head">
       <div class="day-detail-title-group">
         <h3>{{ formatDay }}</h3>
@@ -109,7 +108,7 @@ defineEmits<{
         Noch keine Termine an diesem Tag.
       </EmptyState>
     </AnimatedList>
-  </Card>
+  </section>
 </template>
 
 <style scoped>
