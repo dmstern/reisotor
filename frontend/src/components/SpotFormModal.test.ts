@@ -445,6 +445,26 @@ describe('SpotFormModal', () => {
     cleanUp();
   });
 
+  it('does not display a home warning banner for generic categories like Apotheke', async () => {
+    const { cleanUp } = mountModal({
+      show: true,
+      spot: null,
+      defaultCategory: 'Apotheke',
+      tripId: 1,
+      users: [dummyUser],
+      spotScheduledDates: new Map(),
+    });
+    await nextTick();
+
+    const overrideBtn = document.querySelector('.spot-region-override-btn') as HTMLButtonElement;
+    expect(overrideBtn).not.toBeNull();
+    overrideBtn.click();
+    await nextTick();
+
+    expect(document.querySelector('.spot-region-warning-text')).toBeNull();
+    cleanUp();
+  });
+
   it('does not render a separate Besucht status field in the spot modal', async () => {
     const { cleanUp } = mountModal({
       show: true,

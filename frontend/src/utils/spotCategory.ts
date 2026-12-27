@@ -585,8 +585,8 @@ export function isHomeCategory(category: string | null | undefined): boolean {
 }
 
 /**
- * Prüft, ob eine Spot-Kategorie ein Reise- bzw. Transit-Ort ist (z. B. Flughafen, Bahnhof, Hafen, Raststätte),
- * der sowohl an der Heimat-Seite (z. B. Abflughafen) als auch am Urlaubsort (z. B. Zielflughafen) liegen kann.
+ * Prüft, ob eine Spot-Kategorie ein Reise- bzw. Transit-Ort ist (z. B. Flughafen, Bahnhof, Hafen, Raststätte, Tankstelle, Parkplatz),
+ * der sowohl an der Heimat-Seite (z. B. Abflughafen, P+R-Parkhaus) als auch am Urlaubsort (z. B. Zielflughafen) liegen kann.
  * Bei diesen Kategorien kann die Zuordnung nicht vollautomatisch erraten werden, weshalb der
  * "Teil der Urlaubsregion"-Schalter im Spot-Formular prominent angeboten wird.
  */
@@ -597,7 +597,15 @@ export function isTransitCategory(category: string | null | undefined): boolean 
 
   const trimmed = category.trim().toLowerCase();
   const known = LOOKUP.get(trimmed);
-  const transitLabels = ['Flughafen', 'Bahnhof', 'Busbahnhof', 'Hafen', 'Raststätte', 'Tankstelle'];
+  const transitLabels = [
+    'Flughafen',
+    'Bahnhof',
+    'Busbahnhof',
+    'Hafen',
+    'Raststätte',
+    'Tankstelle',
+    'Parkplatz',
+  ];
 
   if (known?.label && transitLabels.includes(known.label)) {
     return true;
@@ -631,11 +639,15 @@ export function isTransitCategory(category: string | null | undefined): boolean 
     'tankstelle',
     'tanken',
     'ladesäule',
+    'parkplatz',
+    'parkhaus',
+    'parkschein',
+    'parking',
   ];
   return transitAliases.includes(trimmed);
 }
 
-const LOGISTICS_EXTRA_LABELS = ['Unterkunft', 'Campingplatz', 'Parkplatz'];
+const LOGISTICS_EXTRA_LABELS = ['Unterkunft', 'Campingplatz'];
 const LOGISTICS_EXTRA_ALIASES = [
   'unterkunft',
   'hotel',
@@ -648,10 +660,6 @@ const LOGISTICS_EXTRA_ALIASES = [
   'campingplatz',
   'zeltplatz',
   'glamping',
-  'parkplatz',
-  'parkhaus',
-  'parkschein',
-  'parking',
 ];
 
 /**
@@ -678,16 +686,36 @@ export function isLogisticsSpotCategory(category: string | null | undefined): bo
   return LOGISTICS_EXTRA_ALIASES.includes(trimmed);
 }
 
+const VACATION_CATEGORY_LABELS = [
+  'Unterkunft',
+  'Campingplatz',
+  'Strand',
+  'Ausflugsziel',
+  'Sehenswürdigkeit',
+  'Aussichtspunkt',
+  'Wanderweg',
+  'Natur',
+  'Museum',
+  'Zoo & Tierpark',
+  'Wellness & Therme',
+  'Aktivität',
+];
+
 /**
- * Prüft, ob eine Kategorie ein eindeutiger Urlaubsort ist (z. B. Unterkunft, Restaurant, Strand, Museum, Ausflugsziel).
- * Bei Urlaubsplanung zählen Orte standardmäßig zur Urlaubsregion (is_home = false).
+ * Prüft, ob eine Kategorie ein typischer Urlaubs- bzw. Reiseziel-Ort ist (z. B. Unterkunft,
+ * Strand, Museum, Ausflugsziel, Aussichtspunkt). Nur diese lösen bei Zuordnung zur Heimat-Seite
+ * einen Warnhinweis aus. Alltags- und Service-Kategorien (z. B. Apotheke, Bäckerei, Bank,
+ * Agentur, Restaurant) sowie eigene Freitext-Kategorien gelten als generisch (false).
  */
 export function isVacationCategory(category: string | null | undefined): boolean {
   if (!category) {
     return false;
   }
 
-  return !isHomeCategory(category) && !isTransitCategory(category);
+  const trimmed = category.trim().toLowerCase();
+  const known = LOOKUP.get(trimmed);
+
+  return Boolean(known?.label && VACATION_CATEGORY_LABELS.includes(known.label));
 }
 
 export const DEFAULT_SPOT_TITLE_PLACEHOLDER = 'Name des Spots...';

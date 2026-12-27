@@ -11,12 +11,7 @@ import { useDraftAutosave } from './useDraftAutosave';
 import { useToast } from './useToast';
 import { parseLatLngFromMapsLink, tilePreviewUrl, buildGoogleMapsLink } from '../utils/googleMaps';
 import { computePopoverPosition } from '../utils/popoverPosition';
-import {
-  spotCategoryMeta,
-  isHomeCategory,
-  isTransitCategory,
-  isVacationCategory,
-} from '../utils/spotCategory';
+import { spotCategoryMeta, isHomeCategory, isVacationCategory } from '../utils/spotCategory';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { normalizeWebUrl } from '../utils/linkLabel';
 import { isEmptyRichText } from '../utils/richText';
@@ -789,8 +784,10 @@ export function useSpotForm(options: UseSpotFormOptions) {
         showSpotLocationSection.value = true;
       } else if (isVacationCategory(newCat) && (isHomeCategory(oldCat) || spotForm.value.is_home)) {
         spotForm.value.is_home = false;
-      } else if (isTransitCategory(newCat) && isHomeCategory(oldCat)) {
-        // Bei Wechsel von Zuhause zu Transit-Hub (z. B. Flughafen) standardmäßig auf Urlaubsregion zurückstellen
+      } else if (isHomeCategory(oldCat)) {
+        // Bei Wechsel weg von Zuhause (z. B. zu Transit-Hub oder generischer Kategorie)
+        // standardmäßig auf Urlaubsregion zurückstellen; eine manuelle Heimat-Zuordnung
+        // bei generischen Kategorien bleibt jedoch erhalten.
         spotForm.value.is_home = false;
       }
     }
@@ -815,7 +812,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
         (isHomeCategory(oldCat) || editSpotForm.value.is_home)
       ) {
         editSpotForm.value.is_home = false;
-      } else if (isTransitCategory(newCat) && isHomeCategory(oldCat)) {
+      } else if (isHomeCategory(oldCat)) {
         editSpotForm.value.is_home = false;
       }
     }

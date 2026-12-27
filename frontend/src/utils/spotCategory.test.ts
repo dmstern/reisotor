@@ -90,6 +90,8 @@ describe('spotCategory', () => {
     expect(isTransitCategory('Fähre')).toBe(true);
     expect(isTransitCategory('Busbahnhof')).toBe(true);
     expect(isTransitCategory('Raststätte')).toBe(true);
+    expect(isTransitCategory('Parkplatz')).toBe(true);
+    expect(isTransitCategory('Parkhaus')).toBe(true);
     expect(isTransitCategory('Zuhause')).toBe(false);
     expect(isTransitCategory('Unterkunft')).toBe(false);
     expect(isTransitCategory('Restaurant')).toBe(false);
@@ -98,12 +100,24 @@ describe('spotCategory', () => {
   it('correctly classifies vacation categories', () => {
     expect(isVacationCategory('Unterkunft')).toBe(true);
     expect(isVacationCategory('Hotel')).toBe(true);
-    expect(isVacationCategory('Restaurant')).toBe(true);
+    expect(isVacationCategory('Campingplatz')).toBe(true);
     expect(isVacationCategory('Strand')).toBe(true);
+    expect(isVacationCategory('Ausflugsziel')).toBe(true);
+    expect(isVacationCategory('Aussichtspunkt')).toBe(true);
     expect(isVacationCategory('Museum')).toBe(true);
+    expect(isVacationCategory('Wellness & Therme')).toBe(true);
+
     expect(isVacationCategory('Zuhause')).toBe(false);
     expect(isVacationCategory('Flughafen')).toBe(false);
     expect(isVacationCategory('Bahnhof')).toBe(false);
+    expect(isVacationCategory('Parkplatz')).toBe(false);
+    expect(isVacationCategory('Restaurant')).toBe(false);
+    expect(isVacationCategory('Apotheke')).toBe(false);
+    expect(isVacationCategory('Bäckerei')).toBe(false);
+    expect(isVacationCategory('Agentur')).toBe(false);
+    expect(isVacationCategory('Unternehmen')).toBe(false);
+    expect(isVacationCategory('Geldautomat & Bank')).toBe(false);
+    expect(isVacationCategory('Hundepension')).toBe(false);
   });
 
   it('correctly classifies logistics spot categories', () => {
