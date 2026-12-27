@@ -17,7 +17,8 @@ import {
   type ReminderMode,
   type ReminderSettingsPatch,
 } from '../reminders.js';
-import { requireTripMember } from '../tripAccess.js';
+import { db } from '../db/index.js';
+import { isTripGuest, requireTripMember } from '../tripAccess.js';
 
 const MAX_OFFSET_MINUTES = 10080;
 const MAX_DAYS_VALUE = 365;
@@ -241,6 +242,24 @@ export const remindersRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, tripId, req.session.userId)) {
       return;
+    }
+
+    if (isTripGuest(tripId, req.session.userId!)) {
+      if (domain !== 'spots' && domain !== 'ideas') {
+        return reply.code(403).send({ error: 'Keine Berechtigung für diese Erinnerungs-Domäne' });
+      }
+
+      const tableName = domain === 'spots' ? 'spots' : 'ideas';
+      const visibleEntity = db
+        .prepare(
+          `SELECT id FROM ${tableName}
+           WHERE id = ? AND trip_id = ? AND deleted_at IS NULL AND guest_visible = 1`
+        )
+        .get(entityId, tripId) as { id: number } | undefined;
+
+      if (!visibleEntity) {
+        return reply.code(403).send({ error: 'Dieses Element ist für Gäste nicht freigegeben' });
+      }
     }
 
     const checked = validateEntityReminderRules(body.reminders);

@@ -134,7 +134,7 @@ export const useLocationSharingStore = defineStore('locationSharing', () => {
     shareUntil.value = null;
     selectedDuration.value = null;
 
-    if (tripId == null) {
+    if (tripId == null || !tripStore.currentTrip || tripStore.isGuestRole) {
       return;
     }
 
@@ -165,7 +165,7 @@ export const useLocationSharingStore = defineStore('locationSharing', () => {
   async function setDuration(duration: ShareDuration) {
     const tripId = tripStore.currentTripId;
 
-    if (tripId == null) {
+    if (tripId == null || !tripStore.currentTrip || tripStore.isGuestRole) {
       return;
     }
 
@@ -217,7 +217,13 @@ export const useLocationSharingStore = defineStore('locationSharing', () => {
     return selectedDuration.value ?? inferDuration(shareUntil.value);
   });
 
-  watch(() => tripStore.currentTripId, load, { immediate: true });
+  watch(
+    () => [tripStore.currentTripId, tripStore.currentTrip?.my_role],
+    () => {
+      void load(tripStore.currentTripId);
+    },
+    { immediate: true }
+  );
 
   return { shareUntil, active, activeDuration, setDuration };
 });

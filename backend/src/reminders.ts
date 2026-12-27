@@ -1107,8 +1107,9 @@ async function processEntityOverrides(params: {
   settings: ReminderSettings;
   nowIso: string;
   overrideMap: Map<string, EntityReminderRule[]>;
+  isGuest?: boolean;
 }) {
-  const { userId, trip, localParts, settings, nowIso, overrideMap } = params;
+  const { userId, trip, localParts, settings, nowIso, overrideMap, isGuest = false } = params;
 
   if (overrideMap.size === 0) {
     return;
@@ -1120,6 +1121,7 @@ async function processEntityOverrides(params: {
     minutesOfDay: localParts.minutesOfDay,
     settings,
     overrideMap,
+    isGuest,
   });
 
   for (const item of dueReminders) {
@@ -1187,14 +1189,14 @@ export async function checkReminders(now: Date = new Date()) {
     return;
   }
 
-  const membersStmt = db.prepare('SELECT user_id FROM trip_members WHERE trip_id = ?');
+  const membersStmt = db.prepare('SELECT user_id, role FROM trip_members WHERE trip_id = ?');
   const settingsCache = new Map<number, ReminderSettings>();
   const weatherEntryCache = new Map<string, BriefingEntry | null>();
 
   for (const trip of trips) {
-    const members = membersStmt.all(trip.id) as { user_id: number }[];
+    const members = membersStmt.all(trip.id) as { user_id: number; role: string }[];
 
-    for (const { user_id: userId } of members) {
+    for (const { user_id: userId, role } of members) {
       let settings = settingsCache.get(userId);
 
       if (!settings) {
@@ -1204,17 +1206,30 @@ export async function checkReminders(now: Date = new Date()) {
 
       const localParts = getLocalDateTimeParts(now, settings.timezone);
       const overrideMap = getEntityReminderMapForTrip(userId, trip.id);
-      await processDailyBriefing({
+      const isGuest = role === 'guest';
+
+      if (!isGuest) {
+        await processDailyBriefing({
+          userId,
+          trip,
+          localParts,
+          settings,
+          nowIso,
+          weatherEntryCache,
+          overrideMap,
+        });
+        await processTimedEvents({ userId, trip, localParts, settings, nowIso, overrideMap });
+      }
+
+      await processEntityOverrides({
         userId,
         trip,
         localParts,
         settings,
         nowIso,
-        weatherEntryCache,
         overrideMap,
+        isGuest,
       });
-      await processTimedEvents({ userId, trip, localParts, settings, nowIso, overrideMap });
-      await processEntityOverrides({ userId, trip, localParts, settings, nowIso, overrideMap });
     }
   }
 }

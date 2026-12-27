@@ -72,7 +72,7 @@ export const useBudgetStore = defineStore('budget', () => {
   async function load() {
     const tripId = tripStore.currentTripId;
 
-    if (tripId == null) {
+    if (tripId == null || !tripStore.currentTrip || tripStore.isGuestRole) {
       users.value = [];
       expenses.value = [];
       budgets.value = [];
@@ -102,7 +102,7 @@ export const useBudgetStore = defineStore('budget', () => {
     }
   }
 
-  watch(() => tripStore.currentTripId, load, { immediate: true });
+  watch(() => [tripStore.currentTripId, tripStore.currentTrip?.my_role], load, { immediate: true });
   watch(() => liveSync.domainVersion.budget, load);
 
   function reset() {
