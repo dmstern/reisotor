@@ -363,4 +363,107 @@ describe('SpotDoneStatus', () => {
     app.unmount();
     el.remove();
   });
+
+  it('hides toggle and popovers in readOnly mode when spot is unplanned and not done', () => {
+    const readOnlySpot: Spot = {
+      id: 10,
+      trip_id: 1,
+      title: 'Praça do Comércio',
+      category: 'Sehenswürdigkeit',
+      note: null,
+      note_format: 'plain',
+      maps_link: null,
+      link: null,
+      lat: null,
+      lng: null,
+      address: null,
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: null,
+      paid_by_user_id: null,
+      done: 0,
+      is_home: 0,
+      image_url: null,
+      budget_expense_id: null,
+      created_by: 1,
+      dates: [],
+    };
+
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const app = createApp({
+      render: () =>
+        h(SpotDoneStatus, {
+          spot: readOnlySpot,
+          scheduledDate: null,
+          expanded: true,
+          readOnly: true,
+        }),
+    });
+    app.use(getActivePinia() ?? createPinia());
+    app.mount(el);
+
+    expect(el.querySelector('.done-toggle')).toBeNull();
+    expect(document.body.querySelector('.spot-unplanned-popover')).toBeNull();
+    expect(document.body.querySelector('.spot-dates-popover')).toBeNull();
+
+    app.unmount();
+    el.remove();
+  });
+
+  it('renders disabled status badge without dropdown or popover in readOnly mode when scheduled', () => {
+    const scheduledSpot: Spot = {
+      id: 11,
+      trip_id: 1,
+      title: 'Torre de Belém',
+      category: 'Sehenswürdigkeit',
+      note: null,
+      note_format: 'plain',
+      maps_link: null,
+      link: null,
+      lat: null,
+      lng: null,
+      address: null,
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: null,
+      paid_by_user_id: null,
+      done: 0,
+      is_home: 0,
+      image_url: null,
+      budget_expense_id: null,
+      created_by: 1,
+      dates: [{ id: 1, trip_id: 1, spot_id: 11, date: '2026-08-12', done: 0 }],
+    };
+
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const app = createApp({
+      render: () =>
+        h(SpotDoneStatus, {
+          spot: scheduledSpot,
+          scheduledDate: '2026-08-12',
+          expanded: true,
+          readOnly: true,
+        }),
+    });
+    app.use(getActivePinia() ?? createPinia());
+    app.mount(el);
+
+    const toggleBtn = el.querySelector<HTMLButtonElement>('.done-toggle');
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn?.disabled).toBe(true);
+    expect(toggleBtn?.classList.contains('has-dropdown')).toBe(false);
+    expect(document.body.querySelector('.spot-dates-popover')).toBeNull();
+    expect(document.body.querySelector('.spot-unplanned-popover')).toBeNull();
+
+    app.unmount();
+    el.remove();
+  });
 });

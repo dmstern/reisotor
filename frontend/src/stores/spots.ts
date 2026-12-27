@@ -43,6 +43,7 @@ export interface SpotFormData {
   done?: boolean;
   vegan?: SpotVeganStatus | null;
   wheelchair?: SpotWheelchairStatus | null;
+  guest_visible?: boolean;
 }
 
 // Eigener Store statt lokalem State in ExcursionsView (analog zu stores/excursions.ts): Spots
@@ -336,10 +337,12 @@ export const useSpotsStore = defineStore('spots', () => {
       done: Boolean(existing.done),
       vegan: existing.vegan ?? null,
       wheelchair: existing.wheelchair ?? null,
+      guest_visible: Boolean(existing.guest_visible),
     };
   }
 
   const noteSaveQueue = createLatestWinsSaveQueue<Spot>();
+  const guestVisibilityQueue = createLatestWinsSaveQueue<{ id: number; guest_visible: boolean }>();
 
   function replaceSpot(updated: Spot) {
     const idx = spots.value.findIndex((spot) => spot.id === updated.id);
@@ -382,6 +385,48 @@ export const useSpotsStore = defineStore('spots', () => {
     });
   }
 
+  async function setGuestVisible(id: number, guestVisible: boolean) {
+    const idx = spots.value.findIndex((spot) => spot.id === id);
+
+    if (idx === -1) {
+      return;
+    }
+
+    const existing = spots.value[idx];
+    const nextVal: 0 | 1 = guestVisible ? 1 : 0;
+    const next = [...spots.value];
+    next[idx] = { ...existing, guest_visible: nextVal };
+    spots.value = next;
+
+    await guestVisibilityQueue.enqueue(String(id), {
+      captureSnapshot: () => ({ id, guest_visible: Boolean(existing.guest_visible) }),
+      persist: () =>
+        api.patch<{ id: number; guest_visible: boolean }>(`/spots/${id}/guest-visibility`, {
+          guest_visible: guestVisible,
+        }),
+      onCommitted: (result) => {
+        const current = spots.value.find((spot) => spot.id === id);
+
+        if (current) {
+          replaceSpot({ ...current, guest_visible: result.guest_visible ? 1 : 0 });
+        }
+      },
+      onRollback: (snapshot) => {
+        const current = spots.value.find((spot) => spot.id === id);
+
+        if (current) {
+          replaceSpot({ ...current, guest_visible: snapshot.guest_visible ? 1 : 0 });
+        }
+
+        const { showToast } = useToast();
+        showToast({
+          message: 'Gast-Sichtbarkeit konnte nicht gespeichert werden.',
+          type: 'error',
+        });
+      },
+    });
+  }
+
   return {
     spots,
     spotLikes,
@@ -396,6 +441,7 @@ export const useSpotsStore = defineStore('spots', () => {
     create,
     update,
     updateNote,
+    setGuestVisible,
     remove,
     toggleLike,
     submitComment,

@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 
 interface PackingBody {
@@ -44,7 +44,7 @@ export const packingRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'trip_id erforderlich' });
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -58,7 +58,7 @@ export const packingRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: PackingBody }>('/packing', async (req, reply) => {
     const { trip_id, category, subcategory, label, owner_id } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -106,7 +106,7 @@ export const packingRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingItem.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingItem.trip_id, req.session.userId)) {
       return;
     }
 
@@ -171,7 +171,7 @@ export const packingRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingItem.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingItem.trip_id, req.session.userId)) {
       return;
     }
 

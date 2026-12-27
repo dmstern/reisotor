@@ -8,10 +8,13 @@ import { weatherCodeMeta } from '../utils/weather';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 import { useDiaryEntityLinks } from '../composables/useDiaryEntityLinks';
 import AppIcon from './AppIcon.vue';
 import Card from './primitives/Card.vue';
+import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
+import IconButton from './primitives/IconButton.vue';
 import LinkedEntityButton from './primitives/LinkedEntityButton.vue';
 import EditButton from './EditButton.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
@@ -47,6 +50,10 @@ const props = withDefaults(
     commentCount?: number;
     comments?: CommentItem[];
     commentsOpen?: boolean;
+    /** Zeigt Gast-Sichtbarkeits-Badge & 1-Klick-Umschalter (nur für Admin & Mitreisende) */
+    canManageGuestVisibility?: boolean;
+    /** Lesemodus für Gäste / Gast-Vorschau (blendet Bearbeiten & Checklisten-Toggles aus) */
+    readOnly?: boolean;
   }>(),
   {
     index: 0,
@@ -64,6 +71,8 @@ const props = withDefaults(
     commentCount: 0,
     comments: () => [],
     commentsOpen: false,
+    canManageGuestVisibility: false,
+    readOnly: false,
   }
 );
 
@@ -77,6 +86,7 @@ const validImages = computed<DiaryImage[]>(() =>
 
 const emit = defineEmits<{
   (e: 'edit', entry: DiaryEntry): void;
+  (e: 'toggleGuestVisibility', entry: DiaryEntry): void;
   (e: 'previewImages', images: DiaryImage[], index: number): void;
   (e: 'toggleLike'): void;
   (e: 'toggleComments'): void;
@@ -142,7 +152,38 @@ function excursionTooltip(ex: Excursion): string {
         </span>
       </div>
       <PendingSyncBadge v-if="entry._pending" />
-      <div class="entry-actions">
+      <Badge
+        v-if="canManageGuestVisibility && !entry.is_draft && entry.guest_visible"
+        variant="primary"
+        size="sm"
+        class="guest-visibility-badge"
+        :title="GUEST_VISIBILITY_BADGE_LABEL"
+      >
+        <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
+        <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+      </Badge>
+      <div v-if="!readOnly" class="entry-actions">
+        <IconButton
+          v-if="canManageGuestVisibility && !entry.is_draft"
+          size="md"
+          shape="squircle"
+          variant="ghost"
+          :icon="entry.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
+          :title="
+            entry.guest_visible
+              ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+              : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+          "
+          :aria-label="
+            entry.guest_visible
+              ? 'Eintrag für Gäste ausblenden'
+              : 'Eintrag für Gäste sichtbar machen'
+          "
+          :aria-pressed="Boolean(entry.guest_visible)"
+          class="guest-visibility-toggle-btn"
+          :class="{ 'is-guest-visible': Boolean(entry.guest_visible) }"
+          @click.stop="emit('toggleGuestVisibility', entry)"
+        />
         <EditButton size="md" shape="squircle" variant="ghost" @click="emit('edit', entry)" />
       </div>
     </header>
@@ -153,8 +194,8 @@ function excursionTooltip(ex: Excursion): string {
       class="content"
       :content="entry.content"
       :format="entry.content_format"
-      interactive
-      @update:content="(html) => emit('updateContent', entry, html)"
+      :interactive="!readOnly"
+      @update:content="(html) => !readOnly && emit('updateContent', entry, html)"
     />
 
     <div class="diary-polaroid-wrap" v-if="validImages.length">

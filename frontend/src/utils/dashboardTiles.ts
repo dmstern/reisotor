@@ -37,6 +37,7 @@ export const DASHBOARD_TILES: DashboardTileDef[] = [
   { key: 'budget', label: 'Budget', icon: SECTION_ICON_DEFS.budget },
   { key: 'shopping', label: 'Einkaufsliste', icon: SECTION_ICON_DEFS.shopping },
   { key: 'todo', label: 'ToDo', icon: SECTION_ICON_DEFS.todo },
+  { key: 'excursions', label: 'Karte & Touren', icon: SECTION_ICON_DEFS.excursions },
   { key: 'travel', label: 'Reise', icon: SECTION_ICON_DEFS.travel },
   { key: 'accommodation', label: 'Unterkunft', icon: ACCOMMODATION_ICON },
   { key: 'diary', label: 'Tagebuch', icon: SECTION_ICON_DEFS.diary },

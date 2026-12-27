@@ -11,6 +11,7 @@ export interface AttachmentPreviewItem {
   size_bytes?: number;
   created_at?: string;
   metadata?: ImageExifMetadata | null;
+  guest_visible?: boolean;
 }
 
 export function isImage(attachment: AttachmentPreviewItem | null | undefined): boolean {

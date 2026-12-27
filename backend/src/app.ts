@@ -9,6 +9,7 @@ import { uploadsDir } from './uploads.js';
 import { authRoutes } from './routes/auth.js';
 import { requireAuth } from './auth.js';
 import { tripsRoutes } from './routes/trips.js';
+import { invitesRoutes } from './routes/invites.js';
 import { scheduleRoutes } from './routes/schedule.js';
 import { packingRoutes } from './routes/packing.js';
 import { ideasRoutes } from './routes/ideas.js';
@@ -138,6 +139,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
       await api.register(async (protectedApi) => {
         protectedApi.addHook('preHandler', requireAuth);
         await protectedApi.register(tripsRoutes);
+        await protectedApi.register(invitesRoutes);
         await protectedApi.register(scheduleRoutes);
         await protectedApi.register(packingRoutes);
         await protectedApi.register(ideasRoutes);

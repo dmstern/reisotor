@@ -250,7 +250,7 @@ describe('TripForm', () => {
     cleanUp();
   });
 
-  it('renders all four tabs (including Zugriffsberechtigungen) when editing an existing trip', () => {
+  it('renders all four tabs (including Teilen & Mitglieder) when editing an existing trip', () => {
     const { container, cleanUp } = mountForm({ initial: sampleInitial, tripId: 1 });
     const tabTexts = Array.from(container.querySelectorAll('.trip-tab-bar .tab')).map((el) =>
       el.textContent?.trim()
@@ -258,7 +258,7 @@ describe('TripForm', () => {
     expect(tabTexts).toContain('Allgemein');
     expect(tabTexts).toContain('Einstellungen');
     expect(tabTexts).toContain('Kategorien');
-    expect(tabTexts).toContain('Zugriffsberechtigungen');
+    expect(tabTexts).toContain('Teilen & Mitglieder');
     cleanUp();
   });
 

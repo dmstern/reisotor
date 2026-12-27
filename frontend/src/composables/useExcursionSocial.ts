@@ -32,8 +32,8 @@ export function useExcursionSocial(options: UseExcursionSocialOptions) {
   function spotCommentItemsFor(spotId: number) {
     return spotsStore.commentsFor(spotId).map((comment) => ({
       id: comment.id,
-      avatar: author(comment.author_id)?.avatar ?? '❓',
-      username: author(comment.author_id)?.username ?? '?',
+      avatar: comment.author_avatar ?? author(comment.author_id)?.avatar ?? '❓',
+      username: comment.author_username ?? author(comment.author_id)?.username ?? '?',
       content: comment.content,
       created_at: comment.created_at,
       updated_at: comment.updated_at,
@@ -85,8 +85,8 @@ export function useExcursionSocial(options: UseExcursionSocialOptions) {
   function excursionCommentItemsFor(ideaId: number) {
     return excursionCommentsFor(ideaId).map((comment) => ({
       id: comment.id,
-      avatar: author(comment.author_id)?.avatar ?? '❓',
-      username: author(comment.author_id)?.username ?? '?',
+      avatar: comment.author_avatar ?? author(comment.author_id)?.avatar ?? '❓',
+      username: comment.author_username ?? author(comment.author_id)?.username ?? '?',
       content: comment.content,
       created_at: comment.created_at,
       updated_at: comment.updated_at,

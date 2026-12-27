@@ -17,6 +17,10 @@ export const WIDGET_COLORS = assignCategoryColors([
   'travel',
 ]);
 
+// Eigene feste Farbe für „Karte & Touren“ (identisch mit dem Karte-Eintrag in NAV_LINK_COLORS),
+// bewusst außerhalb von assignCategoryColors(), damit bestehende Kachelfarben stabil bleiben.
+export const EXCURSIONS_TILE_COLOR = '#008300';
+
 // Eigene feste Farbe statt Teil der WIDGET_COLORS-Zuweisung oben: der Sicherheits-Check ist ein
 // reines Spaß-Gimmick, kein echtes Inhalts-Widget – über die kategoriale Palette laufen zu lassen
 // würde bei jeder künftigen Erweiterung dieser Liste die Farben der ECHTEN Widgets mitverschieben
@@ -44,7 +48,7 @@ export const NAV_LINK_COLORS = new Map<string, string>([
   ['dashboard', '#2a78d6'],
   ['calendar', WIDGET_COLORS.get('schedule')!],
   ['listen', '#e87ba4'],
-  ['excursions', '#008300'],
+  ['excursions', EXCURSIONS_TILE_COLOR],
   ['travel', WIDGET_COLORS.get('travel')!],
   ['accommodation', WIDGET_COLORS.get('accommodation')!],
   ['budget', WIDGET_COLORS.get('budget')!],

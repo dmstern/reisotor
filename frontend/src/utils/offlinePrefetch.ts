@@ -12,7 +12,21 @@ import { api } from '../api/client';
 // Bewusst NICHT dabei: Anhänge (/uploads/*) - die hängen an einzelnen Objekt-ids und lassen sich
 // ohne bekannte id-Liste nicht sinnvoll pauschal vorababrufen; ebenso Realtime/Suche/Trip-Activity
 // (siehe UNCACHEABLE_PREFIXES in api/offline.ts - würden ohnehin nicht gecacht).
-function tripDataPaths(tripId: number): string[] {
+function tripDataPaths(tripId: number, isGuest = false): string[] {
+  if (isGuest) {
+    return [
+      `/diary?trip_id=${tripId}`,
+      `/diary/likes?trip_id=${tripId}`,
+      `/diary/comments?trip_id=${tripId}`,
+      `/ideas?trip_id=${tripId}`,
+      `/ideas/likes?trip_id=${tripId}`,
+      `/ideas/comments?trip_id=${tripId}`,
+      `/spots?trip_id=${tripId}`,
+      `/spots/likes?trip_id=${tripId}`,
+      `/spots/comments?trip_id=${tripId}`,
+    ];
+  }
+
   return [
     `/schedule?trip_id=${tripId}`,
     `/todos?trip_id=${tripId}`,
@@ -41,8 +55,8 @@ function tripDataPaths(tripId: number): string[] {
  *  writeCache() (siehe dort) sie in den Offline-Lese-Cache schreibt - Ergebnis wird bewusst
  *  ignoriert, ein Fehlschlag pro Pfad (z. B. gerade doch offline) wird verschluckt statt die App zu
  *  stören. Nicht awaited vom Aufrufer - reiner Cache-Warmup nebenbei. */
-export function prefetchTripDataForOffline(tripId: number): void {
-  for (const path of tripDataPaths(tripId)) {
+export function prefetchTripDataForOffline(tripId: number, isGuest = false): void {
+  for (const path of tripDataPaths(tripId, isGuest)) {
     api.get(path).catch(() => {
       // Best-Effort - siehe Kommentar oben.
     });

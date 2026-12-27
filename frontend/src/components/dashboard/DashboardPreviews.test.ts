@@ -12,6 +12,7 @@ import DashboardShoppingPreview from './DashboardShoppingPreview.vue';
 import DashboardTodoPreview from './DashboardTodoPreview.vue';
 import DashboardBudgetPreview from './DashboardBudgetPreview.vue';
 import DashboardTravelPreview from './DashboardTravelPreview.vue';
+import DashboardMapPreview from './DashboardMapPreview.vue';
 import DashboardCalendarPreview from './DashboardCalendarPreview.vue';
 import DashboardSecurityPreview from './DashboardSecurityPreview.vue';
 
@@ -299,6 +300,34 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('Lissabon');
       expect(html).toContain('14:30');
       expect(html).toContain('ticket-stub');
+    });
+  });
+
+  describe('DashboardMapPreview', () => {
+    it('renders folded map with pins and route when spots and tours exist', async () => {
+      const app = createTestApp(DashboardMapPreview, {
+        spotsCount: 3,
+        excursionsCount: 2,
+        tracksCount: 1,
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('folded-map');
+      expect(html).toContain('map-route-svg');
+      expect(html).toContain('map-pin--primary');
+      expect(html).toContain('map-pin--secondary');
+      expect(html).toContain('map-pin--tertiary');
+    });
+
+    it('renders empty folded map without route or pins when counts are zero', async () => {
+      const app = createTestApp(DashboardMapPreview, {
+        spotsCount: 0,
+        excursionsCount: 0,
+        tracksCount: 0,
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('folded-map');
+      expect(html).not.toContain('map-route-svg');
+      expect(html).not.toContain('map-pin--primary');
     });
   });
 

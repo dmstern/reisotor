@@ -5,6 +5,7 @@ import { isEmptyRichText } from '../utils/richText';
 import { useDraftAutosave } from './useDraftAutosave';
 import { useToast } from './useToast';
 import { useExcursionsStore } from '../stores/excursions';
+import { useTripStore } from '../stores/trip';
 import { useDiaryImageUpload } from './useDiaryImageUpload';
 import {
   createEmptyDiaryForm,
@@ -29,6 +30,7 @@ export interface UseDiaryNewFormOptions {
 export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
   const { tripId, onEntryCreated, onLinkDone } = options;
   const excursionsStore = useExcursionsStore();
+  const tripStore = useTripStore();
   const { showToast } = useToast();
 
   const showForm = ref(false);
@@ -70,10 +72,14 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
 
   const newDraft = useDraftAutosave('diary:new', form, showForm);
 
+  function defaultGuestVisible(): boolean {
+    return Boolean(tripStore.currentTrip?.default_guest_visible);
+  }
+
   function openNewForm() {
     contentTouched.value = false;
     dateTouched.value = false;
-    form.value = createEmptyDiaryForm();
+    form.value = createEmptyDiaryForm(undefined, defaultGuestVisible());
     moveSpotIds.value = [];
     showSpotPicker.value = false;
     form.value.excursion_ids = excursionsStore.excursions
@@ -111,6 +117,7 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
       excursion_ids: form.value.excursion_ids,
       spot_ids: form.value.spot_ids,
       date: form.value.date,
+      guest_visible: form.value.guest_visible,
     };
     const created = await api.post<DiaryEntry>('/diary', body);
     onEntryCreated(created);
@@ -136,6 +143,7 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
         excursion_ids: form.value.excursion_ids,
         spot_ids: form.value.spot_ids,
         date: form.value.date,
+        guest_visible: form.value.guest_visible,
         is_draft: true,
       };
       const created = await api.post<DiaryEntry>('/diary', body);

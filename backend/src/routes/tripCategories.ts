@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripMember, requireTripAdmin } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { findStandardCategory } from '../utils/standardCategories.js';
 
@@ -406,7 +406,7 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
   }>('/trips/:tripId/categories', async (req, reply) => {
     const tripId = Number(req.params.tripId);
 
-    if (!requireTripMember(reply, tripId, req.session.userId)) {
+    if (!requireTripAdmin(reply, tripId, req.session.userId)) {
       return;
     }
 
@@ -479,7 +479,7 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
     const tripId = Number(req.params.tripId);
     const categoryId = Number(req.params.id);
 
-    if (!requireTripMember(reply, tripId, req.session.userId)) {
+    if (!requireTripAdmin(reply, tripId, req.session.userId)) {
       return;
     }
 
@@ -554,7 +554,7 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
     const tripId = Number(req.params.tripId);
     const categoryId = Number(req.params.id);
 
-    if (!requireTripMember(reply, tripId, req.session.userId)) {
+    if (!requireTripAdmin(reply, tripId, req.session.userId)) {
       return;
     }
 
@@ -602,7 +602,7 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
     const tripId = Number(req.params.tripId);
     const categoryId = Number(req.params.id);
 
-    if (!requireTripMember(reply, tripId, req.session.userId)) {
+    if (!requireTripAdmin(reply, tripId, req.session.userId)) {
       return;
     }
 
@@ -655,7 +655,7 @@ export const tripCategoriesRoutes: FastifyPluginAsync = async (app) => {
   }>('/trips/:tripId/categories/hide', async (req, reply) => {
     const tripId = Number(req.params.tripId);
 
-    if (!requireTripMember(reply, tripId, req.session.userId)) {
+    if (!requireTripAdmin(reply, tripId, req.session.userId)) {
       return;
     }
 

@@ -10,6 +10,7 @@ import Button from './primitives/Button.vue';
 import Card from './primitives/Card.vue';
 
 import CheckboxCard from './primitives/CheckboxCard.vue';
+import ToggleSwitchCard from './primitives/ToggleSwitchCard.vue';
 import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import { IconCloud } from '@tabler/icons-vue';
@@ -47,7 +48,7 @@ const TABS: TabBarItem[] = [
   { key: 'general', label: 'Allgemein', icon: ACTION_ICONS.edit },
   { key: 'settings', label: 'Einstellungen', icon: ACTION_ICONS.filterSettings },
   { key: 'categories', label: 'Kategorien', icon: FORM_FIELD_ICONS.category },
-  { key: 'permissions', label: 'Zugriffsberechtigungen', icon: FORM_FIELD_ICONS.visibility },
+  { key: 'permissions', label: 'Teilen & Mitglieder', icon: ACTION_ICONS.shared },
 ];
 
 const activeTab = ref<TripFormTab>(props.initialTab ?? 'general');
@@ -64,6 +65,7 @@ function blankForm(): TripFormData {
     image_url: '',
     packing_category_required: true,
     weather_model: 'ecmwf_ifs025',
+    default_guest_visible: false,
     create_default_entries: true,
   };
 }
@@ -181,6 +183,14 @@ const isPackingCategoryRequiredModified = computed(() => {
   );
 });
 
+const isDefaultGuestVisibleModified = computed(() => {
+  if (!props.initial) {
+    return false;
+  }
+
+  return Boolean(form.value.default_guest_visible) !== Boolean(props.initial.default_guest_visible);
+});
+
 watch(
   () => props.initial,
   (initial) => {
@@ -284,6 +294,7 @@ function onSubmit() {
     image_url: form.value.image_url || undefined,
     packing_category_required: form.value.packing_category_required ?? true,
     weather_model: form.value.weather_model || 'ecmwf_ifs025',
+    default_guest_visible: Boolean(form.value.default_guest_visible),
     create_default_entries: !props.initial
       ? (form.value.create_default_entries ?? true)
       : undefined,
@@ -461,6 +472,15 @@ function onSubmit() {
         label="Kategorie in der Packliste ist Pflichtfeld"
         description="Beim Anlegen neuer Packlisten-Einträge muss eine Kategorie ausgewählt werden"
       />
+
+      <ToggleSwitchCard
+        id="trip-default-guest-visible"
+        v-model="form.default_guest_visible"
+        :icon="ACTION_ICONS.guestVisible"
+        :modified="isDefaultGuestVisibleModified"
+        label="Neue Tagebucheinträge, Spots & Touren standardmäßig für Gäste freigeben"
+        description="Bestehende Einträge bleiben unverändert. Aufgezeichnete GPX-Tracks starten aus Datenschutzgründen immer privat."
+      />
     </div>
 
     <div v-if="showTabs && activeTab === 'categories'" class="tab-content categories-tab">
@@ -473,7 +493,11 @@ function onSubmit() {
     </div>
 
     <div v-if="showTabs && activeTab === 'permissions'" class="tab-content permissions-tab">
-      <TripPermissionsSettings v-if="props.tripId" :trip-id="props.tripId" />
+      <TripPermissionsSettings
+        v-if="props.tripId"
+        :trip-id="props.tripId"
+        @preview-as-guest="emit('cancel')"
+      />
     </div>
 
     <div v-if="activeTab !== 'categories' && activeTab !== 'permissions'" class="actions-row">

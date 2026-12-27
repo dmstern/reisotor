@@ -328,4 +328,153 @@ describe('entity reminders routes & scheduler overrides (#1032)', () => {
     expect(rows[0].title).toContain('Katamaran nach Hvar');
     expect(rows[0].body).toContain('in 1 Std.');
   });
+
+  it('sperrt Gäste bei internen Erinnerungs-Domänen und nicht freigegebenen Spots/Touren', async () => {
+    db.prepare('UPDATE trip_members SET role = ? WHERE trip_id = ? AND user_id = ?').run(
+      'guest',
+      tripId,
+      bobId
+    );
+
+    const scheduleId = Number(
+      db
+        .prepare(
+          `INSERT INTO schedule_items (trip_id, date, time, title)
+           VALUES (?, '2026-08-05', '15:00', 'Interner Termin')`
+        )
+        .run(tripId).lastInsertRowid
+    );
+    const todoId = Number(
+      db
+        .prepare(
+          `INSERT INTO todo_items (trip_id, title, due_date, done)
+           VALUES (?, 'Reisepass einpacken', '2026-08-05', 0)`
+        )
+        .run(tripId).lastInsertRowid
+    );
+    const hiddenSpotId = Number(
+      db
+        .prepare('INSERT INTO spots (trip_id, title, guest_visible) VALUES (?, ?, 0)')
+        .run(tripId, 'Geheimer Spot').lastInsertRowid
+    );
+    const visibleSpotId = Number(
+      db
+        .prepare('INSERT INTO spots (trip_id, title, guest_visible) VALUES (?, ?, 1)')
+        .run(tripId, 'Strand für Gäste').lastInsertRowid
+    );
+
+    const payload = {
+      trip_id: tripId,
+      reminders: [{ type: 'day_offset_time', days_before: 1, time: '09:00' }],
+    };
+
+    const scheduleRes = await app.inject({
+      method: 'PUT',
+      url: `/api/reminders/entities/schedule/${scheduleId}`,
+      headers: { cookie: bobCookie },
+      payload,
+    });
+    expect(scheduleRes.statusCode).toBe(403);
+
+    const todoRes = await app.inject({
+      method: 'PUT',
+      url: `/api/reminders/entities/todos/${todoId}`,
+      headers: { cookie: bobCookie },
+      payload,
+    });
+    expect(todoRes.statusCode).toBe(403);
+
+    const hiddenSpotRes = await app.inject({
+      method: 'PUT',
+      url: `/api/reminders/entities/spots/${hiddenSpotId}`,
+      headers: { cookie: bobCookie },
+      payload,
+    });
+    expect(hiddenSpotRes.statusCode).toBe(403);
+
+    const visibleSpotRes = await app.inject({
+      method: 'PUT',
+      url: `/api/reminders/entities/spots/${visibleSpotId}`,
+      headers: { cookie: bobCookie },
+      payload,
+    });
+    expect(visibleSpotRes.statusCode).toBe(200);
+  });
+
+  it('sendet Gästen weder Tages-Briefing noch Timed-Events und respektiert nachträgliches Verbergen', async () => {
+    const { checkReminders } = await import('../../src/reminders.js');
+
+    db.prepare('UPDATE trip_members SET role = ? WHERE trip_id = ? AND user_id = ?').run(
+      'guest',
+      tripId,
+      bobId
+    );
+    db.prepare(
+      `INSERT INTO schedule_items (trip_id, date, time, title)
+       VALUES (?, '2026-08-05', '15:00', 'Gruppen-Meeting')`
+    ).run(tripId);
+    db.prepare(
+      `INSERT INTO packing_items (trip_id, category, label, owner_id, quantity, laid_out_count, packed_count)
+       VALUES (?, 'Kleidung', 'Jacke', ?, 1, 0, 0)`
+    ).run(tripId, aliceId);
+    db.prepare(
+      `INSERT INTO todo_items (trip_id, title, due_date, done)
+       VALUES (?, 'Check-in ausfüllen', '2026-08-05', 0)`
+    ).run(tripId);
+
+    const visibleSpotId = Number(
+      db
+        .prepare('INSERT INTO spots (trip_id, title, guest_visible) VALUES (?, ?, 1)')
+        .run(tripId, 'Aussichtspunkt').lastInsertRowid
+    );
+    db.prepare('INSERT INTO spot_dates (spot_id, trip_id, date, done) VALUES (?, ?, ?, 0)').run(
+      visibleSpotId,
+      tripId,
+      '2026-08-05'
+    );
+
+    const hiddenLaterSpotId = Number(
+      db
+        .prepare('INSERT INTO spots (trip_id, title, guest_visible) VALUES (?, ?, 1)')
+        .run(tripId, 'Später verborgener Spot').lastInsertRowid
+    );
+    db.prepare('INSERT INTO spot_dates (spot_id, trip_id, date, done) VALUES (?, ?, ?, 0)').run(
+      hiddenLaterSpotId,
+      tripId,
+      '2026-08-05'
+    );
+
+    // Gast legt Erinnerungen auf beide freigegebenen Spots an
+    for (const spotId of [visibleSpotId, hiddenLaterSpotId]) {
+      const res = await app.inject({
+        method: 'PUT',
+        url: `/api/reminders/entities/spots/${spotId}`,
+        headers: { cookie: bobCookie },
+        payload: {
+          trip_id: tripId,
+          reminders: [{ type: 'day_offset_time', days_before: 0, time: '09:00' }],
+        },
+      });
+      expect(res.statusCode).toBe(200);
+    }
+
+    // Zweiter Spot wird nachträglich verborgen
+    db.prepare('UPDATE spots SET guest_visible = 0 WHERE id = ?').run(hiddenLaterSpotId);
+
+    // 08:35 MESZ (Briefing-Fenster): Gast bekommt kein Briefing
+    await checkReminders(new Date('2026-08-05T06:35:00.000Z'));
+    // 09:05 MESZ (Entity-Reminder-Fenster): nur der noch freigegebene Spot feuert
+    await checkReminders(new Date('2026-08-05T07:05:00.000Z'));
+    // 14:05 MESZ (Timed-Event-Fenster): Gast bekommt kein Gruppen-Meeting-Event
+    await checkReminders(new Date('2026-08-05T12:05:00.000Z'));
+
+    const bobReminders = db
+      .prepare('SELECT kind, title FROM user_reminders WHERE user_id = ? ORDER BY id ASC')
+      .all(bobId) as { kind: string; title: string }[];
+
+    expect(bobReminders).toHaveLength(1);
+    expect(bobReminders[0].kind).toBe('entity_reminder');
+    expect(bobReminders[0].title).toContain('Aussichtspunkt');
+    expect(bobReminders[0].title).not.toContain('Später verborgener Spot');
+  });
 });

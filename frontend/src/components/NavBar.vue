@@ -215,16 +215,25 @@ const DASHBOARD_LINK: NavLinkDef = {
   icon: SECTION_ICON_DEFS.dashboard,
 };
 
+const GUEST_NAV_LINK_KEYS = ['excursions', 'diary'] as const;
+
 // Sichtbare Einträge in der vom Nutzer konfigurierten Reihenfolge (siehe stores/navConfig.ts,
 // SettingsView.vue) - ausgeblendete Einträge werden hier bereits rausgefiltert, nicht erst im
 // Template, damit z. B. der "Touren neben Karte"-Sondereinschub unten unverändert funktioniert.
-const visibleLinks = computed<NavLinkDef[]>(() =>
-  navConfig
+// Für Gäste (und im „Als Gast ansehen“-Vorschaumodus) fix: Übersicht (oben) + Karte + Tagebuch.
+const visibleLinks = computed<NavLinkDef[]>(() => {
+  if (tripStore.isGuestView) {
+    return GUEST_NAV_LINK_KEYS.map((key) => NAV_LINKS.find((def) => def.key === key)).filter(
+      (def): def is NavLinkDef => !!def
+    );
+  }
+
+  return navConfig
     .getEffectiveEntries(isDesktop.value)
     .filter((e) => e.visible)
     .map((e) => NAV_LINKS.find((def) => def.key === e.key))
-    .filter((def): def is NavLinkDef => !!def)
-);
+    .filter((def): def is NavLinkDef => !!def);
+});
 
 // route.fullPath (nicht nur .path) reicht auch für den seltenen Fall, dass sich nur Query/Hash
 // ändern und `router-link-active` dadurch nicht neu berechnet wird - dann bleibt updateHighlight()

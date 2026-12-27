@@ -68,6 +68,19 @@ export const useTracksStore = defineStore('tracks', () => {
     return updated;
   }
 
+  async function setVisibility(id: number, visibility: TrackVisibility) {
+    const updated = await api.patch<LocationTrack>(`/tracks/${id}/visibility`, { visibility });
+    const idx = tracks.value.findIndex((track) => track.id === id);
+
+    if (idx !== -1) {
+      const next = [...tracks.value];
+      next[idx] = updated;
+      tracks.value = next;
+    }
+
+    return updated;
+  }
+
   async function remove(id: number) {
     await api.delete(`/tracks/${id}`);
     tracks.value = tracks.value.filter((track) => track.id !== id);
@@ -103,6 +116,7 @@ export const useTracksStore = defineStore('tracks', () => {
     load,
     loadPoints,
     update,
+    setVisibility,
     remove,
     stopTrack,
   };

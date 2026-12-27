@@ -4,9 +4,11 @@ import type { Spot, User } from '../api/types';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Badge from './primitives/Badge.vue';
+import Alert from './primitives/Alert.vue';
 import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
+import ToggleSwitchCard from './primitives/ToggleSwitchCard.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
 import Checkbox from './primitives/Checkbox.vue';
 import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
@@ -147,6 +149,7 @@ const {
   isEditSpotLinkModified,
   isEditSpotVeganModified,
   isEditSpotWheelchairModified,
+  isEditSpotGuestVisibleModified,
 } = spotFormComposable;
 
 const isAccommodation = computed(() => activeSpotForm.value.category === 'Unterkunft');
@@ -923,6 +926,34 @@ function handleOpenScheduledDate(date: string) {
         :entity-id="editingSpot.id"
         v-model:uploading="isSpotUploadingAttachments"
       />
+
+      <div class="guest-visibility-block">
+        <ToggleSwitchCard
+          id="spot-guest-visible"
+          v-model="activeSpotForm.guest_visible"
+          :icon="
+            activeSpotForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
+          "
+          :modified="isEditSpotGuestVisibleModified"
+          label="Auch für Gäste sichtbar"
+          :description="
+            activeSpotForm.guest_visible
+              ? 'Gäste im Lesemodus können diesen Spot sehen.'
+              : 'Nur Reisegruppe – für Gäste ausgeblendet.'
+          "
+        />
+        <Alert
+          v-if="isAccommodation"
+          variant="info"
+          size="sm"
+          :icon="ACTION_ICONS.lock"
+          class="guest-privacy-alert"
+        >
+          Kosten, Kontaktdaten und Datei-Anhänge von Unterkünften bleiben für Gäste automatisch
+          ausgeblendet.
+        </Alert>
+      </div>
+
       <DraftStatusBar
         :status="editingSpot !== null ? editSpotDraft.status.value : newSpotDraft.status.value"
         :restored="
@@ -1323,6 +1354,12 @@ button.assign-chip-action:focus-visible {
   height: 6px;
   border-radius: var(--radius-pill);
   background-color: var(--color-success);
+}
+
+.guest-visibility-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -6,6 +6,7 @@ import { imageDisplayUrl } from '../utils/imageDisplayUrl';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
+import { isTripAdmin, isTripGuest } from '../utils/tripRoles';
 import AppIcon from './AppIcon.vue';
 import EditButton from './EditButton.vue';
 import Badge from './primitives/Badge.vue';
@@ -84,6 +85,9 @@ const destinationLabel = computed(
   () => props.trip.destination?.trim() || props.trip.country_name?.trim() || ''
 );
 
+const canEdit = computed(() => isTripAdmin(props.trip));
+const isGuest = computed(() => isTripGuest(props.trip));
+
 const members = computed(() => props.trip.members ?? []);
 const visibleMembers = computed(() => members.value.slice(0, MAX_VISIBLE_MEMBERS));
 const hiddenMembers = computed(() => members.value.slice(MAX_VISIBLE_MEMBERS));
@@ -160,8 +164,10 @@ function onCardClick(event: MouseEvent) {
         </h2>
 
         <div class="card-header-actions">
+          <Badge v-if="isGuest" variant="default" size="sm">Gast</Badge>
           <Badge v-if="active" variant="primary" size="sm">Aktiv</Badge>
           <EditButton
+            v-if="canEdit"
             size="md"
             shape="squircle"
             variant="ghost"
@@ -200,7 +206,7 @@ function onCardClick(event: MouseEvent) {
           </span>
         </div>
 
-        <div v-if="members.length > 0" class="trip-meta-row trip-members-row">
+        <div v-if="!isGuest && members.length > 0" class="trip-meta-row trip-members-row">
           <AppIcon
             :icon="FORM_FIELD_ICONS.visibility"
             :size="META_ICON_SIZE"
@@ -262,6 +268,7 @@ function onCardClick(event: MouseEvent) {
         </span>
 
         <span
+          v-if="!isGuest"
           class="trip-stat"
           :class="{ 'is-complete': isPackingComplete }"
           :title="`Packliste: ${packingLabel}`"

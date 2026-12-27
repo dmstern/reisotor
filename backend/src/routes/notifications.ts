@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { isTripGuest, requireTripMember } from '../tripAccess.js';
+import { isActivityGuestVisible } from '../activity.js';
 import {
   DOMAIN_LABEL,
   ACTION_LABEL,
@@ -82,6 +83,29 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    const guestOnly = isTripGuest(Number(req.query.trip_id), req.session.userId!);
+
+    if (guestOnly) {
+      const candidateRows = db
+        .prepare(
+          `SELECT trip_activity.*, users.username AS actor_username, users.avatar AS actor_avatar,
+                  CASE WHEN notification_reads.user_id IS NULL THEN 0 ELSE 1 END AS read
+           FROM trip_activity
+           JOIN users ON users.id = trip_activity.actor_user_id
+           LEFT JOIN notification_reads
+             ON notification_reads.activity_id = trip_activity.id AND notification_reads.user_id = ?
+           WHERE trip_activity.trip_id = ?
+             AND trip_activity.actor_user_id != ?
+             AND trip_activity.domain IN ('diary', 'spots', 'ideas')
+           ORDER BY trip_activity.created_at DESC`
+        )
+        .all(req.session.userId, req.query.trip_id, req.session.userId) as NotificationRow[];
+      return candidateRows
+        .filter((row) => isActivityGuestVisible(row))
+        .slice(0, MAX_NOTIFICATIONS)
+        .map(toActivityNotification);
+    }
+
     const activityRows = db
       .prepare(
         `SELECT trip_activity.*, users.username AS actor_username, users.avatar AS actor_avatar,
@@ -140,8 +164,9 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/notifications/:id/read', async (req, reply) => {
     const activity = db
-      .prepare('SELECT trip_id FROM trip_activity WHERE id = ?')
-      .get(req.params.id) as { trip_id: number } | undefined;
+      .prepare('SELECT trip_id, domain, entity_id, action FROM trip_activity WHERE id = ?')
+      .get(req.params.id) as
+      { trip_id: number; domain: string; entity_id: number | null; action: string } | undefined;
 
     if (!activity) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -149,6 +174,10 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, activity.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (isTripGuest(activity.trip_id, req.session.userId!) && !isActivityGuestVisible(activity)) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diese Benachrichtigung' });
     }
 
     db.prepare(

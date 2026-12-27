@@ -457,7 +457,7 @@ export const useTrackRecordingStore = defineStore('trackRecording', () => {
   function restoreOnLoad() {
     const currentTripId = tripStore.currentTripId;
 
-    if (currentTripId == null) {
+    if (currentTripId == null || !tripStore.currentTrip || tripStore.isGuestRole) {
       return;
     }
 
@@ -518,9 +518,14 @@ export const useTrackRecordingStore = defineStore('trackRecording', () => {
 
   let restoredTripId: number | null = null;
   watch(
-    () => tripStore.currentTripId,
-    (tripId) => {
-      if (tripId != null && tripId !== restoredTripId) {
+    () => [tripStore.currentTripId, tripStore.currentTrip?.my_role] as const,
+    ([tripId]) => {
+      if (
+        tripId != null &&
+        tripId !== restoredTripId &&
+        tripStore.currentTrip &&
+        !tripStore.isGuestRole
+      ) {
         restoredTripId = tripId;
         restoreOnLoad();
       }
@@ -531,7 +536,12 @@ export const useTrackRecordingStore = defineStore('trackRecording', () => {
   watch(
     () => tracksStore.tracks,
     (tracks) => {
-      if (!recording.value && tripStore.currentTripId != null && authStore.user) {
+      if (
+        !recording.value &&
+        tripStore.currentTripId != null &&
+        !tripStore.isGuestRole &&
+        authStore.user
+      ) {
         const openTrack = tracks.find(
           (candidateTrack) =>
             !candidateTrack.ended_at && candidateTrack.user_id === authStore.user?.id

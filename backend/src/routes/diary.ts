@@ -4,7 +4,13 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { db } from '../db/index.js';
 import { uploadsDir } from '../uploads.js';
-import { requireTripMember } from '../tripAccess.js';
+import {
+  isTripGuest,
+  requireTripMember,
+  requireTripParticipant,
+  resolveBooleanFlag,
+  resolveGuestVisibleFlag,
+} from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 import { isUserRestricted } from '../registrationConfig.js';
@@ -20,7 +26,9 @@ interface EntryRow {
   date: string;
   created_at: string;
   updated_at: string | null;
+  deleted_at?: string | null;
   is_draft: number;
+  guest_visible: number;
   author_username?: string;
   author_avatar?: string;
 }
@@ -28,6 +36,7 @@ interface EntryRow {
 interface DiaryImageObject {
   url: string;
   original_name?: string;
+  guest_visible?: boolean;
 }
 
 type DiaryImageInput = string | DiaryImageObject;
@@ -42,6 +51,7 @@ interface EntryBody {
   spot_ids?: number[];
   date?: string;
   is_draft?: boolean;
+  guest_visible?: boolean | number;
 }
 
 // Top-level pre-compiled statements for hot paths
@@ -61,7 +71,9 @@ const recordEditorStmt = db.prepare(
 const selectEntryByIdStmt = db.prepare(
   'SELECT e.*, u.username as author_username, u.avatar as author_avatar FROM diary_entries e LEFT JOIN users u ON e.author_id = u.id WHERE e.id = ?'
 );
-const selectEntryTripIdByIdStmt = db.prepare('SELECT id, trip_id FROM diary_entries WHERE id = ?');
+const selectEntryTripIdByIdStmt = db.prepare(
+  'SELECT id, trip_id, guest_visible, is_draft, deleted_at FROM diary_entries WHERE id = ?'
+);
 const deleteDiaryEntryStmt = db.prepare('UPDATE diary_entries SET deleted_at = ? WHERE id = ?');
 
 const selectDiaryLikeStmt = db.prepare(
@@ -94,8 +106,27 @@ const selectDiaryCommentsByTripStmt = db.prepare(
    WHERE diary_entries.trip_id = ?
    ORDER BY diary_comments.created_at ASC, diary_comments.id ASC`
 );
+const selectDiaryCommentsByTripGuestStmt = db.prepare(
+  `SELECT diary_comments.*, u.username as author_username, u.avatar as author_avatar,
+     (SELECT COUNT(*) FROM diary_comment_likes WHERE comment_id = diary_comments.id) AS like_count,
+     CASE WHEN EXISTS (
+       SELECT 1 FROM diary_comment_likes WHERE comment_id = diary_comments.id AND user_id = ?
+     ) THEN 1 ELSE 0 END AS liked
+   FROM diary_comments LEFT JOIN users u ON diary_comments.author_id = u.id
+   JOIN diary_entries ON diary_entries.id = diary_comments.entry_id
+   WHERE diary_entries.trip_id = ?
+     AND diary_entries.deleted_at IS NULL
+     AND diary_entries.is_draft = 0
+     AND diary_entries.guest_visible = 1
+   ORDER BY diary_comments.created_at ASC, diary_comments.id ASC`
+);
+const updateDiaryGuestVisibilityStmt = db.prepare(
+  'UPDATE diary_entries SET guest_visible = ? WHERE id = ?'
+);
 const selectDiaryCommentWithTripStmt = db.prepare(
-  `SELECT diary_comments.id, diary_comments.author_id, diary_entries.trip_id FROM diary_comments
+  `SELECT diary_comments.id, diary_comments.author_id, diary_entries.trip_id,
+          diary_entries.guest_visible, diary_entries.is_draft, diary_entries.deleted_at
+   FROM diary_comments
    JOIN diary_entries ON diary_entries.id = diary_comments.entry_id
    WHERE diary_comments.id = ?`
 );
@@ -124,7 +155,7 @@ function syncDiaryExcursions(entryId: number, excursionIds: number[]) {
   }
 }
 
-function excursionIdsFor(entryIds: number[]): Map<number, number[]> {
+function excursionIdsFor(entryIds: number[], guestOnly = false): Map<number, number[]> {
   const map = new Map<number, number[]>();
 
   if (!entryIds.length) {
@@ -132,9 +163,13 @@ function excursionIdsFor(entryIds: number[]): Map<number, number[]> {
   }
 
   const placeholders = entryIds.map(() => '?').join(',');
-  const rows = db
-    .prepare(`SELECT entry_id, idea_id FROM diary_excursions WHERE entry_id IN (${placeholders})`)
-    .all(...entryIds) as { entry_id: number; idea_id: number }[];
+  const query = guestOnly
+    ? `SELECT de.entry_id, de.idea_id
+       FROM diary_excursions de
+       JOIN ideas i ON i.id = de.idea_id
+       WHERE de.entry_id IN (${placeholders}) AND i.deleted_at IS NULL AND i.guest_visible = 1`
+    : `SELECT entry_id, idea_id FROM diary_excursions WHERE entry_id IN (${placeholders})`;
+  const rows = db.prepare(query).all(...entryIds) as { entry_id: number; idea_id: number }[];
 
   for (const row of rows) {
     const list = map.get(row.entry_id) ?? [];
@@ -155,7 +190,7 @@ function syncDiarySpots(entryId: number, spotIds: number[]) {
   }
 }
 
-function spotIdsFor(entryIds: number[]): Map<number, number[]> {
+function spotIdsFor(entryIds: number[], guestOnly = false): Map<number, number[]> {
   const map = new Map<number, number[]>();
 
   if (!entryIds.length) {
@@ -163,9 +198,13 @@ function spotIdsFor(entryIds: number[]): Map<number, number[]> {
   }
 
   const placeholders = entryIds.map(() => '?').join(',');
-  const rows = db
-    .prepare(`SELECT entry_id, spot_id FROM diary_spots WHERE entry_id IN (${placeholders})`)
-    .all(...entryIds) as { entry_id: number; spot_id: number }[];
+  const query = guestOnly
+    ? `SELECT ds.entry_id, ds.spot_id
+       FROM diary_spots ds
+       JOIN spots s ON s.id = ds.spot_id
+       WHERE ds.entry_id IN (${placeholders}) AND s.deleted_at IS NULL AND s.guest_visible = 1`
+    : `SELECT entry_id, spot_id FROM diary_spots WHERE entry_id IN (${placeholders})`;
+  const rows = db.prepare(query).all(...entryIds) as { entry_id: number; spot_id: number }[];
 
   for (const row of rows) {
     const list = map.get(row.entry_id) ?? [];
@@ -224,12 +263,58 @@ const MAX_IMAGE_MB = 5;
 const MAX_IMAGE_BYTES = MAX_IMAGE_MB * 1024 * 1024;
 const HTTP_PAYLOAD_TOO_LARGE = 413;
 
-function serializeEntry(
-  row: EntryRow,
-  excursionIds: number[],
-  spotIds: number[] = [],
-  editorIds: number[] = []
-) {
+function normalizeDiaryImages(images: DiaryImageInput[] | undefined): DiaryImageInput[] {
+  if (!Array.isArray(images)) {
+    return [];
+  }
+
+  const normalized: DiaryImageInput[] = [];
+
+  for (const img of images) {
+    if (!img) {
+      continue;
+    }
+
+    if (typeof img === 'string') {
+      normalized.push(img);
+      continue;
+    }
+
+    if (typeof img === 'object' && typeof img.url === 'string' && img.url) {
+      const next: DiaryImageObject = { url: img.url };
+
+      if (typeof img.original_name === 'string' && img.original_name) {
+        next.original_name = img.original_name;
+      }
+
+      if (typeof img.guest_visible === 'boolean') {
+        next.guest_visible = img.guest_visible;
+      }
+
+      normalized.push(next);
+    }
+  }
+
+  return normalized;
+}
+
+function isDiaryImageVisibleForGuest(image: DiaryImageInput): boolean {
+  if (typeof image === 'string') {
+    return true;
+  }
+
+  return image.guest_visible !== false;
+}
+
+interface SerializeEntryOptions {
+  excursionIds: number[];
+  spotIds?: number[];
+  editorIds?: number[];
+  guestOnly?: boolean;
+}
+
+function serializeEntry(row: EntryRow, options: SerializeEntryOptions) {
+  const { excursionIds, spotIds = [], editorIds = [], guestOnly = false } = options;
   let images: DiaryImageInput[] = [];
 
   if (row.images) {
@@ -242,6 +327,10 @@ function serializeEntry(
     } catch {
       images = [];
     }
+  }
+
+  if (guestOnly) {
+    images = images.filter(isDiaryImageVisibleForGuest);
   }
 
   return {
@@ -264,23 +353,32 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    const guestOnly = isTripGuest(Number(req.query.trip_id), req.session.userId!);
+
     // Entwürfe (is_draft) sind rein persönlich (#89) - nur für die eigene author_id sichtbar.
-    const rows = db
-      .prepare(
-        'SELECT e.*, u.username as author_username, u.avatar as author_avatar FROM diary_entries e LEFT JOIN users u ON e.author_id = u.id WHERE e.trip_id = ? AND e.deleted_at IS NULL AND (e.is_draft = 0 OR e.author_id = ?) ORDER BY e.date DESC, e.created_at DESC, e.id DESC'
-      )
-      .all(req.query.trip_id, req.session.userId) as EntryRow[];
+    // Gäste sehen ausschließlich veröffentlichte, explizit für Gäste freigegebene Einträge.
+    const rows = guestOnly
+      ? (db
+          .prepare(
+            'SELECT e.*, u.username as author_username, u.avatar as author_avatar FROM diary_entries e LEFT JOIN users u ON e.author_id = u.id WHERE e.trip_id = ? AND e.deleted_at IS NULL AND e.is_draft = 0 AND e.guest_visible = 1 ORDER BY e.date DESC, e.created_at DESC, e.id DESC'
+          )
+          .all(req.query.trip_id) as EntryRow[])
+      : (db
+          .prepare(
+            'SELECT e.*, u.username as author_username, u.avatar as author_avatar FROM diary_entries e LEFT JOIN users u ON e.author_id = u.id WHERE e.trip_id = ? AND e.deleted_at IS NULL AND (e.is_draft = 0 OR e.author_id = ?) ORDER BY e.date DESC, e.created_at DESC, e.id DESC'
+          )
+          .all(req.query.trip_id, req.session.userId) as EntryRow[]);
     const entryIds = rows.map((row) => row.id);
-    const excursionIds = excursionIdsFor(entryIds);
-    const spotIds = spotIdsFor(entryIds);
+    const excursionIds = excursionIdsFor(entryIds, guestOnly);
+    const spotIds = spotIdsFor(entryIds, guestOnly);
     const editorIds = editorIdsFor(entryIds);
     return rows.map((row) =>
-      serializeEntry(
-        row,
-        excursionIds.get(row.id) ?? [],
-        spotIds.get(row.id) ?? [],
-        editorIds.get(row.id) ?? []
-      )
+      serializeEntry(row, {
+        excursionIds: excursionIds.get(row.id) ?? [],
+        spotIds: spotIds.get(row.id) ?? [],
+        editorIds: editorIds.get(row.id) ?? [],
+        guestOnly,
+      })
     );
   });
 
@@ -294,6 +392,19 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (isTripGuest(Number(req.query.trip_id), req.session.userId!)) {
+      return db
+        .prepare(
+          `SELECT diary_likes.* FROM diary_likes
+           JOIN diary_entries ON diary_entries.id = diary_likes.entry_id
+           WHERE diary_entries.trip_id = ?
+             AND diary_entries.deleted_at IS NULL
+             AND diary_entries.is_draft = 0
+             AND diary_entries.guest_visible = 1`
+        )
+        .all(req.query.trip_id);
     }
 
     return db
@@ -314,6 +425,10 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    if (isTripGuest(Number(req.query.trip_id), req.session.userId!)) {
+      return selectDiaryCommentsByTripGuestStmt.all(req.session.userId ?? null, req.query.trip_id);
+    }
+
     return selectDiaryCommentsByTripStmt.all(req.session.userId ?? null, req.query.trip_id);
   });
 
@@ -326,7 +441,7 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
     }
 
     if (req.body?.trip_id != null) {
-      if (!requireTripMember(reply, req.body.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, req.body.trip_id, req.session.userId)) {
         return;
       }
     }
@@ -373,16 +488,17 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: EntryBody }>('/diary', async (req, reply) => {
     const { trip_id, title, content, images, excursion_ids, spot_ids, date } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
     const isHtml = req.body.content_format === 'html';
     const now = new Date().toISOString();
-    const sanitizedImages = Array.isArray(images) ? images.filter(Boolean) : [];
+    const sanitizedImages = normalizeDiaryImages(images);
+    const guestVisible = resolveGuestVisibleFlag(trip_id, req.body.guest_visible);
     const result = db
       .prepare(
-        'INSERT INTO diary_entries (trip_id, author_id, title, content, content_format, images, date, created_at, is_draft) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO diary_entries (trip_id, author_id, title, content, content_format, images, date, created_at, is_draft, guest_visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(
         trip_id,
@@ -395,7 +511,8 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
         // der Fallback hier greift nur defensiv, falls ein Client das Feld doch mal wegließe.
         date || now.slice(0, 10),
         now,
-        req.body.is_draft ? 1 : 0
+        req.body.is_draft ? 1 : 0,
+        guestVisible
       );
     const entryId = result.lastInsertRowid as number;
 
@@ -416,7 +533,10 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
     recordActivity(trip_id, 'diary', entryId, 'created', req.session.userId!);
     reply.code(201);
     const row = selectEntryByIdStmt.get(entryId) as EntryRow;
-    return serializeEntry(row, excursion_ids ?? [], spot_ids ?? []);
+    return serializeEntry(row, {
+      excursionIds: excursion_ids ?? [],
+      spotIds: spot_ids ?? [],
+    });
   });
 
   // Bearbeiten ist seit #93 nicht mehr nur der Autorin/dem Autor vorbehalten - jedes Trip-Mitglied
@@ -430,7 +550,7 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, entry.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, entry.trip_id, req.session.userId)) {
       return;
     }
 
@@ -451,9 +571,10 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       isDraft = req.body.is_draft ? 1 : 0;
     }
 
-    const sanitizedImages = Array.isArray(images) ? images.filter(Boolean) : [];
+    const guestVisible = resolveBooleanFlag(req.body.guest_visible, entry.guest_visible);
+    const sanitizedImages = normalizeDiaryImages(images);
     db.prepare(
-      'UPDATE diary_entries SET title = ?, content = ?, content_format = ?, images = ?, date = ?, updated_at = ?, is_draft = ? WHERE id = ?'
+      'UPDATE diary_entries SET title = ?, content = ?, content_format = ?, images = ?, date = ?, updated_at = ?, is_draft = ?, guest_visible = ? WHERE id = ?'
     ).run(
       title ?? null,
       isHtml ? sanitizeHtml(content) : content,
@@ -462,6 +583,7 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       date || entry.date || now.slice(0, 10),
       now,
       isDraft,
+      guestVisible,
       req.params.id
     );
 
@@ -487,8 +609,38 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
     recordActivity(entry.trip_id, 'diary', Number(req.params.id), 'updated', req.session.userId!);
     const row = selectEntryByIdStmt.get(req.params.id) as EntryRow;
     const editorIds = editorIdsFor([Number(req.params.id)]).get(Number(req.params.id)) ?? [];
-    return serializeEntry(row, excursion_ids ?? [], spot_ids ?? [], editorIds);
+    return serializeEntry(row, {
+      excursionIds: excursion_ids ?? [],
+      spotIds: spot_ids ?? [],
+      editorIds,
+    });
   });
+
+  app.patch<{ Params: { id: string }; Body: { guest_visible: boolean | number } }>(
+    '/diary/:id/guest-visibility',
+    async (req, reply) => {
+      const entry = selectEntryByIdStmt.get(req.params.id) as EntryRow | undefined;
+
+      if (!entry || entry.deleted_at) {
+        return reply.code(404).send({ error: 'Nicht gefunden' });
+      }
+
+      if (!requireTripParticipant(reply, entry.trip_id, req.session.userId)) {
+        return;
+      }
+
+      if (entry.is_draft && entry.author_id !== req.session.userId) {
+        return reply
+          .code(403)
+          .send({ error: 'Nur die Autorin/der Autor kann diesen Entwurf bearbeiten' });
+      }
+
+      const nextGuestVisible = req.body?.guest_visible ? 1 : 0;
+      updateDiaryGuestVisibilityStmt.run(nextGuestVisible, entry.id);
+      recordActivity(entry.trip_id, 'diary', entry.id, 'updated', req.session.userId!);
+      return { id: entry.id, guest_visible: nextGuestVisible === 1 };
+    }
+  );
 
   app.delete<{ Params: { id: string } }>('/diary/:id', async (req, reply) => {
     const entry = selectEntryByIdStmt.get(req.params.id) as EntryRow | undefined;
@@ -497,7 +649,7 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, entry.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, entry.trip_id, req.session.userId)) {
       return;
     }
 
@@ -516,7 +668,14 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/diary/:id/like', async (req, reply) => {
     const entry = selectEntryTripIdByIdStmt.get(req.params.id) as
-      { id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          trip_id: number;
+          guest_visible: number;
+          is_draft: number;
+          deleted_at: string | null;
+        }
+      | undefined;
 
     if (!entry) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -524,6 +683,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, entry.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(entry.trip_id, req.session.userId!) &&
+      (!entry.guest_visible || entry.is_draft || entry.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectDiaryLikeStmt.get(req.params.id, req.session.userId) as
@@ -545,7 +711,14 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
     '/diary/:id/comments',
     async (req, reply) => {
       const entry = selectEntryTripIdByIdStmt.get(req.params.id) as
-        { id: number; trip_id: number } | undefined;
+        | {
+            id: number;
+            trip_id: number;
+            guest_visible: number;
+            is_draft: number;
+            deleted_at: string | null;
+          }
+        | undefined;
 
       if (!entry) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -553,6 +726,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, entry.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(entry.trip_id, req.session.userId!) &&
+        (!entry.guest_visible || entry.is_draft || entry.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       const result = insertDiaryCommentStmt.run(
@@ -569,7 +749,15 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete<{ Params: { id: string } }>('/diary/comments/:id', async (req, reply) => {
     const comment = selectDiaryCommentWithTripStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          guest_visible: number;
+          is_draft: number;
+          deleted_at: string | null;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -577,6 +765,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.is_draft || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     if (comment.author_id !== req.session.userId) {
@@ -599,7 +794,15 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const comment = selectDiaryCommentWithTripStmt.get(req.params.id) as
-        { id: number; author_id: number; trip_id: number } | undefined;
+        | {
+            id: number;
+            author_id: number;
+            trip_id: number;
+            guest_visible: number;
+            is_draft: number;
+            deleted_at: string | null;
+          }
+        | undefined;
 
       if (!comment) {
         return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -607,6 +810,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
       if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
         return;
+      }
+
+      if (
+        isTripGuest(comment.trip_id, req.session.userId!) &&
+        (!comment.guest_visible || comment.is_draft || comment.deleted_at)
+      ) {
+        return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
       }
 
       if (comment.author_id !== req.session.userId) {
@@ -622,7 +832,15 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>('/diary/comments/:id/like', async (req, reply) => {
     const comment = selectDiaryCommentWithTripStmt.get(req.params.id) as
-      { id: number; author_id: number; trip_id: number } | undefined;
+      | {
+          id: number;
+          author_id: number;
+          trip_id: number;
+          guest_visible: number;
+          is_draft: number;
+          deleted_at: string | null;
+        }
+      | undefined;
 
     if (!comment) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -630,6 +848,13 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      isTripGuest(comment.trip_id, req.session.userId!) &&
+      (!comment.guest_visible || comment.is_draft || comment.deleted_at)
+    ) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diesen Inhalt' });
     }
 
     const existing = selectDiaryCommentLikeStmt.get(req.params.id, req.session.userId) as

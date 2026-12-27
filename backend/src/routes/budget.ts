@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { db, purgeAttachmentsForEntities } from '../db/index.js';
-import { isTripMember, requireTripMember } from '../tripAccess.js';
+import { isTripParticipant, requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { ensureTripCategory } from './tripCategories.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
@@ -58,7 +58,7 @@ function isBudgetVisibleTo(
 // budget_id gibt es nichts zu prüfen; mit budget_id muss der Topf existieren und für die anfragende
 // Person sichtbar sein (sonst könnte man z. B. eine Ausgabe in einen fremden privaten Topf
 // verschieben oder eine dort bereits verknüpfte Ausgabe trotzdem bearbeiten/löschen). Analag zu
-// requireTripMember: sendet bei `false` bereits selbst eine Antwort, Aufrufer müssen dann sofort
+// requireTripParticipant: sendet bei `false` bereits selbst eine Antwort, Aufrufer müssen dann sofort
 // zurückkehren.
 const selectBudgetOwnerByIdStmt = db.prepare('SELECT owner_id FROM budgets WHERE id = ?');
 const selectBudgetItemsByTripStmt = db.prepare(
@@ -238,7 +238,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -248,7 +248,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: ExpenseBody }>('/budget', async (req, reply) => {
     const { trip_id, title, category, amount, paid_by_user_id, date, note, budget_id } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -293,7 +293,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingExpense.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingExpense.trip_id, req.session.userId)) {
       return;
     }
 
@@ -352,7 +352,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingExpense.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingExpense.trip_id, req.session.userId)) {
       return;
     }
 
@@ -383,7 +383,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -393,7 +393,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: BudgetBody }>('/budget/budgets', async (req, reply) => {
     const { trip_id, name, owner_id, target_amount } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -405,7 +405,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'Zielbetrag muss positiv sein oder leer bleiben' });
     }
 
-    if (owner_id != null && !isTripMember(trip_id, owner_id)) {
+    if (owner_id != null && !isTripParticipant(trip_id, owner_id)) {
       return reply.code(400).send({ error: 'Besitzer:in muss Mitglied dieses Urlaubs sein' });
     }
 
@@ -441,7 +441,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, existingBudget.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, existingBudget.trip_id, req.session.userId)) {
         return;
       }
 
@@ -459,7 +459,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error: 'Zielbetrag muss positiv sein oder leer bleiben' });
       }
 
-      if (owner_id != null && !isTripMember(existingBudget.trip_id, owner_id)) {
+      if (owner_id != null && !isTripParticipant(existingBudget.trip_id, owner_id)) {
         return reply.code(400).send({ error: 'Besitzer:in muss Mitglied dieses Urlaubs sein' });
       }
 
@@ -516,7 +516,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingBudget.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingBudget.trip_id, req.session.userId)) {
       return;
     }
 
@@ -594,7 +594,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -604,7 +604,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: TransferBody }>('/budget/transfers', async (req, reply) => {
     const { trip_id, from_user_id, to_user_id, amount, date, note } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -616,7 +616,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'Von und An dürfen nicht identisch sein' });
     }
 
-    if (!isTripMember(trip_id, from_user_id) || !isTripMember(trip_id, to_user_id)) {
+    if (!isTripParticipant(trip_id, from_user_id) || !isTripParticipant(trip_id, to_user_id)) {
       return reply.code(400).send({ error: 'Von/An müssen Mitglieder dieses Urlaubs sein' });
     }
 
@@ -650,7 +650,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, existingTransfer.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, existingTransfer.trip_id, req.session.userId)) {
         return;
       }
 
@@ -665,8 +665,8 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (
-        !isTripMember(existingTransfer.trip_id, from_user_id) ||
-        !isTripMember(existingTransfer.trip_id, to_user_id)
+        !isTripParticipant(existingTransfer.trip_id, from_user_id) ||
+        !isTripParticipant(existingTransfer.trip_id, to_user_id)
       ) {
         return reply.code(400).send({ error: 'Von/An müssen Mitglieder dieses Urlaubs sein' });
       }
@@ -706,7 +706,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingTransfer.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingTransfer.trip_id, req.session.userId)) {
       return;
     }
 

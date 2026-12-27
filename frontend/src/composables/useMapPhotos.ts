@@ -83,8 +83,18 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
   );
 
   async function loadExcursionPhotoPoints(excursionId: number) {
+    await tripStore.ensureLoaded();
+    const exc = excursionsStore.excursions.find((e) => e.id === excursionId);
+    const excTripRole = exc
+      ? tripStore.trips.find((trip) => trip.id === exc.trip_id)?.my_role
+      : tripStore.currentTrip?.my_role;
+
+    if (tripStore.isGuestRole || !excTripRole || excTripRole === 'guest') {
+      excursionPhotoPoints.value = [];
+      return;
+    }
+
     try {
-      const exc = excursionsStore.excursions.find((e) => e.id === excursionId);
       const [tourAttachments, ...legsAttachmentsArrays] = await Promise.all([
         api.get<Attachment[]>(`/attachments?domain=ideas&entity_id=${excursionId}`).catch(() => []),
         ...(exc?.legs ?? [])
@@ -193,8 +203,14 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
     }
 
     try {
+      await tripStore.ensureLoaded();
+      const isGuest =
+        tripStore.isGuestRole ||
+        tripStore.trips.find((trip) => trip.id === tripId)?.my_role === 'guest';
       const [attachments, diaryEntries] = await Promise.all([
-        api.get<Attachment[]>(`/attachments?trip_id=${tripId}`).catch(() => []),
+        isGuest
+          ? Promise.resolve<Attachment[]>([])
+          : api.get<Attachment[]>(`/attachments?trip_id=${tripId}`).catch(() => []),
         api.get<DiaryEntry[]>(`/diary?trip_id=${tripId}`).catch(() => []),
       ]);
 

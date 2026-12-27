@@ -6,9 +6,15 @@ import { useThumbnailStackAnimation } from '../composables/useThumbnailStackAnim
 import CornerRemoveButton from './primitives/CornerRemoveButton.vue';
 import FileFormatGraphic from './primitives/FileFormatGraphic.vue';
 import PolaroidStack from './primitives/PolaroidStack.vue';
+import Badge from './primitives/Badge.vue';
+import IconButton from './primitives/IconButton.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { formatFileSize } from '../utils/fileUpload';
+import {
+  GUEST_VISIBILITY_GROUP_ONLY_LABEL,
+  isDiaryImageGuestVisible,
+} from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -17,18 +23,22 @@ const props = withDefaults(
     removeTitle?: string;
     removeAriaLabel?: string;
     fanned?: boolean;
+    /** Zeigt pro Foto einen Gast-Sichtbarkeits-Toggle + Overlay-Badge für ausgeblendete Fotos */
+    showGuestVisibilityToggle?: boolean;
   }>(),
   {
     editable: true,
     removeTitle: 'Anhang entfernen',
     removeAriaLabel: 'Anhang entfernen',
     fanned: undefined,
+    showGuestVisibilityToggle: false,
   }
 );
 
 const emit = defineEmits<{
   (e: 'click', index: number): void;
   (e: 'remove', index: number): void;
+  (e: 'toggleGuestVisibility', index: number): void;
   (e: 'update:fanned', value: boolean): void;
 }>();
 
@@ -178,8 +188,20 @@ const stackTooltip = computed(() => {
                 :src="item.url"
                 :alt="item.original_name"
                 class="polaroid-photo"
+                :class="{
+                  'is-group-only': showGuestVisibilityToggle && !isDiaryImageGuestVisible(item),
+                }"
                 loading="lazy"
               />
+              <Badge
+                v-if="showGuestVisibilityToggle && !isDiaryImageGuestVisible(item)"
+                variant="default"
+                size="sm"
+                class="polaroid-group-only-badge"
+              >
+                <AppIcon :icon="ACTION_ICONS.guestHidden" :size="10" group="actions" />
+                <span>{{ GUEST_VISIBILITY_GROUP_ONLY_LABEL }}</span>
+              </Badge>
             </div>
             <div class="polaroid-chin">
               <span class="polaroid-caption">{{ item.original_name }}</span>
@@ -225,6 +247,31 @@ const stackTooltip = computed(() => {
               </div>
             </div>
           </button>
+
+          <!-- Gast-Sichtbarkeits-Umschalter am Foto-Polaroid -->
+          <IconButton
+            v-if="showGuestVisibilityToggle && isImage(item)"
+            class="guest-visibility-thumb-btn"
+            variant="overlay"
+            size="sm"
+            shape="circle"
+            :active="!isDiaryImageGuestVisible(item)"
+            :icon="
+              isDiaryImageGuestVisible(item) ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
+            "
+            :title="
+              isDiaryImageGuestVisible(item)
+                ? 'Für Gäste sichtbar – klicken zum Ausblenden'
+                : 'Nur Reisegruppe – klicken um für Gäste freizugeben'
+            "
+            :aria-label="
+              isDiaryImageGuestVisible(item)
+                ? `${item.original_name}: für Gäste ausblenden`
+                : `${item.original_name}: für Gäste sichtbar machen`
+            "
+            :aria-pressed="!isDiaryImageGuestVisible(item)"
+            @click.stop="emit('toggleGuestVisibility', index)"
+          />
 
           <!-- Roter X-Löschen-Button am Polaroid -->
           <CornerRemoveButton
@@ -629,6 +676,40 @@ const stackTooltip = computed(() => {
   text-overflow: ellipsis;
   max-width: 52px;
   text-align: center;
+}
+
+/* ==========================================================================
+   GAST-SICHTBARKEIT PRO FOTO
+   ========================================================================== */
+.polaroid-photo-frame {
+  position: relative;
+}
+
+.polaroid-photo.is-group-only {
+  opacity: 0.65;
+}
+
+.polaroid-group-only-badge {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  justify-content: center;
+  font-size: 0.52rem;
+  padding: 1px 4px;
+  gap: 2px;
+  background: var(--color-surface-glass-dense);
+  backdrop-filter: var(--backdrop-blur-md);
+  color: var(--color-text);
+  border: 1px solid var(--color-surface-glass-border);
+  pointer-events: none;
+}
+
+.guest-visibility-thumb-btn {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  z-index: 4;
 }
 
 /* ==========================================================================

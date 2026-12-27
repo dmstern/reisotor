@@ -289,8 +289,13 @@ function formatDayOffsetPrefix(daysBefore: number): string {
 function loadEntityOccurrences(
   trip: TripRow,
   domain: EntityReminderDomain,
-  entityId: number
+  entityId: number,
+  isGuest = false
 ): EntityOccurrence[] {
+  if (isGuest && (domain === 'schedule' || domain === 'todos')) {
+    return [];
+  }
+
   if (domain === 'schedule') {
     const row = db
       .prepare(
@@ -318,11 +323,12 @@ function loadEntityOccurrences(
   }
 
   if (domain === 'ideas') {
+    const guestFilter = isGuest ? ' AND guest_visible = 1' : '';
     const row = db
       .prepare(
         `SELECT id, date, departure_time, title FROM ideas
          WHERE id = ? AND trip_id = ? AND deleted_at IS NULL AND COALESCE(done, 0) = 0
-           AND date IS NOT NULL AND date != ''`
+           AND date IS NOT NULL AND date != ''${guestFilter}`
       )
       .get(entityId, trip.id) as
       { id: number; date: string; departure_time: string | null; title: string } | undefined;
@@ -379,11 +385,12 @@ function loadEntityOccurrences(
   }
 
   // domain === 'spots'
+  const spotGuestFilter = isGuest ? ' AND guest_visible = 1' : '';
   const spot = db
     .prepare(
       `SELECT id, title, category, start_date, checkin
        FROM spots
-       WHERE id = ? AND trip_id = ? AND deleted_at IS NULL`
+       WHERE id = ? AND trip_id = ? AND deleted_at IS NULL${spotGuestFilter}`
     )
     .get(entityId, trip.id) as
     | {
@@ -513,8 +520,9 @@ export function collectDueEntityReminders(params: {
   minutesOfDay: number;
   settings: ReminderSettings;
   overrideMap: Map<string, EntityReminderRule[]>;
+  isGuest?: boolean;
 }): DueEntityReminder[] {
-  const { trip, localDate, minutesOfDay, settings, overrideMap } = params;
+  const { trip, localDate, minutesOfDay, settings, overrideMap, isGuest = false } = params;
   const due: DueEntityReminder[] = [];
 
   for (const [key, rules] of overrideMap.entries()) {
@@ -536,7 +544,7 @@ export function collectDueEntityReminders(params: {
       continue;
     }
 
-    const occurrences = loadEntityOccurrences(trip, domain, entityId);
+    const occurrences = loadEntityOccurrences(trip, domain, entityId, isGuest);
 
     for (const occurrence of occurrences) {
       for (const rule of rules) {

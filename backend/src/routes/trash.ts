@@ -5,7 +5,7 @@ import {
   hardDeleteTrashItems,
   resolveDefaultBudgetForExpense,
 } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 
 // Zuordnung des Papierkorb-Typs (TRASH_CONFIG unten) zur Nav-Item-Domäne für Echtzeit-Sync/
@@ -198,7 +198,7 @@ export const trashRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'trip_id erforderlich' });
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -237,7 +237,7 @@ export const trashRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden oder nicht gelöscht' });
       }
 
-      if (!requireTripMember(reply, existingRow.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, existingRow.trip_id, req.session.userId)) {
         return;
       }
 
@@ -294,7 +294,7 @@ export const trashRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden oder nicht gelöscht' });
     }
 
-    if (!requireTripMember(reply, existingRow.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingRow.trip_id, req.session.userId)) {
       return;
     }
 
@@ -312,7 +312,7 @@ export const trashRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'trip_id erforderlich' });
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 

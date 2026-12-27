@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { db } from '../db/index.js';
-import { requireTripMember } from '../tripAccess.js';
+import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 
@@ -93,7 +93,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'trip_id erforderlich' });
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -105,7 +105,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: NoteBody }>('/notes', async (req, reply) => {
     const { trip_id, title, content } = req.body;
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
     }
 
@@ -139,7 +139,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingNote.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingNote.trip_id, req.session.userId)) {
       return;
     }
 
@@ -193,7 +193,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, existingNote.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, existingNote.trip_id, req.session.userId)) {
       return;
     }
 
@@ -224,7 +224,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'trip_id erforderlich' });
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -236,7 +236,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'trip_id erforderlich' });
     }
 
-    if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, req.query.trip_id, req.session.userId)) {
       return;
     }
 
@@ -251,7 +251,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, note.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, note.trip_id, req.session.userId)) {
       return;
     }
 
@@ -280,7 +280,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, note.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, note.trip_id, req.session.userId)) {
         return;
       }
 
@@ -304,7 +304,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, comment.trip_id, req.session.userId)) {
       return;
     }
 
@@ -334,7 +334,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'Nicht gefunden' });
       }
 
-      if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
+      if (!requireTripParticipant(reply, comment.trip_id, req.session.userId)) {
         return;
       }
 
@@ -357,7 +357,7 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
-    if (!requireTripMember(reply, comment.trip_id, req.session.userId)) {
+    if (!requireTripParticipant(reply, comment.trip_id, req.session.userId)) {
       return;
     }
 

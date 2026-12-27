@@ -14,6 +14,7 @@ import { useUiSettingsStore } from '../stores/uiSettings';
 import { useTripStore } from '../stores/trip';
 import { useModalStore } from '../stores/modal';
 import { useToast } from '../composables/useToast';
+import { sanitizeRedirectPath } from '../utils/tripRoles';
 import ScheduleView from '../views/ScheduleView.vue';
 
 // Viele Sichten (z. B. SettingsView.vue) rendern ihr Template erst hinter einem v-if="!loading" nach
@@ -85,6 +86,11 @@ const router = createRouter({
     { path: '/datenschutz', redirect: '/privacy' },
     { path: '/impressum', redirect: '/imprint' },
     { path: '/trips', name: 'trips', component: () => import('../views/TripsView.vue') },
+    {
+      path: '/invite/:token',
+      name: 'invite-join',
+      component: () => import('../views/InviteJoinView.vue'),
+    },
     { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue') },
     {
       path: '/security-check',
@@ -243,6 +249,25 @@ const router = createRouter({
   ],
 });
 
+const PUBLIC_ROUTE_NAMES = new Set([
+  'login',
+  'reset-password',
+  'verify-email',
+  'privacy',
+  'imprint',
+]);
+
+const GLOBAL_ROUTE_NAMES = new Set([
+  'trips',
+  'invite-join',
+  'settings',
+  'security-check',
+  'reset-password',
+  'verify-email',
+  'privacy',
+  'imprint',
+]);
+
 router.beforeEach(async (to) => {
   isNavigating.value = true;
   navigatingTo.value = to.path;
@@ -261,37 +286,32 @@ router.beforeEach(async (to) => {
     useUiSettingsStore().load();
   }
 
-  const isPublicRoute =
-    to.name === 'login' ||
-    to.name === 'reset-password' ||
-    to.name === 'verify-email' ||
-    to.name === 'privacy' ||
-    to.name === 'imprint';
+  const routeName = String(to.name ?? '');
+  const isPublicRoute = PUBLIC_ROUTE_NAMES.has(routeName);
 
   if (!isPublicRoute && !auth.user) {
-    return { name: 'login' };
+    return to.name === 'invite-join'
+      ? { name: 'login', query: { redirect: to.fullPath } }
+      : { name: 'login' };
   }
 
   if (to.name === 'login' && auth.user) {
+    const redirectTarget = sanitizeRedirectPath(to.query.redirect);
+
+    if (redirectTarget) {
+      return redirectTarget;
+    }
+
     const tripStore = useTripStore();
     await tripStore.ensureLoaded();
 
-    if (tripStore.currentTripId != null) {
-      return { path: `/trip/${tripStore.currentTripId}` };
-    }
-
-    return { name: 'trips' };
+    return tripStore.currentTripId != null
+      ? { path: `/trip/${tripStore.currentTripId}` }
+      : { name: 'trips' };
   }
 
   // Für alle nicht-Login Routen bei eingeloggtem Nutzer: sicherstellen, dass Trips geladen sind
-  const isGlobalRoute =
-    to.name === 'trips' ||
-    to.name === 'settings' ||
-    to.name === 'security-check' ||
-    to.name === 'reset-password' ||
-    to.name === 'verify-email' ||
-    to.name === 'privacy' ||
-    to.name === 'imprint';
+  const isGlobalRoute = GLOBAL_ROUTE_NAMES.has(routeName);
 
   if (auth.user && !isGlobalRoute) {
     const tripStore = useTripStore();
@@ -332,7 +352,11 @@ router.beforeEach(async (to) => {
   // Aufruf dieser Mobil-Seiten-Route (z. B. per eingetippter URL, kein Nav-Link dorthin auf
   // Desktop) würde dieselbe Komponente sonst ein zweites Mal unabhängig mounten (doppelte
   // API-Aufrufe, zwei auseinanderlaufende lokale Zustände).
-  if (to.name === 'calendar' && window.matchMedia(MEDIA_QUERIES.desktop).matches) {
+  if (
+    to.name === 'calendar' &&
+    !useTripStore().isGuestView &&
+    window.matchMedia(MEDIA_QUERIES.desktop).matches
+  ) {
     const tripId = to.params.tripId ? String(to.params.tripId) : '';
     return tripId ? { path: `/trip/${tripId}` } : { name: 'trips' };
   }

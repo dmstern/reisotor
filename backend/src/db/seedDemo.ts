@@ -108,7 +108,7 @@ const tripId = tripResult.lastInsertRowid as number;
 // trip_members-Mitgliedschaftskonzept in tripAccess.ts) – normalerweise legt die POST /trips-Route
 // das für den anlegenden Account automatisch an, dieses Skript umgeht die Route aber per Direkt-SQL.
 const insertMembership = db.prepare(
-  'INSERT OR IGNORE INTO trip_members (trip_id, user_id, created_at) VALUES (?, ?, ?)'
+  "INSERT OR IGNORE INTO trip_members (trip_id, user_id, role, created_at) VALUES (?, ?, 'admin', ?)"
 );
 const membershipNow = isScreenshotMode ? '2026-08-01T10:00:00.000Z' : new Date().toISOString();
 const allUsers = db.prepare('SELECT id FROM users').all() as { id: number }[];

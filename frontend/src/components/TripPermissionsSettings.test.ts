@@ -6,7 +6,13 @@ import TripPermissionsSettings from './TripPermissionsSettings.vue';
 import { api } from '../api/client';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
-import type { Trip, User } from '../api/types';
+import type { Trip, TripMember } from '../api/types';
+
+const pushMock = vi.fn();
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
 
 describe('TripPermissionsSettings', () => {
   let pinia: ReturnType<typeof createPinia>;
@@ -26,13 +32,14 @@ describe('TripPermissionsSettings', () => {
     owner_restricted: false,
   };
 
-  const mockMembers: User[] = [
-    { id: 1, username: 'alice', email: 'alice@example.com', avatar: '👩' },
-    { id: 2, username: 'bob', email: 'bob@example.com', avatar: '👨' },
+  const mockMembers: TripMember[] = [
+    { id: 1, username: 'alice', avatar: '👩', role: 'admin' },
+    { id: 2, username: 'bob', avatar: '👨', role: 'member' },
   ];
 
   beforeEach(() => {
     document.body.innerHTML = '';
+    pushMock.mockReset();
     pinia = createPinia();
     setActivePinia(pinia);
 
@@ -45,6 +52,25 @@ describe('TripPermissionsSettings', () => {
     vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
       if (path === '/trips/10/members') {
         return mockMembers;
+      }
+
+      if (path === '/trips/10/invite-links') {
+        return [
+          {
+            role: 'member',
+            enabled: false,
+            token: null,
+            created_at: null,
+            updated_at: null,
+          },
+          {
+            role: 'guest',
+            enabled: true,
+            token: 'guest-token-123',
+            created_at: '2026-01-01',
+            updated_at: '2026-01-01',
+          },
+        ];
       }
 
       if (path.startsWith('/users/search')) {
@@ -77,17 +103,40 @@ describe('TripPermissionsSettings', () => {
     };
   }
 
-  it('renders section title, members list, and search input', async () => {
+  it('renders section title, members list, guest invite link slot, and search input', async () => {
     const { container, cleanUp } = mountComponent({ tripId: 10, trip: mockTrip });
     await nextTick();
-    // Allow loadMembers promise to resolve
+    // Allow loadMembers + loadInviteLinks promises to resolve
     await new Promise((r) => setTimeout(r, 10));
     await nextTick();
 
-    expect(container.textContent).toContain('Aktuelle Mitglieder');
+    expect(container.textContent).toContain('Mitglieder (2)');
     expect(container.textContent).toContain('alice');
     expect(container.textContent).toContain('bob');
+    expect(container.textContent).toContain('Einladungs-Link für Mitreisende');
+    expect(container.textContent).toContain('Einladungs-Link für Gäste (Fotoalbum)');
+    expect(container.textContent).toContain('Als Gast ansehen');
     expect(container.querySelector('input[type="search"]')).not.toBeNull();
+    cleanUp();
+  });
+
+  it('starts guest preview mode when clicking "Als Gast ansehen"', async () => {
+    const tripStore = useTripStore();
+    const { container, cleanUp } = mountComponent({ tripId: 10, trip: mockTrip });
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 10));
+    await nextTick();
+
+    const previewBtn = Array.from(container.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('Als Gast ansehen')
+    );
+    expect(previewBtn).toBeDefined();
+    previewBtn?.click();
+    await nextTick();
+
+    expect(tripStore.guestPreview).toBe(true);
+    expect(tripStore.isGuestView).toBe(true);
+    expect(pushMock).toHaveBeenCalledWith('/trip/10');
     cleanUp();
   });
 
@@ -114,11 +163,17 @@ describe('TripPermissionsSettings', () => {
     };
     const tripStore = useTripStore();
     tripStore.trips = [restrictedTrip];
-    const threeMembers: User[] = [
+    const threeMembers: TripMember[] = [
       ...mockMembers,
-      { id: 3, username: 'charlie', email: 'charlie@example.com', avatar: '🧑' },
+      { id: 3, username: 'charlie', avatar: '🧑', role: 'member' },
     ];
-    vi.spyOn(api, 'get').mockResolvedValueOnce(threeMembers);
+    vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+      if (path === '/trips/10/members') {
+        return threeMembers;
+      }
+
+      return [];
+    });
 
     const { container, cleanUp } = mountComponent({ tripId: 10, trip: restrictedTrip });
     await nextTick();
@@ -145,11 +200,17 @@ describe('TripPermissionsSettings', () => {
     };
     tripStore.trips = [initialTrip];
 
-    const threeMembers: User[] = [
+    const threeMembers: TripMember[] = [
       ...mockMembers,
-      { id: 3, username: 'charlie', email: 'charlie@example.com', avatar: '🧑' },
+      { id: 3, username: 'charlie', avatar: '🧑', role: 'member' },
     ];
-    vi.spyOn(api, 'get').mockResolvedValueOnce(threeMembers);
+    vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+      if (path === '/trips/10/members') {
+        return threeMembers;
+      }
+
+      return [];
+    });
 
     const { container, cleanUp } = mountComponent({ tripId: 10, trip: initialTrip });
     await nextTick();

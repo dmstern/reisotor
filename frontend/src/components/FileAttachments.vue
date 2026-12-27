@@ -10,6 +10,7 @@ import PolaroidStack from './primitives/PolaroidStack.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { useAuthStore } from '../stores/auth';
+import { useTripStore } from '../stores/trip';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import PremiumBadge from './PremiumBadge.vue';
 import AttachmentPreviewModal from './AttachmentPreviewModal.vue';
@@ -18,6 +19,7 @@ import UploadProgressBar from './UploadProgressBar.vue';
 import { useErrorNotifier } from '../composables/useErrorNotifier';
 
 const auth = useAuthStore();
+const tripStore = useTripStore();
 const { notifyError } = useErrorNotifier();
 
 const emit = defineEmits<{
@@ -97,6 +99,11 @@ function openPreview(index?: number) {
 
 async function load() {
   if (props.initialAttachments) {
+    return;
+  }
+
+  if (tripStore.isGuestRole) {
+    attachments.value = [];
     return;
   }
 

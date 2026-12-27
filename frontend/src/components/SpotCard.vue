@@ -19,6 +19,7 @@ import Card from './primitives/Card.vue';
 import SpotCoverImage from './SpotCoverImage.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { formatTravelDuration } from '../utils/travelDuration';
 import { formatEuroAmount } from '../utils/tourCosts';
@@ -48,6 +49,10 @@ const props = withDefaults(
     accommodationDistance?: SpotAccommodationDistanceInfo | null;
     /** Darstellungsmodus in der Spot-Liste ('cards' | 'list') */
     layout?: SpotViewMode;
+    /** Zeigt Gast-Sichtbarkeits-Badge & 1-Klick-Umschalter (nur für Admin & Mitreisende) */
+    canManageGuestVisibility?: boolean;
+    /** Lesemodus für Gäste / Gast-Vorschau (blendet Kosten & Anhänge aus) */
+    readOnly?: boolean;
   }>(),
   {
     highlighted: false,
@@ -59,6 +64,8 @@ const props = withDefaults(
     headingTag: 'h4',
     accommodationDistance: null,
     layout: 'cards',
+    canManageGuestVisibility: false,
+    readOnly: false,
   }
 );
 
@@ -71,7 +78,9 @@ const drawers = useDrawersStore();
 
 const isListRow = computed(() => props.layout === 'list');
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
-const hasSpotCost = computed(() => props.spot.amount != null && props.spot.amount > 0);
+const hasSpotCost = computed(
+  () => !props.readOnly && props.spot.amount != null && props.spot.amount > 0
+);
 const hasSpotDistance = computed(
   () => !isAccommodation.value && Boolean(props.accommodationDistance)
 );
@@ -195,21 +204,33 @@ function onCardKeydown(event: KeyboardEvent) {
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
-              v-if="spot.lat == null || spot.lng == null"
+              v-if="!readOnly && (spot.lat == null || spot.lng == null)"
               :spot="spot"
               :expanded="false"
               @edit="emit('edit', spot)"
             />
+            <Badge
+              v-if="canManageGuestVisibility && spot.guest_visible"
+              variant="primary"
+              size="sm"
+              class="guest-visibility-badge"
+              :title="GUEST_VISIBILITY_BADGE_LABEL"
+            >
+              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
+              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+            </Badge>
             <PendingSyncBadge v-if="spot._pending" />
           </div>
 
-          <AppIcon
-            :icon="ACTION_ICONS.scrollRight"
-            :size="16"
-            group="actions"
-            class="spot-detail-chevron"
-            aria-hidden="true"
-          />
+          <div class="spot-list-trailing">
+            <AppIcon
+              :icon="ACTION_ICONS.scrollRight"
+              :size="16"
+              group="actions"
+              class="spot-detail-chevron"
+              aria-hidden="true"
+            />
+          </div>
         </div>
 
         <div v-if="spot.note" class="spot-list-note">
@@ -303,11 +324,21 @@ function onCardKeydown(event: KeyboardEvent) {
             <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
             <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
             <SpotLocationBadge
-              v-if="spot.lat == null || spot.lng == null"
+              v-if="!readOnly && (spot.lat == null || spot.lng == null)"
               :spot="spot"
               :expanded="false"
               @edit="emit('edit', spot)"
             />
+            <Badge
+              v-if="canManageGuestVisibility && spot.guest_visible"
+              variant="primary"
+              size="sm"
+              class="guest-visibility-badge"
+              :title="GUEST_VISIBILITY_BADGE_LABEL"
+            >
+              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
+              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
+            </Badge>
             <PendingSyncBadge v-if="spot._pending" />
           </div>
         </div>
@@ -324,7 +355,13 @@ function onCardKeydown(event: KeyboardEvent) {
         <div class="card-footer-row" :class="{ 'has-layover': layoverMinutes != null }">
           <div class="card-footer-left">
             <div class="card-attachments-wrap">
-              <FileAttachments domain="spots" :entity-id="spot.id" :editable="false" collapsed />
+              <FileAttachments
+                v-if="!readOnly"
+                domain="spots"
+                :entity-id="spot.id"
+                :editable="false"
+                collapsed
+              />
             </div>
 
             <Badge
@@ -876,6 +913,13 @@ function onCardKeydown(event: KeyboardEvent) {
 
 .spot-list-social {
   margin-left: auto;
+}
+
+.spot-list-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
 }
 
 @include container-down('spots-col', 'mobile-compact') {

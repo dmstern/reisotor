@@ -2,148 +2,125 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import TripsView from './TripsView.vue';
-import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
-import { useAccountTierModal } from '../composables/useAccountTierModal';
-import type { Trip, User } from '../api/types';
+import type { Trip } from '../api/types';
+import TripsView from './TripsView.vue';
+
+const pushMock = vi.fn();
 
 vi.mock('vue-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-router')>();
   return {
     ...actual,
-    useRouter: () => ({
-      push: vi.fn(),
-    }),
+    useRouter: () => ({ push: pushMock }),
   };
 });
 
-describe('TripsView', () => {
-  const { isOpen, highlightedFeature, closeAccountTierModal } = useAccountTierModal();
-
-  beforeEach(() => {
-    closeAccountTierModal();
-    document.body.innerHTML = '';
-  });
-
-  const mockTrip: Trip = {
+function createTripFixture(overrides: Partial<Trip>): Trip {
+  return {
     id: 1,
-    name: 'Sommer 2026',
-    destination: 'Italien',
-    start_date: '2026-07-01',
-    end_date: '2026-07-15',
+    name: 'Portugal 2026',
+    destination: 'Lissabon',
+    start_date: '2026-08-01',
+    end_date: '2026-08-10',
     maps_link: null,
     image_url: null,
-    packing_category_required: 0,
+    packing_category_required: 1,
     weather_model: 'ecmwf_ifs025',
-    lat: 41.9,
-    lng: 12.5,
-    owner_restricted: false,
-    members: [{ id: 1, username: 'tester', avatar: '🧪' }],
-    stats: {
-      spots: 3,
-      tours: 1,
-      diary: 2,
-      packing_packed: 5,
-      packing_total: 10,
+    lat: 38.72,
+    lng: -9.14,
+    my_role: 'admin',
+    ...overrides,
+  };
+}
+
+function mountTripsView(pinia: ReturnType<typeof createPinia>) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const app = createApp({ render: () => h(TripsView) });
+  app.use(pinia);
+  app.mount(container);
+
+  return {
+    container,
+    cleanUp: () => {
+      app.unmount();
+      container.remove();
+      document.body.innerHTML = '';
     },
   };
+}
 
-  function mountComponent(initialUser?: Partial<User>, trips: Trip[] = []) {
-    const pinia = createPinia();
+describe('TripsView guest trips section', () => {
+  let pinia: ReturnType<typeof createPinia>;
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    pushMock.mockReset();
+    pinia = createPinia();
     setActivePinia(pinia);
+  });
 
-    const authStore = useAuthStore(pinia);
-    authStore.user = (initialUser ?? {
-      id: 1,
-      username: 'tester',
-      restricted: false,
-    }) as unknown as User;
+  it('splits own trips and guest trips into separate sections', async () => {
+    const tripStore = useTripStore();
+    tripStore.trips = [
+      createTripFixture({ id: 1, name: 'Admin Urlaub', my_role: 'admin' }),
+      createTripFixture({ id: 2, name: 'Mitreisenden Urlaub', my_role: 'member' }),
+      createTripFixture({ id: 3, name: 'Gast Fotoalbum', my_role: 'guest' }),
+    ];
 
-    const tripStore = useTripStore(pinia);
-    tripStore.trips = trips;
-    tripStore.loaded = true;
-
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const app = createApp({
-      render: () => h(TripsView),
-    });
-    app.use(pinia);
-    app.mount(container);
-    return {
-      container,
-      cleanUp: () => {
-        app.unmount();
-        container.remove();
-        document.body.innerHTML = '';
-      },
-    };
-  }
-
-  it('renders "Neuer Urlaub" with Plus badge for restricted user with existing trip and opens modal on click', async () => {
-    const { container, cleanUp } = mountComponent(
-      { id: 2, username: 'restricted', restricted: true },
-      [mockTrip]
-    );
+    const { container, cleanUp } = mountTripsView(pinia);
     await nextTick();
 
-    expect(container.textContent).toContain('Neuer Urlaub');
-    expect(container.textContent).toContain('Plus');
+    const guestSection = container.querySelector('.guest-trips-section');
+    expect(guestSection).not.toBeNull();
+    expect(guestSection?.textContent).toContain('Urlaube von anderen');
+    expect(guestSection?.textContent).toContain('Gast Fotoalbum');
+    expect(guestSection?.textContent).not.toContain('Admin Urlaub');
+    expect(guestSection?.textContent).not.toContain('Mitreisenden Urlaub');
 
-    const button = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Neuer Urlaub')
-    );
-    expect(button).toBeDefined();
-    button?.click();
-
-    expect(isOpen.value).toBe(true);
-    expect(highlightedFeature.value).toBe('trips');
+    const ownGrid = container.querySelector('.page > .trip-grid');
+    expect(ownGrid).not.toBeNull();
+    expect(ownGrid?.textContent).toContain('Admin Urlaub');
+    expect(ownGrid?.textContent).toContain('Mitreisenden Urlaub');
+    expect(ownGrid?.textContent).not.toContain('Gast Fotoalbum');
 
     cleanUp();
   });
 
-  it('allows restricted user to create trip if only invited to other trips (created_by_me: false)', async () => {
-    const invitedTrip: Trip = { ...mockTrip, created_by_me: false };
-    const { container, cleanUp } = mountComponent(
-      { id: 2, username: 'restricted', restricted: true },
-      [invitedTrip]
-    );
+  it('does not render the guest trips section when there are no guest trips', async () => {
+    const tripStore = useTripStore();
+    tripStore.trips = [
+      createTripFixture({ id: 1, name: 'Eigener Urlaub', my_role: 'admin' }),
+      createTripFixture({ id: 2, name: 'Gruppenreise', my_role: 'member' }),
+    ];
+
+    const { container, cleanUp } = mountTripsView(pinia);
     await nextTick();
 
-    expect(container.textContent).toContain('Neuer Urlaub');
-    expect(container.textContent).not.toContain('Plus');
-
-    const button = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Neuer Urlaub')
-    );
-    expect(button).toBeDefined();
-    button?.click();
-
-    expect(isOpen.value).toBe(false);
+    expect(container.querySelector('.guest-trips-section')).toBeNull();
+    expect(container.querySelector('.empty-own-trips')).toBeNull();
+    expect(container.textContent).toContain('Eigener Urlaub');
+    expect(container.textContent).toContain('Gruppenreise');
 
     cleanUp();
   });
 
-  it('renders trip cards in a grid without the separate members dialog button and uses ghost edit button', async () => {
-    const { container, cleanUp } = mountComponent(undefined, [mockTrip]);
+  it('shows compact own-trips hint and guest section when user only has guest trips', async () => {
+    const tripStore = useTripStore();
+    tripStore.trips = [createTripFixture({ id: 3, name: 'Nur als Gast', my_role: 'guest' })];
+
+    const { container, cleanUp } = mountTripsView(pinia);
     await nextTick();
 
-    expect(container.querySelector('.trip-grid')).not.toBeNull();
-    const card = container.querySelector('.trip-card');
-    expect(card).not.toBeNull();
-    expect(card?.textContent).toContain('Sommer 2026');
-    expect(card?.textContent).toContain('Italien');
-    expect(card?.textContent).toContain('3 Spots');
-    expect(card?.textContent).toContain('1 Tour');
-    expect(card?.textContent).toContain('2 Einträge');
-    expect(card?.textContent).toContain('5/10 gepackt');
-
-    expect(container.querySelector('button[aria-label="Mitglieder verwalten"]')).toBeNull();
-
-    const editBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Bearbeiten"]');
-    expect(editBtn).not.toBeNull();
-    expect(editBtn?.classList.contains('btn--ghost')).toBe(true);
+    expect(container.textContent).not.toContain('Willkommen bei Reisotor!');
+    expect(container.querySelector('.empty-own-trips')?.textContent).toContain(
+      'Du hast noch keinen eigenen Urlaub angelegt.'
+    );
+    const guestSection = container.querySelector('.guest-trips-section');
+    expect(guestSection).not.toBeNull();
+    expect(guestSection?.textContent).toContain('Urlaube von anderen');
+    expect(guestSection?.textContent).toContain('Nur als Gast');
 
     cleanUp();
   });

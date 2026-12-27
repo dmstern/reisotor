@@ -5,12 +5,15 @@ import { useAuthStore } from '../stores/auth';
 import { useDiaryNewForm } from '../composables/useDiaryNewForm';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import PremiumBadge from './PremiumBadge.vue';
+import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { toggleDiaryImageGuestVisibility } from '../utils/guestVisibility';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
+import ToggleSwitchCard from './primitives/ToggleSwitchCard.vue';
 import RichTextEditor from './RichTextEditor.vue';
 import UploadProgressBar from './UploadProgressBar.vue';
 import AttachmentThumbnails from './AttachmentThumbnails.vue';
@@ -34,7 +37,13 @@ const emit = defineEmits<{
     date: string,
     moveSpotIds?: number[]
   ): void;
-  (e: 'previewImage', images: DiaryImage[], index: number, onRemove: (idx: number) => void): void;
+  (
+    e: 'previewImage',
+    images: DiaryImage[],
+    index: number,
+    onRemove: (idx: number) => void,
+    guestVisibility?: { enabled: boolean; onToggle: (idx: number) => void }
+  ): void;
 }>();
 
 const auth = useAuthStore();
@@ -91,8 +100,26 @@ function removeImage(index: number) {
   form.value.images.splice(index, 1);
 }
 
+function toggleImageGuestVisibility(index: number) {
+  const current = form.value.images[index];
+
+  if (!current) {
+    return;
+  }
+
+  form.value.images.splice(index, 1, toggleDiaryImageGuestVisibility(current));
+}
+
 function openPreview(index: number) {
-  emit('previewImage', form.value.images, index, (idx) => removeImage(idx));
+  emit(
+    'previewImage',
+    form.value.images,
+    index,
+    (idx) => removeImage(idx),
+    form.value.guest_visible
+      ? { enabled: true, onToggle: (idx) => toggleImageGuestVisibility(idx) }
+      : undefined
+  );
 }
 
 watch(
@@ -215,10 +242,12 @@ function handleUploadClick() {
       <AttachmentThumbnails
         v-if="form.images.length"
         :items="form.images"
+        :show-guest-visibility-toggle="form.guest_visible"
         remove-title="Bild entfernen"
         remove-aria-label="Bild entfernen"
         @click="openPreview"
         @remove="removeImage"
+        @toggle-guest-visibility="toggleImageGuestVisibility"
       />
 
       <DiaryEntityPicker
@@ -226,6 +255,18 @@ function handleUploadClick() {
         v-model:excursion-ids="form.excursion_ids"
         v-model:spot-ids="form.spot_ids"
         v-model:move-spot-ids="moveSpotIds"
+      />
+
+      <ToggleSwitchCard
+        id="diary-new-guest-visible"
+        v-model="form.guest_visible"
+        :icon="form.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
+        label="Auch für Gäste sichtbar"
+        :description="
+          form.guest_visible
+            ? 'Gäste im Lesemodus können diesen Eintrag sehen. Einzelne Fotos lassen sich oben ausblenden.'
+            : 'Nur Reisegruppe – für Gäste ausgeblendet.'
+        "
       />
 
       <DraftStatusBar

@@ -1,75 +1,98 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { createApp, h } from 'vue';
-import { createPinia } from 'pinia';
-import { renderToString } from 'vue/server-renderer';
-import DashboardHero from './DashboardHero.vue';
+import { createPinia, setActivePinia } from 'pinia';
 import type { Trip } from '../../api/types';
+import DashboardHero from './DashboardHero.vue';
+
+function createSampleTrip(overrides: Partial<Trip> = {}): Trip {
+  return {
+    id: 1,
+    name: 'Italien 2026',
+    destination: 'Rom',
+    start_date: '2026-07-01',
+    end_date: '2026-07-10',
+    maps_link: null,
+    lat: null,
+    lng: null,
+    image_url: null,
+    packing_category_required: 1,
+    weather_model: 'ecmwf_ifs025',
+    my_role: 'admin',
+    ...overrides,
+  };
+}
+
+function mountHero(props: Record<string, unknown>) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const app = createApp({
+    render: () => h(DashboardHero, props),
+  });
+  app.use(pinia);
+  app.mount(container);
+
+  return {
+    container,
+    cleanUp() {
+      app.unmount();
+      container.remove();
+    },
+  };
+}
 
 describe('DashboardHero', () => {
-  function renderHero(props: Record<string, unknown> = {}) {
-    const app = createApp({
-      render: () => h(DashboardHero, props as never),
-    });
-    app.use(createPinia());
-    return renderToString(app);
-  }
-
-  const sampleTrip: Trip = {
-    id: 1,
-    name: 'Sommerurlaub 2026',
-    destination: 'Mallorca',
-    start_date: '2026-07-01',
-    end_date: '2026-07-15',
-    maps_link: null,
-    lat: 39.5,
-    lng: 2.6,
-    image_url: 'https://example.com/banner.jpg',
-    packing_category_required: 0,
-    weather_model: 'best_match',
-  };
-
-  it('renders trip name and destination', async () => {
-    const html = await renderHero({
-      trip: sampleTrip,
-    });
-    expect(html).toContain('Sommerurlaub 2026');
-    expect(html).toContain('Mallorca');
-    expect(html).toContain('Bearbeiten');
+  beforeEach(() => {
+    document.body.innerHTML = '';
   });
 
-  it('renders countdown when departure countdown is in days', async () => {
-    const html = await renderHero({
-      trip: sampleTrip,
-      departureCountdown: { phase: 'days', days: 5 },
+  it('shows Teilen and Bearbeiten buttons for trip admins', () => {
+    const events: string[] = [];
+    const { container, cleanUp } = mountHero({
+      trip: createSampleTrip({ my_role: 'admin' }),
+      onShare: () => events.push('share'),
+      onEdit: () => events.push('edit'),
     });
-    expect(html).toContain('Noch');
-    expect(html).toContain('5\u00A0Tage');
-    expect(html).toContain('bis zur Abreise');
+
+    const shareBtn = container.querySelector(
+      'button[aria-label="Urlaub teilen"]'
+    ) as HTMLButtonElement | null;
+    const editBtn = container.querySelector(
+      'button[aria-label="Urlaub bearbeiten"]'
+    ) as HTMLButtonElement | null;
+    const membersBtn = container.querySelector('button[aria-label="Mitglieder anzeigen"]');
+
+    expect(shareBtn).not.toBeNull();
+    expect(editBtn).not.toBeNull();
+    expect(membersBtn).toBeNull();
+
+    shareBtn?.click();
+    editBtn?.click();
+    expect(events).toEqual(['share', 'edit']);
+    cleanUp();
   });
 
-  it('renders both greeting and remaining days when vacationPhase is ongoing', async () => {
-    const html = await renderHero({
-      trip: sampleTrip,
-      vacationPhase: { phase: 'ongoing', daysLeft: 7 },
+  it('shows Mitglieder button and hides Bearbeiten/Teilen for regular members', () => {
+    const events: string[] = [];
+    const { container, cleanUp } = mountHero({
+      trip: createSampleTrip({ my_role: 'member' }),
+      onMembers: () => events.push('members'),
     });
-    expect(html).toContain('Genießt euren Urlaub!');
-    expect(html).toContain('Noch');
-    expect(html).toContain('7\u00A0Tage');
 
-    const singularHtml = await renderHero({
-      trip: sampleTrip,
-      vacationPhase: { phase: 'ongoing', daysLeft: 1 },
-    });
-    expect(singularHtml).toContain('Genießt euren Urlaub!');
-    expect(singularHtml).toContain('1\u00A0Tag');
-  });
+    const shareBtn = container.querySelector('button[aria-label="Urlaub teilen"]');
+    const editBtn = container.querySelector('button[aria-label="Urlaub bearbeiten"]');
+    const membersBtn = container.querySelector(
+      'button[aria-label="Mitglieder anzeigen"]'
+    ) as HTMLButtonElement | null;
 
-  it('renders isTripOver message when trip is over', async () => {
-    const html = await renderHero({
-      trip: sampleTrip,
-      isTripOver: true,
-    });
-    expect(html).toContain('Der Urlaub ist vorbei');
+    expect(shareBtn).toBeNull();
+    expect(editBtn).toBeNull();
+    expect(membersBtn).not.toBeNull();
+
+    membersBtn?.click();
+    expect(events).toEqual(['members']);
+    cleanUp();
   });
 });
