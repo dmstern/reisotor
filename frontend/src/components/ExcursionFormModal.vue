@@ -114,6 +114,15 @@ const isTourDoneFutureDisabled = computed(
   () => isFutureDate(activeExcursionForm.value.date) && !activeExcursionForm.value.done
 );
 
+function handleTourDateUpdate(value: string | number) {
+  const nextDate = String(value);
+  activeExcursionForm.value.date = nextDate;
+
+  if (isFutureDate(nextDate) && activeExcursionForm.value.done) {
+    activeExcursionForm.value.done = false;
+  }
+}
+
 const tourFormDoneAriaLabel = computed(() => {
   if (isTourDoneFutureDisabled.value) {
     return FUTURE_DONE_DISABLED_TITLE;
@@ -325,7 +334,13 @@ defineExpose({
             />
           </template>
           <template #default="{ id, modified }">
-            <Input :id="id" v-model="activeExcursionForm.date" type="date" :modified="modified" />
+            <Input
+              :id="id"
+              :model-value="activeExcursionForm.date"
+              type="date"
+              :modified="modified"
+              @update:model-value="handleTourDateUpdate"
+            />
           </template>
         </FormField>
         <FormField

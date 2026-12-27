@@ -164,4 +164,50 @@ describe('ExcursionFormModal', () => {
     expect(doneSwitch.getAttribute('aria-checked')).toBe('true');
     cleanUp();
   });
+
+  it('resets done state and disables the Gemacht toggle when changing the date to a future date', async () => {
+    const { cleanUp } = mountModal({
+      show: true,
+      excursion: { ...dummyExcursion, date: '2025-07-15', done: 1 },
+      users: [dummyUser],
+    });
+    await nextTick();
+
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+    const doneSwitch = document.querySelector(
+      '.tour-done-field button[role="switch"]'
+    ) as HTMLButtonElement;
+    expect(doneSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(doneSwitch.disabled).toBe(false);
+
+    dateInput.value = '2099-07-15';
+    dateInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+
+    expect(doneSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(doneSwitch.disabled).toBe(true);
+    cleanUp();
+  });
+
+  it('preserves done state when opening an already-done future excursion so it can be unchecked', async () => {
+    const { cleanUp } = mountModal({
+      show: true,
+      excursion: { ...dummyExcursion, date: '2099-07-15', done: 1 },
+      users: [dummyUser],
+    });
+    await nextTick();
+
+    const doneSwitch = document.querySelector(
+      '.tour-done-field button[role="switch"]'
+    ) as HTMLButtonElement;
+    expect(doneSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(doneSwitch.disabled).toBe(false);
+
+    doneSwitch.click();
+    await nextTick();
+
+    expect(doneSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(doneSwitch.disabled).toBe(true);
+    cleanUp();
+  });
 });
