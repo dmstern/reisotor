@@ -423,7 +423,7 @@ onMounted(() => {
 
     <div v-if="canManageGuests && guestVisibilityFilter !== 'all'" class="diary-active-filters">
       <Badge
-        variant="primary"
+        variant="warning"
         size="sm"
         closable
         close-title="Sichtbarkeits-Filter entfernen"

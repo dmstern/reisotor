@@ -151,7 +151,7 @@ function onRemoveCurrent() {
           class="preview-guest-controls"
         >
           <Badge
-            :variant="isDiaryImageGuestVisible(currentAttachment) ? 'primary' : 'default'"
+            :variant="isDiaryImageGuestVisible(currentAttachment) ? 'warning' : 'default'"
             size="sm"
             class="preview-guest-badge"
           >
