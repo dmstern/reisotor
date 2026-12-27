@@ -123,7 +123,7 @@ onUnmounted(() => {
 .map-scroll-lock-hint {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: var(--z-card, 1);
   pointer-events: none;
   border-radius: inherit;
   background: rgba(0, 0, 0, 0.36);

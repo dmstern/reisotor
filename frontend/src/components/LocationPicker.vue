@@ -938,6 +938,16 @@ defineExpose({
   transform: scale(1.04);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .map-canvas-wrap .mobile-map-expand-btn {
+    transition: none;
+  }
+
+  .map-canvas-wrap .mobile-map-expand-btn.is-scroll-hint-highlighted {
+    transform: none;
+  }
+}
+
 @include container-down('tablet-sm') {
   .map-wrap:not(.has-polaroid) .location-picker-map {
     height: 180px;

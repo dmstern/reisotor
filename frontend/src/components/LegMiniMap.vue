@@ -385,6 +385,9 @@ $leg-map-expanded-height: 320px;
 }
 
 .leg-mini-map {
+  position: relative;
+  isolation: isolate;
+  z-index: var(--z-canvas, 0);
   height: 420px;
   width: 100%;
   background: var(--color-hover);
@@ -406,6 +409,16 @@ $leg-map-expanded-height: 320px;
     0 0 0 3px color-mix(in srgb, var(--color-primary) 65%, white),
     var(--shadow-md);
   transform: scale(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leg-map-expand-btn {
+    transition: none;
+  }
+
+  .leg-map-expand-btn.is-scroll-hint-highlighted {
+    transform: none;
+  }
 }
 
 @include container-down('tablet-sm') {
