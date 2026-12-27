@@ -2614,7 +2614,7 @@ onUnmounted(() => {
                   <Badge
                     v-if="canManageGuests && guestVisibilityFilter !== 'all'"
                     key="guest-visibility"
-                    variant="primary"
+                    variant="warning"
                     size="sm"
                     closable
                     close-title="Sichtbarkeits-Filter entfernen"
@@ -2650,7 +2650,7 @@ onUnmounted(() => {
                   <Badge
                     v-if="groupMode === 'category' && nearbySearch.isWheelchairFilterActive.value"
                     key="attr-wheelchair"
-                    variant="primary"
+                    variant="info"
                     size="sm"
                     closable
                     close-title="Barrierefreiheit-Filter entfernen"

@@ -169,7 +169,7 @@ const linkedDiaryEntries = computed(() =>
             />
             <Badge
               v-if="canManageGuestVisibility && spot.guest_visible"
-              variant="primary"
+              variant="warning"
               size="sm"
               class="guest-visibility-badge"
               :class="{

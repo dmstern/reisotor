@@ -104,7 +104,7 @@ function onCardKeydown(event: KeyboardEvent) {
               <TourRoleBadge :role="excursion.role" />
               <Badge
                 v-if="canManageGuestVisibility && excursion.guest_visible"
-                variant="primary"
+                variant="warning"
                 size="sm"
                 class="guest-visibility-badge"
                 :title="GUEST_VISIBILITY_BADGE_LABEL"

@@ -206,7 +206,7 @@ function onCardKeydown(event: KeyboardEvent) {
             />
             <Badge
               v-if="canManageGuestVisibility && spot.guest_visible"
-              variant="primary"
+              variant="warning"
               size="sm"
               class="guest-visibility-badge"
               :title="GUEST_VISIBILITY_BADGE_LABEL"
@@ -314,7 +314,7 @@ function onCardKeydown(event: KeyboardEvent) {
             />
             <Badge
               v-if="canManageGuestVisibility && spot.guest_visible"
-              variant="primary"
+              variant="warning"
               size="sm"
               class="guest-visibility-badge"
               :title="GUEST_VISIBILITY_BADGE_LABEL"

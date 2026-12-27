@@ -18,7 +18,7 @@ describe('SpotWheelchairBadge', () => {
     }
   });
 
-  it('renders "Barrierefrei" primary badge for wheelchair="yes"', async () => {
+  it('renders "Barrierefrei" info badge for wheelchair="yes"', async () => {
     const app = createApp({
       render: () => h(SpotWheelchairBadge, { wheelchair: 'yes' }),
     });
@@ -26,7 +26,7 @@ describe('SpotWheelchairBadge', () => {
     const html = await renderToString(app);
     expect(html).toContain('spot-wheelchair-badge');
     expect(html).toContain('spot-wheelchair-badge--yes');
-    expect(html).toContain('badge--primary');
+    expect(html).toContain('badge--info');
     expect(html).not.toContain('badge--translucent');
     expect(html).toContain('data-wheelchair-status="yes"');
     expect(html).toContain('Barrierefrei');
@@ -40,7 +40,7 @@ describe('SpotWheelchairBadge', () => {
     const html = await renderToString(app);
     expect(html).toContain('spot-wheelchair-badge');
     expect(html).toContain('spot-wheelchair-badge--limited');
-    expect(html).toContain('badge--primary');
+    expect(html).toContain('badge--info');
     expect(html).toContain('badge--translucent');
     expect(html).toContain('data-wheelchair-status="limited"');
     expect(html).toContain('Teilweise barrierefrei');

@@ -284,7 +284,7 @@ const costToggleAriaLabel = computed(
             />
             <Badge
               v-if="canManageGuestVisibility && excursion.guest_visible"
-              variant="primary"
+              variant="warning"
               size="sm"
               class="guest-visibility-badge"
               :class="{

@@ -154,7 +154,7 @@ function excursionTooltip(ex: Excursion): string {
       <PendingSyncBadge v-if="entry._pending" />
       <Badge
         v-if="canManageGuestVisibility && !entry.is_draft && entry.guest_visible"
-        variant="primary"
+        variant="warning"
         size="sm"
         class="guest-visibility-badge"
         :title="GUEST_VISIBILITY_BADGE_LABEL"

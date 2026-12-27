@@ -32,7 +32,7 @@ const tooltip = computed(() =>
 <template>
   <Badge
     v-if="isVisible"
-    variant="primary"
+    variant="info"
     :size="size"
     :translucent="wheelchair === 'limited'"
     class="spot-wheelchair-badge"
