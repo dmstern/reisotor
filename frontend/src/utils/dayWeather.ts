@@ -20,6 +20,10 @@ export interface DayWeatherEntry {
 const VACATION_PLACE_ICON: IconDef = { id: 'beach', emoji: '🏖️', outline: IconBeach };
 const HOME_ICON: IconDef = { id: 'home', emoji: '🏠', outline: IconHome, filled: IconHomeFilled };
 
+function resolveDestinationLabel(trip: Trip | null, fallbackTitle?: string | null): string {
+  return trip?.destination?.trim() || trip?.name?.trim() || fallbackTitle?.trim() || 'Urlaubsort';
+}
+
 /** Sammelt alle Orte, für die Wetterdaten geladen werden müssen: Zuhause (sofern als Ort mit
  *  is_home hinterlegt und mit Koordinaten), das allgemeine Reiseziel (Urlaub-Stammdaten) und jede
  *  Unterkunft mit eigenen Koordinaten (z. B. mehrere Unterkünfte bei einem Roadtrip). `accommodations`
@@ -85,7 +89,7 @@ export function dayWeatherEntries(
         ? [
             {
               key: `accommodation-${accommodation.id}`,
-              label: 'Urlaubsort',
+              label: resolveDestinationLabel(trip, accommodation.title),
               icon: '🏖️',
               tabler: VACATION_PLACE_ICON,
               weather,
@@ -99,7 +103,7 @@ export function dayWeatherEntries(
       ? [
           {
             key: 'destination',
-            label: 'Urlaubsort',
+            label: resolveDestinationLabel(trip),
             icon: '🏖️',
             tabler: VACATION_PLACE_ICON,
             weather,
@@ -120,7 +124,7 @@ export function dayWeatherEntries(
   if (destination) {
     entries.push({
       key: 'destination',
-      label: 'Urlaubsort',
+      label: resolveDestinationLabel(trip),
       icon: '🏖️',
       tabler: VACATION_PLACE_ICON,
       weather: destination,

@@ -52,7 +52,7 @@ defineEmits<{
       <div
         v-for="entry in weatherEntries"
         :key="entry.key"
-        class="day-meta-pill weather-pill"
+        class="day-weather-item"
         :title="`${entry.label}: ${weatherCodeMeta(entry.weather.weatherCode).label}`"
       >
         <WeatherIcon :code="entry.weather.weatherCode" :size="16" />
@@ -156,27 +156,18 @@ defineEmits<{
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs) var(--space-md);
   margin-bottom: var(--space-lg);
 }
 
-.day-meta-pill {
+.day-weather-item {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-pill);
   font-size: var(--font-size-xs);
-  border: var(--border-width) solid var(--color-border-divider);
-  background: var(--color-hover);
   color: var(--color-text);
   max-width: 100%;
   min-width: 0;
-}
-
-.day-meta-pill.weather-pill {
-  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 
 .meta-label {
