@@ -475,4 +475,45 @@ describe('LocationSearchBar - solid glass feeling (#759)', () => {
     expect(loadMoreCount).toBe(1);
     cleanUp();
   });
+
+  it('renders global search hint outside listbox only when showGlobalSearchHint is enabled', () => {
+    const withoutHint = mountLocationSearchBar({
+      ...defaultProps,
+      isOpen: true,
+      results: [
+        {
+          id: 'osm:1',
+          name: 'Café Mitte',
+          formatted_address: 'Mitte 1, Berlin',
+          lat: 52.52,
+          lng: 13.4,
+        },
+      ],
+    });
+    expect(
+      withoutHint.container.querySelector('[data-testid="location-global-search-hint"]')
+    ).toBeNull();
+    withoutHint.cleanUp();
+
+    const withHint = mountLocationSearchBar({
+      ...defaultProps,
+      showGlobalSearchHint: true,
+      isOpen: true,
+      results: [
+        {
+          id: 'osm:1',
+          name: 'Café Mitte',
+          formatted_address: 'Mitte 1, Berlin',
+          lat: 52.52,
+          lng: 13.4,
+        },
+      ],
+    });
+    const hint = withHint.container.querySelector('[data-testid="location-global-search-hint"]');
+    const listbox = withHint.container.querySelector('ul[role="listbox"]');
+    expect(hint).not.toBeNull();
+    expect(listbox?.contains(hint)).toBe(false);
+    expect(hint?.textContent).toContain('globalen Suche in der Spot-Übersicht');
+    withHint.cleanUp();
+  });
 });

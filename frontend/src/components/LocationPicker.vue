@@ -629,6 +629,7 @@ defineExpose({
         :show-wheelchair-filter="context === 'spot'"
         :wheelchair-filter="wheelchairFilter"
         :is-wheelchair-active="isWheelchairSearchActive"
+        :show-global-search-hint="context === 'spot'"
         @update:model-value="handleInput"
         @update:vegan-filter="setVeganFilter"
         @update:wheelchair-filter="setWheelchairFilter"
