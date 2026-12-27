@@ -260,4 +260,130 @@ describe('useDashboardTileSummaries', () => {
       expect(formatted).toContain('05');
     });
   });
+
+  describe('currentOrNextAccommodation', () => {
+    const baseTrip = ref<Trip | null>({
+      id: 1,
+      name: 'Testurlaub',
+      destination: 'Alpen',
+      start_date: '2026-06-01',
+      end_date: '2026-06-15',
+      maps_link: null,
+      image_url: null,
+      packing_category_required: 0,
+      weather_model: 'best_match',
+      lat: 47.0,
+      lng: 11.0,
+      owner_restricted: false,
+    });
+
+    function makeAccommodation(overrides: Partial<Spot>): Spot {
+      return {
+        id: 1,
+        trip_id: 1,
+        title: 'Unterkunft',
+        image_url: null,
+        category: 'Unterkunft',
+        note: null,
+        note_format: 'text',
+        maps_link: null,
+        lat: null,
+        lng: null,
+        created_by: 1,
+        is_home: 0,
+        address: null,
+        start_date: null,
+        end_date: null,
+        checkin: null,
+        checkout: null,
+        contact: null,
+        amount: null,
+        paid_by_user_id: null,
+        budget_expense_id: null,
+        done: 0,
+        ...overrides,
+      };
+    }
+
+    function createSummaries(accommodations: Spot[]) {
+      return useDashboardTileSummaries({
+        trip: baseTrip,
+        schedule: ref<ScheduleItem[]>([]),
+        todos: ref<TodoItem[]>([]),
+        packing: ref<PackingItem[]>([]),
+        shopping: ref<ShoppingItem[]>([]),
+        diaryEntries: ref<DiaryEntry[]>([]),
+        users: ref<User[]>([]),
+        travelItems: ref<TravelItem[]>([]),
+        accommodations: ref<Spot[]>(accommodations),
+      });
+    }
+
+    it('returns null when no accommodations exist', () => {
+      const summaries = createSummaries([]);
+      expect(summaries.currentOrNextAccommodation.value).toBeNull();
+    });
+
+    it('returns active accommodation when today is within start_date and end_date', () => {
+      const active = makeAccommodation({
+        id: 1,
+        title: 'Aktives Hotel',
+        start_date: '2000-01-01',
+        end_date: '2099-12-31',
+      });
+      const future = makeAccommodation({
+        id: 2,
+        title: 'Zukünftiges Hotel',
+        start_date: '2099-06-01',
+        end_date: '2099-06-10',
+      });
+      const summaries = createSummaries([future, active]);
+      expect(summaries.currentOrNextAccommodation.value?.id).toBe(1);
+    });
+
+    it('returns earliest upcoming accommodation when none is active', () => {
+      const later = makeAccommodation({
+        id: 1,
+        title: 'Späteres Hotel',
+        start_date: '2099-08-01',
+        end_date: '2099-08-10',
+      });
+      const sooner = makeAccommodation({
+        id: 2,
+        title: 'Nächstes Hotel',
+        start_date: '2099-05-01',
+        end_date: '2099-05-10',
+      });
+      const summaries = createSummaries([later, sooner]);
+      expect(summaries.currentOrNextAccommodation.value?.id).toBe(2);
+    });
+
+    it('returns undated accommodation preferring one with image_url', () => {
+      const withoutImg = makeAccommodation({ id: 1, title: 'Ohne Bild', image_url: null });
+      const withImg = makeAccommodation({
+        id: 2,
+        title: 'Mit Bild',
+        image_url: '/api/uploads/hotel.jpg',
+      });
+      const summaries = createSummaries([withoutImg, withImg]);
+      expect(summaries.currentOrNextAccommodation.value?.id).toBe(2);
+    });
+
+    it('returns most recent past accommodation when all accommodations are in the past', () => {
+      const older = makeAccommodation({
+        id: 1,
+        title: 'Älteres Hotel',
+        start_date: '2020-01-01',
+        end_date: '2020-01-05',
+      });
+      const newer = makeAccommodation({
+        id: 2,
+        title: 'Letztes Hotel',
+        start_date: '2021-07-01',
+        end_date: '2021-07-10',
+      });
+      const summaries = createSummaries([older, newer]);
+      expect(summaries.currentOrNextAccommodation.value?.id).toBe(2);
+    });
+  });
 });

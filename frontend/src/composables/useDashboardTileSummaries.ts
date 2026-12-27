@@ -58,6 +58,89 @@ export function progressOfPacking(listItems: PackingItem[]): { total: number; ch
   return { total, checked };
 }
 
+export function hasSpotImage(spot: Spot): boolean {
+  return Boolean(spot.image_url?.trim());
+}
+
+function compareImagePreference(a: Spot, b: Spot): number {
+  return Number(hasSpotImage(b)) - Number(hasSpotImage(a));
+}
+
+function earliestUpcomingSpotDate(spot: Spot, today: string): string | null {
+  const upcoming = (spot.dates ?? [])
+    .map((entry) => entry.date)
+    .filter((date) => date >= today)
+    .sort((a, b) => a.localeCompare(b));
+
+  return upcoming[0] ?? null;
+}
+
+function selectCurrentOrNextAccommodation(accommodations: Spot[], today: string): Spot | null {
+  if (accommodations.length === 0) {
+    return null;
+  }
+
+  const active = accommodations
+    .filter((spot) => {
+      if (!spot.start_date || spot.start_date > today) {
+        return false;
+      }
+
+      if (spot.end_date) {
+        return today <= spot.end_date;
+      }
+
+      return spot.start_date === today;
+    })
+    .sort(compareImagePreference);
+
+  if (active.length > 0) {
+    return active[0];
+  }
+
+  const upcomingByStartDate = accommodations
+    .filter((spot) => spot.start_date && spot.start_date >= today)
+    .sort(
+      (a, b) =>
+        (a.start_date ?? '').localeCompare(b.start_date ?? '') || compareImagePreference(a, b)
+    );
+
+  if (upcomingByStartDate.length > 0) {
+    return upcomingByStartDate[0];
+  }
+
+  const upcomingByDates = accommodations
+    .map((spot) => ({ spot, nextDate: earliestUpcomingSpotDate(spot, today) }))
+    .filter((entry): entry is { spot: Spot; nextDate: string } => entry.nextDate !== null)
+    .sort((a, b) => a.nextDate.localeCompare(b.nextDate) || compareImagePreference(a.spot, b.spot));
+
+  if (upcomingByDates.length > 0) {
+    return upcomingByDates[0].spot;
+  }
+
+  const undated = accommodations
+    .filter((spot) => !spot.start_date && !spot.end_date)
+    .sort(compareImagePreference);
+
+  if (undated.length > 0) {
+    return undated[0];
+  }
+
+  const past = accommodations
+    .filter((spot) => Boolean(spot.end_date || spot.start_date))
+    .sort((a, b) => {
+      const aDate = a.end_date ?? a.start_date ?? '';
+      const bDate = b.end_date ?? b.start_date ?? '';
+      return bDate.localeCompare(aDate) || compareImagePreference(a, b);
+    });
+
+  if (past.length > 0) {
+    return past[0];
+  }
+
+  return [...accommodations].sort(compareImagePreference)[0] ?? null;
+}
+
 export function useDashboardTileSummaries(
   options: UseDashboardTileSummariesOptions
 ): UseDashboardTileSummariesReturn {
@@ -120,22 +203,9 @@ export function useDashboardTileSummaries(
         .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))[0] ?? null
   );
 
-  const currentOrNextAccommodation = computed(() => {
-    const today = todayStr();
-    const current = options.accommodations.value.find(
-      (a) => a.start_date && a.end_date && a.start_date <= today && today <= a.end_date
-    );
-
-    if (current) {
-      return current;
-    }
-
-    return (
-      [...options.accommodations.value]
-        .filter((a) => a.start_date && a.start_date >= today)
-        .sort((a, b) => (a.start_date ?? '').localeCompare(b.start_date ?? ''))[0] ?? null
-    );
-  });
+  const currentOrNextAccommodation = computed(() =>
+    selectCurrentOrNextAccommodation(options.accommodations.value, todayStr())
+  );
 
   const latestDiaryEntry = computed(
     () =>

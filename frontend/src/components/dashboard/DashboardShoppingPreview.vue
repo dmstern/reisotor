@@ -1,10 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { ShoppingItem } from '../../api/types';
 
-const props = defineProps<{
-  checked: number;
-  total: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    items?: ShoppingItem[];
+    checked: number;
+    total: number;
+  }>(),
+  {
+    items: () => [],
+  }
+);
+
+const MAX_SHOPPING_PREVIEW_ITEMS = 3;
+
+const previewItems = computed(() =>
+  [...props.items]
+    .sort((a, b) => Number(Boolean(a.checked)) - Number(Boolean(b.checked)))
+    .slice(0, MAX_SHOPPING_PREVIEW_ITEMS)
+);
 
 const percent = computed(() => {
   if (props.total <= 0) {
@@ -43,24 +58,43 @@ const percent = computed(() => {
         </div>
 
         <!-- Posten mit Checkmarks -->
-        <div class="receipt-items">
-          <div class="receipt-row" :class="{ 'is-checked': checked >= 1 }">
-            <span class="receipt-check">{{ checked >= 1 ? '✓' : '□' }}</span>
-            <span class="receipt-line" />
-          </div>
-          <div class="receipt-row" :class="{ 'is-checked': checked >= 2 }">
-            <span class="receipt-check">{{ checked >= 2 ? '✓' : '□' }}</span>
-            <span class="receipt-line short" />
-          </div>
-          <div class="receipt-row" :class="{ 'is-checked': checked >= 3 && total >= 3 }">
-            <span class="receipt-check">{{ checked >= 3 && total >= 3 ? '✓' : '□' }}</span>
-            <span class="receipt-line medium" />
+        <div v-if="previewItems.length" class="receipt-items">
+          <div
+            v-for="item in previewItems"
+            :key="item.id"
+            class="receipt-row"
+            :class="{ 'is-checked': item.checked }"
+          >
+            <span class="receipt-check">{{ item.checked ? '✓' : '□' }}</span>
+            <span class="receipt-item-text">{{ item.label }}</span>
           </div>
         </div>
 
-        <!-- Summe / Stempel -->
-        <div class="receipt-footer">
-          <span class="receipt-total">{{ percent }}% ERLEDIGT</span>
+        <template v-else-if="total > 0">
+          <div class="receipt-items">
+            <div class="receipt-row" :class="{ 'is-checked': checked >= 1 }">
+              <span class="receipt-check">{{ checked >= 1 ? '✓' : '□' }}</span>
+              <span class="receipt-line" />
+            </div>
+            <div class="receipt-row" :class="{ 'is-checked': checked >= 2 }">
+              <span class="receipt-check">{{ checked >= 2 ? '✓' : '□' }}</span>
+              <span class="receipt-line short" />
+            </div>
+            <div class="receipt-row" :class="{ 'is-checked': checked >= 3 && total >= 3 }">
+              <span class="receipt-check">{{ checked >= 3 && total >= 3 ? '✓' : '□' }}</span>
+              <span class="receipt-line medium" />
+            </div>
+          </div>
+
+          <!-- Summe / Stempel -->
+          <div class="receipt-footer">
+            <span class="receipt-total">{{ percent }}% ERLEDIGT</span>
+          </div>
+        </template>
+
+        <div v-else class="receipt-empty">
+          <span class="receipt-empty-box">□</span>
+          <span class="receipt-empty-text">Einkauf planen…</span>
         </div>
       </div>
 
@@ -81,7 +115,7 @@ const percent = computed(() => {
 <style scoped>
 .shopping-preview-stage {
   position: relative;
-  width: 90px;
+  width: 112px;
   height: 80px;
   margin: 0 auto;
   perspective: 600px;
@@ -93,18 +127,21 @@ const percent = computed(() => {
 
 .paper-bag {
   position: relative;
-  width: 62px;
+  width: 78px;
+  height: 76px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-end;
+  transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
 /* Griffe */
 .bag-handles {
-  position: relative;
-  width: 38px;
-  height: 14px;
-  margin-bottom: -4px;
+  position: absolute;
+  bottom: 26px;
+  width: 46px;
+  height: 16px;
   z-index: 1;
 }
 
@@ -118,20 +155,20 @@ const percent = computed(() => {
 /* Kassenzettel */
 .receipt {
   position: absolute;
-  top: 2px;
-  width: 44px;
-  height: 52px;
+  bottom: 22px;
+  width: 68px;
+  min-height: 50px;
   background: #ffffff;
   border-radius: 2px;
   box-shadow:
     0 2px 8px rgba(0, 0, 0, 0.15),
     0 1px 2px rgba(0, 0, 0, 0.08);
-  padding: 4px 3px 2px 3px;
+  padding: 4px 4px 10px 4px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   z-index: 2;
-  transform: rotate(-3deg);
+  transform: rotate(-2deg);
   transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
@@ -172,19 +209,21 @@ const percent = computed(() => {
 
 .receipt-header {
   text-align: center;
-  margin-top: 2px;
+  margin-top: 1px;
+  margin-bottom: 1px;
 }
 
 .receipt-logo {
-  font-size: 0.36rem;
+  font-size: 0.34rem;
   font-weight: 800;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.25px;
   color: #334155;
   display: block;
+  line-height: var(--line-height-none);
 }
 
 .receipt-divider {
-  font-size: 0.32rem;
+  font-size: 0.3rem;
   color: #94a3b8;
   display: block;
   line-height: var(--line-height-none);
@@ -193,26 +232,65 @@ const percent = computed(() => {
 .receipt-items {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin-top: 3px;
+  gap: 2.5px;
+  margin-top: 2px;
 }
 
 .receipt-row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 2.5px;
+  line-height: var(--line-height-none);
 }
 
 .receipt-check {
-  font-size: 0.42rem;
+  font-size: 0.44rem;
   color: #94a3b8;
   line-height: var(--line-height-none);
-  width: 6px;
+  width: 6.5px;
+  flex-shrink: 0;
 }
 
 .receipt-row.is-checked .receipt-check {
   color: #10b981;
   font-weight: 800;
+}
+
+.receipt-item-text {
+  font-size: 0.46rem;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 50px;
+}
+
+.receipt-row.is-checked .receipt-item-text {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.receipt-empty {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  margin-top: 6px;
+}
+
+.receipt-empty-box {
+  font-size: 0.44rem;
+  color: #64748b;
+  line-height: var(--line-height-none);
+}
+
+.receipt-empty-text {
+  font-size: 0.42rem;
+  color: #64748b;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .receipt-line {
@@ -253,8 +331,8 @@ const percent = computed(() => {
 /* Papiertüten-Körper */
 .bag-front {
   position: relative;
-  width: 62px;
-  height: 48px;
+  width: 78px;
+  height: 32px;
   background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
   border-radius: var(--radius-2xs);
   box-shadow:
@@ -294,8 +372,8 @@ const percent = computed(() => {
 }
 
 .bag-badge {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: var(--radius-full);
   background: rgba(255, 255, 255, 0.2);
   border: 1px solid rgba(255, 255, 255, 0.3);
@@ -305,7 +383,7 @@ const percent = computed(() => {
 }
 
 .bag-badge-icon {
-  font-size: var(--font-size-xs);
+  font-size: 0.62rem;
 }
 
 /* Hover-Interaktion über Elternelement */

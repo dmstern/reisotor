@@ -57,7 +57,7 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
     deriveTravelItems(excursionsStore.excursions, spotsStore.spots)
   );
   const accommodations = computed(() =>
-    spotsStore.spots.filter((spot) => spot.category === 'Unterkunft')
+    spotsStore.spots.filter((spot) => spot.category?.trim().toLowerCase() === 'unterkunft')
   );
   const diaryEntries = ref<DiaryEntry[]>([]);
   const notes = ref<Note[]>([]);

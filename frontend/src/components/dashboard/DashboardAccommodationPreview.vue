@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { imageDisplayUrl } from '../../utils/imageDisplayUrl';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { Spot } from '../../api/types';
 import AppIcon from '../AppIcon.vue';
 import { ACCOMMODATION_ICON } from '../../utils/dashboardTiles';
@@ -8,6 +8,13 @@ import { ACCOMMODATION_ICON } from '../../utils/dashboardTiles';
 const props = defineProps<{
   accommodation: Spot | null;
 }>();
+
+const photoUrl = computed(() => imageDisplayUrl(props.accommodation?.image_url?.trim() || null));
+const imageFailed = ref(false);
+
+watch(photoUrl, () => {
+  imageFailed.value = false;
+});
 
 const title = computed(() => {
   if (!props.accommodation) {
@@ -28,11 +35,11 @@ const title = computed(() => {
       <div class="photo-window">
         <!-- Echtes Foto vorhanden -->
         <img
-          v-if="accommodation?.image_url"
-          :src="imageDisplayUrl(accommodation.image_url)"
+          v-if="photoUrl && !imageFailed"
+          :src="photoUrl"
           class="photo-img"
           alt=""
-          loading="lazy"
+          @error="imageFailed = true"
         />
 
         <!-- Kein Foto: Illustrativer Sonnenuntergang mit Bett-Icon -->
@@ -149,6 +156,7 @@ const title = computed(() => {
 .photo-window {
   width: 100%;
   height: 48px;
+  flex-shrink: 0;
   border-radius: 3px;
   overflow: hidden;
   position: relative;
