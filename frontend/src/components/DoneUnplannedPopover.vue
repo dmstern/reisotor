@@ -1,23 +1,33 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import AppIcon from './AppIcon.vue';
 import Button from './primitives/Button.vue';
 import Input from './primitives/Input.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { isFutureDate } from '../utils/dateFormat';
 import type { PopoverPositionStyle } from '../composables/useDoneStatusPopovers';
 
-defineProps<{
-  open: boolean;
-  popoverStyle: PopoverPositionStyle;
-  popoverClass: string;
-  heading: string;
-  subtext: string;
-  dateAriaLabel: string;
-  doneButtonLabel: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    popoverStyle: PopoverPositionStyle;
+    popoverClass: string;
+    heading: string;
+    subtext: string;
+    dateAriaLabel: string;
+    doneButtonLabel: string;
+    futureDisabledTitle?: string;
+  }>(),
+  {
+    futureDisabledTitle: 'Termine in der Zukunft können noch nicht abgehakt werden',
+  }
+);
 
 const date = defineModel<string>('date', { required: true });
+
+const isFutureSelectedDate = computed(() => isFutureDate(date.value));
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -25,6 +35,14 @@ const emit = defineEmits<{
   (e: 'submit-plan'): void;
   (e: 'open-calendar'): void;
 }>();
+
+function onDateEnter() {
+  if (isFutureSelectedDate.value) {
+    return;
+  }
+
+  emit('submit-done');
+}
 </script>
 
 <template>
@@ -41,10 +59,17 @@ const emit = defineEmits<{
           type="date"
           class="popover-date-input"
           :aria-label="dateAriaLabel"
-          @keyup.enter="emit('submit-done')"
+          @keyup.enter="onDateEnter"
         />
         <div class="popover-buttons">
-          <Button type="button" variant="primary" size="sm" @click="emit('submit-done')">
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            :disabled="isFutureSelectedDate"
+            :title="isFutureSelectedDate ? props.futureDisabledTitle : undefined"
+            @click="emit('submit-done')"
+          >
             {{ doneButtonLabel }}
           </Button>
           <Button

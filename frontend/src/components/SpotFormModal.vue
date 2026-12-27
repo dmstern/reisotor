@@ -29,7 +29,7 @@ import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
-import { formatDate } from '../utils/dateFormat';
+import { formatDate, isFutureDate } from '../utils/dateFormat';
 import {
   spotCategoryMeta,
   isTransitCategory,
@@ -152,6 +152,21 @@ const {
   isEditSpotWheelchairModified,
   isEditSpotGuestVisibleModified,
 } = spotFormComposable;
+
+const FUTURE_VISITED_DISABLED_TITLE =
+  'Termine in der Zukunft können nicht als besucht markiert werden';
+
+function isScheduledDateFutureDisabled(date: string): boolean {
+  return isFutureDate(date) && !isScheduledDateDone(date);
+}
+
+function getScheduledDateDoneLabel(date: string): string {
+  if (isScheduledDateFutureDisabled(date)) {
+    return FUTURE_VISITED_DISABLED_TITLE;
+  }
+
+  return isScheduledDateDone(date) ? 'Als nicht besucht markieren' : 'Als besucht markieren';
+}
 
 const isAccommodation = computed(() => activeSpotForm.value.category === 'Unterkunft');
 
@@ -808,12 +823,9 @@ function handleOpenScheduledDate(date: string) {
               v-if="!isAccommodation"
               type="button"
               class="assign-chip-done-toggle"
-              :title="
-                isScheduledDateDone(date) ? 'Als nicht besucht markieren' : 'Als besucht markieren'
-              "
-              :aria-label="
-                isScheduledDateDone(date) ? 'Als nicht besucht markieren' : 'Als besucht markieren'
-              "
+              :disabled="isScheduledDateFutureDisabled(date)"
+              :title="getScheduledDateDoneLabel(date)"
+              :aria-label="getScheduledDateDoneLabel(date)"
               @click.stop="toggleScheduledDateDone(date)"
             >
               <AppIcon
@@ -1211,10 +1223,15 @@ function handleOpenScheduledDate(date: string) {
 }
 
 @include can-hover {
-  .assign-chip-done-toggle:hover {
+  .assign-chip-done-toggle:hover:not(:disabled) {
     opacity: 1;
     transform: scale(1.15);
   }
+}
+
+.assign-chip-done-toggle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .assign-chip-action {

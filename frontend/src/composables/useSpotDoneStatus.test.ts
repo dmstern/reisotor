@@ -125,10 +125,10 @@ describe('useSpotDoneStatus', () => {
     const spot = ref(
       createMockSpot({
         id: 1,
-        dates: [{ id: 101, trip_id: 10, spot_id: 1, date: '2026-07-01', done: 0, created_at: '' }],
+        dates: [{ id: 101, trip_id: 10, spot_id: 1, date: '2025-07-01', done: 0, created_at: '' }],
       })
     );
-    const scheduledDate = ref<string | null>('2026-07-01');
+    const scheduledDate = ref<string | null>('2025-07-01');
 
     const { onToggleDone, datesPopoverOpen, scheduledItemsForSpot, toggleScheduledItemDone } =
       useSpotDoneStatus({ spot, scheduledDate });
@@ -145,7 +145,7 @@ describe('useSpotDoneStatus', () => {
     const spotDoneSpy = vi.spyOn(spotsStore, 'setDone').mockResolvedValue();
 
     const spot = ref(createMockSpot({ id: 1, done: 0, dates: [] }));
-    const scheduledDate = ref<string | null>('2026-07-01');
+    const scheduledDate = ref<string | null>('2025-07-01');
 
     const { onToggleDone, datesPopoverOpen, scheduledItemsForSpot, toggleScheduledItemDone } =
       useSpotDoneStatus({ spot, scheduledDate });
@@ -205,12 +205,64 @@ describe('useSpotDoneStatus', () => {
     });
 
     unplannedPopoverOpen.value = true;
-    unplannedDoneDate.value = '2026-07-10';
+    unplannedDoneDate.value = '2025-07-10';
 
     await submitUnplannedDone();
 
-    expect(addDateSpy).toHaveBeenCalledWith(1, '2026-07-10', true);
+    expect(addDateSpy).toHaveBeenCalledWith(1, '2025-07-10', true);
     expect(unplannedPopoverOpen.value).toBe(false);
+  });
+
+  it('blockiert Markieren als besucht für zukünftige Termine, erlaubt aber Abwählen und Einplanen', async () => {
+    const spotsStore = useSpotsStore();
+    const updateDateSpy = vi.spyOn(spotsStore, 'updateDate').mockResolvedValue({
+      id: 101,
+      trip_id: 10,
+      spot_id: 1,
+      date: '2099-07-10',
+      done: 0,
+      created_at: '',
+    });
+    const addDateSpy = vi.spyOn(spotsStore, 'addDate').mockResolvedValue({
+      id: 202,
+      trip_id: 10,
+      spot_id: 1,
+      date: '2099-07-11',
+      done: 0,
+      created_at: '',
+    });
+
+    const spot = ref(
+      createMockSpot({
+        id: 1,
+        dates: [{ id: 101, trip_id: 10, spot_id: 1, date: '2099-07-10', done: 0, created_at: '' }],
+      })
+    );
+    const {
+      scheduledItemsForSpot,
+      toggleScheduledItemDone,
+      submitUnplannedDone,
+      submitUnplannedPlan,
+      unplannedDoneDate,
+    } = useSpotDoneStatus({ spot, scheduledDate: ref('2099-07-10') });
+
+    await toggleScheduledItemDone(scheduledItemsForSpot.value[0]);
+    expect(updateDateSpy).not.toHaveBeenCalled();
+
+    unplannedDoneDate.value = '2099-07-11';
+    await submitUnplannedDone();
+    expect(addDateSpy).not.toHaveBeenCalled();
+
+    await submitUnplannedPlan();
+    expect(addDateSpy).toHaveBeenCalledWith(1, '2099-07-11', false);
+
+    // Bereits abgehakter Zukunftstermin darf abgewählt werden
+    spot.value = createMockSpot({
+      id: 1,
+      dates: [{ id: 101, trip_id: 10, spot_id: 1, date: '2099-07-10', done: 1, created_at: '' }],
+    });
+    await toggleScheduledItemDone(scheduledItemsForSpot.value[0]);
+    expect(updateDateSpy).toHaveBeenCalledWith(1, 101, { done: false });
   });
 
   it('submitUnplannedDone erlaubt Besucht-Status ohne Datum über spotsStore.setDone', async () => {

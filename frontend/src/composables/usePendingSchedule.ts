@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router';
 import { useDrawersStore } from '../stores/drawers';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
+import { isFutureDate } from '../utils/dateFormat';
 
 export interface UsePendingScheduleOptions {
   standalone?: boolean;
@@ -52,18 +53,16 @@ export function usePendingSchedule(options: UsePendingScheduleOptions = {}) {
     pending: { kind: 'excursion' | 'spot'; id: number; mode: 'plan' | 'confirm-done' },
     date: string
   ) {
+    const shouldMarkDone = pending.mode === 'confirm-done' && !isFutureDate(date);
+
     if (pending.kind === 'excursion') {
       await excursionsStore.setDate(pending.id, date);
 
-      if (pending.mode === 'confirm-done') {
+      if (shouldMarkDone) {
         await excursionsStore.setDone(pending.id, true);
       }
     } else {
-      await spotsStore.addDate(
-        pending.id,
-        date,
-        pending.mode === 'confirm-done' ? true : undefined
-      );
+      await spotsStore.addDate(pending.id, date, shouldMarkDone ? true : undefined);
     }
 
     drawers.clearPendingSchedule();

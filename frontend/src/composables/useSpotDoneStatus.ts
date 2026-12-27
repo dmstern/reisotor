@@ -5,6 +5,7 @@ import { useSpotsStore } from '../stores/spots';
 import { useScheduleStore } from '../stores/schedule';
 import { useDrawersStore } from '../stores/drawers';
 import { resolveSpotStatus, type ScheduledSpotItem } from '../utils/spotStatus';
+import { isFutureDate } from '../utils/dateFormat';
 import {
   DATES_POPOVER_WIDTH_PX,
   UNPLANNED_POPOVER_HEIGHT_PX,
@@ -104,6 +105,10 @@ export function useSpotDoneStatus(options: UseSpotDoneStatusOptions): UseSpotDon
   }
 
   async function toggleScheduledItemDone(item: ScheduledSpotItem) {
+    if (!item.done && isFutureDate(item.date)) {
+      return;
+    }
+
     const spot = toValue(options.spot);
 
     if (item.type === 'tour') {
@@ -137,6 +142,10 @@ export function useSpotDoneStatus(options: UseSpotDoneStatusOptions): UseSpotDon
   }
 
   async function submitUnplannedDone() {
+    if (isFutureDate(unplannedDoneDate.value)) {
+      return;
+    }
+
     await saveUnplannedDate(true);
   }
 

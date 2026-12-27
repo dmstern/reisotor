@@ -84,7 +84,7 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
   }) => {
     const marker = `E2E-Gemacht-Direkt-${Date.now()}`;
     const spotTitle = `Bereits geplant ${marker}`;
-    const plannedDate = '2026-03-15';
+    const plannedDate = '2025-03-15';
 
     const created = await page.request.post('/api/spots', {
       data: { trip_id: tripId, title: spotTitle, category: 'Sonstiges' },
@@ -157,7 +157,7 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
   }) => {
     const marker = `E2E-Gemacht-Popover-${Date.now()}`;
     const spotTitle = `Direkteingabe ${marker}`;
-    const targetDate = '2026-06-12';
+    const targetDate = '2025-06-12';
 
     const created = await page.request.post('/api/spots', {
       data: { trip_id: tripId, title: spotTitle, category: 'Sonstiges' },
@@ -200,8 +200,8 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
   }) => {
     const marker = `E2E-MultiDate-${Date.now()}`;
     const spotTitle = `Multi-Termin Spot ${marker}`;
-    const date1 = '2026-07-10';
-    const date2 = '2026-07-20';
+    const date1 = '2025-07-10';
+    const date2 = '2025-07-20';
 
     const created = await page.request.post('/api/spots', {
       data: { trip_id: tripId, title: spotTitle, category: 'Sonstiges' },

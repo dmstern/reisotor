@@ -4,6 +4,16 @@ function pad2(num: number): string {
   return String(num).padStart(2, '0');
 }
 
+/** Prüft, ob ein Datumsstring (`YYYY-MM-DD`, optional mit Zeitanteil) streng nach dem lokalen
+ *  heutigen Kalendertag liegt. Vergangenheit und heute geben `false` zurück. */
+export function isFutureDate(dateStr?: string | null, now: Date = new Date()): boolean {
+  if (!dateStr || !ISO_DATE_PREFIX_PATTERN.test(dateStr)) {
+    return false;
+  }
+
+  return dateStr.slice(0, ISO_DATE_LENGTH) > toLocalDateString(now);
+}
+
 /** Lokaler Kalendertag (am Gerät) als 'YYYY-MM-DD' - bewusst NICHT `date.toISOString().slice(0,
  *  10)`: das rechnet zuerst auf UTC um, was den Kalendertag in jeder Zeitzone östlich von UTC
  *  (z. B. Europa) einen Teil des Tages lang fälschlich auf den VORTAG verschiebt (z. B. 00:30 Uhr
@@ -59,6 +69,8 @@ const WEEKDAY_OFFSET_MONDAY = 6;
 const DAYS_IN_WEEK = 7;
 const WEEK_END_OFFSET_DAYS = 6;
 const ISO_YEAR_LENGTH = 4;
+const ISO_DATE_LENGTH = 10;
+const ISO_DATE_PREFIX_PATTERN = /^\d{4}-\d{2}-\d{2}/;
 const MS_PER_MINUTE = 60000;
 const DAYS_PER_MONTH_APPROX = 30;
 const DAYS_PER_YEAR = 365;
