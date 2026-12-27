@@ -589,33 +589,9 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     }
   }
 
-  function renderMarkers() {
-    if (!map || !markersLayer) {
+  function recenterActiveFocus(includeFocusedTrack = true) {
+    if (!map) {
       return;
-    }
-
-    markersLayer.clearLayers();
-
-    const latLngs: leaflet.LatLngExpression[] = [];
-
-    for (const point of options.visiblePoints.value) {
-      const latlng: leaflet.LatLngExpression = [point.lat, point.lng];
-      latLngs.push(latlng);
-      const isFocused = point.key === drawers.mapFocusKey;
-      const marker = leaflet
-        .marker(latlng, {
-          icon: iconFor(point),
-          title: point.title,
-          zIndexOffset: isFocused ? FOCUSED_SPOT_Z_INDEX : 0,
-        })
-        .addTo(markersLayer);
-      bindMarkerActivation(marker, () => options.onPointClick(point));
-      marker.bindTooltip(point.title, {
-        direction: 'top',
-        offset: [0, MARKER_TOOLTIP_OFFSET_Y],
-        opacity: 0.95,
-        className: 'map-marker-tooltip',
-      });
     }
 
     const excursion = options.focusedExcursion.value;
@@ -687,7 +663,48 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
       }
     } else if (focusPoint) {
       centerOnPoint([focusPoint.lat, focusPoint.lng], FOCUS_POINT_ZOOM);
+    } else if (
+      includeFocusedTrack &&
+      options.focusedTrack.value &&
+      options.focusedTrackPoints.value.length >= 2
+    ) {
+      const trackCoords: leaflet.LatLngExpression[] = options.focusedTrackPoints.value.map(
+        (point) => [point.lat, point.lng]
+      );
+      fitBoundsWithCoveredBottom(leaflet.latLngBounds(trackCoords));
     }
+  }
+
+  function renderMarkers() {
+    if (!map || !markersLayer) {
+      return;
+    }
+
+    markersLayer.clearLayers();
+
+    const latLngs: leaflet.LatLngExpression[] = [];
+
+    for (const point of options.visiblePoints.value) {
+      const latlng: leaflet.LatLngExpression = [point.lat, point.lng];
+      latLngs.push(latlng);
+      const isFocused = point.key === drawers.mapFocusKey;
+      const marker = leaflet
+        .marker(latlng, {
+          icon: iconFor(point),
+          title: point.title,
+          zIndexOffset: isFocused ? FOCUSED_SPOT_Z_INDEX : 0,
+        })
+        .addTo(markersLayer);
+      bindMarkerActivation(marker, () => options.onPointClick(point));
+      marker.bindTooltip(point.title, {
+        direction: 'top',
+        offset: [0, MARKER_TOOLTIP_OFFSET_Y],
+        opacity: 0.95,
+        className: 'map-marker-tooltip',
+      });
+    }
+
+    recenterActiveFocus(false);
   }
 
   function renderRoutes() {
@@ -1365,6 +1382,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     fitHome,
     fitAccommodations,
     fitAllPhotos,
+    recenterActiveFocus,
     renderMarkers,
     renderSearchPreviewMarkers,
     focusPreviewPlace,

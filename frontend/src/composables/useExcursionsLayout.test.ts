@@ -314,4 +314,169 @@ describe('useExcursionsLayout - drawer swipe gestures and click suppression (#75
 
     expect(layout.sheetDragging.value).toBe(false);
   });
+
+  it('tracks isSheetMoving and sheetTransitioning on state change and clears on transitionend', async () => {
+    const layout = useExcursionsLayout({ isDesktop, tripMapRef });
+    const mockSheetEl = document.createElement('div');
+    layout.sheetEl.value = mockSheetEl;
+
+    expect(layout.isSheetMoving.value).toBe(false);
+    expect(layout.sheetTransitioning.value).toBe(false);
+
+    layout.sheetState.value = 'full';
+    expect(layout.sheetTransitioning.value).toBe(true);
+    expect(layout.isSheetMoving.value).toBe(true);
+    expect(mockSheetEl.style.getPropertyValue('--sheet-body-frozen-height')).toMatch(/px$/);
+
+    const endEvent = new Event('transitionend') as TransitionEvent;
+    Object.defineProperty(endEvent, 'propertyName', { value: 'height' });
+    mockSheetEl.dispatchEvent(endEvent);
+
+    expect(layout.sheetTransitioning.value).toBe(false);
+    expect(layout.isSheetMoving.value).toBe(false);
+    expect(mockSheetEl.style.getPropertyValue('--sheet-body-frozen-height')).toBe('');
+  });
+
+  it('clears sheetTransitioning via fallback timer when transitionend never fires', () => {
+    vi.useFakeTimers();
+
+    try {
+      const layout = useExcursionsLayout({ isDesktop, tripMapRef });
+      const mockSheetEl = document.createElement('div');
+      layout.sheetEl.value = mockSheetEl;
+
+      layout.sheetState.value = 'collapsed';
+      expect(layout.isSheetMoving.value).toBe(true);
+
+      vi.advanceTimersByTime(340);
+      expect(layout.sheetTransitioning.value).toBe(false);
+      expect(layout.isSheetMoving.value).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips sheetTransitioning under prefers-reduced-motion: reduce', () => {
+    const originalMatchMedia = window.matchMedia;
+    vi.mocked(window.matchMedia).mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const layout = useExcursionsLayout({ isDesktop, tripMapRef });
+      const mockSheetEl = document.createElement('div');
+      layout.sheetEl.value = mockSheetEl;
+
+      layout.sheetState.value = 'full';
+      expect(layout.sheetTransitioning.value).toBe(false);
+      expect(layout.isSheetMoving.value).toBe(false);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      vi.mocked(window.matchMedia).mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+    }
+  });
+
+  it('keeps isSheetMoving continuously true across drag release including snap-back', async () => {
+    const layout = useExcursionsLayout({ isDesktop, tripMapRef });
+    const mockSheetEl = document.createElement('div');
+    layout.sheetEl.value = mockSheetEl;
+
+    const nowSpy = vi.spyOn(performance, 'now');
+    nowSpy.mockReturnValue(1000);
+
+    const bodyEl = document.createElement('div');
+    layout.onSheetBodyPointerDown(
+      createPointerEvent('pointerdown', { clientY: 400, target: bodyEl })
+    );
+    // Slow small drag (12px in 100ms -> 0.12 px/ms < 0.22 flick threshold, < 48px step) -> snaps back
+    nowSpy.mockReturnValue(1100);
+    window.dispatchEvent(createPointerEvent('pointermove', { clientY: 388, target: bodyEl }));
+    expect(layout.sheetDragging.value).toBe(true);
+    expect(layout.isSheetMoving.value).toBe(true);
+
+    window.dispatchEvent(createPointerEvent('pointerup', { clientY: 388, target: bodyEl }));
+    expect(layout.sheetState.value).toBe('partial');
+    expect(layout.sheetDragging.value).toBe(false);
+    expect(layout.sheetTransitioning.value).toBe(true);
+    expect(layout.isSheetMoving.value).toBe(true);
+
+    const endEvent = new Event('transitionend') as TransitionEvent;
+    Object.defineProperty(endEvent, 'propertyName', { value: 'height' });
+    mockSheetEl.dispatchEvent(endEvent);
+    expect(layout.isSheetMoving.value).toBe(false);
+  });
+
+  it('coalesces drag height writes via requestAnimationFrame and cancels stale frames on release', async () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+    const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    const layout = useExcursionsLayout({ isDesktop, tripMapRef });
+    const mockSheetEl = document.createElement('div');
+    layout.sheetEl.value = mockSheetEl;
+
+    const bodyEl = document.createElement('div');
+    layout.onSheetBodyPointerDown(
+      createPointerEvent('pointerdown', { clientY: 400, target: bodyEl })
+    );
+    window.dispatchEvent(createPointerEvent('pointermove', { clientY: 380, target: bodyEl }));
+    window.dispatchEvent(createPointerEvent('pointermove', { clientY: 350, target: bodyEl }));
+
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+    expect(mockSheetEl.style.height).toBe('');
+
+    rafCallbacks[0](16);
+    expect(mockSheetEl.style.height).toBe(`${layout.sheetDragHeightPx.value}px`);
+
+    window.dispatchEvent(createPointerEvent('pointermove', { clientY: 320, target: bodyEl }));
+    expect(rafSpy).toHaveBeenCalledTimes(2);
+
+    window.dispatchEvent(createPointerEvent('pointerup', { clientY: 320, target: bodyEl }));
+    expect(cancelSpy).toHaveBeenCalled();
+    await nextTick();
+    expect(mockSheetEl.style.height).toBe('');
+  });
+
+  it('caches getComputedStyle metrics on pointerdown instead of calling per pointermove', () => {
+    const computedStyleSpy = vi.spyOn(window, 'getComputedStyle');
+    const layout = useExcursionsLayout({ isDesktop, tripMapRef });
+    const mockSheetEl = document.createElement('div');
+    layout.sheetEl.value = mockSheetEl;
+    const bodyEl = document.createElement('div');
+
+    computedStyleSpy.mockClear();
+    layout.onSheetBodyPointerDown(
+      createPointerEvent('pointerdown', { clientY: 400, target: bodyEl })
+    );
+    const callsOnDown = computedStyleSpy.mock.calls.length;
+    expect(callsOnDown).toBe(1);
+
+    window.dispatchEvent(createPointerEvent('pointermove', { clientY: 380, target: bodyEl }));
+    window.dispatchEvent(createPointerEvent('pointermove', { clientY: 360, target: bodyEl }));
+    window.dispatchEvent(createPointerEvent('pointermove', { clientY: 340, target: bodyEl }));
+
+    // Only the initial pointerdown read (plus optional frozen height uses cached dragMaxHeight)
+    expect(computedStyleSpy.mock.calls.length).toBe(callsOnDown);
+  });
 });
