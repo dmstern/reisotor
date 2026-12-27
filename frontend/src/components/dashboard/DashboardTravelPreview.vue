@@ -284,7 +284,7 @@ const timeStr = computed(() => {
 
 /* Perforation */
 .perforation {
-  width: 1px;
+  width: 0;
   border-left: 1px dashed rgba(148, 163, 184, 0.45);
   margin: 7px 0;
 }
@@ -355,6 +355,18 @@ const timeStr = computed(() => {
 .travel-preview-stage:hover .ticket-wrap {
   transform: rotate(0deg) translateY(-3px) scale(1.03);
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.22)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+}
+
+:root[data-theme='dark'] :deep(.tile:hover) .ticket-wrap,
+:root[data-theme='dark'] .travel-preview-stage:hover .ticket-wrap {
+  filter: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.56)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :deep(.tile:hover) .ticket-wrap,
+  :root:not([data-theme='light']) .travel-preview-stage:hover .ticket-wrap {
+    filter: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.56)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+  }
 }
 
 :deep(.tile:hover) .ticket-stub,

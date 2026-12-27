@@ -385,5 +385,44 @@ describe('useDashboardTileSummaries', () => {
       const summaries = createSummaries([older, newer]);
       expect(summaries.currentOrNextAccommodation.value?.id).toBe(2);
     });
+
+    it('returns accommodation with earliest upcoming spot.dates entry when no start_date is set', () => {
+      const laterByDates = makeAccommodation({
+        id: 1,
+        title: 'Später via dates',
+        dates: [{ id: 1, spot_id: 1, trip_id: 1, date: '2099-09-10', done: 0 }],
+      });
+      const soonerByDates = makeAccommodation({
+        id: 2,
+        title: 'Früher via dates',
+        dates: [{ id: 2, spot_id: 2, trip_id: 1, date: '2099-04-02', done: 0 }],
+      });
+      const summaries = createSummaries([laterByDates, soonerByDates]);
+      expect(summaries.currentOrNextAccommodation.value?.id).toBe(2);
+    });
+
+    it('prefers truly undated accommodation over one with only past spot.dates, and falls back to latest past spot.dates', () => {
+      const pastOnlyByDates = makeAccommodation({
+        id: 1,
+        title: 'Nur vergangenes dates',
+        dates: [{ id: 1, spot_id: 1, trip_id: 1, date: '2020-05-01', done: 0 }],
+      });
+      const trulyUndated = makeAccommodation({
+        id: 2,
+        title: 'Wirklich undatiert',
+      });
+      expect(
+        createSummaries([pastOnlyByDates, trulyUndated]).currentOrNextAccommodation.value?.id
+      ).toBe(2);
+
+      const newerPastByDates = makeAccommodation({
+        id: 3,
+        title: 'Neueres vergangenes dates',
+        dates: [{ id: 2, spot_id: 3, trip_id: 1, date: '2022-08-15', done: 0 }],
+      });
+      expect(
+        createSummaries([pastOnlyByDates, newerPastByDates]).currentOrNextAccommodation.value?.id
+      ).toBe(3);
+    });
   });
 });

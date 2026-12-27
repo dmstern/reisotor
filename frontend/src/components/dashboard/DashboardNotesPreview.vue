@@ -115,14 +115,14 @@ const secondPreviewText = computed(() => {
 
 .back-note-4 {
   background: var(--color-like-tint);
-  border: 1px solid var(--color-like-border);
+  border: 1px solid color-mix(in srgb, var(--color-like-border) 45%, transparent);
   transform: rotate(-10deg) translate(-8px, 4px);
   z-index: 1;
 }
 
 .back-note-3 {
   background: var(--color-primary-tint);
-  border: 1px solid var(--color-primary);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
   transform: rotate(9deg) translate(7px, 2px);
   z-index: 2;
 }

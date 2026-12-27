@@ -58,7 +58,7 @@ export function progressOfPacking(listItems: PackingItem[]): { total: number; ch
   return { total, checked };
 }
 
-export function hasSpotImage(spot: Spot): boolean {
+function hasSpotImage(spot: Spot): boolean {
   return Boolean(spot.image_url?.trim());
 }
 
@@ -73,6 +73,11 @@ function earliestUpcomingSpotDate(spot: Spot, today: string): string | null {
     .sort((a, b) => a.localeCompare(b));
 
   return upcoming[0] ?? null;
+}
+
+function latestSpotDate(spot: Spot): string | null {
+  const dates = (spot.dates ?? []).map((entry) => entry.date).sort((a, b) => b.localeCompare(a));
+  return dates[0] ?? null;
 }
 
 function selectCurrentOrNextAccommodation(accommodations: Spot[], today: string): Spot | null {
@@ -119,7 +124,7 @@ function selectCurrentOrNextAccommodation(accommodations: Spot[], today: string)
   }
 
   const undated = accommodations
-    .filter((spot) => !spot.start_date && !spot.end_date)
+    .filter((spot) => !spot.start_date && !spot.end_date && !(spot.dates && spot.dates.length > 0))
     .sort(compareImagePreference);
 
   if (undated.length > 0) {
@@ -127,10 +132,10 @@ function selectCurrentOrNextAccommodation(accommodations: Spot[], today: string)
   }
 
   const past = accommodations
-    .filter((spot) => Boolean(spot.end_date || spot.start_date))
+    .filter((spot) => Boolean(spot.end_date || spot.start_date || latestSpotDate(spot)))
     .sort((a, b) => {
-      const aDate = a.end_date ?? a.start_date ?? '';
-      const bDate = b.end_date ?? b.start_date ?? '';
+      const aDate = a.end_date ?? a.start_date ?? latestSpotDate(a) ?? '';
+      const bDate = b.end_date ?? b.start_date ?? latestSpotDate(b) ?? '';
       return bDate.localeCompare(aDate) || compareImagePreference(a, b);
     });
 

@@ -54,7 +54,7 @@ const percent = computed(() => {
         <!-- Kassenbon-Kopfzeile -->
         <div class="receipt-header">
           <span class="receipt-logo">REISOTOR MARKT</span>
-          <span class="receipt-divider">· · · · · · · · · · ·</span>
+          <span class="receipt-divider" />
         </div>
 
         <!-- Posten mit Checkmarks -->
@@ -223,10 +223,10 @@ const percent = computed(() => {
 }
 
 .receipt-divider {
-  font-size: 0.3rem;
-  color: #94a3b8;
   display: block;
-  line-height: var(--line-height-none);
+  height: 0;
+  border-bottom: 1px dotted #94a3b8;
+  margin-top: 2px;
 }
 
 .receipt-items {
@@ -245,14 +245,14 @@ const percent = computed(() => {
 
 .receipt-check {
   font-size: 0.44rem;
-  color: #94a3b8;
+  color: #64748b;
   line-height: var(--line-height-none);
   width: 6.5px;
   flex-shrink: 0;
 }
 
 .receipt-row.is-checked .receipt-check {
-  color: #10b981;
+  color: #047857;
   font-weight: 800;
 }
 
@@ -263,12 +263,13 @@ const percent = computed(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 50px;
+  flex: 1;
+  min-width: 0;
 }
 
 .receipt-row.is-checked .receipt-item-text {
   text-decoration: line-through;
-  opacity: 0.55;
+  color: #64748b;
 }
 
 .receipt-empty {
@@ -282,6 +283,7 @@ const percent = computed(() => {
   font-size: 0.44rem;
   color: #64748b;
   line-height: var(--line-height-none);
+  flex-shrink: 0;
 }
 
 .receipt-empty-text {
@@ -291,6 +293,8 @@ const percent = computed(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
 }
 
 .receipt-line {
