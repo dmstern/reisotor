@@ -166,6 +166,49 @@ describe('useSpotForm - openSpotForm', () => {
     expect(editSpotForm.value.is_home).toBe(false);
   });
 
+  it('preserves manually set is_home when changing between generic and transit categories', async () => {
+    const { startEditSpot, editSpotForm } = useSpotForm({
+      tripId: 1,
+      users: ref([]),
+      spotScheduledDates: ref(new Map()),
+    });
+
+    startEditSpot({
+      id: 100,
+      trip_id: 1,
+      title: 'P+R Parkhaus',
+      category: 'Parkplatz',
+      is_home: 1,
+      image_url: null,
+      note: null,
+      note_format: 'text',
+      maps_link: null,
+      lat: null,
+      lng: null,
+      created_by: 1,
+      address: null,
+      start_date: null,
+      end_date: null,
+      checkin: null,
+      checkout: null,
+      contact: null,
+      amount: null,
+      paid_by_user_id: null,
+      budget_expense_id: null,
+      done: 0,
+    });
+
+    expect(editSpotForm.value.is_home).toBe(true);
+
+    editSpotForm.value.category = 'Apotheke';
+    await new Promise((r) => setTimeout(r, 10));
+    expect(editSpotForm.value.is_home).toBe(true);
+
+    editSpotForm.value.category = 'Agentur';
+    await new Promise((r) => setTimeout(r, 10));
+    expect(editSpotForm.value.is_home).toBe(true);
+  });
+
   it('automatically populates title, category, image, address, amount, dates, checkin/checkout and pin from booking link (issue #607)', async () => {
     const { api } = await import('../api/client');
     vi.mocked(api.get).mockResolvedValueOnce({

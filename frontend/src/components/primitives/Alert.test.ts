@@ -145,4 +145,42 @@ describe('Alert primitive', () => {
     expect(html).toContain('alert__actions');
     expect(html).toContain('Ändern');
   });
+
+  it('renders close button when dismissible and emits dismiss on click without nesting buttons', async () => {
+    let dismissedCount = 0;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(
+          Alert,
+          {
+            variant: 'info',
+            dismissible: true,
+            dismissLabel: 'Info ausblenden',
+            reportable: true,
+            onDismiss: () => {
+              dismissedCount += 1;
+            },
+          },
+          { default: () => 'Schließbarer Hinweis' }
+        ),
+    });
+    app.use(createPinia());
+    app.mount(container);
+    await nextTick();
+
+    expect(container.firstElementChild?.tagName).toBe('DIV');
+    const closeBtn = container.querySelector(
+      '.alert__actions button[aria-label="Info ausblenden"]'
+    ) as HTMLButtonElement | null;
+    expect(closeBtn).not.toBeNull();
+
+    closeBtn!.click();
+    await nextTick();
+    expect(dismissedCount).toBe(1);
+
+    app.unmount();
+    container.remove();
+  });
 });

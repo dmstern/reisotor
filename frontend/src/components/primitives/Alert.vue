@@ -3,6 +3,7 @@ import { computed, useSlots } from 'vue';
 import type { IconDef } from '../../utils/icon';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import AppIcon from '../AppIcon.vue';
+import IconButton from './IconButton.vue';
 import { useErrorNotifier, type CapturedError } from '../../composables/useErrorNotifier';
 
 export type AlertVariant = 'info' | 'warning' | 'success' | 'danger' | 'neutral';
@@ -19,6 +20,8 @@ const props = withDefaults(
     errorContext?: string;
     reportLabel?: string;
     actionsPlacement?: 'inline' | 'bottom';
+    dismissible?: boolean;
+    dismissLabel?: string;
   }>(),
   {
     variant: 'info',
@@ -31,11 +34,19 @@ const props = withDefaults(
     errorContext: undefined,
     reportLabel: 'Fehlerdetails anzeigen & melden',
     actionsPlacement: 'inline',
+    dismissible: false,
+    dismissLabel: 'Hinweis schließen',
   }
 );
 
+const emit = defineEmits<{
+  (e: 'dismiss'): void;
+}>();
+
 const slots = useSlots();
-const isInteractiveButton = computed(() => props.reportable && !slots.actions);
+const isInteractiveButton = computed(
+  () => props.reportable && !slots.actions && !props.dismissible
+);
 
 function handleReportClick() {
   if (!props.reportable) {
@@ -137,8 +148,18 @@ const resolvedIcon = computed<IconDef | null>(() => {
         </button>
       </div>
     </div>
-    <div v-if="$slots.actions" class="alert__actions">
+    <div v-if="$slots.actions || dismissible" class="alert__actions">
       <slot name="actions" />
+      <IconButton
+        v-if="dismissible"
+        variant="ghost"
+        size="xs"
+        :icon="ACTION_ICONS.close"
+        :title="dismissLabel"
+        :aria-label="dismissLabel"
+        class="alert__dismiss"
+        @click="emit('dismiss')"
+      />
     </div>
   </div>
 </template>

@@ -129,7 +129,7 @@ describe('SpotFormModal', () => {
     expect(homeBtn?.getAttribute('aria-pressed')).toBe('false');
 
     const infoBtn = document.querySelector(
-      '.spot-region-header .info-popover-btn'
+      '.spot-region-card .info-popover-btn'
     ) as HTMLButtonElement;
     expect(infoBtn).not.toBeNull();
     infoBtn.click();
@@ -426,22 +426,63 @@ describe('SpotFormModal', () => {
     expect(homeBtn.getAttribute('aria-pressed')).toBe('true');
     expect(vacationBtn.getAttribute('aria-pressed')).toBe('false');
 
-    // Inline warning banner should be displayed
-    const warningText = document.querySelector('.spot-region-warning-text');
-    expect(warningText).not.toBeNull();
-    expect(warningText?.textContent).toContain(
+    // Inline info notice should be displayed
+    const infoAlert = document.querySelector('.spot-region-info-alert');
+    expect(infoAlert).not.toBeNull();
+    expect(infoAlert?.classList.contains('alert--info')).toBe(true);
+    expect(infoAlert?.textContent).toContain('Bist du sicher?');
+    expect(infoAlert?.textContent).toContain(
       'Orte der Kategorie „Unterkunft“ liegen üblicherweise am Reiseziel'
     );
-    expect(warningText?.textContent).toContain(
+    expect(infoAlert?.textContent).toContain(
       'Als Heimatort wird dieser Ort auf der Karte separat außerhalb der Urlaubsregion geführt.'
     );
 
-    // Switching back to Urlaubsregion removes warning
+    // Dismissing hides the notice
+    const dismissBtn = infoAlert?.querySelector(
+      'button[aria-label="Hinweis schließen"]'
+    ) as HTMLButtonElement | null;
+    expect(dismissBtn).not.toBeNull();
+    dismissBtn!.click();
+    await nextTick();
+    expect(document.querySelector('.spot-region-info-alert')).toBeNull();
+
+    // Switching back to Urlaubsregion and then Heimat-Seite shows the notice again
     vacationBtn.click();
     await nextTick();
     expect(vacationBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(document.querySelector('.spot-region-warning-text')).toBeNull();
+    expect(document.querySelector('.spot-region-info-alert')).toBeNull();
 
+    homeBtn.click();
+    await nextTick();
+    expect(document.querySelector('.spot-region-info-alert')).not.toBeNull();
+
+    // Switching back to Urlaubsregion removes notice
+    vacationBtn.click();
+    await nextTick();
+    expect(vacationBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.spot-region-info-alert')).toBeNull();
+
+    cleanUp();
+  });
+
+  it('does not display a home warning banner for generic categories like Apotheke', async () => {
+    const { cleanUp } = mountModal({
+      show: true,
+      spot: null,
+      defaultCategory: 'Apotheke',
+      tripId: 1,
+      users: [dummyUser],
+      spotScheduledDates: new Map(),
+    });
+    await nextTick();
+
+    const overrideBtn = document.querySelector('.spot-region-override-btn') as HTMLButtonElement;
+    expect(overrideBtn).not.toBeNull();
+    overrideBtn.click();
+    await nextTick();
+
+    expect(document.querySelector('.spot-region-info-alert')).toBeNull();
     cleanUp();
   });
 
