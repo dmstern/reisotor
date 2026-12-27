@@ -42,8 +42,19 @@ const resolvedIcon = computed<IconDef | undefined>(() => {
         /><span v-if="label" class="detail-row__label-text">{{ label }}</span>
       </dt>
     </slot>
-    <dd class="detail-row__value">
-      <slot />
+    <dd
+      class="detail-row__value"
+      :class="{ 'detail-row__value--with-actions': Boolean($slots.actions) }"
+    >
+      <template v-if="$slots.actions">
+        <span class="detail-row__content">
+          <slot />
+        </span>
+        <span class="detail-row__actions">
+          <slot name="actions" />
+        </span>
+      </template>
+      <slot v-else />
     </dd>
   </component>
 </template>
@@ -91,5 +102,45 @@ const resolvedIcon = computed<IconDef | undefined>(() => {
 .detail-row__value :deep(.detail-chunk) {
   display: inline-block;
   max-width: 100%;
+}
+
+.detail-row__value--with-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.detail-row__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.detail-row__actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  min-height: calc(var(--font-size-sm) * var(--line-height-snug));
+}
+
+.detail-row__actions :deep(.copy-btn--sm) {
+  margin-left: 0;
+  margin-block: -2px;
+}
+
+.detail-row__actions :deep(.entity-reminders-popover-wrap) {
+  display: inline-flex;
+  align-items: center;
+}
+
+.detail-row__actions :deep(.entity-reminders-trigger) {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  margin-block: -2px;
 }
 </style>

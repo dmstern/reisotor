@@ -128,7 +128,7 @@ async function handleActionClick(toast: ToastItem) {
   </Teleport>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .toast-container {
   position: fixed;
   bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
@@ -143,17 +143,22 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-item {
+  --toast-inset: var(--space-md);
+
   pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-md);
+  padding: var(--toast-inset) var(--toast-inset) var(--toast-inset) var(--space-lg);
   background-color: var(--color-surface, #ffffff);
   color: var(--color-text, #1e293b);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg-squircle, 16px);
-  corner-shape: squircle;
+  @include concentric-parent(
+    $radius: var(--radius-lg),
+    $inset: var(--toast-inset),
+    $border: var(--border-width)
+  );
   box-shadow: var(
     --shadow-md,
     0 4px 6px -1px rgba(0, 0, 0, 0.1),
@@ -244,6 +249,11 @@ async function handleActionClick(toast: ToastItem) {
 
 .toast-close {
   color: var(--color-text-muted, #64748b);
+  @include concentric-child(
+    $fallback: var(--control-radius-sm),
+    $min: var(--control-radius-xs),
+    $squircle: true
+  );
 }
 
 /* Animations */
