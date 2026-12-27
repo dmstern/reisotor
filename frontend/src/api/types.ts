@@ -573,6 +573,7 @@ export interface TravelItem {
   role: IdeaRole | null;
   from_place_id: number | null;
   to_place_id: number | null;
+  done?: boolean;
   legs?: ExcursionLeg[];
 }
 
@@ -909,6 +910,7 @@ export type SpotViewMode = 'cards' | 'list';
 export type SpotGroupBy = 'none' | 'category' | 'status';
 export type SpotSortMode = 'alpha' | 'likes' | 'date' | 'distance';
 export type SpotStatusFilter = 'planned' | 'unplanned' | 'done';
+export type MapAreaFilter = 'vacation' | 'home';
 export type SpotTourRoleFilter = 'excursion' | 'arrival' | 'departure' | 'onward';
 
 export interface TripUserPreferences {

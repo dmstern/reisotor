@@ -73,4 +73,22 @@ describe('useMapToolMenus', () => {
     expect(menus.shareMenuOpen.value).toBe(false);
     expect(setDurationSpy).toHaveBeenCalledWith('day');
   });
+
+  it('invokes onBeforeMenuOpen when opening focus or share menu and supports closeAllMenus', () => {
+    const onBeforeMenuOpen = vi.fn();
+    const menus = useMapToolMenus({ onBeforeMenuOpen });
+
+    menus.toggleFocusMenu();
+    expect(onBeforeMenuOpen).toHaveBeenCalledTimes(1);
+    expect(menus.focusMenuOpen.value).toBe(true);
+
+    menus.toggleShareMenu();
+    expect(onBeforeMenuOpen).toHaveBeenCalledTimes(2);
+    expect(menus.focusMenuOpen.value).toBe(false);
+    expect(menus.shareMenuOpen.value).toBe(true);
+
+    menus.closeAllMenus();
+    expect(menus.focusMenuOpen.value).toBe(false);
+    expect(menus.shareMenuOpen.value).toBe(false);
+  });
 });

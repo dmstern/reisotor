@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api/client';
-import type { Excursion, User } from '../api/types';
+import type { Excursion, MapAreaFilter, SpotStatusFilter, User } from '../api/types';
 import AttachmentPreviewModal, { type AttachmentPreviewItem } from './AttachmentPreviewModal.vue';
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 import { useTripStore } from '../stores/trip';
@@ -21,7 +21,9 @@ import { useMapLiveLocation } from '../composables/useMapLiveLocation';
 import { useLeafletTripMap } from '../composables/useLeafletTripMap';
 import type { DrawerNearbyPlace, DrawerSearchBounds } from '../composables/useDrawerNearbySearch';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { TOUR_ROLE_META } from '../utils/travelRole';
 import Button from './primitives/Button.vue';
+import IconButton from './primitives/IconButton.vue';
 import EmptyState from './primitives/EmptyState.vue';
 import TripMapTools from './TripMapTools.vue';
 import TripMapFocusBanner from './TripMapFocusBanner.vue';
@@ -30,18 +32,29 @@ import TripMapDockTeleport from './TripMapDockTeleport.vue';
 import TravelDetailDialog from './TravelDetailDialog.vue';
 import TrackPlayback from './TrackPlayback.vue';
 
-const props = defineProps<{
-  categoryFilter?: string[];
-  statusFilter?: ('planned' | 'unplanned' | 'done')[];
-  tourRoleFilter?: string[];
-  coveredBottomPx?: number;
-  coveredLeftPx?: number;
-  sheetOverlayMode?: boolean;
-  searchPreviewPlaces?: DrawerNearbyPlace[];
-  activePreviewPlaceKey?: string | null;
-  showSearchInAreaButton?: boolean;
-  isSearchingArea?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    categoryFilter?: string[];
+    statusFilter?: SpotStatusFilter[];
+    tourRoleFilter?: string[];
+    categoryOptions?: string[];
+    sheetCollapsed?: boolean;
+    coveredBottomPx?: number;
+    coveredLeftPx?: number;
+    sheetOverlayMode?: boolean;
+    searchPreviewPlaces?: DrawerNearbyPlace[];
+    activePreviewPlaceKey?: string | null;
+    showSearchInAreaButton?: boolean;
+    isSearchingArea?: boolean;
+  }>(),
+  {
+    categoryFilter: () => [],
+    statusFilter: () => [],
+    tourRoleFilter: () => [],
+    categoryOptions: () => [],
+    sheetCollapsed: false,
+  }
+);
 
 const emit = defineEmits<{
   (e: 'focus-spot', spotId: number): void;
@@ -51,7 +64,98 @@ const emit = defineEmits<{
   (e: 'clear-preview-place'): void;
   (e: 'search-in-area'): void;
   (e: 'viewport-change', bounds: DrawerSearchBounds): void;
+  (e: 'update:categoryFilter', value: string[]): void;
+  (e: 'update:statusFilter', value: SpotStatusFilter[]): void;
+  (e: 'update:tourRoleFilter', value: string[]): void;
 }>();
+
+const STATUS_SUMMARY_LABELS: Record<SpotStatusFilter, string> = {
+  done: 'Gemacht',
+  planned: 'Geplant',
+  unplanned: 'Ungeplant',
+};
+
+const AREA_SUMMARY_LABELS: Record<MapAreaFilter, string> = {
+  vacation: 'Urlaubsort',
+  home: 'Heimat',
+};
+
+const areaFilter = ref<MapAreaFilter[]>([]);
+let suppressNextAreaFit = false;
+const tripMapToolsRef = ref<InstanceType<typeof TripMapTools> | null>(null);
+
+function toggleArrayValue<T extends string>(current: readonly T[], value: T): T[] {
+  if (current.includes(value)) {
+    return current.filter((item) => item !== value);
+  }
+
+  return [...current, value];
+}
+
+function toggleStatusFilter(value: SpotStatusFilter) {
+  emit('update:statusFilter', toggleArrayValue(props.statusFilter, value));
+}
+
+function toggleAreaFilter(value: MapAreaFilter) {
+  areaFilter.value = toggleArrayValue(areaFilter.value, value);
+}
+
+function toggleCategoryFilter(value: string) {
+  emit('update:categoryFilter', toggleArrayValue(props.categoryFilter, value));
+}
+
+function toggleTourRoleFilter(value: string) {
+  emit('update:tourRoleFilter', toggleArrayValue(props.tourRoleFilter, value));
+}
+
+function resetMapFilters() {
+  if (areaFilter.value.length > 0) {
+    areaFilter.value = [];
+  }
+
+  emit('update:categoryFilter', []);
+  emit('update:statusFilter', []);
+  emit('update:tourRoleFilter', []);
+}
+
+const activeMapFilterCount = computed(
+  () =>
+    props.statusFilter.length +
+    areaFilter.value.length +
+    props.categoryFilter.length +
+    props.tourRoleFilter.length
+);
+
+const showActiveFilterPill = computed(
+  () => activeMapFilterCount.value > 0 && (props.sheetCollapsed || areaFilter.value.length > 0)
+);
+
+const activeFilterSummaryLabel = computed(() => {
+  const parts: string[] = [];
+
+  for (const area of areaFilter.value) {
+    parts.push(AREA_SUMMARY_LABELS[area]);
+  }
+
+  for (const status of props.statusFilter) {
+    parts.push(STATUS_SUMMARY_LABELS[status]);
+  }
+
+  if (props.categoryFilter.length === 1) {
+    parts.push(props.categoryFilter[0]);
+  } else if (props.categoryFilter.length > 1) {
+    parts.push(`${props.categoryFilter.length} Kategorien`);
+  }
+
+  if (props.tourRoleFilter.length === 1) {
+    const roleKey = props.tourRoleFilter[0] as keyof typeof TOUR_ROLE_META;
+    parts.push(TOUR_ROLE_META[roleKey]?.label ?? props.tourRoleFilter[0]);
+  } else if (props.tourRoleFilter.length > 1) {
+    parts.push(`${props.tourRoleFilter.length} Tour-Typen`);
+  }
+
+  return parts.join(' · ');
+});
 
 const router = useRouter();
 const isDesktop = useIsDesktop();
@@ -156,6 +260,7 @@ const mapPoints = useMapPoints({
   allTripPhotoPoints,
   categoryFilter: toRef(props, 'categoryFilter'),
   statusFilter: toRef(props, 'statusFilter'),
+  areaFilter,
   tourRoleFilter: toRef(props, 'tourRoleFilter'),
 });
 const {
@@ -242,6 +347,8 @@ const leafletTripMap = useLeafletTripMap({
   coveredBottomPx: toRef(props, 'coveredBottomPx'),
   coveredLeftPx: toRef(props, 'coveredLeftPx'),
   calendarOffsetPx: calendarOffset,
+  statusFilter: toRef(props, 'statusFilter'),
+  areaFilter,
   tourRoleFilter: toRef(props, 'tourRoleFilter'),
   travelItems,
   points,
@@ -428,6 +535,11 @@ watch(isNarrowLayout, () => {
 watch(
   () => tripStore.currentTripId,
   async () => {
+    if (areaFilter.value.length > 0) {
+      suppressNextAreaFit = true;
+      areaFilter.value = [];
+    }
+
     await loadAll();
     leafletTripMap.renderMarkers();
     leafletTripMap.renderRoutes();
@@ -504,6 +616,22 @@ watch(
   () => {
     leafletTripMap.renderMarkers();
     leafletTripMap.renderRoutes();
+  },
+  { deep: true }
+);
+
+watch(
+  areaFilter,
+  async () => {
+    if (suppressNextAreaFit) {
+      suppressNextAreaFit = false;
+      return;
+    }
+
+    await nextTick();
+    leafletTripMap.renderMarkers();
+    leafletTripMap.renderRoutes();
+    leafletTripMap.fitAll();
   },
   { deep: true }
 );
@@ -665,7 +793,33 @@ watch(
           </Button>
         </div>
       </Transition>
+      <Transition name="map-filter-pill-fade">
+        <div v-if="showActiveFilterPill" class="map-filter-pill" role="status" aria-live="polite">
+          <Button
+            variant="ghost"
+            size="sm"
+            shape="pill"
+            :icon="ACTION_ICONS.filter"
+            title="Kartenfilter öffnen"
+            class="map-filter-pill-trigger"
+            @click="tripMapToolsRef?.openFilterMenu()"
+          >
+            <span class="map-filter-pill-label">{{ activeFilterSummaryLabel }}</span>
+          </Button>
+          <IconButton
+            variant="ghost"
+            size="sm"
+            shape="circle"
+            :icon="ACTION_ICONS.close"
+            aria-label="Kartenfilter zurücksetzen"
+            title="Kartenfilter zurücksetzen"
+            class="map-filter-pill-reset"
+            @click="resetMapFilters"
+          />
+        </div>
+      </Transition>
       <TripMapTools
+        ref="tripMapToolsRef"
         :filtered-points-count="filteredPoints.length"
         :vacation-points-count="vacationPoints.length"
         :home-points-count="homePoints.length"
@@ -680,6 +834,11 @@ watch(
         :has-member-position="hasMemberPosition"
         :map-orientation-mode="mapOrientation.mode"
         :read-only="tripStore.isGuestView"
+        :status-filter="props.statusFilter"
+        :area-filter="areaFilter"
+        :category-filter="props.categoryFilter"
+        :tour-role-filter="props.tourRoleFilter"
+        :category-options="props.categoryOptions"
         @fit-all="fitAll"
         @fit-vacation="fitVacation"
         @fit-home="fitHome"
@@ -689,6 +848,11 @@ watch(
         @jump-my-location="jumpToMyLocation"
         @jump-member-location="jumpToMemberLocation"
         @set-orientation-mode="setMapOrientationMode"
+        @toggle-status-filter="toggleStatusFilter"
+        @toggle-area-filter="toggleAreaFilter"
+        @toggle-category-filter="toggleCategoryFilter"
+        @toggle-tour-role-filter="toggleTourRoleFilter"
+        @reset-map-filters="resetMapFilters"
       />
       <div ref="mapEl" class="map"></div>
       <TripMapStatusPills />
@@ -787,7 +951,7 @@ watch(
 .map-wrap {
   /* Eckenabstand/Lücke über --space-3/--space-2, auf Mobil wie auf Desktop einheitlich.
      Touch-Targets halten stets mindestens 44px x 44px gemäß DESIGN.md §7.1 und WCAG 2.5.5 ein.
-     Der Stapel umfasst 3 Buttons (.focus-btn, .share-location-btn, .record-btn). */
+     Der Stapel umfasst 4 Buttons (.map-filter-btn, .focus-btn, .share-location-btn, .record-btn). */
   --fit-btn-size: 44px;
   --fit-btn-gap: var(--space-2);
   --fit-btn-inset: var(--space-3);
@@ -1032,6 +1196,95 @@ watch(
     width: min(520px, calc(100% - var(--spots-col-right-px, 400px) - var(--space-6)));
     max-width: calc(100% - var(--spots-col-right-px, 400px) - var(--space-4));
     bottom: calc(var(--navbar-bottom-offset, 0px) + var(--space-4));
+  }
+}
+
+.map-filter-pill {
+  position: absolute;
+  top: var(--fit-btn-top-inset, var(--space-3));
+  right: calc(
+    var(--fit-btn-right-inset, var(--space-3)) + var(--fit-btn-size, 44px) + var(--space-2)
+  );
+  z-index: 1000;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  height: var(--fit-btn-size, 44px);
+  box-sizing: border-box;
+  max-width: min(
+    260px,
+    calc(
+      100% - 2 *
+        var(--fit-btn-size, 44px) - var(--fit-btn-right-inset, var(--space-3)) - var(--space-3) -
+        2 * var(--space-2)
+    )
+  );
+  @include concentric-pill(
+    var(--space-2xs),
+    var(--space-2xs),
+    $circle-start: true,
+    $circle-end: true
+  );
+  background: var(--color-surface-glass-dense, var(--color-surface));
+  backdrop-filter: var(--backdrop-blur-md);
+  border: 2px solid var(--color-primary);
+  box-shadow: var(--shadow-md);
+  color: var(--color-primary-dark);
+}
+
+@container trip-map (min-width: 720px) {
+  .map-filter-pill {
+    max-width: min(
+      260px,
+      calc(
+        100% - var(--spots-col-right-px, 0px) - var(--fit-btn-right-inset, var(--space-4)) - var(
+            --fit-btn-size,
+            44px
+          ) - var(--space-3) - var(--space-2)
+      )
+    );
+  }
+}
+
+.map-filter-pill-trigger {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--control-height-sm, 36px);
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+  color: inherit;
+}
+
+.map-filter-pill-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-filter-pill-reset {
+  flex-shrink: 0;
+}
+
+.map-filter-pill-fade-enter-active,
+.map-filter-pill-fade-leave-active {
+  transition:
+    opacity var(--duration-fast, 0.18s) ease,
+    transform var(--duration-fast, 0.18s) ease;
+}
+
+.map-filter-pill-fade-enter-from,
+.map-filter-pill-fade-leave-to {
+  opacity: 0;
+  transform: translateX(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-filter-pill-fade-enter-active,
+  .map-filter-pill-fade-leave-active {
+    transition: none;
   }
 }
 

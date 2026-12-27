@@ -378,4 +378,91 @@ describe('useMapPoints', () => {
     statusFilter.value = ['done'];
     expect(filteredPoints.value.map((point) => point.title)).toEqual(['Gemacht über Tour']);
   });
+
+  it('filters spots, accommodations, and travel items by areaFilter and statusFilter', () => {
+    const spotsStore = useSpotsStore();
+    spotsStore.spots = [
+      {
+        id: 1,
+        trip_id: 1,
+        title: 'Zuhause',
+        category: 'Unterkunft',
+        lat: 48.1,
+        lng: 11.5,
+        done: 1,
+        is_home: 1,
+      },
+      {
+        id: 2,
+        trip_id: 1,
+        title: 'Hotel Lissabon',
+        category: 'Unterkunft',
+        lat: 38.72,
+        lng: -9.14,
+        done: 0,
+        is_home: 0,
+      },
+    ] as unknown as Spot[];
+
+    const travelItems = computed<TravelItem[]>(() => [
+      {
+        id: 10,
+        trip_id: 1,
+        title: 'Hinflug',
+        type: 'Flug',
+        from_location: 'München',
+        to_location: 'Lissabon',
+        date: '2026-06-01',
+        departure_time: null,
+        arrival_time: null,
+        checkin_info: null,
+        amount: null,
+        paid_by_user_id: null,
+        luggage: null,
+        seat: null,
+        link: null,
+        note: null,
+        note_format: 'plain',
+        budget_expense_id: null,
+        from_maps_link: null,
+        from_lat: 48.35,
+        from_lng: 11.78,
+        to_maps_link: null,
+        to_lat: 38.77,
+        to_lng: -9.13,
+        role: 'arrival',
+        from_place_id: null,
+        to_place_id: null,
+        done: true,
+      },
+    ]);
+
+    const areaFilter = ref<('vacation' | 'home')[]>(['vacation']);
+    const statusFilter = ref<('planned' | 'unplanned' | 'done')[]>([]);
+    const { filteredPoints, accommodationPoints } = useMapPoints({
+      travelItems,
+      scheduleItems: ref([]),
+      excursionPhotoPoints: ref([]),
+      allTripPhotoPoints: ref([]),
+      areaFilter,
+      statusFilter,
+    });
+
+    expect(filteredPoints.value.map((point) => point.title)).toEqual([
+      'Hinflug (Ankunft)',
+      'Hotel Lissabon',
+    ]);
+    expect(accommodationPoints.value.map((point) => point.title)).toEqual(['Hotel Lissabon']);
+
+    statusFilter.value = ['done'];
+    expect(filteredPoints.value.map((point) => point.title)).toEqual(['Hinflug (Ankunft)']);
+    expect(accommodationPoints.value).toEqual([]);
+
+    areaFilter.value = ['home'];
+    expect(filteredPoints.value.map((point) => point.title)).toEqual([
+      'Hinflug (Abflug/Abfahrt)',
+      'Zuhause',
+    ]);
+    expect(accommodationPoints.value.map((point) => point.title)).toEqual(['Zuhause']);
+  });
 });

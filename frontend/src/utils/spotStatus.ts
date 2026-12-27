@@ -264,6 +264,25 @@ export function extractSpotScheduledDates(
 }
 
 /**
+ * Leitet den Status (`done`, `planned`, `unplanned`) eines einzelnen Eintrags (z. B. Tour oder
+ * Reise-Etappe) anhand von `done` und `date` ab.
+ */
+export function resolveItemStatus(item: {
+  done?: boolean | number | null;
+  date?: string | null;
+}): SpotStatusFilter {
+  if (Boolean(item.done)) {
+    return 'done';
+  }
+
+  if (Boolean(item.date)) {
+    return 'planned';
+  }
+
+  return 'unplanned';
+}
+
+/**
  * Convenience-Helfer zur direkten Ableitung der frühesten geplanten Spot-Daten.
  */
 export function buildSpotScheduledDatesMap(

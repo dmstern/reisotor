@@ -45,6 +45,7 @@ export type TeleportMenuPosition = {
 
 export interface UseMapToolMenusOptions {
   onFocusMenuOpen?: () => void;
+  onBeforeMenuOpen?: () => void;
 }
 
 export function useMapToolMenus(options: UseMapToolMenusOptions = {}) {
@@ -55,8 +56,14 @@ export function useMapToolMenus(options: UseMapToolMenusOptions = {}) {
   const focusButtonRef = ref<HTMLButtonElement | null>(null);
   const focusMenuStyle = ref<TeleportMenuPosition>({ top: '0px', left: '0px' });
 
+  function closeAllMenus() {
+    focusMenuOpen.value = false;
+    shareMenuOpen.value = false;
+  }
+
   function toggleFocusMenu(event?: MouseEvent) {
     if (!focusMenuOpen.value) {
+      options.onBeforeMenuOpen?.();
       shareMenuOpen.value = false;
       focusMenuStyle.value = computeTeleportMenuPosition(
         focusButtonRef,
@@ -95,6 +102,7 @@ export function useMapToolMenus(options: UseMapToolMenusOptions = {}) {
 
   function toggleShareMenu(event?: MouseEvent) {
     if (!shareMenuOpen.value) {
+      options.onBeforeMenuOpen?.();
       focusMenuOpen.value = false;
       shareMenuStyle.value = computeTeleportMenuPosition(
         shareButtonRef,
@@ -126,6 +134,7 @@ export function useMapToolMenus(options: UseMapToolMenusOptions = {}) {
     shareDurationLabel,
     toggleShareMenu,
     chooseShareDuration,
+    closeAllMenus,
     locationSharing,
   };
 }

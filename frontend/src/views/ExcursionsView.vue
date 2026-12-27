@@ -3114,9 +3114,11 @@ onUnmounted(() => {
       <div class="map-col">
         <TripMap
           ref="tripMapRef"
-          :category-filter="groupMode === 'category' ? categoryFilter : []"
-          :status-filter="groupMode === 'category' ? statusFilter : []"
-          :tour-role-filter="tourRoleFilter"
+          v-model:category-filter="categoryFilter"
+          v-model:status-filter="statusFilter"
+          v-model:tour-role-filter="tourRoleFilter"
+          :category-options="filterCategoryOptions"
+          :sheet-collapsed="isSheetOverlayMode && sheetState === 'collapsed'"
           :covered-bottom-px="mapCoveredBottomPx"
           :sheet-overlay-mode="isSheetOverlayMode"
           :covered-left-px="mapCoveredLeftPx"

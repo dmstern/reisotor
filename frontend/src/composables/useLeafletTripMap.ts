@@ -2,7 +2,17 @@ import { type ComputedRef, type Ref } from 'vue';
 import leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-rotate';
-import type { Excursion, LocationTrack, TrackPoint, TravelItem, User } from '../api/types';
+import type {
+  Excursion,
+  LocationTrack,
+  MapAreaFilter,
+  Spot,
+  SpotStatusFilter,
+  TrackPoint,
+  TravelItem,
+  User,
+} from '../api/types';
+import { resolveItemStatus } from '../utils/spotStatus';
 import type { ExcursionStation } from '../utils/excursionStations';
 import { excursionStationKeys, resolveStations } from '../utils/excursionStations';
 import { interpolateTrackPosition } from '../utils/trackGeometry';
@@ -97,10 +107,48 @@ export function trackPlaybackIcon(): leaflet.DivIcon {
   });
 }
 
+function isTravelItemAllowedByArea(
+  travelItem: TravelItem,
+  spotsById: ReadonlyMap<number, Spot>,
+  allowedAreas: readonly MapAreaFilter[]
+): boolean {
+  const fromSpot =
+    travelItem.from_place_id != null ? spotsById.get(travelItem.from_place_id) : undefined;
+  const toSpot = travelItem.to_place_id != null ? spotsById.get(travelItem.to_place_id) : undefined;
+  const fromArea: MapAreaFilter =
+    travelItem.role === 'arrival' || fromSpot?.is_home ? 'home' : 'vacation';
+  const toArea: MapAreaFilter =
+    travelItem.role === 'departure' || toSpot?.is_home ? 'home' : 'vacation';
+
+  return allowedAreas.includes(fromArea) && allowedAreas.includes(toArea);
+}
+
+function isStationAllowedByArea(
+  stationKey: string,
+  spotsById: ReadonlyMap<number, Spot>,
+  allowedAreas: readonly MapAreaFilter[]
+): boolean {
+  if (!stationKey.startsWith('spot-')) {
+    return true;
+  }
+
+  const spotId = Number(stationKey.slice('spot-'.length));
+  const spot = spotsById.get(spotId);
+
+  if (!spot) {
+    return true;
+  }
+
+  const area: MapAreaFilter = spot.is_home ? 'home' : 'vacation';
+  return allowedAreas.includes(area);
+}
+
 export interface UseLeafletTripMapOptions {
   coveredBottomPx?: Ref<number | undefined>;
   coveredLeftPx?: Ref<number | undefined>;
   calendarOffsetPx?: Ref<number | undefined>;
+  statusFilter?: Ref<SpotStatusFilter[] | undefined>;
+  areaFilter?: Ref<MapAreaFilter[] | undefined>;
   tourRoleFilter?: Ref<string[] | undefined>;
   travelItems: ComputedRef<TravelItem[]>;
   points: ComputedRef<MapPoint[]>;
@@ -651,6 +699,13 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
 
     const tourRoleFilterActive =
       options.tourRoleFilter?.value && options.tourRoleFilter.value.length > 0;
+    const isExplicitFocus = Boolean(options.focusedExcursion.value || drawers.mapFocusDate);
+    const statusFilterActive =
+      !isExplicitFocus &&
+      Boolean(options.statusFilter?.value && options.statusFilter.value.length > 0);
+    const areaFilterActive =
+      !isExplicitFocus && Boolean(options.areaFilter?.value && options.areaFilter.value.length > 0);
+    const spotsById = new Map<number, Spot>(spotsStore.spots.map((spot) => [spot.id, spot]));
 
     for (const travelItem of options.travelItems.value) {
       if (drawers.mapFocusDate && travelItem.date !== drawers.mapFocusDate) {
@@ -663,6 +718,20 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
         if (!options.tourRoleFilter!.value!.includes(itemRole)) {
           continue;
         }
+      }
+
+      if (
+        statusFilterActive &&
+        !options.statusFilter!.value!.includes(resolveItemStatus(travelItem))
+      ) {
+        continue;
+      }
+
+      if (
+        areaFilterActive &&
+        !isTravelItemAllowedByArea(travelItem, spotsById, options.areaFilter!.value!)
+      ) {
+        continue;
       }
 
       if (
@@ -728,6 +797,10 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
           return false;
         }
 
+        if (statusFilterActive && !options.statusFilter!.value!.includes(resolveItemStatus(e))) {
+          return false;
+        }
+
         return true;
       });
     }
@@ -745,6 +818,17 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
 
         if (s1.lat == null || s1.lng == null || s2.lat == null || s2.lng == null) {
           continue;
+        }
+
+        if (areaFilterActive) {
+          const allowedAreas = options.areaFilter!.value!;
+
+          if (
+            !isStationAllowedByArea(s1.key, spotsById, allowedAreas) ||
+            !isStationAllowedByArea(s2.key, spotsById, allowedAreas)
+          ) {
+            continue;
+          }
         }
 
         const leg = excursion.legs?.find(

@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import type { MapAreaFilter, SpotStatusFilter } from '../api/types';
 import { useMapToolMenus } from '../composables/useMapToolMenus';
 import { useMapTrackRecording } from '../composables/useMapTrackRecording';
 import { MAP_TOOL_ICONS } from '../utils/mapToolIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
+import { spotCategoryMeta } from '../utils/spotCategory';
+import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS } from '../utils/travelRole';
 import IconButton from './primitives/IconButton.vue';
 import Divider from './primitives/Divider.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
+import FilterDropdownMenu, { type FilterDropdownSection } from './FilterDropdownMenu.vue';
 import TrackRecordingWarningModal from './TrackRecordingWarningModal.vue';
 
 interface Props {
@@ -26,6 +31,11 @@ interface Props {
   hasMemberPosition?: (id: number) => boolean;
   mapOrientationMode?: 'north' | 'heading';
   readOnly?: boolean;
+  statusFilter?: SpotStatusFilter[];
+  areaFilter?: MapAreaFilter[];
+  categoryFilter?: string[];
+  tourRoleFilter?: string[];
+  categoryOptions?: string[];
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -35,6 +45,11 @@ const props = withDefaults(defineProps<Props>(), {
   hasMemberPosition: () => false,
   mapOrientationMode: 'north',
   readOnly: false,
+  statusFilter: () => [],
+  areaFilter: () => [],
+  categoryFilter: () => [],
+  tourRoleFilter: () => [],
+  categoryOptions: () => [],
 });
 
 const emit = defineEmits<{
@@ -47,11 +62,163 @@ const emit = defineEmits<{
   (e: 'jump-my-location'): void;
   (e: 'jump-member-location', memberId: number): void;
   (e: 'set-orientation-mode', mode: 'north' | 'heading'): void;
+  (e: 'toggle-status-filter', value: SpotStatusFilter): void;
+  (e: 'toggle-area-filter', value: MapAreaFilter): void;
+  (e: 'toggle-category-filter', value: string): void;
+  (e: 'toggle-tour-role-filter', value: string): void;
+  (e: 'reset-map-filters'): void;
 }>();
+
+const filterDropdownRef = ref<InstanceType<typeof FilterDropdownMenu> | null>(null);
 
 const activeMembersWithPosition = computed(() =>
   props.otherMembers.filter((member) => props.hasMemberPosition(member.id))
 );
+
+const activeMapFilterCount = computed(
+  () =>
+    props.statusFilter.length +
+    props.areaFilter.length +
+    props.categoryFilter.length +
+    props.tourRoleFilter.length
+);
+
+const accommodationMenuTitle = computed(() => {
+  if (!props.accommodationPointsCount) {
+    if (props.totalAccommodationsCount === 0) {
+      return 'Keine Unterkünfte für diesen Urlaub eingetragen';
+    }
+
+    if (activeMapFilterCount.value > 0) {
+      return 'Keine Unterkünfte im aktuellen Filter';
+    }
+
+    return 'Unterkünfte haben keinen Standort auf der Karte (Standort im Spot per Maps-Link oder Pin festlegen)';
+  }
+
+  return props.accommodationPointsCount === 1
+    ? 'Auf die Unterkunft fokussieren'
+    : 'Auf die Unterkünfte fokussieren';
+});
+
+const mapFilterSections = computed<FilterDropdownSection[]>(() => {
+  const sections: FilterDropdownSection[] = [
+    {
+      key: 'status',
+      title: 'Status',
+      icon: ACTION_ICONS.done,
+      mode: 'multi',
+      defaultExpanded: true,
+      activeCount: props.statusFilter.length,
+      options: [
+        {
+          value: 'done',
+          label: 'Gemacht',
+          icon: ACTION_ICONS.done,
+          selected: props.statusFilter.includes('done'),
+        },
+        {
+          value: 'planned',
+          label: 'Geplant',
+          icon: FORM_FIELD_ICONS.date,
+          iconGroup: 'formFields',
+          selected: props.statusFilter.includes('planned'),
+        },
+        {
+          value: 'unplanned',
+          label: 'Ungeplant',
+          icon: FORM_FIELD_ICONS.note,
+          iconGroup: 'formFields',
+          selected: props.statusFilter.includes('unplanned'),
+        },
+      ],
+    },
+    {
+      key: 'area',
+      title: 'Bereich',
+      icon: MAP_TOOL_ICONS.vacation,
+      mode: 'multi',
+      defaultExpanded: true,
+      activeCount: props.areaFilter.length,
+      options: [
+        {
+          value: 'vacation',
+          label: 'Urlaubsort',
+          icon: MAP_TOOL_ICONS.vacation,
+          selected: props.areaFilter.includes('vacation'),
+        },
+        {
+          value: 'home',
+          label: 'Heimat',
+          icon: MAP_TOOL_ICONS.home,
+          selected: props.areaFilter.includes('home'),
+        },
+      ],
+    },
+  ];
+
+  if (props.categoryOptions.length > 0) {
+    sections.push({
+      key: 'category',
+      title: 'Kategorie',
+      icon: ACTION_ICONS.filter,
+      mode: 'multi',
+      defaultExpanded: false,
+      activeCount: props.categoryFilter.length,
+      options: props.categoryOptions.map((cat) => ({
+        value: cat,
+        label: cat,
+        icon: spotCategoryMeta(cat).tabler,
+        iconGroup: 'categories',
+        selected: props.categoryFilter.includes(cat),
+        itemClass: 'category-option',
+      })),
+    });
+  }
+
+  sections.push({
+    key: 'tourRole',
+    title: 'Tour',
+    icon: SECTION_ICON_DEFS.excursions,
+    iconGroup: 'navigation',
+    mode: 'multi',
+    defaultExpanded: false,
+    activeCount: props.tourRoleFilter.length,
+    options: TOUR_ROLE_OPTIONS.map((role) => {
+      const meta = TOUR_ROLE_META[role];
+      return {
+        value: role,
+        label: meta.label,
+        icon: meta.tabler,
+        iconGroup: 'categories',
+        selected: props.tourRoleFilter.includes(role),
+      };
+    }),
+  });
+
+  return sections;
+});
+
+function onFilterSelect(payload: { sectionKey: string; value: string }) {
+  if (payload.sectionKey === 'status') {
+    emit('toggle-status-filter', payload.value as SpotStatusFilter);
+    return;
+  }
+
+  if (payload.sectionKey === 'area') {
+    emit('toggle-area-filter', payload.value as MapAreaFilter);
+    return;
+  }
+
+  if (payload.sectionKey === 'category') {
+    emit('toggle-category-filter', payload.value);
+    return;
+  }
+
+  if (payload.sectionKey === 'tourRole') {
+    emit('toggle-tour-role-filter', payload.value);
+  }
+}
 
 const {
   focusMenuOpen,
@@ -65,9 +232,11 @@ const {
   shareDurationLabel,
   toggleShareMenu,
   chooseShareDuration,
+  closeAllMenus,
   locationSharing,
 } = useMapToolMenus({
   onFocusMenuOpen: () => emit('open-focus-menu'),
+  onBeforeMenuOpen: () => filterDropdownRef.value?.close(),
 });
 
 const {
@@ -76,10 +245,34 @@ const {
   toggleRecord,
   startRecordingConfirmed,
 } = useMapTrackRecording();
+
+defineExpose({
+  openFilterMenu: () => filterDropdownRef.value?.open(),
+});
 </script>
 
 <template>
-  <!-- Fasst Kartenausschnitts-Sprünge (Orte, Fotos, Live-Standorte) und Kartenausrichtung hinter einem Popover zusammen -->
+  <!-- Karten-Filter (Status, Bereich, Kategorie, Tour) als eigenständiges Mehrfachauswahl-Popover -->
+  <FilterDropdownMenu
+    ref="filterDropdownRef"
+    class="map-filter-dropdown"
+    button-class="map-filter-btn"
+    button-variant="floating"
+    button-shape="circle"
+    menu-class="map-filter-popover-menu"
+    wide
+    align="right"
+    :icon="ACTION_ICONS.filter"
+    label="Karte filtern"
+    reset-label="Kartenfilter zurücksetzen"
+    :sections="mapFilterSections"
+    :active-count="activeMapFilterCount"
+    @open="closeAllMenus"
+    @select="onFilterSelect"
+    @reset="emit('reset-map-filters')"
+  />
+
+  <!-- Fasst einmalige Kartenausschnitts-Sprünge (Orte, Fotos, Live-Standorte) und Kartenausrichtung hinter einem Popover zusammen -->
   <IconButton
     ref="focusButtonRef"
     variant="floating"
@@ -130,44 +323,40 @@ const {
         :disabled="!filteredPointsCount"
         :title="
           !filteredPointsCount
-            ? 'Keine eingetragenen Orte vorhanden'
-            : 'Alle eingetragenen Orte auf der Karte anzeigen'
+            ? 'Keine angezeigten Orte vorhanden'
+            : 'Auf alle angezeigten Orte auf der Karte fokussieren'
         "
         :icon="MAP_TOOL_ICONS.fitAll"
-        label="Alle eingetragenen Orte anzeigen"
+        label="Alle angezeigten Orte"
         @click="selectFocus(() => emit('fit-all'))"
       />
       <DropdownMenuItem
         :disabled="!vacationPointsCount"
         :title="
-          !vacationPointsCount ? 'Kein Urlaubsort eingetragen' : 'Auf den Urlaubsort fokussieren'
+          !vacationPointsCount
+            ? 'Kein Urlaubsort im aktuellen Filter'
+            : 'Auf den Urlaubsort fokussieren'
         "
         :icon="MAP_TOOL_ICONS.vacation"
-        label="Nur Urlaubsort"
+        label="Auf Urlaubsort fokussieren"
         @click="selectFocus(() => emit('fit-vacation'))"
       />
       <DropdownMenuItem
         :disabled="!homePointsCount"
         :title="
-          !homePointsCount ? 'Keine Heimatorte eingetragen' : 'Auf die Heimatorte fokussieren'
+          !homePointsCount
+            ? 'Keine Heimatorte im aktuellen Filter'
+            : 'Auf die Heimatorte fokussieren'
         "
         :icon="MAP_TOOL_ICONS.home"
-        label="Nur Heimatorte"
+        label="Auf Heimatorte fokussieren"
         @click="selectFocus(() => emit('fit-home'))"
       />
       <DropdownMenuItem
         :disabled="!accommodationPointsCount"
-        :title="
-          !accommodationPointsCount
-            ? totalAccommodationsCount > 0
-              ? 'Unterkünfte haben keinen Standort auf der Karte (Standort im Spot per Maps-Link oder Pin festlegen)'
-              : 'Keine Unterkünfte für diesen Urlaub eingetragen'
-            : accommodationPointsCount === 1
-              ? 'Auf die Unterkunft fokussieren'
-              : 'Auf die Unterkünfte fokussieren'
-        "
+        :title="accommodationMenuTitle"
         :icon="MAP_TOOL_ICONS.accommodation"
-        label="Nur Unterkünfte"
+        label="Auf Unterkünfte fokussieren"
         @click="selectFocus(() => emit('fit-accommodations'))"
       />
       <DropdownMenuItem
@@ -269,6 +458,14 @@ const {
 </template>
 
 <style lang="scss" scoped>
+.map-filter-dropdown {
+  position: absolute;
+  top: var(--fit-btn-top-inset, var(--fit-btn-inset));
+  right: var(--fit-btn-right-inset, var(--fit-btn-inset));
+  z-index: 1000;
+  --control-height-md: var(--fit-btn-size);
+}
+
 .fit-btn {
   position: absolute;
   top: var(--fit-btn-top-inset, var(--fit-btn-inset));
@@ -280,12 +477,16 @@ const {
   min-height: var(--fit-btn-size);
 }
 
-.share-location-btn {
+.focus-btn {
   top: calc(var(--fit-btn-top-inset, var(--fit-btn-inset)) + var(--fit-btn-step));
 }
 
-.record-btn {
+.share-location-btn {
   top: calc(var(--fit-btn-top-inset, var(--fit-btn-inset)) + 2 * var(--fit-btn-step));
+}
+
+.record-btn {
+  top: calc(var(--fit-btn-top-inset, var(--fit-btn-inset)) + 3 * var(--fit-btn-step));
 }
 
 @media (prefers-reduced-motion: reduce) {

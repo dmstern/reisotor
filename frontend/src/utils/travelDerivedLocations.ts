@@ -13,6 +13,8 @@ const LOCATION_FALLBACK_ICON: IconDef = {
 };
 
 export interface TravelDerivedLocation extends DerivedLocation {
+  /** ID der zugehörigen Reise-Etappe (siehe TravelItem.id), z. B. für Status-Filter auf der Karte. */
+  travelItemId: number;
   /** Zuhause-/Heimat-Seite (siehe TravelItem.role) – siehe TripMap.vue's MapPoint.homeSide, hier
    *  zentral mitgeführt statt in jedem Aufrufer erneut hergeleitet. */
   homeSide: boolean;
@@ -59,6 +61,7 @@ export function buildTravelDerivedLocations(travelItems: TravelItem[]): TravelDe
     seenLatLng.add(identity);
     result.push({
       key: `travel-${side}-${travelItem.id}`,
+      travelItemId: travelItem.id,
       title: `${travelItem.title} (${side === 'from' ? 'Abflug/Abfahrt' : 'Ankunft'})`,
       icon: travelTypeIcon(travelItem.type, '📍'),
       tabler: travelTypeIconDef(travelItem.type, LOCATION_FALLBACK_ICON),
