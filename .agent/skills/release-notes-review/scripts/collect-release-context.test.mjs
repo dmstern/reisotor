@@ -8,6 +8,7 @@ import {
   collectPendingDetails,
   computeNextVersion,
   detectBumpType,
+  parseArgs,
   renderChangelogPreview,
 } from './collect-release-context.mjs';
 
@@ -18,6 +19,14 @@ describe('collect-release-context script', () => {
     assert.equal(detectBumpType('feat(map): add cluster view'), 'minor');
     assert.equal(detectBumpType('feat!: drop legacy api'), 'major');
     assert.equal(detectBumpType('fix: update\n\nBREAKING CHANGE: config renamed'), 'major');
+    assert.equal(
+      detectBumpType('Merge pull request #1020 from dmstern/branch\n\nfeat(ui): new animation'),
+      'minor'
+    );
+    assert.equal(
+      detectBumpType('Merge pull request #1021 from dmstern/branch\n\nfeat!: remove legacy view'),
+      'major'
+    );
   });
 
   test('computeNextVersion increments semver parts correctly', () => {
@@ -48,6 +57,22 @@ describe('collect-release-context script', () => {
       files: ['package.json', 'package-lock.json'],
     });
     assert.equal(internalChore.classification, 'internal');
+
+    const internalDevDeps = classifyCommit({
+      hash: 'mno7890',
+      subject: 'chore(deps-dev): bump eslint',
+      files: ['package.json', 'package-lock.json'],
+    });
+    assert.equal(internalDevDeps.classification, 'internal');
+    assert.ok(internalDevDeps.areas.includes('deps'));
+
+    const internalWorkspaceDeps = classifyCommit({
+      hash: 'pqr1234',
+      subject: 'chore(deps): bump vite',
+      files: ['frontend/package.json', 'frontend/package-lock.json'],
+    });
+    assert.equal(internalWorkspaceDeps.classification, 'internal');
+    assert.deepEqual(internalWorkspaceDeps.areas, ['deps']);
 
     const missing = classifyCommit({
       hash: 'jkl3456',
@@ -101,6 +126,26 @@ describe('collect-release-context script', () => {
 
     assert.ok(rendered.startsWith('### Highlights\n\n- ✨ **Neu**: Kurzbeschreibung.'));
     assert.ok(rendered.includes('### Karte und Navigation\n\n- 📍 **Suche**: Schneller finden.'));
+  });
+
+  test('parseArgs parses flags and validates --since values', () => {
+    assert.deepEqual(parseArgs(['--since', 'v2.6.1', '--preview']), {
+      preview: true,
+      json: false,
+      allCommits: false,
+      since: 'v2.6.1',
+    });
+
+    assert.deepEqual(parseArgs(['--since=v2.6.1', '--json', '--all-commits']), {
+      preview: false,
+      json: true,
+      allCommits: true,
+      since: 'v2.6.1',
+    });
+
+    assert.throws(() => parseArgs(['--since']), /--since/);
+    assert.throws(() => parseArgs(['--since', '--preview']), /--since/);
+    assert.throws(() => parseArgs(['--since=--all']), /--since/);
   });
 
   test('smoke test against repository pending directory', () => {

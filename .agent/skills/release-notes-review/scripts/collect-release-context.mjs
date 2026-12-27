@@ -9,7 +9,7 @@
  * Pending-Dateien inkl. exakter Release-Vorschau.
  */
 
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +27,7 @@ const DEFAULT_PENDING_DIR = path.join(REPO_ROOT, 'release-notes', 'pending');
 
 const LONG_ENTRY_CHAR_LIMIT = 300;
 const SHORT_HASH_LENGTH = 7;
+const GIT_LOG_MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 const FILES_FIELD_INDEX = 3;
 const COMMIT_FIELD_COUNT = 4;
 const RECORD_SEPARATOR = '\x1e';
@@ -35,7 +36,8 @@ const FIELD_SEPARATOR = '\x1f';
 const MAJOR_BUMP_PATTERN = /^[a-z]+(\([^)]*\))?!:|BREAKING CHANGE:/m;
 const MINOR_BUMP_PATTERN = /^feat(\([^)]*\))?:/m;
 const PENDING_NOTE_FILE_PATTERN = /^release-notes\/pending\/.*\.md$/;
-const INTERNAL_SUBJECT_PATTERN = /^(?:chore\((?:deps|release)\)|test|docs|ci)(?:\([^)]*\))?!?:/i;
+const INTERNAL_SUBJECT_PATTERN =
+  /^(?:chore\((?:deps(?:-dev)?|release)\)|test|docs|ci)(?:\([^)]*\))?!?:/i;
 const RUNTIME_SOURCE_PATTERN = /^(?:frontend|backend)\/src\//;
 
 const INTERNAL_FILE_PATTERNS = [
@@ -107,14 +109,14 @@ function detectAreas(files) {
   for (const filePath of files) {
     if (filePath.startsWith('e2e/') || /\.(?:test|spec)\.(?:ts|js|mjs|tsx|jsx)$/.test(filePath)) {
       areas.add('tests');
+    } else if (/(?:^|\/)package(?:-lock)?\.json$/.test(filePath)) {
+      areas.add('deps');
     } else if (filePath.startsWith('frontend/')) {
       areas.add('frontend');
     } else if (filePath.startsWith('backend/src/db/')) {
       areas.add('db');
     } else if (filePath.startsWith('backend/')) {
       areas.add('backend');
-    } else if (/(?:^|\/)package(?:-lock)?\.json$/.test(filePath)) {
-      areas.add('deps');
     } else if (filePath.startsWith('docs/') || /^[^/]+\.md$/.test(filePath)) {
       areas.add('docs');
     } else if (
@@ -274,9 +276,10 @@ export function renderChangelogPreview(groups = []) {
 
 function getLastReleaseTag() {
   try {
-    const described = execSync('git describe --tags --abbrev=0 --match "v*" 2>/dev/null', {
+    const described = execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v*'], {
       cwd: REPO_ROOT,
       encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
 
     if (described) {
@@ -287,9 +290,10 @@ function getLastReleaseTag() {
   }
 
   try {
-    const tags = execSync('git tag -l "v*" --sort=-v:refname 2>/dev/null', {
+    const tags = execFileSync('git', ['tag', '-l', 'v*', '--sort=-v:refname'], {
       cwd: REPO_ROOT,
       encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
     })
       .trim()
       .split('\n')
@@ -307,17 +311,31 @@ function readPackageVersion() {
   return String(pkg.version ?? '0.0.0');
 }
 
+function readBumpMessagesSince(sinceRef) {
+  const range = sinceRef ? `${sinceRef}..HEAD` : 'HEAD';
+
+  return execFileSync('git', ['log', range, '--format=%s%n%b'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf-8',
+    maxBuffer: GIT_LOG_MAX_BUFFER_BYTES,
+  });
+}
+
 function readCommitsSince(sinceRef) {
   const range = sinceRef ? `${sinceRef}..HEAD` : 'HEAD';
   const format = `${RECORD_SEPARATOR}%H${FIELD_SEPARATOR}%s${FIELD_SEPARATOR}%b${FIELD_SEPARATOR}`;
-  const raw = execSync(`git log ${range} --no-merges --name-only --format="${format}"`, {
-    cwd: REPO_ROOT,
-    encoding: 'utf-8',
-  });
+  const raw = execFileSync(
+    'git',
+    ['log', range, '--no-merges', '--name-only', `--format=${format}`],
+    {
+      cwd: REPO_ROOT,
+      encoding: 'utf-8',
+      maxBuffer: GIT_LOG_MAX_BUFFER_BYTES,
+    }
+  );
 
   const blocks = raw.split(RECORD_SEPARATOR).filter((block) => block.trim().length > 0);
   const commits = [];
-  const bumpTexts = [];
 
   for (const block of blocks) {
     const parts = block.split(FIELD_SEPARATOR);
@@ -328,14 +346,12 @@ function readCommitsSince(sinceRef) {
 
     const fullHash = parts[0].trim();
     const subject = parts[1].trim();
-    const body = parts[2].trim();
     const filesRaw = parts.slice(FILES_FIELD_INDEX).join(FIELD_SEPARATOR);
     const files = filesRaw
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
 
-    bumpTexts.push(body ? `${subject}\n${body}` : subject);
     commits.push(
       classifyCommit({
         hash: fullHash.slice(0, SHORT_HASH_LENGTH),
@@ -348,11 +364,18 @@ function readCommitsSince(sinceRef) {
   return {
     range,
     commits,
-    combinedMessages: bumpTexts.join('\n'),
   };
 }
 
-function parseArgs(argv) {
+function validateSinceRef(value) {
+  if (!value || value.startsWith('-')) {
+    throw new Error(`Ungültiger Wert für --since: ${value || '(leer)'}`);
+  }
+
+  return value;
+}
+
+export function parseArgs(argv) {
   const options = {
     preview: false,
     json: false,
@@ -369,9 +392,11 @@ function parseArgs(argv) {
       options.json = true;
     } else if (arg === '--all-commits') {
       options.allCommits = true;
-    } else if (arg === '--since' && argv[i + 1]) {
-      options.since = argv[i + 1];
+    } else if (arg === '--since') {
+      options.since = validateSinceRef(argv[i + 1]);
       i++;
+    } else if (arg.startsWith('--since=')) {
+      options.since = validateSinceRef(arg.slice('--since='.length));
     }
   }
 
@@ -381,8 +406,9 @@ function parseArgs(argv) {
 function buildReportData(options) {
   const currentVersion = readPackageVersion();
   const sinceRef = options.since ?? getLastReleaseTag();
-  const { range, commits, combinedMessages } = readCommitsSince(sinceRef);
-  const bumpType = detectBumpType(combinedMessages);
+  const bumpMessages = readBumpMessagesSince(sinceRef);
+  const { range, commits } = readCommitsSince(sinceRef);
+  const bumpType = detectBumpType(bumpMessages);
   const nextVersion = computeNextVersion(currentVersion, bumpType);
   const pending = collectPendingDetails(DEFAULT_PENDING_DIR);
 
@@ -525,7 +551,15 @@ function formatMarkdownReport(report, options) {
 }
 
 function main() {
-  const options = parseArgs(process.argv.slice(2));
+  let options;
+
+  try {
+    options = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+
   const report = buildReportData(options);
 
   if (options.json) {
