@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useTripStore } from '../stores/trip';
 import { useAuthStore } from '../stores/auth';
@@ -12,6 +13,7 @@ import Card from '../components/primitives/Card.vue';
 import PremiumBadge from '../components/PremiumBadge.vue';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { isTripGuest } from '../utils/tripRoles';
 
 const CARD_STAGGER_DELAY_MS = 60;
 
@@ -33,6 +35,9 @@ const {
 const tripCreationBlocked = () =>
   !!auth.user?.restricted && tripStore.trips.some((trip) => trip.created_by_me !== false);
 const { openAccountTierModal } = useAccountTierModal();
+
+const myTrips = computed(() => tripStore.trips.filter((trip) => !isTripGuest(trip)));
+const guestTrips = computed(() => tripStore.trips.filter((trip) => isTripGuest(trip)));
 
 function handleCreateTrip() {
   if (tripCreationBlocked()) {
@@ -63,18 +68,44 @@ function selectTrip(id: number) {
       </Button>
     </div>
 
-    <div v-if="tripStore.trips.length > 0" class="trip-grid">
-      <TripCard
-        v-for="(trip, index) in tripStore.trips"
-        :key="trip.id"
-        :trip="trip"
-        :active="trip.id === tripStore.currentTripId"
-        class="animate-cascade"
-        :style="{ '--stagger-delay': `${index * CARD_STAGGER_DELAY_MS}ms` }"
-        @select="selectTrip"
-        @edit="openEdit"
-      />
-    </div>
+    <template v-if="tripStore.trips.length > 0">
+      <div v-if="myTrips.length > 0" class="trip-grid">
+        <TripCard
+          v-for="(trip, index) in myTrips"
+          :key="trip.id"
+          :trip="trip"
+          :active="trip.id === tripStore.currentTripId"
+          class="animate-cascade"
+          :style="{ '--stagger-delay': `${index * CARD_STAGGER_DELAY_MS}ms` }"
+          @select="selectTrip"
+          @edit="openEdit"
+        />
+      </div>
+      <p v-else class="empty-own-trips">Du hast noch keinen eigenen Urlaub angelegt.</p>
+
+      <section
+        v-if="guestTrips.length > 0"
+        class="guest-trips-section"
+        aria-labelledby="guest-trips-heading"
+      >
+        <div class="section-header">
+          <h2 id="guest-trips-heading">Urlaube von anderen</h2>
+          <p class="section-subtitle">Urlaube, zu denen du als Gast eingeladen wurdest</p>
+        </div>
+        <div class="trip-grid">
+          <TripCard
+            v-for="(trip, index) in guestTrips"
+            :key="trip.id"
+            :trip="trip"
+            :active="trip.id === tripStore.currentTripId"
+            class="animate-cascade"
+            :style="{ '--stagger-delay': `${index * CARD_STAGGER_DELAY_MS}ms` }"
+            @select="selectTrip"
+            @edit="openEdit"
+          />
+        </div>
+      </section>
+    </template>
 
     <Card v-else class="empty-state">
       <h2>Willkommen bei Reisotor!</h2>
@@ -155,6 +186,32 @@ function selectTrip(id: number) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: var(--space-lg);
   align-items: stretch;
+}
+
+.guest-trips-section {
+  margin-top: var(--space-2xl);
+  padding-top: var(--space-xl);
+  @include divider-engraved('top');
+}
+
+.section-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin-bottom: var(--space-3);
+}
+
+.section-header h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  color: var(--color-text);
+}
+
+.section-subtitle,
+.empty-own-trips {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }
 
 .empty-state {
