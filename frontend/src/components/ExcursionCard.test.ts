@@ -87,7 +87,8 @@ describe('ExcursionCard', () => {
     expect(html).toContain('Parkplatz → Wasserfall');
     expect(html).toContain('excursion-card');
     expect(html).toContain('tour-status-meta');
-    expect(html).toContain('is-readonly');
+    expect(html).not.toContain('social-row');
+    expect(html).not.toContain('is-readonly');
     expect(html).toContain('tour-detail-chevron');
     expect(html).toContain('role="button"');
     expect(html).toContain('tabindex="0"');

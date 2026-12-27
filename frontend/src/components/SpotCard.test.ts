@@ -50,7 +50,7 @@ describe('SpotCard', () => {
     return renderToString(app);
   }
 
-  it('renders polaroid preview with category chip, clamped note, readonly social row and chevron', async () => {
+  it('renders polaroid preview with category chip, clamped note and chevron without social row', async () => {
     const html = await mountComponent({
       spot: mockSpot,
       likeCount: 5,
@@ -63,8 +63,8 @@ describe('SpotCard', () => {
     expect(html).toContain('Historisches Schloss von Friedrich dem Großen');
     expect(html).toContain('category-chip');
     expect(html).toContain('Sehenswürdigkeit');
-    expect(html).toContain('social-row');
-    expect(html).toContain('is-readonly');
+    expect(html).not.toContain('social-row');
+    expect(html).not.toContain('is-readonly');
     expect(html).toContain('spot-detail-chevron');
     expect(html).not.toContain('spot-edit-btn');
     expect(html).not.toContain('disclosure-pill');

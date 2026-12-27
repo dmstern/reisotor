@@ -12,7 +12,6 @@ import PendingSyncBadge from './PendingSyncBadge.vue';
 import SpotLocationBadge from './SpotLocationBadge.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
 import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
-import SocialRow from './SocialRow.vue';
 import AppIcon from './AppIcon.vue';
 import Badge from './primitives/Badge.vue';
 import Card from './primitives/Card.vue';
@@ -242,10 +241,7 @@ function onCardKeydown(event: KeyboardEvent) {
           />
         </div>
 
-        <div
-          v-if="hasSpotCost || hasSpotDistance || likeCount > 0 || comments.length > 0"
-          class="spot-list-meta"
-        >
+        <div v-if="hasSpotCost || hasSpotDistance" class="spot-list-meta">
           <span v-if="hasSpotCost" class="spot-list-meta-item" :title="spotCostTooltip">
             <AppIcon
               :icon="FORM_FIELD_ICONS.amount"
@@ -296,15 +292,6 @@ function onCardKeydown(event: KeyboardEvent) {
               >
             </span>
           </span>
-
-          <SocialRow
-            v-if="likeCount > 0 || comments.length > 0"
-            class="spot-list-social"
-            readonly
-            :like-count="likeCount"
-            :liked="liked"
-            :comment-count="comments.length"
-          />
         </div>
       </div>
     </div>
@@ -430,12 +417,6 @@ function onCardKeydown(event: KeyboardEvent) {
           </div>
 
           <div class="card-footer-right">
-            <SocialRow
-              readonly
-              :like-count="likeCount"
-              :liked="liked"
-              :comment-count="comments.length"
-            />
             <AppIcon
               :icon="ACTION_ICONS.scrollRight"
               :size="16"
@@ -911,10 +892,6 @@ function onCardKeydown(event: KeyboardEvent) {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   opacity: 0.6;
-}
-
-.spot-list-social {
-  margin-left: auto;
 }
 
 .spot-list-trailing {
