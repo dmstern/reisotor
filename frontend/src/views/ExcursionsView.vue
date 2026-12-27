@@ -126,6 +126,7 @@ const {
   onColResizeStart,
   sheetState,
   sheetDragging,
+  isSheetMoving,
   sheetEl,
   sheetHeightPx,
   onSheetDragStart,
@@ -2175,7 +2176,10 @@ onUnmounted(() => {
       <div
         ref="sheetEl"
         class="spots-col"
-        :class="[isSheetOverlayMode ? sheetState : null, { dragging: sheetDragging }]"
+        :class="[
+          isSheetOverlayMode ? sheetState : null,
+          { dragging: sheetDragging, 'is-sheet-moving': isSheetMoving },
+        ]"
       >
         <div class="sheet-handle-row" @pointerdown="onSheetDragStart">
           <div
@@ -3204,16 +3208,11 @@ onUnmounted(() => {
      sich die Kante der Karte gegen eine bunte Karte im Hintergrund, der box-shadow allein reicht
      dafür nicht. Gleiches --color-border-Muster wie z. B. Drawer.vue's/.picker-menu's Buttons. */
   border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-md);
   height: min(46vh, var(--sheet-max-height));
   transition:
     height 0.3s cubic-bezier(0.32, 0.72, 0, 1),
-    bottom 0.3s cubic-bezier(0.32, 0.72, 0, 1),
-    left 0.3s cubic-bezier(0.32, 0.72, 0, 1),
-    right 0.3s cubic-bezier(0.32, 0.72, 0, 1),
-    border-radius 0.3s cubic-bezier(0.32, 0.72, 0, 1),
-    border-color 0.3s cubic-bezier(0.32, 0.72, 0, 1),
-    box-shadow 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+    bottom 0.3s cubic-bezier(0.32, 0.72, 0, 1);
   overflow: hidden;
   /* Bekannter iOS-Safari-Bug: ein fixed/absolute positioniertes Element mit border-radius+box-shadow
      malt seinen Hintergrund beim allerersten Paint mitunter nicht korrekt (bleibt transparent, bis
@@ -3233,7 +3232,7 @@ onUnmounted(() => {
   background: var(--color-surface);
   backdrop-filter: none;
   transform: translateZ(0);
-  transition: background-color 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  transition: background-color 0.2s ease-out;
 }
 
 /* Obere Glanzkante als eigenes Overlay-Layer über .spots-col-body und sticky .category-nav-wrap,
@@ -3309,6 +3308,52 @@ onUnmounted(() => {
 .spots-col.dragging,
 .spots-col.dragging::before {
   transition: none;
+}
+
+/* Während Ziehen und Einrast-Animation auf Mobilgeräten (#1047):
+   1. Vollflächen-Backdrop-Blur über der Leaflet-Karte pausieren und auf dichtere
+      halbtransparente Glas-Füllung ausweichen; beim Einrasten blendet background-color
+      weich auf --color-surface-glass über den wieder aktiven Blur zurück.
+   2. Standard-RRect (corner-shape: round) statt Squircle-SkPath für Skias GPU-Fast-Path
+      auf Android Chrome.
+   3. Innere Listen-Box auf fester Höhe + eigene Compositing-Ebene + contain isolieren,
+      sodass height-Änderungen an .spots-col weder Reflow noch Repaint der Spot-Karten
+      auslösen. Im Ruhezustand werden contain/transform wieder entfernt, damit
+      position:fixed-Overlays (z. B. PickerMenu) nicht in .spots-col gefangen werden. */
+.spots-col.is-sheet-moving {
+  contain: layout style;
+}
+
+.spots-col.is-sheet-moving.partial {
+  border-radius: var(--radius-lg);
+  corner-shape: round;
+}
+
+.spots-col.is-sheet-moving.full {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  corner-shape: round;
+}
+
+.spots-col.is-sheet-moving.collapsed::before,
+.spots-col.is-sheet-moving.partial::before {
+  background: var(--color-surface-glass-dense);
+  backdrop-filter: none;
+  transition: none;
+}
+
+.spots-col.is-sheet-moving .spots-col-body {
+  flex: 0 0 auto;
+  height: var(--sheet-body-frozen-height, calc(100dvh - var(--app-header-height, 56px) - 72px));
+  overflow-y: hidden;
+  contain: layout style paint;
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+.spots-col.is-sheet-moving .drawer-search-accordion,
+.spots-col.is-sheet-moving .drawer-search-accordion :deep(.accordion-inner) {
+  transition: none;
+  animation: none;
 }
 
 .sheet-handle-row {

@@ -223,6 +223,12 @@ export function applyGlassStyle(style: GlassStyle) {
   const { opacity, blur } = computeGlassCssValues(style);
   document.documentElement.style.setProperty('--glass-opacity', opacity.toFixed(2));
   document.documentElement.style.setProperty('--glass-blur', `${blur}px`);
+
+  if (blur === 0) {
+    document.documentElement.style.setProperty('--backdrop-blur-md', 'none');
+  } else {
+    document.documentElement.style.removeProperty('--backdrop-blur-md');
+  }
 }
 
 export function applyPrimaryColor(colorHex: string) {

@@ -639,11 +639,7 @@ watch(
 watch(
   () => [props.coveredBottomPx, props.coveredLeftPx],
   () => {
-    leafletTripMap.renderMarkers();
-
-    if (focusedTrackPoints.value.length >= 2 || focusedExcursionTracks.value.length > 0) {
-      leafletTripMap.renderTracks();
-    }
+    leafletTripMap.recenterActiveFocus();
   }
 );
 

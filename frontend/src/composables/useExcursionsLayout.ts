@@ -93,6 +93,7 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
 
   const sheetState = ref<SheetState>('partial');
   const sheetDragging = ref(false);
+  const sheetTransitioning = ref(false);
   const sheetDragHeightPx = ref<number | null>(null);
   const sheetEl = ref<HTMLElement | null>(null);
 
@@ -103,25 +104,49 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
   const SHEET_TOP_SAFE_GAP_PX = 8;
   const COLLAPSED_SHEET_HEIGHT_PX = 64;
   const PARTIAL_SHEET_VIEWPORT_RATIO = 0.46;
+  const SHEET_TRANSITION_SETTLE_MS = 340;
 
-  function sheetHeightPx(state: SheetState): number {
+  interface SheetViewportMetrics {
+    headerHeight: number;
+    navbarOffset: number;
+    navbarBottomOffset: number;
+    drawerGap: number;
+    innerHeight: number;
+  }
+
+  function readSheetViewportMetrics(): SheetViewportMetrics | null {
     if (typeof document === 'undefined') {
-      return SSR_FALLBACK_SHEET_HEIGHT_PX;
+      return null;
     }
 
     const rootStyle = getComputedStyle(document.documentElement);
-    const headerHeight =
-      parseFloat(rootStyle.getPropertyValue('--app-header-height')) || FALLBACK_HEADER_HEIGHT_PX;
-    const navbarOffset = parseFloat(rootStyle.getPropertyValue('--navbar-offset')) || 0;
-    const navbarBottomOffset =
-      parseFloat(rootStyle.getPropertyValue('--navbar-bottom-offset')) || 0;
+    return {
+      headerHeight:
+        parseFloat(rootStyle.getPropertyValue('--app-header-height')) || FALLBACK_HEADER_HEIGHT_PX,
+      navbarOffset: parseFloat(rootStyle.getPropertyValue('--navbar-offset')) || 0,
+      navbarBottomOffset: parseFloat(rootStyle.getPropertyValue('--navbar-bottom-offset')) || 0,
+      drawerGap: parseFloat(rootStyle.getPropertyValue('--space-3')) || FALLBACK_DRAWER_GAP_PX,
+      innerHeight: window.innerHeight,
+    };
+  }
 
-    const drawerGap = parseFloat(rootStyle.getPropertyValue('--space-3')) || FALLBACK_DRAWER_GAP_PX;
-    const bottomOffset = state === 'full' ? 0 : drawerGap + navbarBottomOffset;
+  function sheetHeightPxFromMetrics(
+    state: SheetState,
+    metrics: SheetViewportMetrics | null
+  ): number {
+    if (!metrics) {
+      return SSR_FALLBACK_SHEET_HEIGHT_PX;
+    }
+
+    const bottomOffset = state === 'full' ? 0 : metrics.drawerGap + metrics.navbarBottomOffset;
 
     const maxAvailable = Math.max(
       MIN_SHEET_HEIGHT_PX,
-      window.innerHeight - headerHeight - navbarOffset - SHEET_TOP_SAFE_GAP_PX - bottomOffset
+      metrics.innerHeight -
+        metrics.headerHeight -
+        metrics.navbarOffset -
+        SHEET_TOP_SAFE_GAP_PX -
+        bottomOffset
     );
 
     if (state === 'collapsed') {
@@ -129,10 +154,42 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     }
 
     if (state === 'partial') {
-      return Math.min(window.innerHeight * PARTIAL_SHEET_VIEWPORT_RATIO, maxAvailable);
+      return Math.min(metrics.innerHeight * PARTIAL_SHEET_VIEWPORT_RATIO, maxAvailable);
     }
 
     return maxAvailable;
+  }
+
+  function sheetHeightPx(state: SheetState): number {
+    return sheetHeightPxFromMetrics(state, readSheetViewportMetrics());
+  }
+
+  function prefersReducedMotion(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  function applyFrozenBodyHeight(fullHeightPx?: number) {
+    if (!sheetEl.value) {
+      return;
+    }
+
+    if (sheetEl.value.style.getPropertyValue('--sheet-body-frozen-height')) {
+      return;
+    }
+
+    const baseHeight = fullHeightPx ?? sheetHeightPx('full');
+    const frozenHeight = Math.max(MIN_SHEET_HEIGHT_PX, baseHeight - COLLAPSED_SHEET_HEIGHT_PX);
+    sheetEl.value.style.setProperty('--sheet-body-frozen-height', `${frozenHeight}px`);
+  }
+
+  function clearFrozenBodyHeight() {
+    if (sheetEl.value) {
+      sheetEl.value.style.removeProperty('--sheet-body-frozen-height');
+    }
   }
 
   function applySheetHeight(heightPx: number) {
@@ -145,6 +202,81 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     if (sheetEl.value) {
       sheetEl.value.style.height = '';
     }
+  }
+
+  let pendingDragHeight: number | null = null;
+  let dragRafId: number | null = null;
+
+  function cancelScheduledSheetHeight() {
+    if (dragRafId != null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(dragRafId);
+    }
+
+    dragRafId = null;
+    pendingDragHeight = null;
+  }
+
+  function scheduleSheetHeight(heightPx: number) {
+    pendingDragHeight = heightPx;
+
+    if (typeof requestAnimationFrame === 'undefined') {
+      applySheetHeight(heightPx);
+      return;
+    }
+
+    if (dragRafId == null) {
+      dragRafId = requestAnimationFrame(() => {
+        dragRafId = null;
+
+        if (pendingDragHeight != null) {
+          applySheetHeight(pendingDragHeight);
+        }
+      });
+    }
+  }
+
+  let sheetTransitionTimer: ReturnType<typeof setTimeout> | null = null;
+  let sheetTransitionEl: HTMLElement | null = null;
+
+  function onSheetTransitionEnd(event: TransitionEvent) {
+    if (
+      event.target === sheetTransitionEl &&
+      (event.propertyName === 'height' || event.propertyName === 'bottom')
+    ) {
+      stopSheetTransition();
+    }
+  }
+
+  function stopSheetTransition() {
+    if (sheetTransitionTimer != null) {
+      clearTimeout(sheetTransitionTimer);
+      sheetTransitionTimer = null;
+    }
+
+    if (sheetTransitionEl) {
+      sheetTransitionEl.removeEventListener('transitionend', onSheetTransitionEnd);
+      sheetTransitionEl = null;
+    }
+
+    sheetTransitioning.value = false;
+
+    if (!sheetDragging.value) {
+      clearFrozenBodyHeight();
+    }
+  }
+
+  function startSheetTransition() {
+    stopSheetTransition();
+
+    if (!isSheetOverlayMode.value || prefersReducedMotion() || !sheetEl.value) {
+      return;
+    }
+
+    sheetTransitioning.value = true;
+    applyFrozenBodyHeight();
+    sheetTransitionEl = sheetEl.value;
+    sheetTransitionEl.addEventListener('transitionend', onSheetTransitionEnd);
+    sheetTransitionTimer = setTimeout(stopSheetTransition, SHEET_TRANSITION_SETTLE_MS);
   }
 
   const FLICK_SAMPLE_WINDOW_MS = 120;
@@ -184,6 +316,8 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
   let activePointerTarget: HTMLElement | null = null;
   let sheetStartY = 0;
   let sheetStartHeight = 0;
+  let dragMinHeight = 0;
+  let dragMaxHeight = 0;
 
   function isInteractiveTarget(target: HTMLElement | null): boolean {
     return Boolean(target?.closest('button, a, [role="button"], [role="link"], [role="tab"]'));
@@ -256,6 +390,7 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
   }
 
   function cleanUpPointerListeners() {
+    cancelScheduledSheetHeight();
     activePointerId = null;
     activePointerSource = null;
     activePointerTarget = null;
@@ -286,11 +421,16 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
       return;
     }
 
+    const metrics = readSheetViewportMetrics();
+    dragMinHeight = sheetHeightPxFromMetrics('collapsed', metrics);
+    dragMaxHeight = sheetHeightPxFromMetrics('full', metrics);
+
     activePointerId = event.pointerId;
     activePointerSource = source;
     activePointerTarget = target;
     sheetStartY = event.clientY;
-    sheetStartHeight = sheetDragHeightPx.value ?? sheetHeightPx(sheetState.value);
+    sheetStartHeight =
+      sheetDragHeightPx.value ?? sheetHeightPxFromMetrics(sheetState.value, metrics);
     sheetDragging.value = false;
 
     resetDragSamples();
@@ -313,13 +453,15 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
         return;
       }
 
+      stopSheetTransition();
+      applyFrozenBodyHeight(dragMaxHeight);
       sheetDragging.value = true;
     }
 
     const next = sheetStartHeight + delta;
-    const clamped = Math.min(sheetHeightPx('full'), Math.max(sheetHeightPx('collapsed'), next));
+    const clamped = Math.min(dragMaxHeight, Math.max(dragMinHeight, next));
     sheetDragHeightPx.value = clamped;
-    applySheetHeight(clamped);
+    scheduleSheetHeight(clamped);
     recordDragSample(event.clientY);
     event.preventDefault();
   }
@@ -332,6 +474,10 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     const wasDragging = sheetDragging.value;
     const source = activePointerSource;
     const target = activePointerTarget;
+
+    if (wasDragging && isSheetOverlayMode.value) {
+      startSheetTransition();
+    }
 
     cleanUpPointerListeners();
 
@@ -348,6 +494,7 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     }
 
     nextTick(() => {
+      cancelScheduledSheetHeight();
       sheetDragHeightPx.value = null;
       clearSheetHeightOverride();
     });
@@ -358,9 +505,16 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
       return;
     }
 
+    const wasDragging = sheetDragging.value;
+
+    if (wasDragging && isSheetOverlayMode.value) {
+      startSheetTransition();
+    }
+
     cleanUpPointerListeners();
 
     nextTick(() => {
+      cancelScheduledSheetHeight();
       sheetDragHeightPx.value = null;
       clearSheetHeightOverride();
     });
@@ -404,6 +558,20 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
   );
   let appMainResizeObserver: ResizeObserver | null = null;
   let spotsColResizeObserver: ResizeObserver | null = null;
+
+  function syncSpotsColResizeObserver() {
+    spotsColResizeObserver?.disconnect();
+    spotsColResizeObserver = null;
+
+    if (isSheetOverlayMode.value || !sheetEl.value || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+
+    spotsColResizeObserver = new ResizeObserver(() => {
+      updateSpotsColRight();
+    });
+    spotsColResizeObserver.observe(sheetEl.value);
+  }
 
   function onWindowResize() {
     const appMainEl = document.querySelector('.app-main');
@@ -455,12 +623,7 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
         appMainResizeObserver.observe(appMainEl);
       }
 
-      if (sheetEl.value) {
-        spotsColResizeObserver = new ResizeObserver(() => {
-          updateSpotsColRight();
-        });
-        spotsColResizeObserver.observe(sheetEl.value);
-      }
+      syncSpotsColResizeObserver();
 
       if (typeof document !== 'undefined') {
         document.documentElement.classList.add('map-view-active');
@@ -488,7 +651,10 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
 
       appMainResizeObserver?.disconnect();
       spotsColResizeObserver?.disconnect();
+      spotsColResizeObserver = null;
       window.removeEventListener('resize', onWindowResize);
+      stopSheetTransition();
+      cancelScheduledSheetHeight();
       cleanUpPointerListeners();
     });
   }
@@ -496,10 +662,23 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
   const isSheetOverlayMode = computed(
     () => !isDesktop.value || appMainWidth.value < SHEET_OVERLAY_BREAKPOINT_PX
   );
+  const isSheetMoving = computed(
+    () => isSheetOverlayMode.value && (sheetDragging.value || sheetTransitioning.value)
+  );
   const mapCoveredBottomPx = computed(() =>
     isSheetOverlayMode.value ? currentSheetHeightPx.value : 0
   );
   const mapCoveredLeftPx = computed(() => (isSheetOverlayMode.value ? 0 : spotsColRightPx.value));
+
+  watch(
+    sheetState,
+    () => {
+      if (isSheetOverlayMode.value && !sheetDragging.value) {
+        startSheetTransition();
+      }
+    },
+    { flush: 'sync' }
+  );
 
   watch([isSheetOverlayMode, spotsColWidth, tripMapRef], () => nextTick(updateSpotsColRight));
 
@@ -507,10 +686,14 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     isSheetOverlayMode,
     (overlay) => {
       clearSheetHeightOverride();
+      syncSpotsColResizeObserver();
 
       if (overlay) {
         return;
       }
+
+      stopSheetTransition();
+      clearFrozenBodyHeight();
 
       if (sheetState.value === 'collapsed') {
         sheetState.value = 'partial';
@@ -544,6 +727,8 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     onColResizeStart,
     sheetState,
     sheetDragging,
+    sheetTransitioning,
+    isSheetMoving,
     sheetDragHeightPx,
     sheetEl,
     sheetHeightPx,

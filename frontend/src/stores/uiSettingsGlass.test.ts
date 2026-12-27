@@ -22,6 +22,7 @@ describe('uiSettings glass effect', () => {
     localStorage.clear();
     document.documentElement.style.removeProperty('--glass-opacity');
     document.documentElement.style.removeProperty('--glass-blur');
+    document.documentElement.style.removeProperty('--backdrop-blur-md');
     setActivePinia(createPinia());
     vi.clearAllMocks();
     vi.mocked(api.put).mockReturnValue(Promise.resolve({}));
@@ -48,10 +49,20 @@ describe('uiSettings glass effect', () => {
     applyGlassStyle('glass');
     expect(document.documentElement.style.getPropertyValue('--glass-opacity')).toBe('0.42');
     expect(document.documentElement.style.getPropertyValue('--glass-blur')).toBe('6px');
+    expect(document.documentElement.style.getPropertyValue('--backdrop-blur-md')).toBe('');
 
     applyGlassStyle('frosted');
     expect(document.documentElement.style.getPropertyValue('--glass-opacity')).toBe('0.80');
     expect(document.documentElement.style.getPropertyValue('--glass-blur')).toBe('24px');
+    expect(document.documentElement.style.getPropertyValue('--backdrop-blur-md')).toBe('');
+
+    applyGlassStyle('opaque');
+    expect(document.documentElement.style.getPropertyValue('--glass-opacity')).toBe('1.00');
+    expect(document.documentElement.style.getPropertyValue('--glass-blur')).toBe('0px');
+    expect(document.documentElement.style.getPropertyValue('--backdrop-blur-md')).toBe('none');
+
+    applyGlassStyle('glass');
+    expect(document.documentElement.style.getPropertyValue('--backdrop-blur-md')).toBe('');
   });
 
   it('persists preset changes to localStorage and calls API', async () => {
