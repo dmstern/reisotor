@@ -16,7 +16,7 @@ Prüft und kuratiert die gesammelten Endnutzer-Stichpunkte in `release-notes/pen
 
 ## Arbeitsmodus
 
-- **Standard (Vorschlag & Freigabe):** Kontext auswerten, vollständigen Kuratierungs-Bericht (inkl. Highlight-Vorschlag und Begründung) ausgeben und Dateien in `release-notes/pending/` erst nach kurzem „Go“ oder Feedback bearbeiten.
+- **Standard (Vorschlag & interaktive Freigabe):** Kontext auswerten, vollständigen Kuratierungs-Bericht (inkl. Highlight-Vorschlag und Begründung) ausgeben und unmittelbar danach über `ask_question` (Anklick-Dialog; Fallback auf Rückfrage im Text, falls das Tool nicht verfügbar ist) abfragen, ob der Vorschlag übernommen oder angepasst werden soll. Dateien in `release-notes/pending/` erst nach dieser Freigabe bearbeiten.
 - **Direkt-Modus:** Wenn ausdrücklich gewünscht (z. B. _„direkt aufräumen und Highlights anlegen“_), Änderungen sofort umsetzen, validieren und die finale Vorschau ausgeben.
 
 Helper-Skript (read-only): [collect-release-context.mjs](./scripts/collect-release-context.mjs)
@@ -101,6 +101,20 @@ Im **Vorschlag** klar gliedern:
 3. **Streich-Kandidaten:** Überflüssige oder zu interne Punkte mit kurzem Grund.
 4. **Konsolidierungen & Umformulierungen:** Duplikate, Bündelungen, enttechnisierte oder gekürzte Texte.
 5. **Highlight-Vorschlag (oder bewusster Verzicht):** 3–5 formulierte Highlights inkl. kurzer Begründung, warum genau diese im Verhältnis zu den übrigen gewählt wurden.
+
+**Interaktive Freigabe im Standardmodus (`ask_question`):**
+
+Direkt nach dem Kuratierungs-Bericht per `ask_question` abfragen (die UI ergänzt automatisch ein Freitext-Feld _Other_ für Gegen- oder Änderungsvorschläge):
+
+1. **Freigabe-Entscheidung (Single-Select):**
+   - `(Recommended) Vorschlag inkl. Highlights so übernehmen` _(bei kleinem Patch ohne Highlights: `(Recommended) Kuratierung ohne Highlights so übernehmen`)_
+   - `Kuratierung übernehmen, aber Highlights anpassen` _(nur wenn Highlights vorgeschlagen werden)_
+   - `Ohne Highlights umsetzen` _(nur wenn Highlights vorgeschlagen werden)_
+   - `Nur Bericht – noch nichts ändern`
+2. **Highlight-Auswahl (Multi-Select, nur wenn Highlights vorgeschlagen werden):**
+   - Die empfohlenen 3–5 Kandidaten zuerst (kurzes Schlagwort + `(Empfohlen)`) sowie 1–2 sinnvolle Alternativ-Kandidaten zum direkten Ab- oder Dazuklicken; über _Other_ können eigene Highlights oder Umformulierungen vorgegeben werden.
+
+Wählt die Nutzerin / der Nutzer Anpassungen oder einen Gegenvorschlag, diese gezielt einarbeiten (bei größeren Abweichungen kurz die finale Highlight-Liste bestätigen lassen) und erst danach umsetzen.
 
 Nach Freigabe und Umsetzung **Pflicht-Checks** ausführen:
 
