@@ -126,6 +126,8 @@ watch(
     if (
       loaded &&
       currentTripId == null &&
+      name != null &&
+      !route.params.tripId &&
       name !== 'trips' &&
       name !== 'settings' &&
       name !== 'security-check' &&
