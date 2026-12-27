@@ -1,3 +1,3 @@
-### Karte und Navigation
+### Design und Bedienung
 
-- 🗺️ **Hinweis auf Kartensuche**: Die Ortssuche im Spot-Dialog zeigt in den Suchvorschlägen nun einen kurzen Hinweis darauf, dass sich Suchergebnisse über die globale Suche in der Spot-Übersicht bequem auf der Karte anzeigen lassen.
+- ✨ **UI-Verbesserungen**: Kurzer Hinweis in der Spot-Ortssuche auf die Kartendarstellung über die globale Suche.
