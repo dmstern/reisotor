@@ -9,6 +9,7 @@ import { formatTravelDuration } from '../utils/travelDuration';
 import type { SpotAccommodationDistanceInfo } from '../utils/spotAccommodationDistance';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { prefersReducedMotion } from '../utils/listTransition';
 import { isEmptyRichText } from '../utils/richText';
 import AppIcon from './AppIcon.vue';
 import CategoryBadge from './CategoryBadge.vue';
@@ -74,15 +75,19 @@ const emit = defineEmits<{
 }>();
 
 const NOTE_OVERFLOW_TOLERANCE_PX = 1;
+const NOTE_EXPAND_FALLBACK_MS = 420;
+const NOTE_COLLAPSE_FALLBACK_MS = 340;
 
 const diaryStore = useDiaryStore();
 const tripStore = useTripStore();
 const showComments = ref(false);
 const isNoteExpanded = ref(false);
 const isNoteOverflowing = ref(false);
+const noteAnimationState = ref<'idle' | 'expanding' | 'collapsing'>('idle');
 const headerNoteContentRef = ref<HTMLElement | null>(null);
 const headerNoteId = useId();
 let noteResizeObserver: ResizeObserver | null = null;
+let noteAnimationCleanup: (() => void) | null = null;
 
 function isFieldHighlighted(field: string): boolean {
   return props.highlightedFields.includes(field);
@@ -106,8 +111,94 @@ const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
 const hasNote = computed(() => Boolean(props.spot.note && !isEmptyRichText(props.spot.note)));
 const showHeaderNote = computed(() => isAccommodation.value && hasNote.value);
 
+function cleanupNoteAnimation() {
+  if (noteAnimationCleanup) {
+    noteAnimationCleanup();
+    noteAnimationCleanup = null;
+  }
+}
+
+function resetHeaderNoteStyles(el: HTMLElement | null) {
+  noteAnimationState.value = 'idle';
+
+  if (el) {
+    el.style.height = '';
+    el.style.overflow = '';
+  }
+}
+
+function toggleHeaderNote() {
+  const el = headerNoteContentRef.value;
+  const expanding = !isNoteExpanded.value;
+
+  cleanupNoteAnimation();
+
+  if (!el || prefersReducedMotion()) {
+    isNoteExpanded.value = expanding;
+    resetHeaderNoteStyles(el);
+    return;
+  }
+
+  const startHeight = el.getBoundingClientRect().height;
+  let targetHeight = startHeight;
+
+  if (expanding) {
+    el.classList.remove('is-clamped');
+    el.style.height = 'auto';
+    targetHeight = el.scrollHeight;
+    el.style.height = `${startHeight}px`;
+    el.style.overflow = 'hidden';
+    void el.offsetHeight;
+    isNoteExpanded.value = true;
+    noteAnimationState.value = 'expanding';
+  } else {
+    el.style.height = 'auto';
+    el.classList.add('is-clamped');
+    targetHeight = el.getBoundingClientRect().height;
+    el.classList.remove('is-clamped');
+    el.style.height = `${startHeight}px`;
+    el.style.overflow = 'hidden';
+    void el.offsetHeight;
+    noteAnimationState.value = 'collapsing';
+  }
+
+  const fallbackMs = expanding ? NOTE_EXPAND_FALLBACK_MS : NOTE_COLLAPSE_FALLBACK_MS;
+  let finished = false;
+
+  const finish = () => {
+    if (finished) {
+      return;
+    }
+
+    finished = true;
+    cleanupNoteAnimation();
+
+    if (!expanding) {
+      isNoteExpanded.value = false;
+    }
+
+    resetHeaderNoteStyles(el);
+  };
+
+  const onTransitionEnd = (event: TransitionEvent) => {
+    if (event.target === el && event.propertyName === 'height') {
+      finish();
+    }
+  };
+
+  const timer = window.setTimeout(finish, fallbackMs);
+  el.addEventListener('transitionend', onTransitionEnd);
+
+  noteAnimationCleanup = () => {
+    window.clearTimeout(timer);
+    el.removeEventListener('transitionend', onTransitionEnd);
+  };
+
+  el.style.height = `${targetHeight}px`;
+}
+
 function measureHeaderNoteOverflow() {
-  if (!showHeaderNote.value || isNoteExpanded.value) {
+  if (!showHeaderNote.value || isNoteExpanded.value || noteAnimationState.value !== 'idle') {
     return;
   }
 
@@ -148,6 +239,8 @@ function observeHeaderNote() {
 watch(
   () => props.spot.id,
   () => {
+    cleanupNoteAnimation();
+    resetHeaderNoteStyles(headerNoteContentRef.value);
     isNoteExpanded.value = false;
     isNoteOverflowing.value = false;
     nextTick(() => {
@@ -172,6 +265,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  cleanupNoteAnimation();
   disconnectNoteResizeObserver();
 });
 const hasCoordinates = computed(() => props.spot.lat != null && props.spot.lng != null);
@@ -350,7 +444,11 @@ const linkedDiaryEntries = computed(() =>
             :id="headerNoteId"
             ref="headerNoteContentRef"
             class="spot-detail-header-note__content"
-            :class="{ 'is-clamped': !isNoteExpanded }"
+            :class="{
+              'is-clamped': !isNoteExpanded && noteAnimationState === 'idle',
+              'is-expanding': noteAnimationState === 'expanding',
+              'is-collapsing': noteAnimationState === 'collapsing',
+            }"
           >
             <RichTextDisplay
               class="spot-detail-note"
@@ -366,7 +464,7 @@ const linkedDiaryEntries = computed(() =>
             class="spot-detail-header-note__toggle"
             :aria-expanded="isNoteExpanded"
             :aria-controls="headerNoteId"
-            @click="isNoteExpanded = !isNoteExpanded"
+            @click="toggleHeaderNote"
           >
             <span>{{ isNoteExpanded ? 'Weniger anzeigen' : 'Mehr anzeigen' }}</span>
             <AppIcon
@@ -647,6 +745,14 @@ const linkedDiaryEntries = computed(() =>
   min-width: 0;
 }
 
+.spot-detail-header-note__content.is-expanding {
+  transition: height var(--duration-accordion-open) var(--ease-out-expo);
+}
+
+.spot-detail-header-note__content.is-collapsing {
+  transition: height var(--duration-accordion-close) var(--ease-exit);
+}
+
 .spot-detail-header-note__content.is-clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -655,11 +761,11 @@ const linkedDiaryEntries = computed(() =>
   overflow: hidden;
 }
 
-.spot-detail-header-note__content.is-clamped :deep(p) {
+.spot-detail-header-note__content :deep(p) {
   margin: 0 0 var(--space-1);
 }
 
-.spot-detail-header-note__content.is-clamped :deep(p:last-child) {
+.spot-detail-header-note__content :deep(p:last-child) {
   margin-bottom: 0;
 }
 
