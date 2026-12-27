@@ -38,6 +38,7 @@ const props = defineProps<{
   showWheelchairFilter?: boolean;
   wheelchairFilter?: PlaceWheelchairFilter;
   isWheelchairActive?: boolean;
+  showGlobalSearchHint?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -681,6 +682,25 @@ defineExpose({
               </button>
             </li>
           </ul>
+          <div
+            v-if="showGlobalSearchHint"
+            class="location-dropdown-hint"
+            data-testid="location-global-search-hint"
+            @mousedown.prevent
+          >
+            <AppIcon
+              :icon="ACTION_ICONS.info"
+              :size="14"
+              group="actions"
+              class="dropdown-hint-icon"
+              aria-hidden="true"
+            />
+            <span>
+              Tipp: Drücke <strong>Enter</strong>, um die Treffer auf der Karte anzuzeigen. Wenn du
+              noch bequemer durch die Suchergebnisse auf der Karte blättern möchtest, schließe den
+              Dialog und nutze die globale Suche in der Spots-Übersicht.
+            </span>
+          </div>
         </div>
       </Transition>
     </div>
@@ -1230,6 +1250,25 @@ defineExpose({
 .load-more-spinner,
 .load-more-icon {
   flex-shrink: 0;
+}
+
+.location-dropdown-hint {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-md);
+  background: color-mix(in srgb, var(--color-surface-glass) 55%, transparent);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  @include divider-engraved('top');
+}
+
+.dropdown-hint-icon {
+  flex-shrink: 0;
+  margin-top: var(--space-2xs);
+  color: var(--color-info-dark, var(--color-info));
 }
 
 .popover-tip {

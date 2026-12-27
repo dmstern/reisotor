@@ -63,6 +63,8 @@ const props = withDefaults(
     };
     /** Verwendungskontext des Pickers: 'spot' (Default) oder 'trip'. */
     context?: 'spot' | 'trip';
+    /** Ob im Autosuggest-Dropdown der Hinweis auf Enter-Karten-Vorschau und globale Suche angezeigt werden soll. */
+    showGlobalSearchHint?: boolean;
   }>(),
   {
     title: undefined,
@@ -81,6 +83,7 @@ const props = withDefaults(
     modified: false,
     modifiedFields: undefined,
     context: 'spot',
+    showGlobalSearchHint: false,
   }
 );
 
@@ -629,6 +632,7 @@ defineExpose({
         :show-wheelchair-filter="context === 'spot'"
         :wheelchair-filter="wheelchairFilter"
         :is-wheelchair-active="isWheelchairSearchActive"
+        :show-global-search-hint="context === 'spot' && showGlobalSearchHint"
         @update:model-value="handleInput"
         @update:vegan-filter="setVeganFilter"
         @update:wheelchair-filter="setWheelchairFilter"
@@ -1020,8 +1024,9 @@ defineExpose({
 
 .map-candidates-hint {
   position: absolute;
-  bottom: 12px;
-  left: 12px;
+  bottom: calc(12px + var(--control-height-lg, 52px) + var(--space-1-5));
+  right: 12px;
+  left: auto;
   z-index: var(--z-card-elevated, 5);
   display: inline-flex;
   align-items: center;
@@ -1036,7 +1041,7 @@ defineExpose({
   color: var(--color-text);
   box-shadow: var(--shadow-sm);
   pointer-events: none;
-  max-width: calc(100% - 68px);
+  max-width: calc(100% - 24px);
 }
 
 .map-candidates-hint :deep(svg) {
@@ -1045,14 +1050,16 @@ defineExpose({
 }
 
 .map-wrap.has-polaroid .map-candidates-hint {
-  left: 344px;
-  max-width: calc(100% - 412px);
+  left: auto;
+  right: 12px;
+  max-width: calc(100% - 356px);
 }
 
 @include container-down('tablet-sm') {
   .map-candidates-hint {
     position: static;
     left: auto;
+    right: auto;
     bottom: auto;
     max-width: 100%;
     box-sizing: border-box;
@@ -1062,6 +1069,7 @@ defineExpose({
   .map-wrap.has-polaroid .map-candidates-hint {
     position: static;
     left: auto;
+    right: auto;
     max-width: 100%;
     align-self: flex-start;
     margin-top: 0;
