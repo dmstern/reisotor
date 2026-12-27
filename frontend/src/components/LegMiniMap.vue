@@ -278,6 +278,8 @@ onMounted(async () => {
     zoomControl: false,
     attributionControl: false,
     rotateControl: false,
+    shiftKeyRotate: false,
+    scrollWheelZoom: false,
   });
   leaflet
     .tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 })

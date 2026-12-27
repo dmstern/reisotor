@@ -10,6 +10,7 @@ declare module 'leaflet' {
     bearing?: number;
     rotateControl?: boolean | Record<string, unknown>;
     touchRotate?: boolean;
+    shiftKeyRotate?: boolean;
   }
 
   interface Map {

@@ -490,6 +490,8 @@ export function useLocationPickerMap(options: UseLocationPickerMapOptions) {
         .map(options.mapEl.value, {
           zoomControl: false,
           rotateControl: false,
+          shiftKeyRotate: false,
+          scrollWheelZoom: Boolean(options.disableMobileLock),
         })
         .setView([initial.lat, initial.lng], initialZoom);
       map.attributionControl.setPrefix(LEAFLET_ATTRIBUTION_PREFIX);

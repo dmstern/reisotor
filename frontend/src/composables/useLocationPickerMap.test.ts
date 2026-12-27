@@ -456,6 +456,14 @@ describe('useLocationPickerMap', () => {
     await nextTick();
     await nextTick();
 
+    const leafletModule = await import('leaflet');
+    expect(leafletModule.default.map).toHaveBeenLastCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({
+        shiftKeyRotate: false,
+        scrollWheelZoom: false,
+      })
+    );
     expect(mockMapInstance?.scrollWheelZoom.disable).toHaveBeenCalled();
     expect(mockMapInstance?.dragging.enable).toHaveBeenCalled();
 
