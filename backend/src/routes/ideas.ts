@@ -8,6 +8,7 @@ import {
   resolveGuestVisibleFlag,
 } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
+import { diffIdeaChangedFields } from '../activityFields.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 import { localizeImageUrl } from '../utils/remoteImage.js';
 import { associateUploadWithTrip } from '../uploadRegistry.js';
@@ -741,7 +742,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     body: IdeaBody;
     normalizedDate: string | null;
     userId: number;
-  }): void {
+  }): boolean {
     const { ideaId, tripId, body, normalizedDate, userId } = options;
 
     if (body.done !== undefined) {
@@ -759,7 +760,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     });
 
     if (!Array.isArray(body.diary_ids)) {
-      return;
+      return false;
     }
 
     const changedDiaryIds = syncPublishedDiaryLinksForIdea(ideaId, tripId, body.diary_ids);
@@ -767,6 +768,8 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     for (const diaryEntryId of changedDiaryIds) {
       recordActivity(tripId, 'diary', diaryEntryId, 'updated', userId);
     }
+
+    return changedDiaryIds.length > 0;
   }
 
   app.post<{ Body: IdeaBody }>('/ideas', async (req, reply) => {
@@ -866,6 +869,11 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     });
     const guestVisible = resolveBooleanFlag(body.guest_visible, existingIdea.guest_visible);
 
+    const ideaId = Number(req.params.id);
+    const existingFullRow = selectIdeaByIdStmt.get(ideaId) as IdeaRow;
+    const existingSpotIds = spotIdsFor([ideaId]).get(ideaId) ?? [];
+    const existingLegs = legsFor([ideaId]).get(ideaId) ?? [];
+
     const result = updateIdeaStmt.run(
       title,
       fields.localImageUrl ?? null,
@@ -899,9 +907,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       deleteBudgetItemStmt.run(staleIdToDelete);
     }
 
-    const ideaId = Number(req.params.id);
-
-    syncIdeaRelations({
+    const diaryChanged = syncIdeaRelations({
       ideaId,
       tripId: existingIdea.trip_id,
       body,
@@ -909,9 +915,30 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
       userId: req.session.userId!,
     });
     const row = selectIdeaByIdStmt.get(ideaId) as IdeaRow;
-    recordActivity(existingIdea.trip_id, 'ideas', ideaId, 'updated', req.session.userId!);
     const savedLegs = legsFor([ideaId]).get(ideaId) ?? [];
-    return serializeIdea(row, spot_ids ?? [], savedLegs);
+    const savedSpotIds = spot_ids ?? [];
+    const changedFields = diffIdeaChangedFields(
+      {
+        row: existingFullRow,
+        spotIds: existingSpotIds,
+        legs: existingLegs as unknown as Record<string, unknown>[],
+      },
+      {
+        row,
+        spotIds: savedSpotIds,
+        legs: savedLegs as unknown as Record<string, unknown>[],
+        diaryChanged,
+      }
+    );
+    recordActivity({
+      tripId: existingIdea.trip_id,
+      domain: 'ideas',
+      entityId: ideaId,
+      action: 'updated',
+      actorUserId: req.session.userId!,
+      changedFields,
+    });
+    return serializeIdea(row, savedSpotIds, savedLegs);
   });
 
   app.patch<{ Params: { id: string }; Body: { guest_visible: boolean | number } }>(
@@ -930,7 +957,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
       const nextGuestVisible = req.body?.guest_visible ? 1 : 0;
       updateIdeaGuestVisibilityStmt.run(nextGuestVisible, idea.id);
-      recordActivity(idea.trip_id, 'ideas', idea.id, 'updated', req.session.userId!);
+      recordActivity({
+        tripId: idea.trip_id,
+        domain: 'ideas',
+        entityId: idea.id,
+        action: 'updated',
+        actorUserId: req.session.userId!,
+        changedFields: ['guest_visible'],
+      });
       return { id: idea.id, guest_visible: nextGuestVisible === 1 };
     }
   );
@@ -1000,7 +1034,14 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
 
       const done = req.body.done ? 1 : 0;
       updateIdeaDoneStmt.run(done, req.params.id);
-      recordActivity(idea.trip_id, 'ideas', idea.id, 'updated', req.session.userId!);
+      recordActivity({
+        tripId: idea.trip_id,
+        domain: 'ideas',
+        entityId: idea.id,
+        action: 'updated',
+        actorUserId: req.session.userId!,
+        changedFields: ['done'],
+      });
       return { done: done === 1 };
     }
   );

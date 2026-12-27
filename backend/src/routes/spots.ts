@@ -20,6 +20,7 @@ import {
   resolveGuestVisibleFlag,
 } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
+import { diffSpotChangedFields } from '../activityFields.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 import { ensureTripCategory } from './tripCategories.js';
 import { mapSpotCategoryToExpenseCategory } from '../utils/standardCategories.js';
@@ -242,9 +243,6 @@ const selectGuestSpotsByTripStmt = db.prepare(
   'SELECT * FROM spots WHERE trip_id = ? AND deleted_at IS NULL AND guest_visible = 1 ORDER BY title COLLATE NOCASE'
 );
 const selectSpotByIdStmt = db.prepare('SELECT * FROM spots WHERE id = ?');
-const selectSpotForUpdateStmt = db.prepare(
-  'SELECT id, trip_id, lat, lng, maps_link, budget_expense_id, link, vegan, wheelchair, guest_visible FROM spots WHERE id = ?'
-);
 const selectSpotTripIdStmt = db.prepare(
   'SELECT id, trip_id, deleted_at, guest_visible FROM spots WHERE id = ?'
 );
@@ -807,9 +805,9 @@ function recordDiaryLinkUpdates(
   tripId: number,
   diaryIds: number[] | undefined,
   userId: number
-): void {
+): boolean {
   if (!Array.isArray(diaryIds)) {
-    return;
+    return false;
   }
 
   const changedDiaryIds = syncPublishedDiaryLinksForSpot(spotId, tripId, diaryIds);
@@ -817,6 +815,8 @@ function recordDiaryLinkUpdates(
   for (const diaryEntryId of changedDiaryIds) {
     recordActivity(tripId, 'diary', diaryEntryId, 'updated', userId);
   }
+
+  return changedDiaryIds.length > 0;
 }
 
 export const spotsRoutes: FastifyPluginAsync = async (app) => {
@@ -1062,7 +1062,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
   }
 
   app.put<{ Params: { id: string }; Body: SpotBody }>('/spots/:id', async (req, reply) => {
-    const existing = selectSpotForUpdateStmt.get(req.params.id) as SpotRow | undefined;
+    const existing = selectSpotByIdStmt.get(req.params.id) as
+      (SpotRow & Record<string, unknown>) | undefined;
 
     if (!existing) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -1071,6 +1072,8 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     if (!requireTripParticipant(reply, existing.trip_id, req.session.userId)) {
       return;
     }
+
+    const existingDates = selectSpotDatesBySpotStmt.all(existing.id) as SpotDateRow[];
 
     const body = req.body;
     const { category, maps_link } = body;
@@ -1128,15 +1131,26 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
     }
 
     syncPutSpotDoneAndDates(existing.id, existing.trip_id, body);
-    recordDiaryLinkUpdates(existing.id, existing.trip_id, body.diary_ids, req.session.userId!);
-    recordActivity(
+    const diaryChanged = recordDiaryLinkUpdates(
+      existing.id,
       existing.trip_id,
-      'spots',
-      Number(req.params.id),
-      'updated',
+      body.diary_ids,
       req.session.userId!
     );
     const updatedRow = selectSpotByIdStmt.get(req.params.id) as Record<string, unknown>;
+    const updatedDates = selectSpotDatesBySpotStmt.all(existing.id) as SpotDateRow[];
+    const changedFields = diffSpotChangedFields(
+      { row: existing, dates: existingDates },
+      { row: updatedRow, dates: updatedDates, diaryChanged }
+    );
+    recordActivity({
+      tripId: existing.trip_id,
+      domain: 'spots',
+      entityId: Number(req.params.id),
+      action: 'updated',
+      actorUserId: req.session.userId!,
+      changedFields,
+    });
     return serializeSpot(updatedRow);
   });
 
@@ -1156,7 +1170,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
       const nextGuestVisible = req.body?.guest_visible ? 1 : 0;
       updateSpotGuestVisibilityStmt.run(nextGuestVisible, spot.id);
-      recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
+      recordActivity({
+        tripId: spot.trip_id,
+        domain: 'spots',
+        entityId: spot.id,
+        action: 'updated',
+        actorUserId: req.session.userId!,
+        changedFields: ['guest_visible'],
+      });
       return { id: spot.id, guest_visible: nextGuestVisible === 1 };
     }
   );
@@ -1179,7 +1200,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       const done = req.body.done ? 1 : 0;
       updateSpotDoneStmt.run(done, req.params.id);
       updateSpotDatesDoneBySpotStmt.run(done, req.params.id);
-      recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
+      recordActivity({
+        tripId: spot.trip_id,
+        domain: 'spots',
+        entityId: spot.id,
+        action: 'updated',
+        actorUserId: req.session.userId!,
+        changedFields: ['done'],
+      });
       return { done: done === 1 };
     }
   );
@@ -1223,7 +1251,28 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
 
       const spotRow = selectSpotByIdStmt.get(spot.id) as { done: number };
       syncSpotBudgetDate(spot.id);
-      recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
+      const changedFields: string[] = [];
+
+      if (!existingEntry) {
+        changedFields.push('date');
+
+        if (savedEntry.done === 1) {
+          changedFields.push('done');
+        }
+      } else if (existingEntry.done !== savedEntry.done) {
+        changedFields.push('done');
+      } else {
+        changedFields.push('date');
+      }
+
+      recordActivity({
+        tripId: spot.trip_id,
+        domain: 'spots',
+        entityId: spot.id,
+        action: 'updated',
+        actorUserId: req.session.userId!,
+        changedFields,
+      });
       reply.code(existingEntry ? 200 : 201);
       return { entry: savedEntry, dates: allDates, spot_done: spotRow.done === 1 };
     }
@@ -1281,7 +1330,24 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       const updatedEntry = selectSpotDateByIdStmt.get(existingEntry.id) as SpotDateRow;
       const spotRow = selectSpotByIdStmt.get(spot.id) as { done: number };
       syncSpotBudgetDate(spot.id);
-      recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
+      const changedFields: string[] = [];
+
+      if (nextDate !== existingEntry.date) {
+        changedFields.push('date');
+      }
+
+      if (nextDone !== existingEntry.done) {
+        changedFields.push('done');
+      }
+
+      recordActivity({
+        tripId: spot.trip_id,
+        domain: 'spots',
+        entityId: spot.id,
+        action: 'updated',
+        actorUserId: req.session.userId!,
+        changedFields,
+      });
       return { entry: updatedEntry, dates: allDates, spot_done: spotRow.done === 1 };
     }
   );
@@ -1307,7 +1373,14 @@ export const spotsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       syncSpotBudgetDate(spot.id);
-      recordActivity(spot.trip_id, 'spots', spot.id, 'updated', req.session.userId!);
+      recordActivity({
+        tripId: spot.trip_id,
+        domain: 'spots',
+        entityId: spot.id,
+        action: 'updated',
+        actorUserId: req.session.userId!,
+        changedFields: ['date'],
+      });
       return reply.code(204).send();
     }
   );

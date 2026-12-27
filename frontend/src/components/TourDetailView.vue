@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import type { Excursion, Spot, TravelItem } from '../api/types';
 import { useDiaryStore } from '../stores/diary';
 import { useTripStore } from '../stores/trip';
@@ -48,11 +48,13 @@ const props = withDefaults(
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
     readOnly?: boolean;
     canManageGuestVisibility?: boolean;
+    highlightedFields?: string[];
   }>(),
   {
     headingTag: 'h2',
     readOnly: false,
     canManageGuestVisibility: false,
+    highlightedFields: () => [],
   }
 );
 
@@ -221,6 +223,28 @@ const weatherButtonAriaLabel = computed(() => {
 
 const transportSummary = computed(() => summarizeTourLegsByTransport(props.excursion.legs));
 const costSummary = computed(() => summarizeTourCosts(props.excursion, props.stations));
+
+function isFieldHighlighted(field: string): boolean {
+  return props.highlightedFields.includes(field);
+}
+
+watch(
+  () => props.highlightedFields,
+  (fields) => {
+    if (!fields.length) {
+      return;
+    }
+
+    if (fields.includes('costs') && !props.readOnly && costSummary.value.hasCosts) {
+      showCostBreakdown.value = true;
+    }
+
+    if (fields.includes('comments')) {
+      showComments.value = true;
+    }
+  },
+  { immediate: true }
+);
 const costBreakdownId = computed(() => `tour-cost-breakdown-${props.excursion.id}`);
 const costToggleAriaLabel = computed(
   () =>
@@ -240,15 +264,33 @@ const costToggleAriaLabel = computed(
       <div class="tour-detail-heading-group">
         <div class="tour-detail-header-top">
           <div class="tour-detail-title-group">
-            <component :is="headingTag" class="tour-detail-title" :title="excursion.title">
+            <component
+              :is="headingTag"
+              class="tour-detail-title"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('title'),
+              }"
+              :title="excursion.title"
+            >
               {{ excursion.title }}
             </component>
-            <TourRoleBadge :role="excursion.role" translucent />
+            <TourRoleBadge
+              :role="excursion.role"
+              translucent
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('role'),
+              }"
+            />
             <Badge
               v-if="canManageGuestVisibility && excursion.guest_visible"
               variant="primary"
               size="sm"
               class="guest-visibility-badge"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('guest_visible'),
+              }"
               :title="GUEST_VISIBILITY_BADGE_LABEL"
             >
               <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
@@ -276,7 +318,11 @@ const costToggleAriaLabel = computed(
               "
               :aria-pressed="Boolean(excursion.guest_visible)"
               class="guest-visibility-toggle-btn"
-              :class="{ 'is-guest-visible': Boolean(excursion.guest_visible) }"
+              :class="{
+                'is-guest-visible': Boolean(excursion.guest_visible),
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('guest_visible'),
+              }"
               @click="emit('toggle-guest-visibility', excursion)"
             />
             <EditButton
@@ -300,6 +346,9 @@ const costToggleAriaLabel = computed(
               variant="ghost"
               size="sm"
               class="tour-detail-date-btn"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('date'),
+              }"
               title="Diesen Tag im Kalender öffnen"
               :aria-label="`${formatDateShared(excursion.date!)} im Kalender öffnen`"
               @click="openPlannedDateInCalendar"
@@ -312,7 +361,13 @@ const costToggleAriaLabel = computed(
               />
               <span>{{ plannedDateLabel }}</span>
             </Button>
-            <span v-else-if="plannedDateLabel" class="tour-detail-date-btn">
+            <span
+              v-else-if="plannedDateLabel"
+              class="tour-detail-date-btn"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('date'),
+              }"
+            >
               <AppIcon
                 :icon="FORM_FIELD_ICONS.date"
                 :size="15"
@@ -344,7 +399,13 @@ const costToggleAriaLabel = computed(
             </Button>
           </div>
 
-          <div v-if="hasTimeOrDuration" class="tour-detail-meta">
+          <div
+            v-if="hasTimeOrDuration"
+            class="tour-detail-meta"
+            :class="{
+              'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('time'),
+            }"
+          >
             <span v-if="timeLabel" class="tour-detail-time">
               <AppIcon
                 :icon="FORM_FIELD_ICONS.time"
@@ -393,6 +454,10 @@ const costToggleAriaLabel = computed(
           <div
             v-if="transportSummary.length > 0"
             class="tour-detail-transport-summary"
+            :class="{
+              'detail-field-highlight detail-field-highlight--inline':
+                isFieldHighlighted('transport') || isFieldHighlighted('distance'),
+            }"
             aria-label="Übersicht Verkehrsmittel"
           >
             <span
@@ -417,7 +482,10 @@ const costToggleAriaLabel = computed(
             v-if="!readOnly && costSummary.hasCosts"
             type="button"
             class="tour-detail-cost-toggle"
-            :class="{ 'is-open': showCostBreakdown }"
+            :class="{
+              'is-open': showCostBreakdown,
+              'detail-field-highlight': isFieldHighlighted('costs'),
+            }"
             :aria-expanded="showCostBreakdown"
             :aria-controls="costBreakdownId"
             :title="costToggleAriaLabel"
@@ -450,7 +518,10 @@ const costToggleAriaLabel = computed(
           class="tour-detail-cost-accordion"
           :expanded="showCostBreakdown"
         >
-          <div class="tour-detail-cost-breakdown">
+          <div
+            class="tour-detail-cost-breakdown"
+            :class="{ 'detail-field-highlight': isFieldHighlighted('costs') }"
+          >
             <div v-if="costSummary.legItems.length > 0" class="tour-cost-section">
               <div class="tour-cost-section-header">
                 <span class="tour-cost-section-title">Wege</span>
@@ -542,7 +613,13 @@ const costToggleAriaLabel = computed(
       </div>
 
       <div class="tour-detail-header-controls">
-        <div v-if="!readOnly" class="tour-detail-status">
+        <div
+          v-if="!readOnly"
+          class="tour-detail-status"
+          :class="{
+            'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('done'),
+          }"
+        >
           <ToggleSwitch
             :id="doneToggleId"
             size="sm"
@@ -567,7 +644,11 @@ const costToggleAriaLabel = computed(
       </div>
     </header>
 
-    <Accordion class="tour-detail-comments-accordion" :expanded="showComments">
+    <Accordion
+      class="tour-detail-comments-accordion"
+      :class="{ 'detail-field-highlight': isFieldHighlighted('comments') }"
+      :expanded="showComments"
+    >
       <Comments
         :comments="comments"
         @submit="(content) => emit('submit-comment', content)"
@@ -577,7 +658,11 @@ const costToggleAriaLabel = computed(
       />
     </Accordion>
 
-    <div v-if="excursion.note" class="tour-detail-note-wrap">
+    <div
+      v-if="excursion.note"
+      class="tour-detail-note-wrap"
+      :class="{ 'detail-field-highlight': isFieldHighlighted('note') }"
+    >
       <RichTextDisplay
         class="tour-detail-note"
         :content="excursion.note"
@@ -590,6 +675,7 @@ const costToggleAriaLabel = computed(
     <FileAttachments
       v-if="!readOnly"
       class="tour-detail-attachments"
+      :class="{ 'detail-field-highlight': isFieldHighlighted('attachments') }"
       domain="ideas"
       :entity-id="excursion.id"
       :editable="false"
@@ -607,12 +693,23 @@ const costToggleAriaLabel = computed(
 
       <LinkedDiaryPills
         v-if="linkedTracks.length || linkedDiaryEntries.length"
+        :class="{
+          'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('diary'),
+        }"
         :tracks="linkedTracks"
         :entries="linkedDiaryEntries"
       />
     </div>
 
-    <div class="tour-detail-stations">
+    <div
+      class="tour-detail-stations"
+      :class="{
+        'detail-field-highlight':
+          isFieldHighlighted('stations') ||
+          isFieldHighlighted('travel_details') ||
+          (isFieldHighlighted('distance') && transportSummary.length === 0),
+      }"
+    >
       <slot name="stations" />
     </div>
 

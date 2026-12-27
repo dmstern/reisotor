@@ -3,6 +3,12 @@ import { db } from '../db/index.js';
 import { isTripGuest, requireTripMember } from '../tripAccess.js';
 import { isActivityGuestVisible } from '../activity.js';
 import {
+  changedFieldLabels,
+  filterGuestVisibleChangedFields,
+  formatActivityActionLabel,
+  parseChangedFields,
+} from '../activityFields.js';
+import {
   DOMAIN_LABEL,
   ACTION_LABEL,
   getEmailPreferences,
@@ -19,6 +25,7 @@ interface NotificationRow {
   action: string;
   actor_user_id: number;
   created_at: string;
+  changed_fields: string | null;
   actor_username: string;
   actor_avatar: string | null;
   read: 0 | 1;
@@ -39,7 +46,11 @@ interface ReminderRow {
 
 const MAX_NOTIFICATIONS = 50;
 
-function toActivityNotification(row: NotificationRow) {
+function toActivityNotification(row: NotificationRow, guestOnly = false) {
+  const rawFields = parseChangedFields(row.changed_fields);
+  const changedFields = guestOnly ? filterGuestVisibleChangedFields(rawFields) : rawFields;
+  const fieldLabels = changedFieldLabels(changedFields);
+
   return {
     id: row.id,
     kind: 'activity' as const,
@@ -50,7 +61,9 @@ function toActivityNotification(row: NotificationRow) {
     created_at: row.created_at,
     actor: { id: row.actor_user_id, username: row.actor_username, avatar: row.actor_avatar },
     domain_label: DOMAIN_LABEL[row.domain] ?? row.domain,
-    action_label: ACTION_LABEL[row.action] ?? 'etwas geändert',
+    action_label: formatActivityActionLabel(row.action, changedFields, ACTION_LABEL),
+    changed_fields: changedFields,
+    changed_field_labels: fieldLabels,
     read: !!row.read,
   };
 }
@@ -103,7 +116,7 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
       return candidateRows
         .filter((row) => isActivityGuestVisible(row))
         .slice(0, MAX_NOTIFICATIONS)
-        .map(toActivityNotification);
+        .map((row) => toActivityNotification(row, true));
     }
 
     const activityRows = db
@@ -136,7 +149,7 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
       .all(req.session.userId, req.query.trip_id, MAX_NOTIFICATIONS) as ReminderRow[];
 
     const merged = [
-      ...activityRows.map(toActivityNotification),
+      ...activityRows.map((row) => toActivityNotification(row, false)),
       ...reminderRows.map(toReminderNotification),
     ].sort((a, b) => b.created_at.localeCompare(a.created_at));
 

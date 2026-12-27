@@ -26,14 +26,20 @@ const props = withDefaults(
     hasMultipleMembers?: boolean;
     accommodationDistance?: SpotAccommodationDistanceInfo | null;
     hideSensitiveFields?: boolean;
+    highlightedFields?: string[];
   }>(),
   {
     payerLabel: null,
     hasMultipleMembers: false,
     accommodationDistance: null,
     hideSensitiveFields: false,
+    highlightedFields: () => [],
   }
 );
+
+function isFieldHighlighted(field: string): boolean {
+  return props.highlightedFields.includes(field);
+}
 
 const hasSpotAmount = computed(
   () => !props.hideSensitiveFields && props.spot.amount != null && props.spot.amount > 0
@@ -107,6 +113,7 @@ const addressChunks = computed(() => {
         v-if="isAccommodation && (spot.start_date || spot.end_date)"
         label="Zeitraum"
         icon="period"
+        :class="{ 'detail-field-highlight': isFieldHighlighted('period') }"
       >
         <span class="detail-chunk">
           {{ formatAccommodationDate(spot.start_date) || '?' }} –
@@ -128,7 +135,12 @@ const addressChunks = computed(() => {
           :has-date="!!spot.start_date"
         />
       </DetailRow>
-      <DetailRow v-if="spot.address" label="Adresse" icon="location">
+      <DetailRow
+        v-if="spot.address"
+        label="Adresse"
+        icon="location"
+        :class="{ 'detail-field-highlight': isFieldHighlighted('address') }"
+      >
         <template v-for="(chunk, idx) in addressChunks" :key="idx">
           <span class="detail-chunk">{{ chunk }}</span>{{
             idx < addressChunks.length - 1 ? ' ' : ''
@@ -141,7 +153,12 @@ const addressChunks = computed(() => {
         />
       </DetailRow>
       <template v-if="isAccommodation">
-        <DetailRow v-if="spot.checkin || spot.checkout" label="Check-in/-out" icon="time">
+        <DetailRow
+          v-if="spot.checkin || spot.checkout"
+          label="Check-in/-out"
+          icon="time"
+          :class="{ 'detail-field-highlight': isFieldHighlighted('checkin_checkout') }"
+        >
           <span class="detail-chunk">{{ spot.checkin || '–' }} · {{ spot.checkout || '–' }}</span>
           <CopyButton
             v-if="checkinCheckoutText"
@@ -154,6 +171,7 @@ const addressChunks = computed(() => {
           v-if="!hideSensitiveFields && spot.contact && parseContact(spot.contact).kind === 'phone'"
           label="Kontakt"
           icon="contact"
+          :class="{ 'detail-field-highlight': isFieldHighlighted('contact') }"
         >
           <a :href="parseContact(spot.contact).href" @click.stop>{{ spot.contact }}</a>
           <CopyButton
@@ -168,6 +186,7 @@ const addressChunks = computed(() => {
           "
           label="Kontakt"
           icon="email"
+          :class="{ 'detail-field-highlight': isFieldHighlighted('contact') }"
         >
           <a :href="parseContact(spot.contact).href" @click.stop>{{ spot.contact }}</a>
           <CopyButton
@@ -176,7 +195,12 @@ const addressChunks = computed(() => {
             toast-message="E-Mail-Adresse in die Zwischenablage kopiert."
           />
         </DetailRow>
-        <DetailRow v-else-if="!hideSensitiveFields && spot.contact" label="Kontakt" icon="contact">
+        <DetailRow
+          v-else-if="!hideSensitiveFields && spot.contact"
+          label="Kontakt"
+          icon="contact"
+          :class="{ 'detail-field-highlight': isFieldHighlighted('contact') }"
+        >
           <RichTextDisplay class="contact-text" :content="spot.contact" />
           <CopyButton
             :text="spot.contact"
@@ -185,7 +209,12 @@ const addressChunks = computed(() => {
           />
         </DetailRow>
       </template>
-      <DetailRow v-if="hasSpotAmount" label="Kosten" icon="amount">
+      <DetailRow
+        v-if="hasSpotAmount"
+        label="Kosten"
+        icon="amount"
+        :class="{ 'detail-field-highlight': isFieldHighlighted('costs') }"
+      >
         <span class="nobr">{{ formatEuroAmount(spot.amount!) }}</span>
         <span
           v-if="hasMultipleMembers !== false && spot.paid_by_user_id && payerLabel"
@@ -205,7 +234,12 @@ const addressChunks = computed(() => {
           toast-message="Kosten in die Zwischenablage kopiert."
         />
       </DetailRow>
-      <DetailRow v-if="spot.link" :label="isAccommodation ? 'Buchung' : 'Website'" icon="link">
+      <DetailRow
+        v-if="spot.link"
+        :label="isAccommodation ? 'Buchung' : 'Website'"
+        icon="link"
+        :class="{ 'detail-field-highlight': isFieldHighlighted('link') }"
+      >
         <a
           :href="spot.link"
           target="_blank"
@@ -231,6 +265,7 @@ const addressChunks = computed(() => {
         label="Entfernung"
         :icon="ACTION_ICONS.distance"
         icon-group="actions"
+        :class="{ 'detail-field-highlight': isFieldHighlighted('location') }"
       >
         <span class="detail-chunk">
           {{

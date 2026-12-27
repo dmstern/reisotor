@@ -28,6 +28,7 @@ import { useLiveSyncStore } from '../stores/liveSync';
 import { useExcursionsStore } from '../stores/excursions';
 import { useDiaryStore } from '../stores/diary';
 import { useTracksStore } from '../stores/tracks';
+import { useNotificationsStore } from '../stores/notifications';
 import { useIsDesktop } from '../composables/useIsDesktop';
 import { hashHighlightId } from '../utils/hashHighlight';
 import SpotCard from '../components/SpotCard.vue';
@@ -105,6 +106,7 @@ const liveSync = useLiveSyncStore();
 const excursionsStore = useExcursionsStore();
 const diaryStore = useDiaryStore();
 const tracksStore = useTracksStore();
+const notificationsStore = useNotificationsStore();
 const isDesktop = useIsDesktop();
 
 const tripMapRef = ref<InstanceType<typeof TripMap> | null>(null);
@@ -237,6 +239,46 @@ const selectedSpot = computed(() =>
 );
 
 const isSpotDetailOpen = computed(() => selectedSpot.value != null);
+
+const highlightedTourFields = computed(() => {
+  const highlight = notificationsStore.detailFieldHighlight;
+
+  if (
+    !highlight ||
+    highlight.domain !== 'ideas' ||
+    highlight.entityId !== selectedExcursion.value?.id
+  ) {
+    return [];
+  }
+
+  return highlight.fields;
+});
+
+const highlightedSpotFields = computed(() => {
+  const highlight = notificationsStore.detailFieldHighlight;
+
+  if (!highlight || highlight.domain !== 'spots' || highlight.entityId !== selectedSpot.value?.id) {
+    return [];
+  }
+
+  return highlight.fields;
+});
+
+function clearDetailHighlightIfOther(domain: string, entityId: number) {
+  const highlight = notificationsStore.detailFieldHighlight;
+
+  if (highlight && (highlight.domain !== domain || highlight.entityId !== entityId)) {
+    notificationsStore.clearDetailFieldHighlight();
+  }
+}
+
+function clearDetailHighlightIfMatches(domain: string, entityId: number | null) {
+  const highlight = notificationsStore.detailFieldHighlight;
+
+  if (highlight && highlight.domain === domain && highlight.entityId === entityId) {
+    notificationsStore.clearDetailFieldHighlight();
+  }
+}
 
 const isTourDetailOpen = computed(
   () => !isSpotDetailOpen.value && groupMode.value === 'tours' && selectedExcursion.value != null
@@ -927,6 +969,8 @@ function openExcursionForm(initialRole?: IdeaRole | '', initialTitle?: string) {
 }
 
 function startEditExcursion(excursion: Excursion | number) {
+  notificationsStore.clearDetailFieldHighlight();
+
   if (typeof excursion === 'number') {
     const found = excursionsStore.excursions.find((e) => e.id === excursion);
     editingExcursion.value = found ?? null;
@@ -990,6 +1034,8 @@ function openSpotFormFromNearbyPlace(place: DrawerNearbyPlace) {
 }
 
 function startEditSpot(spot: Spot | number) {
+  notificationsStore.clearDetailFieldHighlight();
+
   if (typeof spot === 'number') {
     const found = spotsStore.spots.find((candidate) => candidate.id === spot);
     editingSpot.value = found ?? null;
@@ -1639,6 +1685,8 @@ function onTourViewAfterEnter() {
 }
 
 async function openTourDetail(excursionId: number) {
+  clearDetailHighlightIfOther('ideas', excursionId);
+
   if (drawers.mapFocusExcursionId && drawers.mapFocusExcursionId !== excursionId) {
     drawers.mapFocusExcursionId = null;
   }
@@ -1663,6 +1711,7 @@ async function openTourDetail(excursionId: number) {
 
 async function closeTourDetail() {
   const closingId = selectedExcursionId.value;
+  clearDetailHighlightIfMatches('ideas', closingId);
   lastTransitionSource = 'tour';
   tourViewTransitionName.value = 'tour-drill-back';
   selectedSpotId.value = null;
@@ -1686,6 +1735,8 @@ async function openSpotDetail(
   if (selectedSpotId.value === spotId && selectedExcursionId.value === targetExcursionId) {
     return;
   }
+
+  clearDetailHighlightIfOther('spots', spotId);
 
   if (drawers.mapFocusKey && drawers.mapFocusKey !== `spot-${spotId}`) {
     drawers.mapFocusKey = null;
@@ -1727,6 +1778,7 @@ async function openSpotDetail(
 
 async function closeSpotDetail() {
   const closingSpotId = selectedSpotId.value;
+  clearDetailHighlightIfMatches('spots', closingSpotId);
   const parentExcursionId = selectedExcursionId.value;
   lastTransitionSource = 'spot';
   tourViewTransitionName.value = 'tour-drill-back';
@@ -2100,6 +2152,7 @@ onUnmounted(() => {
   activeMorphCleanups.clear();
   pendingMorphSnapshots.clear();
 
+  notificationsStore.clearDetailFieldHighlight();
   drawers.mapFocusKey = null;
   drawers.mapFocusExcursionId = null;
   drawers.mapFocusDate = null;
@@ -2670,6 +2723,7 @@ onUnmounted(() => {
                   :layover-minutes="selectedSpotLayoverMinutes"
                   :can-manage-guest-visibility="canManageGuests"
                   :read-only="isGuestView"
+                  :highlighted-fields="highlightedSpotFields"
                   @edit="startEditSpot"
                   @toggle-like="toggleSpotLike(selectedSpot.id)"
                   @submit-comment="(content) => submitSpotComment(selectedSpot!.id, content)"
@@ -2714,6 +2768,7 @@ onUnmounted(() => {
                   :travel-items="travelItems"
                   :can-manage-guest-visibility="canManageGuests"
                   :read-only="isGuestView"
+                  :highlighted-fields="highlightedTourFields"
                   @edit="startEditExcursion"
                   @toggle-like="toggleExcursionLike(selectedExcursion.id)"
                   @submit-comment="
@@ -3941,8 +3996,8 @@ onUnmounted(() => {
 .cards.is-list-mode
   > :deep(
     .spot-card.is-list-item:not(:last-child):not(.is-map-focused):not(:focus):not(
-        :has(.spot-card-title-btn:focus-visible)
-      )
+        .new-highlight
+      ):not(:has(.spot-card-title-btn:focus-visible))
   ) {
   @include divider-engraved('bottom');
 }
@@ -3950,8 +4005,8 @@ onUnmounted(() => {
 .cards.is-list-mode
   > :deep(
     .spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus):not(
-        :has(.spot-card-title-btn:focus-visible)
-      )
+        .new-highlight
+      ):not(:has(.spot-card-title-btn:focus-visible))
   ) {
   @include divider-engraved('both');
 }
@@ -3959,8 +4014,8 @@ onUnmounted(() => {
 .cards.is-list-mode
   > :deep(
     .spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus):not(
-        :has(.spot-card-title-btn:focus-visible)
-      )
+        .new-highlight
+      ):not(:has(.spot-card-title-btn:focus-visible))
   ) {
   @include divider-engraved('top');
 }
@@ -3972,8 +4027,8 @@ onUnmounted(() => {
   .cards.is-list-mode
   > :deep(
     .spot-card.is-list-item:first-child:not(:last-child):not(.is-map-focused):not(:focus):not(
-        :has(.spot-card-title-btn:focus-visible)
-      )
+        .new-highlight
+      ):not(:has(.spot-card-title-btn:focus-visible))
   ) {
   border-top: none;
   @include divider-engraved('bottom');
@@ -3984,8 +4039,8 @@ onUnmounted(() => {
   .cards.is-list-mode
   > :deep(
     .spot-card.is-list-item:first-child:last-child:not(.is-map-focused):not(:focus):not(
-        :has(.spot-card-title-btn:focus-visible)
-      )
+        .new-highlight
+      ):not(:has(.spot-card-title-btn:focus-visible))
   ) {
   border-top: none;
   box-shadow: none;

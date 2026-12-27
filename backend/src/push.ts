@@ -1,5 +1,6 @@
 import * as webpush from 'web-push';
 import { db } from './db/index.js';
+import { filterGuestVisibleChangedFields, formatActivityActionLabel } from './activityFields.js';
 import { getEffectiveSetting, getInstanceSetting, setInstanceSetting } from './instanceSettings.js';
 import { readBuildInfo } from './routes/buildInfo.js';
 import { getAppUrl, isEmailConfigured, sendActivityEmail } from './utils/mailer.js';
@@ -174,6 +175,13 @@ export const ACTION_LABEL: Record<string, string> = {
   restored: 'etwas wiederhergestellt',
   member_added: 'jemanden eingeladen',
   member_removed: 'jemanden entfernt',
+  member_role_updated: 'eine Rolle geändert',
+  member_left: 'den Urlaub verlassen',
+  invite_link_updated: 'den Einladungslink geändert',
+  invite_link_regenerated: 'den Einladungslink erneuert',
+  attachment_added: 'einen Anhang hinzugefügt',
+  attachment_deleted: 'einen Anhang entfernt',
+  'track-shared': 'einen GPS-Track geteilt',
   liked: 'etwas geliked',
   commented: 'einen Kommentar hinterlassen',
 };
@@ -184,6 +192,7 @@ interface ActivityPushInfo {
   tripName: string;
   actorUsername: string;
   guestVisible?: boolean;
+  changedFields?: string[];
 }
 
 export const NEW_ELEMENT_ACTIONS = new Set([
@@ -673,9 +682,13 @@ export async function notifyTripMembers(
 ) {
   const domainLabel = DOMAIN_LABEL[info.domain] ?? info.domain;
   const pushTitle = `${domainLabel} · ${info.tripName}`;
-  const body = `${info.actorUsername} hat ${ACTION_LABEL[info.action] ?? 'etwas geändert'}`;
-  const isUpdate = !NEW_ELEMENT_ACTIONS.has(info.action);
   const includeGuests = info.guestVisible ?? false;
+  const effectiveFields = includeGuests
+    ? filterGuestVisibleChangedFields(info.changedFields ?? [])
+    : (info.changedFields ?? []);
+  const actionLabel = formatActivityActionLabel(info.action, effectiveFields, ACTION_LABEL);
+  const body = `${info.actorUsername} hat ${actionLabel}`;
+  const isUpdate = !NEW_ELEMENT_ACTIONS.has(info.action);
   await sendPushToTripMembers(
     tripId,
     { title: pushTitle, body, tripId },

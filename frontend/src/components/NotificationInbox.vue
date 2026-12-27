@@ -194,10 +194,38 @@ onUnmounted(() => {
   unregisterEscape = null;
 });
 
+function resolveHighlightFields(notification: NotificationItem): string[] {
+  if (notification.changed_fields && notification.changed_fields.length > 0) {
+    return notification.changed_fields;
+  }
+
+  if (notification.action === 'attachment_added') {
+    return ['attachments'];
+  }
+
+  if (notification.action === 'commented') {
+    return ['comments'];
+  }
+
+  return [];
+}
+
 async function selectNotification(notification: NotificationItem) {
   shouldRestoreFocusOnClose = false;
   notifications.markRead(notification.id, notification.kind ?? 'activity');
   close();
+
+  const highlightFields = resolveHighlightFields(notification);
+
+  if (notification.entity_id != null && highlightFields.length > 0) {
+    notifications.setDetailFieldHighlight(
+      notification.domain,
+      notification.entity_id,
+      highlightFields
+    );
+  } else {
+    notifications.clearDetailFieldHighlight();
+  }
 
   if (notification.domain === 'schedule') {
     drawers.openCalendar();
@@ -461,7 +489,15 @@ function dismissPwaInstall() {
                   </span>
                   <span v-if="n.body" class="row-reminder-body">{{ n.body }}</span>
                 </template>
-                <span v-else class="row-text">
+                <span
+                  v-else
+                  class="row-text"
+                  :title="
+                    n.changed_field_labels?.length
+                      ? `Geänderte Eigenschaften: ${n.changed_field_labels.join(', ')}`
+                      : undefined
+                  "
+                >
                   <strong>{{ n.actor?.username }}</strong> hat {{ n.action_label }}
                   <span class="row-domain">· {{ n.domain_label }}</span>
                 </span>
