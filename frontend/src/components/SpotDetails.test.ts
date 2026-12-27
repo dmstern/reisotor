@@ -28,6 +28,7 @@ describe('SpotDetails', () => {
     payerLabel?: string | null;
     hasMultipleMembers?: boolean;
     accommodationDistance?: any;
+    highlightedFields?: string[];
   }) {
     const app = createApp({
       render: () => h(SpotDetails, props),
@@ -177,5 +178,24 @@ describe('SpotDetails', () => {
     });
     expect(htmlSolo).toContain('18,00');
     expect(htmlSolo).toContain('· bezahlt');
+  });
+
+  it('adds detail-field-highlight class to highlighted detail rows', async () => {
+    const html = await mountComponent({
+      spot: {
+        ...baseSpot,
+        address: 'Hauptstraße 1',
+        amount: 120,
+        paid_by_user_id: 1,
+        checkin: '15:00',
+      },
+      isAccommodation: true,
+      highlightedFields: ['costs', 'address'],
+    });
+
+    const matches = html.match(/detail-field-highlight/g) ?? [];
+    expect(matches).toHaveLength(2);
+    expect(html).toMatch(/detail-row detail-field-highlight[^>]*>.*Adresse/);
+    expect(html).toMatch(/detail-row detail-field-highlight[^>]*>.*Kosten/);
   });
 });

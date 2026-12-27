@@ -837,6 +837,8 @@ export interface NotificationItem {
   actor: { id: number; username: string; avatar: string | null } | null;
   domain_label: string;
   action_label: string;
+  changed_fields?: string[];
+  changed_field_labels?: string[];
   title?: string;
   body?: string;
   target_url?: string | null;

@@ -1,5 +1,6 @@
 import * as webpush from 'web-push';
 import { db } from './db/index.js';
+import { filterGuestVisibleChangedFields, formatActivityActionLabel } from './activityFields.js';
 import { getEffectiveSetting, getInstanceSetting, setInstanceSetting } from './instanceSettings.js';
 import { readBuildInfo } from './routes/buildInfo.js';
 import { getAppUrl, isEmailConfigured, sendActivityEmail } from './utils/mailer.js';
@@ -174,6 +175,13 @@ export const ACTION_LABEL: Record<string, string> = {
   restored: 'etwas wiederhergestellt',
   member_added: 'jemanden eingeladen',
   member_removed: 'jemanden entfernt',
+  member_role_updated: 'eine Rolle geändert',
+  member_left: 'den Urlaub verlassen',
+  invite_link_updated: 'den Einladungslink geändert',
+  invite_link_regenerated: 'den Einladungslink erneuert',
+  attachment_added: 'einen Anhang hinzugefügt',
+  attachment_deleted: 'einen Anhang entfernt',
+  'track-shared': 'einen GPS-Track geteilt',
   liked: 'etwas geliked',
   commented: 'einen Kommentar hinterlassen',
 };
@@ -184,6 +192,7 @@ interface ActivityPushInfo {
   tripName: string;
   actorUsername: string;
   guestVisible?: boolean;
+  changedFields?: string[];
 }
 
 export const NEW_ELEMENT_ACTIONS = new Set([
@@ -205,6 +214,8 @@ export interface SendTripNotificationOptions {
   excludeUserId?: number;
   isUpdate?: boolean;
   includeGuests?: boolean;
+  guestPayload?: Record<string, unknown>;
+  guestBody?: string;
 }
 
 export async function sendPushToTripMembers(
@@ -213,7 +224,7 @@ export async function sendPushToTripMembers(
   domain: PushPreferenceDomain,
   options: SendTripNotificationOptions = {}
 ) {
-  const { excludeUserId, isUpdate = false, includeGuests = false } = options;
+  const { excludeUserId, isUpdate = false, includeGuests = false, guestPayload } = options;
 
   if (!ensureVapidConfigured()) {
     return;
@@ -221,12 +232,14 @@ export async function sendPushToTripMembers(
 
   const guestFilter = includeGuests ? '' : "AND trip_members.role != 'guest'";
 
-  function getPushSubscriptions(): PushSubscriptionRow[] {
+  type ScopedPushSubscriptionRow = PushSubscriptionRow & { member_role: string };
+
+  function getPushSubscriptions(): ScopedPushSubscriptionRow[] {
     if (isUpdate) {
       if (excludeUserId != null) {
         return db
           .prepare(
-            `SELECT push_subscriptions.* FROM push_subscriptions
+            `SELECT push_subscriptions.*, trip_members.role AS member_role FROM push_subscriptions
              JOIN trip_members ON trip_members.user_id = push_subscriptions.user_id
              LEFT JOIN push_preferences pref_domain ON pref_domain.user_id = push_subscriptions.user_id
                AND pref_domain.domain = ?
@@ -237,12 +250,12 @@ export async function sendPushToTripMembers(
                AND (pref_domain.enabled IS NULL OR pref_domain.enabled = 1)
                AND (pref_updates.enabled IS NULL OR pref_updates.enabled = 1)`
           )
-          .all(domain, tripId, excludeUserId) as PushSubscriptionRow[];
+          .all(domain, tripId, excludeUserId) as ScopedPushSubscriptionRow[];
       }
 
       return db
         .prepare(
-          `SELECT push_subscriptions.* FROM push_subscriptions
+          `SELECT push_subscriptions.*, trip_members.role AS member_role FROM push_subscriptions
            JOIN trip_members ON trip_members.user_id = push_subscriptions.user_id
            LEFT JOIN push_preferences pref_domain ON pref_domain.user_id = push_subscriptions.user_id
              AND pref_domain.domain = ?
@@ -253,13 +266,13 @@ export async function sendPushToTripMembers(
              AND (pref_domain.enabled IS NULL OR pref_domain.enabled = 1)
              AND (pref_updates.enabled IS NULL OR pref_updates.enabled = 1)`
         )
-        .all(domain, tripId) as PushSubscriptionRow[];
+        .all(domain, tripId) as ScopedPushSubscriptionRow[];
     }
 
     if (excludeUserId != null) {
       return db
         .prepare(
-          `SELECT push_subscriptions.* FROM push_subscriptions
+          `SELECT push_subscriptions.*, trip_members.role AS member_role FROM push_subscriptions
            JOIN trip_members ON trip_members.user_id = push_subscriptions.user_id
            LEFT JOIN push_preferences pref_domain ON pref_domain.user_id = push_subscriptions.user_id
              AND pref_domain.domain = ?
@@ -267,12 +280,12 @@ export async function sendPushToTripMembers(
              ${guestFilter}
              AND (pref_domain.enabled IS NULL OR pref_domain.enabled = 1)`
         )
-        .all(domain, tripId, excludeUserId) as PushSubscriptionRow[];
+        .all(domain, tripId, excludeUserId) as ScopedPushSubscriptionRow[];
     }
 
     return db
       .prepare(
-        `SELECT push_subscriptions.* FROM push_subscriptions
+        `SELECT push_subscriptions.*, trip_members.role AS member_role FROM push_subscriptions
          JOIN trip_members ON trip_members.user_id = push_subscriptions.user_id
          LEFT JOIN push_preferences pref_domain ON pref_domain.user_id = push_subscriptions.user_id
            AND pref_domain.domain = ?
@@ -280,7 +293,7 @@ export async function sendPushToTripMembers(
            ${guestFilter}
            AND (pref_domain.enabled IS NULL OR pref_domain.enabled = 1)`
       )
-      .all(domain, tripId) as PushSubscriptionRow[];
+      .all(domain, tripId) as ScopedPushSubscriptionRow[];
   }
 
   const subs = getPushSubscriptions();
@@ -293,13 +306,14 @@ export async function sendPushToTripMembers(
     return;
   }
 
-  const body = JSON.stringify(payload);
+  const memberBody = JSON.stringify(payload);
+  const guestSerialized = guestPayload ? JSON.stringify(guestPayload) : memberBody;
   await Promise.all(
     subs.map(async (sub) => {
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          body
+          sub.member_role === 'guest' ? guestSerialized : memberBody
         );
       } catch (err) {
         const statusCode = (err as { statusCode?: number }).statusCode;
@@ -454,7 +468,7 @@ export async function sendEmailToTripMembers(
   domain: PushPreferenceDomain,
   options: SendTripNotificationOptions = {}
 ) {
-  const { excludeUserId, isUpdate = false, includeGuests = false } = options;
+  const { excludeUserId, isUpdate = false, includeGuests = false, guestBody } = options;
 
   if (!isEmailConfigured()) {
     return;
@@ -462,12 +476,14 @@ export async function sendEmailToTripMembers(
 
   const guestFilter = includeGuests ? '' : "AND trip_members.role != 'guest'";
 
-  function getEmailRecipients(): { id: number; email: string; username: string }[] {
+  type EmailRecipientRow = { id: number; email: string; username: string; member_role: string };
+
+  function getEmailRecipients(): EmailRecipientRow[] {
     if (isUpdate) {
       if (excludeUserId != null) {
         return db
           .prepare(
-            `SELECT users.id, users.email, users.username FROM users
+            `SELECT users.id, users.email, users.username, trip_members.role AS member_role FROM users
              JOIN trip_members ON trip_members.user_id = users.id
              JOIN email_preferences pref_domain ON pref_domain.user_id = users.id
                AND pref_domain.domain = ? AND pref_domain.enabled = 1
@@ -478,12 +494,12 @@ export async function sendEmailToTripMembers(
                AND users.email IS NOT NULL AND users.email != ''
                AND (pref_updates.enabled IS NULL OR pref_updates.enabled = 1)`
           )
-          .all(domain, tripId, excludeUserId) as { id: number; email: string; username: string }[];
+          .all(domain, tripId, excludeUserId) as EmailRecipientRow[];
       }
 
       return db
         .prepare(
-          `SELECT users.id, users.email, users.username FROM users
+          `SELECT users.id, users.email, users.username, trip_members.role AS member_role FROM users
            JOIN trip_members ON trip_members.user_id = users.id
            JOIN email_preferences pref_domain ON pref_domain.user_id = users.id
              AND pref_domain.domain = ? AND pref_domain.enabled = 1
@@ -494,13 +510,13 @@ export async function sendEmailToTripMembers(
              AND users.email IS NOT NULL AND users.email != ''
              AND (pref_updates.enabled IS NULL OR pref_updates.enabled = 1)`
         )
-        .all(domain, tripId) as { id: number; email: string; username: string }[];
+        .all(domain, tripId) as EmailRecipientRow[];
     }
 
     if (excludeUserId != null) {
       return db
         .prepare(
-          `SELECT users.id, users.email, users.username FROM users
+          `SELECT users.id, users.email, users.username, trip_members.role AS member_role FROM users
            JOIN trip_members ON trip_members.user_id = users.id
            JOIN email_preferences pref_domain ON pref_domain.user_id = users.id
              AND pref_domain.domain = ? AND pref_domain.enabled = 1
@@ -508,12 +524,12 @@ export async function sendEmailToTripMembers(
              ${guestFilter}
              AND users.email IS NOT NULL AND users.email != ''`
         )
-        .all(domain, tripId, excludeUserId) as { id: number; email: string; username: string }[];
+        .all(domain, tripId, excludeUserId) as EmailRecipientRow[];
     }
 
     return db
       .prepare(
-        `SELECT users.id, users.email, users.username FROM users
+        `SELECT users.id, users.email, users.username, trip_members.role AS member_role FROM users
          JOIN trip_members ON trip_members.user_id = users.id
          JOIN email_preferences pref_domain ON pref_domain.user_id = users.id
            AND pref_domain.domain = ? AND pref_domain.enabled = 1
@@ -521,7 +537,7 @@ export async function sendEmailToTripMembers(
            ${guestFilter}
            AND users.email IS NOT NULL AND users.email != ''`
       )
-      .all(domain, tripId) as { id: number; email: string; username: string }[];
+      .all(domain, tripId) as EmailRecipientRow[];
   }
 
   const users = getEmailRecipients();
@@ -539,7 +555,7 @@ export async function sendEmailToTripMembers(
           tripId,
           tripName: params.tripName,
           title: params.title,
-          body: params.body,
+          body: recipient.member_role === 'guest' && guestBody ? guestBody : params.body,
         });
       } catch (err) {
         console.warn(`[Mailer] Activity-Mail an ${recipient.email} fehlgeschlagen:`, err);
@@ -673,19 +689,37 @@ export async function notifyTripMembers(
 ) {
   const domainLabel = DOMAIN_LABEL[info.domain] ?? info.domain;
   const pushTitle = `${domainLabel} · ${info.tripName}`;
-  const body = `${info.actorUsername} hat ${ACTION_LABEL[info.action] ?? 'etwas geändert'}`;
-  const isUpdate = !NEW_ELEMENT_ACTIONS.has(info.action);
   const includeGuests = info.guestVisible ?? false;
+  const allFields = info.changedFields ?? [];
+  const memberActionLabel = formatActivityActionLabel(info.action, allFields, ACTION_LABEL);
+  const memberBody = `${info.actorUsername} hat ${memberActionLabel}`;
+  const guestActionLabel = formatActivityActionLabel(
+    info.action,
+    filterGuestVisibleChangedFields(allFields),
+    ACTION_LABEL
+  );
+  const guestBody = `${info.actorUsername} hat ${guestActionLabel}`;
+  const isUpdate = !NEW_ELEMENT_ACTIONS.has(info.action);
   await sendPushToTripMembers(
     tripId,
-    { title: pushTitle, body, tripId },
+    { title: pushTitle, body: memberBody, tripId },
     info.domain as PushPreferenceDomain,
-    { excludeUserId, isUpdate, includeGuests }
+    {
+      excludeUserId,
+      isUpdate,
+      includeGuests,
+      guestPayload: includeGuests ? { title: pushTitle, body: guestBody, tripId } : undefined,
+    }
   );
   await sendEmailToTripMembers(
     tripId,
-    { title: domainLabel, body, tripId, tripName: info.tripName },
+    { title: domainLabel, body: memberBody, tripId, tripName: info.tripName },
     info.domain as PushPreferenceDomain,
-    { excludeUserId, isUpdate, includeGuests }
+    {
+      excludeUserId,
+      isUpdate,
+      includeGuests,
+      guestBody: includeGuests ? guestBody : undefined,
+    }
   );
 }

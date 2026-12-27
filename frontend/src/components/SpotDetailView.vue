@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { Spot } from '../api/types';
 import { useDiaryStore } from '../stores/diary';
 import { useTripStore } from '../stores/trip';
@@ -46,6 +46,7 @@ const props = withDefaults(
     headingTag?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
     readOnly?: boolean;
     canManageGuestVisibility?: boolean;
+    highlightedFields?: string[];
   }>(),
   {
     payerLabel: null,
@@ -55,6 +56,7 @@ const props = withDefaults(
     headingTag: 'h2',
     readOnly: false,
     canManageGuestVisibility: false,
+    highlightedFields: () => [],
   }
 );
 
@@ -73,6 +75,20 @@ const emit = defineEmits<{
 const diaryStore = useDiaryStore();
 const tripStore = useTripStore();
 const showComments = ref(false);
+
+function isFieldHighlighted(field: string): boolean {
+  return props.highlightedFields.includes(field);
+}
+
+watch(
+  () => props.highlightedFields,
+  (fields) => {
+    if (fields.includes('comments')) {
+      showComments.value = true;
+    }
+  },
+  { immediate: true }
+);
 
 const isAccommodation = computed(() => props.spot.category === 'Unterkunft');
 const hasCoordinates = computed(() => props.spot.lat != null && props.spot.lng != null);
@@ -96,7 +112,13 @@ const linkedDiaryEntries = computed(() =>
 
 <template>
   <article class="spot-detail-view">
-    <div v-if="spot.image_url" class="spot-detail-hero">
+    <div
+      v-if="spot.image_url"
+      class="spot-detail-hero"
+      :class="{
+        'detail-field-highlight detail-field-highlight--inset': isFieldHighlighted('image'),
+      }"
+    >
       <img :src="imageDisplayUrl(spot.image_url)" :alt="spot.title" class="spot-detail-hero-img" />
     </div>
 
@@ -104,12 +126,41 @@ const linkedDiaryEntries = computed(() =>
       <div class="spot-detail-heading-group">
         <div class="spot-detail-header-top">
           <div class="spot-detail-title-group">
-            <component :is="headingTag" class="spot-detail-title" :title="spot.title">
+            <component
+              :is="headingTag"
+              class="spot-detail-title"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('title'),
+              }"
+              :title="spot.title"
+            >
               {{ spot.title }}
             </component>
-            <CategoryChip :category="spot.category" :icon-only="false" />
-            <SpotVeganBadge v-if="spot.vegan" :vegan="spot.vegan" />
-            <SpotWheelchairBadge v-if="spot.wheelchair" :wheelchair="spot.wheelchair" />
+            <CategoryChip
+              :category="spot.category"
+              :icon-only="false"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('category'),
+              }"
+            />
+            <SpotVeganBadge
+              v-if="spot.vegan"
+              :vegan="spot.vegan"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('attributes'),
+              }"
+            />
+            <SpotWheelchairBadge
+              v-if="spot.wheelchair"
+              :wheelchair="spot.wheelchair"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('attributes'),
+              }"
+            />
             <SpotLocationBadge
               v-if="!readOnly && !hasCoordinates"
               :spot="spot"
@@ -121,6 +172,10 @@ const linkedDiaryEntries = computed(() =>
               variant="primary"
               size="sm"
               class="guest-visibility-badge"
+              :class="{
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('guest_visible'),
+              }"
               :title="GUEST_VISIBILITY_BADGE_LABEL"
             >
               <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
@@ -148,7 +203,11 @@ const linkedDiaryEntries = computed(() =>
               "
               :aria-pressed="Boolean(spot.guest_visible)"
               class="guest-visibility-toggle-btn"
-              :class="{ 'is-guest-visible': Boolean(spot.guest_visible) }"
+              :class="{
+                'is-guest-visible': Boolean(spot.guest_visible),
+                'detail-field-highlight detail-field-highlight--inline':
+                  isFieldHighlighted('guest_visible'),
+              }"
               @click="emit('toggle-guest-visibility', spot)"
             />
             <EditButton
@@ -179,7 +238,14 @@ const linkedDiaryEntries = computed(() =>
       </div>
 
       <div class="spot-detail-header-controls">
-        <div v-if="!isAccommodation" class="spot-detail-status">
+        <div
+          v-if="!isAccommodation"
+          class="spot-detail-status"
+          :class="{
+            'detail-field-highlight detail-field-highlight--inline':
+              isFieldHighlighted('date') || isFieldHighlighted('done'),
+          }"
+        >
           <SpotDoneStatus
             :spot="spot"
             :scheduled-date="scheduledDate"
@@ -209,7 +275,11 @@ const linkedDiaryEntries = computed(() =>
       </div>
     </header>
 
-    <Accordion class="spot-detail-comments-accordion" :expanded="showComments">
+    <Accordion
+      class="spot-detail-comments-accordion"
+      :class="{ 'detail-field-highlight': isFieldHighlighted('comments') }"
+      :expanded="showComments"
+    >
       <Comments
         :comments="comments"
         @submit="(content) => emit('submit-comment', content)"
@@ -219,7 +289,13 @@ const linkedDiaryEntries = computed(() =>
       />
     </Accordion>
 
-    <div v-if="hasCoordinates" class="map-actions">
+    <div
+      v-if="hasCoordinates"
+      class="map-actions"
+      :class="{
+        'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('location'),
+      }"
+    >
       <Button
         variant="tonal"
         size="sm"
@@ -238,7 +314,13 @@ const linkedDiaryEntries = computed(() =>
         :maps-link="spot.maps_link"
       />
     </div>
-    <div v-else-if="!readOnly" class="map-actions map-actions--missing">
+    <div
+      v-else-if="!readOnly"
+      class="map-actions map-actions--missing"
+      :class="{
+        'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('location'),
+      }"
+    >
       <Button
         variant="tonal"
         size="sm"
@@ -257,7 +339,11 @@ const linkedDiaryEntries = computed(() =>
       </Button>
     </div>
 
-    <div v-if="spot.note" class="spot-detail-note-wrap">
+    <div
+      v-if="spot.note"
+      class="spot-detail-note-wrap"
+      :class="{ 'detail-field-highlight': isFieldHighlighted('note') }"
+    >
       <RichTextDisplay
         class="spot-detail-note"
         :content="spot.note"
@@ -274,17 +360,25 @@ const linkedDiaryEntries = computed(() =>
       :has-multiple-members="hasMultipleMembers"
       :accommodation-distance="accommodationDistance"
       :hide-sensitive-fields="readOnly"
+      :highlighted-fields="highlightedFields"
     />
 
     <FileAttachments
       v-if="!readOnly"
       class="spot-detail-attachments"
+      :class="{ 'detail-field-highlight': isFieldHighlighted('attachments') }"
       domain="spots"
       :entity-id="spot.id"
       :editable="false"
     />
 
-    <LinkedDiaryPills v-if="linkedDiaryEntries.length" :entries="linkedDiaryEntries" />
+    <LinkedDiaryPills
+      v-if="linkedDiaryEntries.length"
+      :class="{
+        'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('diary'),
+      }"
+      :entries="linkedDiaryEntries"
+    />
   </article>
 </template>
 

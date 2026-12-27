@@ -206,4 +206,151 @@ describe('notifications routes', () => {
       expect.objectContaining({ domain: 'diary', entity_id: entryId, action: 'commented' })
     );
   });
+
+  it('reports changed_fields and specific action_label for tour and spot updates, filtering sensitive fields for guests', async () => {
+    const owner = await register('tina', 'tina@example.com');
+    const member = await register('urs', 'urs@example.com');
+    const guest = await register('vera', 'vera@example.com');
+
+    const tripRes = await app.inject({
+      method: 'POST',
+      url: '/api/trips',
+      headers: { cookie: owner.cookie },
+      payload: { name: 'Diff-Trip', start_date: '2026-08-01', end_date: '2026-08-05' },
+    });
+    const tripId = tripRes.json().id;
+    await app.inject({
+      method: 'POST',
+      url: `/api/trips/${tripId}/members`,
+      headers: { cookie: owner.cookie },
+      payload: { user_id: member.userId, role: 'member' },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/trips/${tripId}/members`,
+      headers: { cookie: owner.cookie },
+      payload: { user_id: guest.userId, role: 'guest' },
+    });
+
+    const ideaRes = await app.inject({
+      method: 'POST',
+      url: '/api/ideas',
+      headers: { cookie: owner.cookie },
+      payload: {
+        trip_id: tripId,
+        title: 'Bootsausflug',
+        note: 'Start am Hafen',
+        amount: 20,
+        paid_by_user_id: owner.userId,
+        guest_visible: true,
+      },
+    });
+    const ideaId = ideaRes.json().id;
+
+    const updateIdeaRes = await app.inject({
+      method: 'PUT',
+      url: `/api/ideas/${ideaId}`,
+      headers: { cookie: member.cookie },
+      payload: {
+        trip_id: tripId,
+        title: 'Bootsausflug',
+        note: 'Start am Nordhafen',
+        amount: 35,
+        paid_by_user_id: owner.userId,
+        guest_visible: true,
+      },
+    });
+    expect(updateIdeaRes.statusCode).toBe(200);
+
+    const spotRes = await app.inject({
+      method: 'POST',
+      url: '/api/spots',
+      headers: { cookie: owner.cookie },
+      payload: {
+        trip_id: tripId,
+        title: 'Aussichtsturm',
+        address: 'Bergweg 1',
+        note: 'Schöne Aussicht',
+        guest_visible: true,
+      },
+    });
+    const spotId = spotRes.json().id;
+
+    const updateSpotRes = await app.inject({
+      method: 'PUT',
+      url: `/api/spots/${spotId}`,
+      headers: { cookie: member.cookie },
+      payload: {
+        trip_id: tripId,
+        title: 'Aussichtsturm',
+        address: 'Bergweg 2',
+        note: 'Tolle Aussicht bei Sonnenuntergang',
+        guest_visible: true,
+      },
+    });
+    expect(updateSpotRes.statusCode).toBe(200);
+
+    const ownerListRes = await app.inject({
+      method: 'GET',
+      url: `/api/notifications?trip_id=${tripId}`,
+      headers: { cookie: owner.cookie },
+    });
+    const ownerNotifs = ownerListRes.json() as {
+      domain: string;
+      entity_id: number;
+      action: string;
+      action_label: string;
+      changed_fields: string[];
+      changed_field_labels: string[];
+    }[];
+
+    const ideaUpdateNotif = ownerNotifs.find(
+      (n) => n.domain === 'ideas' && n.entity_id === ideaId && n.action === 'updated'
+    );
+    expect(ideaUpdateNotif?.changed_fields).toEqual(['note', 'costs']);
+    expect(ideaUpdateNotif?.changed_field_labels).toEqual(['Beschreibung', 'Kosten']);
+    expect(ideaUpdateNotif?.action_label).toBe('Beschreibung & Kosten geändert');
+
+    const spotUpdateNotif = ownerNotifs.find(
+      (n) => n.domain === 'spots' && n.entity_id === spotId && n.action === 'updated'
+    );
+    expect(spotUpdateNotif?.changed_fields).toEqual(['note', 'address']);
+    expect(spotUpdateNotif?.changed_field_labels).toEqual(['Beschreibung', 'Adresse']);
+    expect(spotUpdateNotif?.action_label).toBe('Beschreibung & Adresse geändert');
+
+    const guestListRes = await app.inject({
+      method: 'GET',
+      url: `/api/notifications?trip_id=${tripId}`,
+      headers: { cookie: guest.cookie },
+    });
+    const guestNotifs = guestListRes.json() as {
+      domain: string;
+      entity_id: number;
+      action: string;
+      action_label: string;
+      changed_fields: string[];
+    }[];
+    const guestIdeaNotif = guestNotifs.find(
+      (n) => n.domain === 'ideas' && n.entity_id === ideaId && n.action === 'updated'
+    );
+    expect(guestIdeaNotif?.changed_fields).toEqual(['note']);
+    expect(guestIdeaNotif?.action_label).toBe('Beschreibung geändert');
+
+    const guestActivityRes = await app.inject({
+      method: 'GET',
+      url: `/api/trip-activity?trip_id=${tripId}`,
+      headers: { cookie: guest.cookie },
+    });
+    expect(guestActivityRes.statusCode).toBe(200);
+    const guestActivityRows = guestActivityRes.json() as {
+      domain: string;
+      entity_id: number;
+      action: string;
+      changed_fields: string | null;
+    }[];
+    const guestIdeaActivity = guestActivityRows.find(
+      (row) => row.domain === 'ideas' && row.entity_id === ideaId && row.action === 'updated'
+    );
+    expect(guestIdeaActivity?.changed_fields).toBe('["note"]');
+  });
 });

@@ -410,6 +410,11 @@ function resetDropdownFilters() {
   padding-bottom: 0;
 }
 
+.row.new-highlight {
+  padding-inline: var(--space-sm);
+  margin-inline: calc(var(--space-sm) * -1);
+}
+
 .row-main {
   display: flex;
   flex-direction: column;

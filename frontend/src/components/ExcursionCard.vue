@@ -200,8 +200,8 @@ function onCardKeydown(event: KeyboardEvent) {
     box-shadow 0.2s ease;
 }
 
-.card.excursion-card:not(.is-map-focused):not(:focus),
-.excursion-card:not(.is-map-focused):not(:focus) {
+.card.excursion-card:not(.is-map-focused):not(:focus):not(.new-highlight),
+.excursion-card:not(.is-map-focused):not(:focus):not(.new-highlight) {
   border-color: transparent !important;
   border-radius: 0 !important;
   corner-shape: auto !important;
@@ -217,7 +217,9 @@ function onCardKeydown(event: KeyboardEvent) {
 .card.excursion-card:focus,
 .excursion-card:focus,
 .card.excursion-card.is-map-focused,
-.excursion-card.is-map-focused {
+.excursion-card.is-map-focused,
+.card.excursion-card.new-highlight,
+.excursion-card.new-highlight {
   --card-padding: var(--space-lg);
   margin-inline: var(--space-sm);
   z-index: var(--z-card-elevated, 5);
@@ -226,7 +228,9 @@ function onCardKeydown(event: KeyboardEvent) {
 .card.excursion-card:focus .tour-card-main,
 .excursion-card:focus .tour-card-main,
 .card.excursion-card.is-map-focused .tour-card-main,
-.excursion-card.is-map-focused .tour-card-main {
+.excursion-card.is-map-focused .tour-card-main,
+.card.excursion-card.new-highlight .tour-card-main,
+.excursion-card.new-highlight .tour-card-main {
   padding-inline: calc(var(--spots-col-pad, var(--space-lg)) - var(--space-sm));
 }
 
@@ -238,7 +242,7 @@ function onCardKeydown(event: KeyboardEvent) {
   --excursion-theme-border: var(--color-travel-border);
 }
 
-.excursion-card::before {
+.excursion-card:not(.new-highlight)::before {
   content: '';
   position: absolute;
   left: 0;
@@ -263,12 +267,12 @@ function onCardKeydown(event: KeyboardEvent) {
     background: var(--color-hover) !important;
   }
 
-  .card.card--interactive.excursion-card:not(.is-map-focused):not(:focus):hover,
-  .excursion-card:not(.is-map-focused):not(:focus):hover {
+  .card.card--interactive.excursion-card:not(.is-map-focused):not(:focus):not(.new-highlight):hover,
+  .excursion-card:not(.is-map-focused):not(:focus):not(.new-highlight):hover {
     box-shadow: none !important;
   }
 
-  .excursion-card:not(.is-map-focused):not(:focus):hover::before {
+  .excursion-card:not(.is-map-focused):not(:focus):not(.new-highlight):hover::before {
     opacity: 1;
     transform: scaleY(1);
   }
@@ -418,7 +422,9 @@ function onCardKeydown(event: KeyboardEvent) {
   .card.excursion-card:focus,
   .excursion-card:focus,
   .card.excursion-card.is-map-focused,
-  .excursion-card.is-map-focused {
+  .excursion-card.is-map-focused,
+  .card.excursion-card.new-highlight,
+  .excursion-card.new-highlight {
     --card-padding: var(--space-md);
   }
 

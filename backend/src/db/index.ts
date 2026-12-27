@@ -1389,6 +1389,7 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 `);
+ensureColumn('trip_activity', 'changed_fields', 'TEXT');
 db.exec(
   'CREATE INDEX IF NOT EXISTS idx_trip_activity_trip_created ON trip_activity (trip_id, created_at)'
 );

@@ -1,5 +1,10 @@
 import type { FastifyReply } from 'fastify';
 import { db } from './db/index.js';
+import {
+  filterGuestVisibleChangedFields,
+  parseChangedFields,
+  serializeChangedFields,
+} from './activityFields.js';
 import { notifyTripMembers } from './push.js';
 import { isUserAdmin } from './registrationConfig.js';
 import { isTripGuest } from './tripAccess.js';
@@ -148,6 +153,7 @@ interface ActivityRow {
   action: string;
   actor_user_id: number;
   created_at: string;
+  changed_fields: string | null;
 }
 
 interface Position {
@@ -259,8 +265,25 @@ function broadcastActivity(tripId: number, row: ActivityRow, guestVisible: boole
     return;
   }
 
+  let guestSafeRow: ActivityRow | null = null;
+
   for (const conn of set) {
-    if (conn.isGuest && !guestVisible) {
+    if (conn.isGuest) {
+      if (!guestVisible) {
+        continue;
+      }
+
+      if (!guestSafeRow) {
+        const filteredFields = filterGuestVisibleChangedFields(
+          parseChangedFields(row.changed_fields)
+        );
+        guestSafeRow = {
+          ...row,
+          changed_fields: serializeChangedFields(filteredFields),
+        };
+      }
+
+      writeEvent(conn.reply, 'activity', guestSafeRow);
       continue;
     }
 
@@ -280,6 +303,7 @@ export interface RecordActivityOptions {
   entityId: number | null;
   action: string;
   actorUserId: number;
+  changedFields?: string[];
 }
 
 export function recordActivity(options: RecordActivityOptions): ActivityRow;
@@ -287,14 +311,14 @@ export function recordActivity(
   tripId: number,
   domain: string,
   entityId: number | null,
-  ...actionAndActor: [action: string, actorUserId: number]
+  ...actionAndActor: [action: string, actorUserId: number, changedFields?: string[]]
 ): ActivityRow;
 
 export function recordActivity(
   tripIdOrOptions: number | RecordActivityOptions,
   domainArg?: string,
   entityIdArg: number | null = null,
-  ...actionAndActor: [action?: string, actorUserId?: number]
+  ...actionAndActor: [action?: string, actorUserId?: number, changedFields?: string[]]
 ): ActivityRow {
   const isOptions = typeof tripIdOrOptions === 'object';
   const tripId = isOptions ? tripIdOrOptions.tripId : tripIdOrOptions;
@@ -302,12 +326,15 @@ export function recordActivity(
   const entityId = isOptions ? tripIdOrOptions.entityId : entityIdArg;
   const action = isOptions ? tripIdOrOptions.action : actionAndActor[0]!;
   const actorUserId = isOptions ? tripIdOrOptions.actorUserId : actionAndActor[1]!;
+  const rawChangedFields = isOptions ? tripIdOrOptions.changedFields : actionAndActor[2];
+  const serializedChangedFields = serializeChangedFields(rawChangedFields);
+  const parsedChangedFields = parseChangedFields(serializedChangedFields);
   const createdAt = new Date().toISOString();
   const result = db
     .prepare(
-      'INSERT INTO trip_activity (trip_id, domain, entity_id, action, actor_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      'INSERT INTO trip_activity (trip_id, domain, entity_id, action, actor_user_id, created_at, changed_fields) VALUES (?, ?, ?, ?, ?, ?, ?)'
     )
-    .run(tripId, domain, entityId, action, actorUserId, createdAt);
+    .run(tripId, domain, entityId, action, actorUserId, createdAt, serializedChangedFields);
   const row: ActivityRow = {
     id: result.lastInsertRowid as number,
     trip_id: tripId,
@@ -316,6 +343,7 @@ export function recordActivity(
     action,
     actor_user_id: actorUserId,
     created_at: createdAt,
+    changed_fields: serializedChangedFields,
   };
   const guestVisible = isActivityGuestVisible(row);
   broadcastActivity(tripId, row, guestVisible);
@@ -332,6 +360,7 @@ export function recordActivity(
       tripName: trip.name,
       actorUsername: actor.username,
       guestVisible,
+      changedFields: parsedChangedFields,
     }).catch(() => {});
   }
 

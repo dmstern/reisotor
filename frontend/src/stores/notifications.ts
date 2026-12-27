@@ -5,6 +5,13 @@ import type { NotificationItem } from '../api/types';
 import { useTripStore } from './trip';
 import { useLiveSyncStore } from './liveSync';
 
+export interface DetailFieldHighlight {
+  domain: string;
+  entityId: number;
+  fields: string[];
+  version: number;
+}
+
 // Notification-Inbox (#97): dünner Client über GET/POST /notifications (routes/notifications.ts),
 // das seinerseits nur das bereits bestehende trip_activity-Log liest/annotiert (siehe activity.ts).
 // Lädt neu bei Urlaubswechsel und bei jeder fremden Aktivität (liveSync.ts's notificationVersion) -
@@ -16,6 +23,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
 
   const items = shallowRef<NotificationItem[]>([]);
   const loaded = ref(false);
+  const detailFieldHighlight = shallowRef<DetailFieldHighlight | null>(null);
+  let fieldHighlightVersion = 0;
   const unreadCount = computed(
     () => items.value.filter((notification) => !notification.read).length
   );
@@ -82,5 +91,33 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
   }
 
-  return { items, loaded, unreadCount, load, markRead, markAllRead };
+  function setDetailFieldHighlight(domain: string, entityId: number, fields: string[]) {
+    if (!fields.length) {
+      detailFieldHighlight.value = null;
+      return;
+    }
+
+    detailFieldHighlight.value = {
+      domain,
+      entityId,
+      fields: [...fields],
+      version: ++fieldHighlightVersion,
+    };
+  }
+
+  function clearDetailFieldHighlight() {
+    detailFieldHighlight.value = null;
+  }
+
+  return {
+    items,
+    loaded,
+    unreadCount,
+    detailFieldHighlight,
+    load,
+    markRead,
+    markAllRead,
+    setDetailFieldHighlight,
+    clearDetailFieldHighlight,
+  };
 });

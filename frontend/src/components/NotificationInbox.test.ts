@@ -237,4 +237,53 @@ describe('NotificationInbox', () => {
     app.unmount();
     container.remove();
   });
+
+  it('shows changed field labels and sets detailFieldHighlight on click', async () => {
+    const notifications = useNotificationsStore();
+    notifications.items = [
+      {
+        id: 77,
+        kind: 'activity',
+        trip_id: 1,
+        domain: 'ideas',
+        entity_id: 12,
+        action: 'updated',
+        action_label: 'Beschreibung & Kosten geändert',
+        changed_fields: ['note', 'costs'],
+        changed_field_labels: ['Beschreibung', 'Kosten'],
+        domain_label: 'Touren',
+        created_at: new Date().toISOString(),
+        read: false,
+        actor: { id: 2, username: 'Ben', avatar: null },
+      },
+    ];
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () => h(NotificationInbox),
+    });
+    app.use(pinia);
+    app.use(router);
+    app.mount(container);
+
+    const bellBtn = container.querySelector('.bell-btn') as HTMLButtonElement;
+    bellBtn.click();
+    await nextTick();
+    await nextTick();
+
+    const row = document.body.querySelector('.notification-row') as HTMLButtonElement;
+    expect(row.textContent).toContain('Beschreibung & Kosten geändert');
+    row.click();
+    await nextTick();
+
+    expect(notifications.detailFieldHighlight).toMatchObject({
+      domain: 'ideas',
+      entityId: 12,
+      fields: ['note', 'costs'],
+    });
+
+    app.unmount();
+    container.remove();
+  });
 });

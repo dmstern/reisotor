@@ -502,4 +502,41 @@ describe('TourDetailView', () => {
     app.unmount();
     container.remove();
   });
+
+  it('highlights changed fields and auto-expands cost breakdown when costs are highlighted', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const excursionWithCost = {
+      ...mockExcursion,
+      legs: [
+        {
+          from_spot_id: 10,
+          to_spot_id: 11,
+          duration_seconds: 5400,
+          amount: 42,
+          paid_by_user_id: 1,
+        },
+      ],
+    } as unknown as Excursion;
+
+    const html = await renderToString(
+      createApp({
+        render: () =>
+          h(TourDetailView, {
+            excursion: excursionWithCost,
+            creatorLabel: 'Daniel',
+            likeCount: 0,
+            liked: false,
+            comments: [],
+            stations: mockStations,
+            travelItems: [],
+            highlightedFields: ['note', 'costs'],
+          }),
+      }).use(pinia)
+    );
+
+    expect(html).toMatch(/tour-detail-note-wrap[^"]*detail-field-highlight/);
+    expect(html).toMatch(/tour-detail-cost-toggle[^"]*is-open[^"]*detail-field-highlight/);
+    expect(html).toMatch(/tour-detail-cost-breakdown[^"]*detail-field-highlight/);
+  });
 });
