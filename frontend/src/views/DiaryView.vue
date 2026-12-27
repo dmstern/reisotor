@@ -30,7 +30,7 @@ import FilterDropdownMenu, {
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import AnimatedList from '../components/primitives/AnimatedList.vue';
-import Badge from '../components/primitives/Badge.vue';
+import GuestVisibilityBadge from '../components/GuestVisibilityBadge.vue';
 import Button from '../components/primitives/Button.vue';
 import AppIcon from '../components/AppIcon.vue';
 
@@ -422,25 +422,11 @@ onMounted(() => {
     </div>
 
     <div v-if="canManageGuests && guestVisibilityFilter !== 'all'" class="diary-active-filters">
-      <Badge
-        variant="warning"
-        size="sm"
+      <GuestVisibilityBadge
+        :visible="guestVisibilityFilter === 'guests'"
         closable
-        close-title="Sichtbarkeits-Filter entfernen"
-        close-aria-label="Sichtbarkeits-Filter entfernen"
         @close="guestVisibilityFilter = 'all'"
-      >
-        <AppIcon
-          :icon="
-            guestVisibilityFilter === 'guests'
-              ? ACTION_ICONS.guestVisible
-              : ACTION_ICONS.guestHidden
-          "
-          :size="13"
-          group="actions"
-        />
-        {{ GUEST_VISIBILITY_FILTER_LABELS[guestVisibilityFilter] }}
-      </Badge>
+      />
     </div>
 
     <AnimatedList tag="div" class="entries">
