@@ -335,5 +335,22 @@ describe('notifications routes', () => {
     );
     expect(guestIdeaNotif?.changed_fields).toEqual(['note']);
     expect(guestIdeaNotif?.action_label).toBe('Beschreibung geändert');
+
+    const guestActivityRes = await app.inject({
+      method: 'GET',
+      url: `/api/trip-activity?trip_id=${tripId}`,
+      headers: { cookie: guest.cookie },
+    });
+    expect(guestActivityRes.statusCode).toBe(200);
+    const guestActivityRows = guestActivityRes.json() as {
+      domain: string;
+      entity_id: number;
+      action: string;
+      changed_fields: string | null;
+    }[];
+    const guestIdeaActivity = guestActivityRows.find(
+      (row) => row.domain === 'ideas' && row.entity_id === ideaId && row.action === 'updated'
+    );
+    expect(guestIdeaActivity?.changed_fields).toBe('["note"]');
   });
 });

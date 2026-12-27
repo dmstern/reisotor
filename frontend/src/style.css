@@ -2241,7 +2241,7 @@ p + .btn {
   .list-item-sparkle,
   .row-sparkle-indicator,
   .new-highlight-badge,
-  .detail-field-highlight::after {
+  .detail-field-highlight::before {
     animation: none !important;
   }
 }
@@ -2249,11 +2249,9 @@ p + .btn {
 /* Detail-View Feld-Highlight (Bonus #1035: geänderte Eigenschaft nach Notification-Klick) */
 .detail-field-highlight {
   position: relative;
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
 }
 
-.detail-field-highlight::after {
+.detail-field-highlight::before {
   content: '';
   position: absolute;
   inset: -4px -8px;
@@ -2268,11 +2266,11 @@ p + .btn {
   animation: detailFieldHighlightPulse 0.9s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.detail-field-highlight--inline::after {
+.detail-field-highlight--inline::before {
   inset: -2px -6px;
 }
 
-.detail-field-highlight--inset::after {
+.detail-field-highlight--inset::before {
   inset: 0;
   border-radius: inherit;
   background: transparent;

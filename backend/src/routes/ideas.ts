@@ -849,7 +849,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const body = req.body;
-    const { title, date, spot_ids, role, amount, paid_by_user_id } = body;
+    const { title, date, role, amount, paid_by_user_id } = body;
     const normalizedDate = date?.trim() || null;
     const { budgetExpenseId, staleIdToDelete } = planIdeaBudgetExpense({
       tripId: existingIdea.trip_id,
@@ -916,7 +916,7 @@ export const ideasRoutes: FastifyPluginAsync = async (app) => {
     });
     const row = selectIdeaByIdStmt.get(ideaId) as IdeaRow;
     const savedLegs = legsFor([ideaId]).get(ideaId) ?? [];
-    const savedSpotIds = spot_ids ?? [];
+    const savedSpotIds = spotIdsFor([ideaId]).get(ideaId) ?? [];
     const changedFields = diffIdeaChangedFields(
       {
         row: existingFullRow,

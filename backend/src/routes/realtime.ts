@@ -9,6 +9,11 @@ import {
   clearPosition,
   isActivityGuestVisible,
 } from '../activity.js';
+import {
+  filterGuestVisibleChangedFields,
+  parseChangedFields,
+  serializeChangedFields,
+} from '../activityFields.js';
 
 const HEARTBEAT_MS = 25_000;
 
@@ -196,10 +201,18 @@ export const realtimeRoutes: FastifyPluginAsync = async (app) => {
         action: string;
         actor_user_id: number;
         created_at: string;
+        changed_fields: string | null;
       }[];
 
       if (isTripGuest(Number(req.query.trip_id), req.session.userId!)) {
-        return rows.filter((row) => isActivityGuestVisible(row));
+        return rows
+          .filter((row) => isActivityGuestVisible(row))
+          .map((row) => ({
+            ...row,
+            changed_fields: serializeChangedFields(
+              filterGuestVisibleChangedFields(parseChangedFields(row.changed_fields))
+            ),
+          }));
       }
 
       return rows;

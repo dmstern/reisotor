@@ -520,7 +520,9 @@ const costToggleAriaLabel = computed(
         >
           <div
             class="tour-detail-cost-breakdown"
-            :class="{ 'detail-field-highlight': isFieldHighlighted('costs') }"
+            :class="{
+              'detail-field-highlight detail-field-highlight--inset': isFieldHighlighted('costs'),
+            }"
           >
             <div v-if="costSummary.legItems.length > 0" class="tour-cost-section">
               <div class="tour-cost-section-header">

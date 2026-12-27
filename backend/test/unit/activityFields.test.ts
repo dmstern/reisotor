@@ -87,6 +87,68 @@ describe('activityFields', () => {
     ).toEqual(['note', 'stations', 'costs', 'distance']);
   });
 
+  it('ignores empty added legs and treats null/0 amounts as equal', () => {
+    const baseRow = {
+      title: 'Altstadt',
+      note: 'Spaziergang',
+      date: '2026-08-10',
+      role: null,
+      image_url: null,
+      done: 0,
+      guest_visible: 0,
+      amount: null,
+      paid_by_user_id: null,
+      departure_time: null,
+      arrival_time: null,
+      transport_type: null,
+      checkin_info: null,
+      seat: null,
+      luggage: null,
+      ticket_link: null,
+    };
+
+    const existingLeg = {
+      from_spot_id: 1,
+      to_spot_id: 2,
+      amount: null,
+      paid_by_user_id: null,
+      distance_meters: null,
+      departure_time: null,
+      arrival_time: null,
+      duration_seconds: null,
+      transport_type: null,
+      routing_profile: null,
+      route_geometry: null,
+      checkin_info: null,
+      seat: null,
+      luggage: null,
+      ticket_link: null,
+      note: null,
+    };
+
+    expect(
+      diffIdeaChangedFields(
+        { row: baseRow, spotIds: [1, 2], legs: [existingLeg] },
+        {
+          row: { ...baseRow, amount: 0 },
+          spotIds: [1, 2, 3],
+          legs: [existingLeg, { ...existingLeg, from_spot_id: 2, to_spot_id: 3 }],
+        }
+      )
+    ).toEqual(['stations']);
+
+    expect(
+      diffIdeaChangedFields(
+        { row: baseRow, spotIds: [1, 2], legs: [existingLeg] },
+        {
+          row: baseRow,
+          spotIds: [1, 2, 3],
+          legs: [existingLeg, { ...existingLeg, from_spot_id: 2, to_spot_id: 3, amount: 15 }],
+        }
+      )
+    ).toEqual(['stations', 'costs']);
+  });
+
   it('diffs spot fields and ignores automatic tile preview updates when only location changed', () => {
     const baseRow = {
       title: 'Strand',

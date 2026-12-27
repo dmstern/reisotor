@@ -132,6 +132,16 @@ function normNum(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function normAmount(value: unknown): number | null {
+  const parsed = normNum(value);
+
+  if (parsed == null || parsed <= 0) {
+    return null;
+  }
+
+  return parsed;
+}
+
 function normBool(value: unknown): boolean {
   return Boolean(value);
 }
@@ -162,20 +172,49 @@ export interface IdeaDiffSnapshot {
   diaryChanged?: boolean;
 }
 
+const NUMERIC_LEG_KEYS = new Set(['paid_by_user_id', 'distance_meters', 'duration_seconds']);
+
 function projectLegs(
   legs: Record<string, unknown>[],
   keys: string[]
 ): Record<string, string | number | null>[] {
-  return legs.map((leg) => {
+  const projectedLegs: Record<string, string | number | null>[] = [];
+
+  for (const leg of legs) {
     const projected: Record<string, string | number | null> = {};
+    let hasValue = false;
 
     for (const key of keys) {
       const raw = leg[key];
-      projected[key] = typeof raw === 'number' ? normNum(raw) : normStr(raw);
+      let value: string | number | null;
+
+      if (key === 'amount') {
+        value = normAmount(raw);
+      } else if (NUMERIC_LEG_KEYS.has(key)) {
+        value = normNum(raw);
+      } else {
+        value = normStr(raw);
+      }
+
+      if (value !== null && value !== '') {
+        hasValue = true;
+      }
+
+      projected[key] = value;
     }
 
-    return projected;
-  });
+    if (!hasValue) {
+      continue;
+    }
+
+    projectedLegs.push({
+      from_spot_id: normNum(leg.from_spot_id),
+      to_spot_id: normNum(leg.to_spot_id),
+      ...projected,
+    });
+  }
+
+  return projectedLegs;
 }
 
 function legProjectionChanged(
@@ -226,7 +265,7 @@ export function diffIdeaChangedFields(before: IdeaDiffSnapshot, after: IdeaDiffS
   }
 
   const topCostsChanged =
-    normNum(beforeRow.amount) !== normNum(afterRow.amount) ||
+    normAmount(beforeRow.amount) !== normAmount(afterRow.amount) ||
     normNum(beforeRow.paid_by_user_id) !== normNum(afterRow.paid_by_user_id);
 
   if (
@@ -370,7 +409,7 @@ export function diffSpotChangedFields(before: SpotDiffSnapshot, after: SpotDiffS
   }
 
   if (
-    normNum(beforeRow.amount) !== normNum(afterRow.amount) ||
+    normAmount(beforeRow.amount) !== normAmount(afterRow.amount) ||
     normNum(beforeRow.paid_by_user_id) !== normNum(afterRow.paid_by_user_id)
   ) {
     fields.push('costs');
