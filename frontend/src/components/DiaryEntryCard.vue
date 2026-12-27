@@ -8,15 +8,14 @@ import { weatherCodeMeta } from '../utils/weather';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 import { useDiaryEntityLinks } from '../composables/useDiaryEntityLinks';
 import AppIcon from './AppIcon.vue';
 import Card from './primitives/Card.vue';
-import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import IconButton from './primitives/IconButton.vue';
 import LinkedEntityButton from './primitives/LinkedEntityButton.vue';
 import EditButton from './EditButton.vue';
+import GuestVisibilityBadge from './GuestVisibilityBadge.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import DraftBadge from './DraftBadge.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
@@ -152,16 +151,9 @@ function excursionTooltip(ex: Excursion): string {
         </span>
       </div>
       <PendingSyncBadge v-if="entry._pending" />
-      <Badge
+      <GuestVisibilityBadge
         v-if="canManageGuestVisibility && !entry.is_draft && entry.guest_visible"
-        variant="primary"
-        size="sm"
-        class="guest-visibility-badge"
-        :title="GUEST_VISIBILITY_BADGE_LABEL"
-      >
-        <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
-        <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
-      </Badge>
+      />
       <div v-if="!readOnly" class="entry-actions">
         <IconButton
           v-if="canManageGuestVisibility && !entry.is_draft"

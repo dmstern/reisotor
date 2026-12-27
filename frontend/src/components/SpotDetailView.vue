@@ -12,6 +12,7 @@ import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import AppIcon from './AppIcon.vue';
 import CategoryBadge from './CategoryBadge.vue';
 import EditButton from './EditButton.vue';
+import GuestVisibilityBadge from './GuestVisibilityBadge.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import SpotLocationBadge from './SpotLocationBadge.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
@@ -29,7 +30,6 @@ import Accordion from './primitives/Accordion.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import IconButton from './primitives/IconButton.vue';
-import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -167,20 +167,13 @@ const linkedDiaryEntries = computed(() =>
               :expanded="true"
               @edit="emit('edit', spot)"
             />
-            <Badge
+            <GuestVisibilityBadge
               v-if="canManageGuestVisibility && spot.guest_visible"
-              variant="primary"
-              size="sm"
-              class="guest-visibility-badge"
               :class="{
                 'detail-field-highlight detail-field-highlight--inline':
                   isFieldHighlighted('guest_visible'),
               }"
-              :title="GUEST_VISIBILITY_BADGE_LABEL"
-            >
-              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
-              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
-            </Badge>
+            />
             <PendingSyncBadge v-if="spot._pending" />
           </div>
 

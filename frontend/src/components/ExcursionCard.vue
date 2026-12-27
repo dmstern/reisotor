@@ -4,7 +4,7 @@ import type { Excursion, Spot, TravelItem } from '../api/types';
 import { useDrawersStore } from '../stores/drawers';
 import { useExcursionStations } from '../composables/useExcursionStations';
 import PendingSyncBadge from './PendingSyncBadge.vue';
-import Badge from './primitives/Badge.vue';
+import GuestVisibilityBadge from './GuestVisibilityBadge.vue';
 import Card from './primitives/Card.vue';
 import TourRoleBadge from './TourRoleBadge.vue';
 import ExcursionCoverStack from './ExcursionCoverStack.vue';
@@ -12,7 +12,6 @@ import ExcursionDoneStatus from './ExcursionDoneStatus.vue';
 import ExcursionRouteMeta from './ExcursionRouteMeta.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -102,16 +101,7 @@ function onCardKeydown(event: KeyboardEvent) {
                 {{ excursion.title }}
               </component>
               <TourRoleBadge :role="excursion.role" />
-              <Badge
-                v-if="canManageGuestVisibility && excursion.guest_visible"
-                variant="primary"
-                size="sm"
-                class="guest-visibility-badge"
-                :title="GUEST_VISIBILITY_BADGE_LABEL"
-              >
-                <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
-                <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
-              </Badge>
+              <GuestVisibilityBadge v-if="canManageGuestVisibility && excursion.guest_visible" />
               <PendingSyncBadge v-if="excursion._pending" />
             </div>
 

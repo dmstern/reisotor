@@ -241,6 +241,9 @@
   --color-success: #3f8f5c;
   --color-success-tint: #ecfdf5;
   --color-success-dark: #166534;
+  --color-info: #0284c7;
+  --color-info-tint: #e0f2fe;
+  --color-info-dark: #075985;
   --color-meter-yellow: #eab308;
   --color-meter-orange: #ea580c;
   --color-meter-dark-red: #7f1d1d;
@@ -738,6 +741,9 @@
     --color-success: #5cb37e;
     --color-success-tint: #162b1e;
     --color-success-dark: #86efac;
+    --color-info: #38bdf8;
+    --color-info-tint: #132636;
+    --color-info-dark: #7dd3fc;
     --color-meter-yellow: #facc15;
     --color-meter-orange: #f0a05a;
     --color-meter-dark-red: #991b1b;
@@ -941,6 +947,9 @@
   --color-success: #5cb37e;
   --color-success-tint: #162b1e;
   --color-success-dark: #86efac;
+  --color-info: #38bdf8;
+  --color-info-tint: #132636;
+  --color-info-dark: #7dd3fc;
   --color-meter-yellow: #facc15;
   --color-meter-orange: #f0a05a;
   --color-meter-dark-red: #991b1b;
@@ -1143,6 +1152,9 @@
   --color-success: #3f8f5c;
   --color-success-tint: #ecfdf5;
   --color-success-dark: #166534;
+  --color-info: #0284c7;
+  --color-info-tint: #e0f2fe;
+  --color-info-dark: #075985;
   --color-meter-yellow: #eab308;
   --color-meter-orange: #ea580c;
   --color-meter-dark-red: #7f1d1d;
@@ -2303,11 +2315,11 @@ p + .btn {
 }
 
 .guest-visibility-toggle-btn.btn.is-guest-visible {
-  color: var(--color-primary);
+  color: var(--color-warning-dark, var(--color-warning));
 }
 
 @media (hover: hover) and (pointer: fine) {
   .guest-visibility-toggle-btn.btn.is-guest-visible:hover:not(:disabled) {
-    background-color: var(--color-primary-tint);
+    background-color: var(--color-warning-tint);
   }
 }

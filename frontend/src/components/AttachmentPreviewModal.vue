@@ -2,19 +2,14 @@
 import { computed, nextTick, toRef, watch } from 'vue';
 import type { Attachment } from '../api/types';
 import Modal from './Modal.vue';
-import Badge from './primitives/Badge.vue';
+import GuestVisibilityBadge from './GuestVisibilityBadge.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
 import PagerButton from './primitives/PagerButton.vue';
 import FileFormatGraphic from './primitives/FileFormatGraphic.vue';
 import AttachmentExifCard from './AttachmentExifCard.vue';
-import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import {
-  GUEST_VISIBILITY_BADGE_LABEL,
-  GUEST_VISIBILITY_GROUP_ONLY_LABEL,
-  isDiaryImageGuestVisible,
-} from '../utils/guestVisibility';
+import { isDiaryImageGuestVisible } from '../utils/guestVisibility';
 import { formatFileSize } from '../utils/fileUpload';
 import { DEMO_MODE } from '../demo/isDemoMode';
 import { isImage, normalizeAttachment, type AttachmentPreviewItem } from '../utils/attachment';
@@ -150,26 +145,10 @@ function onRemoveCurrent() {
           v-if="showGuestVisibilityToggle && isImage(currentAttachment)"
           class="preview-guest-controls"
         >
-          <Badge
-            :variant="isDiaryImageGuestVisible(currentAttachment) ? 'primary' : 'default'"
-            size="sm"
+          <GuestVisibilityBadge
+            :visible="isDiaryImageGuestVisible(currentAttachment)"
             class="preview-guest-badge"
-          >
-            <AppIcon
-              :icon="
-                isDiaryImageGuestVisible(currentAttachment)
-                  ? ACTION_ICONS.guestVisible
-                  : ACTION_ICONS.guestHidden
-              "
-              :size="12"
-              group="actions"
-            />
-            <span>{{
-              isDiaryImageGuestVisible(currentAttachment)
-                ? GUEST_VISIBILITY_BADGE_LABEL
-                : GUEST_VISIBILITY_GROUP_ONLY_LABEL
-            }}</span>
-          </Badge>
+          />
           <Button
             variant="secondary"
             size="xs"

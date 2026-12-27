@@ -944,6 +944,12 @@ defineExpose({
     --attr-accent-tint: var(--color-success-tint);
   }
 
+  &.attribute-trigger-btn--wheelchair {
+    --attr-accent: var(--color-info);
+    --attr-accent-dark: var(--color-info-dark, var(--color-info));
+    --attr-accent-tint: var(--color-info-tint);
+  }
+
   &.is-keyword-active {
     color: var(--attr-accent-dark);
     border-color: color-mix(in srgb, var(--attr-accent) 40%, var(--color-surface-glass-border));
@@ -1062,7 +1068,7 @@ defineExpose({
 }
 
 .location-filter-row--wheelchair :deep(.segmented-option.active) {
-  color: var(--color-primary-dark, var(--color-primary));
+  color: var(--color-info-dark, var(--color-info));
 }
 
 .location-dropdown-list {

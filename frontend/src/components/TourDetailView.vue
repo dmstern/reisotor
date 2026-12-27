@@ -12,6 +12,7 @@ import { useExcursionWeather } from '../composables/useExcursionWeather';
 import EditButton from './EditButton.vue';
 import Comments, { type CommentItem } from './Comments.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
+import GuestVisibilityBadge from './GuestVisibilityBadge.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
 import SocialRow from './SocialRow.vue';
 import Accordion from './primitives/Accordion.vue';
@@ -32,9 +33,7 @@ import { summarizeTourLegsByTransport } from '../utils/travelDuration';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { weatherCodeMeta } from '../utils/weather';
 import { formatDate as formatDateShared, formatWeekdayDate } from '../utils/dateFormat';
-import Badge from './primitives/Badge.vue';
 import IconButton from './primitives/IconButton.vue';
-import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 
 const props = withDefaults(
   defineProps<{
@@ -282,20 +281,13 @@ const costToggleAriaLabel = computed(
                 'detail-field-highlight detail-field-highlight--inline': isFieldHighlighted('role'),
               }"
             />
-            <Badge
+            <GuestVisibilityBadge
               v-if="canManageGuestVisibility && excursion.guest_visible"
-              variant="primary"
-              size="sm"
-              class="guest-visibility-badge"
               :class="{
                 'detail-field-highlight detail-field-highlight--inline':
                   isFieldHighlighted('guest_visible'),
               }"
-              :title="GUEST_VISIBILITY_BADGE_LABEL"
-            >
-              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
-              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
-            </Badge>
+            />
             <PendingSyncBadge v-if="excursion._pending" />
           </div>
 

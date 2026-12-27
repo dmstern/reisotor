@@ -45,11 +45,10 @@ import LegTransportModal from '../components/LegTransportModal.vue';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import {
-  canManageGuestVisibility,
-  GUEST_VISIBILITY_FILTER_LABELS,
-  isGuestVisible,
-} from '../utils/guestVisibility';
+import { canManageGuestVisibility, isGuestVisible } from '../utils/guestVisibility';
+import GuestVisibilityBadge from '../components/GuestVisibilityBadge.vue';
+import SpotVeganBadge from '../components/SpotVeganBadge.vue';
+import SpotWheelchairBadge from '../components/SpotWheelchairBadge.vue';
 import AppIcon from '../components/AppIcon.vue';
 import AnimatedText from '../components/AnimatedText.vue';
 import Button from '../components/primitives/Button.vue';
@@ -2611,58 +2610,34 @@ onUnmounted(() => {
                     <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
                     {{ tourRoleLabel(role) }}
                   </Badge>
-                  <Badge
+                  <GuestVisibilityBadge
                     v-if="canManageGuests && guestVisibilityFilter !== 'all'"
                     key="guest-visibility"
-                    variant="primary"
-                    size="sm"
+                    :visible="guestVisibilityFilter === 'guests'"
                     closable
-                    close-title="Sichtbarkeits-Filter entfernen"
-                    close-aria-label="Sichtbarkeits-Filter entfernen"
                     class="filter-chip"
                     @close="guestVisibilityFilter = 'all'"
-                  >
-                    <AppIcon
-                      :icon="
-                        guestVisibilityFilter === 'guests'
-                          ? ACTION_ICONS.guestVisible
-                          : ACTION_ICONS.guestHidden
-                      "
-                      :size="13"
-                      group="actions"
-                    />
-                    {{ GUEST_VISIBILITY_FILTER_LABELS[guestVisibilityFilter] }}
-                  </Badge>
-                  <Badge
+                  />
+                  <SpotVeganBadge
                     v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
                     key="attr-vegan"
-                    variant="success"
-                    size="sm"
+                    :vegan="nearbyVeganFilter === 'only' ? 'only' : 'yes'"
                     closable
                     close-title="Vegan-Filter entfernen"
                     close-aria-label="Vegan-Filter entfernen"
                     class="filter-chip"
                     @close="nearbySearch.setVeganFilter('all')"
-                  >
-                    <AppIcon :icon="ACTION_ICONS.vegan" :size="13" group="actions" />
-                    {{ nearbyVeganFilter === 'only' ? 'Rein vegan' : 'Vegane Optionen' }}
-                  </Badge>
-                  <Badge
+                  />
+                  <SpotWheelchairBadge
                     v-if="groupMode === 'category' && nearbySearch.isWheelchairFilterActive.value"
                     key="attr-wheelchair"
-                    variant="primary"
-                    size="sm"
+                    :wheelchair="nearbyWheelchairFilter === 'yes' ? 'yes' : 'limited'"
                     closable
                     close-title="Barrierefreiheit-Filter entfernen"
                     close-aria-label="Barrierefreiheit-Filter entfernen"
                     class="filter-chip"
                     @close="nearbySearch.setWheelchairFilter('all')"
-                  >
-                    <AppIcon :icon="ACTION_ICONS.wheelchair" :size="13" group="actions" />
-                    {{
-                      nearbyWheelchairFilter === 'yes' ? 'Barrierefrei' : 'Teilweise barrierefrei'
-                    }}
-                  </Badge>
+                  />
                 </AnimatedList>
               </Accordion>
             </div>

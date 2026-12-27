@@ -9,6 +9,7 @@ const props = withDefaults(
       | 'default'
       | 'primary'
       | 'success'
+      | 'info'
       | 'danger'
       | 'accent'
       | 'warning'
@@ -141,6 +142,11 @@ const hasCount = computed(
   color: var(--color-success-dark, var(--color-success));
 }
 
+.badge--info {
+  background: var(--color-info-tint);
+  color: var(--color-info-dark, var(--color-info));
+}
+
 .badge--danger {
   background: var(--color-danger-tint);
   color: var(--color-danger-dark, var(--color-danger));
@@ -176,6 +182,10 @@ const hasCount = computed(
 
 .badge--success.badge--translucent {
   background: color-mix(in srgb, var(--color-success) 14%, transparent);
+}
+
+.badge--info.badge--translucent {
+  background: color-mix(in srgb, var(--color-info) 16%, transparent);
 }
 
 .badge--danger.badge--translucent {

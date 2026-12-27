@@ -8,6 +8,7 @@ import CategoryBadge from './CategoryBadge.vue';
 import RichTextDisplay from './RichTextDisplay.vue';
 import FileAttachments from './FileAttachments.vue';
 import PendingSyncBadge from './PendingSyncBadge.vue';
+import GuestVisibilityBadge from './GuestVisibilityBadge.vue';
 import SpotLocationBadge from './SpotLocationBadge.vue';
 import SpotVeganBadge from './SpotVeganBadge.vue';
 import SpotWheelchairBadge from './SpotWheelchairBadge.vue';
@@ -17,7 +18,6 @@ import Card from './primitives/Card.vue';
 import SpotCoverImage from './SpotCoverImage.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import { GUEST_VISIBILITY_BADGE_LABEL } from '../utils/guestVisibility';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { formatTravelDuration } from '../utils/travelDuration';
 import { formatEuroAmount } from '../utils/tourCosts';
@@ -204,16 +204,7 @@ function onCardKeydown(event: KeyboardEvent) {
               :expanded="false"
               @edit="emit('edit', spot)"
             />
-            <Badge
-              v-if="canManageGuestVisibility && spot.guest_visible"
-              variant="primary"
-              size="sm"
-              class="guest-visibility-badge"
-              :title="GUEST_VISIBILITY_BADGE_LABEL"
-            >
-              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
-              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
-            </Badge>
+            <GuestVisibilityBadge v-if="canManageGuestVisibility && spot.guest_visible" />
             <PendingSyncBadge v-if="spot._pending" />
           </div>
 
@@ -312,16 +303,7 @@ function onCardKeydown(event: KeyboardEvent) {
               :expanded="false"
               @edit="emit('edit', spot)"
             />
-            <Badge
-              v-if="canManageGuestVisibility && spot.guest_visible"
-              variant="primary"
-              size="sm"
-              class="guest-visibility-badge"
-              :title="GUEST_VISIBILITY_BADGE_LABEL"
-            >
-              <AppIcon :icon="ACTION_ICONS.guestVisible" :size="12" group="actions" />
-              <span>{{ GUEST_VISIBILITY_BADGE_LABEL }}</span>
-            </Badge>
+            <GuestVisibilityBadge v-if="canManageGuestVisibility && spot.guest_visible" />
             <PendingSyncBadge v-if="spot._pending" />
           </div>
         </div>
