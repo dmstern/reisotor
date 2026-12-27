@@ -5,6 +5,69 @@ Format lose an [Keep a Changelog](https://keepachangelog.com/) angelehnt, Versio
 [Semantic Versioning](https://semver.org/). Neue Einträge werden beim Erstellen eines Releases
 (`.github/workflows/release.yml`) oben ergänzt.
 
+## [2.7.0] - 2026-12-27
+
+### Highlights
+
+- 🛡️ **Urlaubs-Rollen, Einladungs-Links & Gast-Modus**: Teile Urlaube per Link mit Mitreisenden oder als Fotoalbum-Lesemodus für Gäste – inklusive granularer Freigaben pro Eintrag und Foto sowie „Als Gast ansehen“-Vorschau.
+- ⏰ **Persönliche Erinnerungen & Tages-Briefing**: Zeitzonenbewusste Tages-Briefings, smarte Pack- und Einkaufs-Erinnerungen, Wetter-Umschwung-Hinweise sowie individuelle Mehrfach-Erinnerungen direkt an einzelnen Elementen.
+- 🔍 **Kombinierte Spot- & Umgebungssuche**: Finde gespeicherte Reise-Spots und neue Orte, Lokale oder eingefügte Links gleichzeitig im Kartenausschnitt – ohne Duplikate und mit Wegzeit, Vorschaubild sowie Fokus-Pin.
+- ♿ **Barrierefreie Spots suchen & auszeichnen**: Filtere Orte nach teilweiser oder vollständiger Barrierefreiheit (kombiniert mit Vegan-Filter), übernimm Wheelmap-Links direkt und markiere barrierefreie Spots auf Karte und Liste.
+
+### Reisen und Urlaube
+
+- 🛡️ **Urlaubs-Rollen (Trip-Admin, Mitreisende & Gast)**: Jeder Urlaub unterscheidet nun zwischen Trip-Admins (Verwaltung & Mitglieder), Mitreisenden (aktive Planung) und Gästen im übersichtlichen Fotoalbum-Lesemodus inklusive Likes und Kommentaren.
+- 🔗 **Einladungs-Links für Mitreisende & Gäste**: Trip-Admins können unter „Teilen & Mitglieder“ separate Einladungs-Links aktivieren, deaktivieren oder erneuern; eingeladene Personen landen direkt bei der Urlaubs-Vorschau und treten mit einem Klick bei.
+- 👁️ **Granulare Gast-Sichtbarkeit & Vorschau**: Tagebucheinträge, einzelne Fotos, Spots, Touren und Tracks lassen sich gezielt für Gäste freigeben; über „Als Gast ansehen“ prüfst du jederzeit genau, was Gäste zu sehen bekommen.
+- 🗺️ **„Karte & Touren“-Kachel & „Urlaube von anderen“**: Auf dem Dashboard steht für alle Rollen eine farbige Kachel „Karte & Touren“ mit Karten-Vorschau bereit, und Gast-Urlaube erscheinen in einer eigenen Sektion „Urlaube von anderen“.
+
+### Karte und Navigation
+
+- 📍 **Suchtreffer als Pins auf der Mini-Karte**: Ein Druck auf Enter im Standort-Dialog blendet alle gefundenen Orte als nummerierte Vorschau-Pins auf der Mini-Karte ein und passt den Ausschnitt an. Ein Tipp auf einen Pin übernimmt den Ort direkt.
+- 🖱️ **Mausrad-Zoom in Dialogen**: Karten in Ortsauswahl- und Routendialogen sperren nun auch auf Desktop das Zoomen per Mausrad bis zur bewussten Freigabe; beim Scrollen über die gesperrte Karte weist ein kurzer Hinweis mit Pfeil auf den Freigabe-Button hin.
+- 🔎 **Kartenfilter für Status, Bereich, Kategorie & Touren**: Ein Filter-Menü direkt über dem Fokus-Button filtert Orte sowie Touren- und Reise-Linien per Mehrfachauswahl; bei Auswahl von „Urlaubsort“ blendet die Karte Heimatorte samt An- und Abreise automatisch aus. Aktive Filter lassen sich direkt zurücksetzen.
+- 🎯 **Klareres Fokus-Menü**: Das Fokus-Menü bündelt nun ausschließlich Ansichts-Sprünge (alle angezeigten Orte, Urlaubsort, Heimatorte, Unterkünfte, Fotos mit Standort), Live-Standorte und die Kartenausrichtung.
+- 🔍 **Präzisere Kategorie- und Umgebungssuche**: Reine Kategoriebegriffe wie Bars, Cafés, Supermärkte oder Apotheken suchen nun direkt in der Zielregion oder im Kartenausschnitt, liefern Vegan- und Barrierefrei-Hinweise mit und wechseln bei Ausfällen nahtlos auf alternative Suchdienste.
+- 📱 **Flüssigere mobile Spots-Ansicht & Solide-Glas-Modus**: Das Hoch- und Runterschieben der mobilen Spots-Ansicht läuft spürbar flüssiger, besonders auf Mittelklasse-Android-Geräten. Im Glas-Modus „Solide“ entfallen Hintergrund-Unschärfen komplett für zusätzliche Leistung.
+
+### Spots, Touren und Unterkünfte
+
+- ♿ **Barrierefreie Spots suchen und auszeichnen**: Orte lassen sich nach teilweiser oder vollständiger Barrierefreiheit filtern (auch kombiniert mit dem Vegan-Filter) und direkt über Wheelmap-Links übernehmen. Spots können im Formular entsprechend markiert, per Suchbegriffen wie rollstuhlgerecht oder stufenlos gefunden und über ein eigenes Abzeichen erkannt werden.
+- 📅 **Keine Besucht-/Gemacht-Markierung für zukünftige Termine**: Spots und Touren lassen sich weiterhin für Daten in der Zukunft einplanen, die zugehörigen Schaltflächen zum Markieren als besucht oder gemacht sind für zukünftige Tage jedoch deaktiviert. Bereits fälschlicherweise abgehakte Zukunftstermine können weiterhin abgewählt werden.
+- 🔍 **Kombinierte Spot- & Umgebungssuche**: Die Suche im Spots-Bereich findet gleichzeitig gespeicherte Reise-Spots und neue Orte, Lokale oder eingefügte Karten- und Buchungs-Links im Kartenausschnitt – ohne Duplikate und mit gemeinsamen Vegan- und Barrierefrei-Filtern. Neue Treffer zeigen Luftlinie, Wegzeit, Vorschaubild und einen Fokus-Pin auf der Karte.
+- 🧭 **Fokussierte Filter in der Touren-Ansicht**: Das Filter- und Sortiermenü für Touren konzentriert sich jetzt auf Datum, Alphabet, Tour-Status und Tour-Typ. Spot-Filter wie Kategorie, Likes oder Entfernung blenden dort keine einzelnen Tour-Stationen mehr aus.
+- 🧭 **Treffendere Heimat-Hinweise im Spot-Formular**: Der schließbare Hinweis zur Urlaubsregion erscheint nur noch bei typischen Reiseziel-Kategorien wie Unterkünften, Stränden oder Ausflugszielen statt bei Alltags-Services; Parkplätze bieten die Zuordnung nun direkt an.
+- 📝 **Platzsparende Notizen bei Unterkünften**: Vorhandene Notizen erscheinen links neben Likes und Kommentaren, zunächst auf bis zu drei Zeilen gekürzt und bei Bedarf per Klick aufklappbar.
+- 🧹 **Aufgeräumtere Spot- und Tourenlisten**: Die Like- und Kommentar-Anzeigen werden in den Listen- und Kartenübersichten ausgeblendet und bleiben in der jeweiligen Detailansicht verfügbar.
+
+### Kalender und Planung
+
+- 🌤️ **Schlichtere Wetteranzeige mit Ortsname im Kalender**: Im Tagesdetail erscheint das Wetter als ruhige Infozeile ohne Rahmen und nennt statt des Platzhalters „Urlaubsort“ das konkrete Reiseziel.
+- 📅 **Klarere Tagesansicht im Kalender**: Die Tagesansicht liegt ohne zusätzlichen äußeren Kartenrahmen direkt in der Kalender-Seitenleiste, während die einzelnen Einträge darin als anklickbare Karten erscheinen.
+
+### Design und Bedienung
+
+- ✨ **UI-Verbesserungen**: Kurzer Hinweis in der Spot-Ortssuche auf die Kartendarstellung über die globale Suche.
+- 🎨 **Ruhigere Badges & eigene Farben für Barrierefreiheit und Gäste**: Status- und Kategorie-Badges verzichten auf äußere Rahmen. Hinweise zur Barrierefreiheit erscheinen nun in klarem Hellblau, und „Für Gäste sichtbar“ hebt sich in einem warmen Goldton deutlich ab.
+- 🎫 **Detailreichere Dashboard-Vorschaukarten**: Der Einkaufs-Kassenzettel zeigt bis zu drei offene Einträge direkt an, Notizen spiegeln die tatsächliche Zettelanzahl wider, Unterkünfte zeigen Titelbilder zuverlässiger und die Reise-Karte nutzt echte ausgestanzte Ticket-Einkerbungen.
+- ✨ **Ruhigere Übergänge & fließende Listen-Animationen**: Menüs, Info-Fenster und Dialoge blenden sich beim Schließen weich zurück statt abrupt zu verschwinden. Gleichzeitig passen Karten in Listen (Aufgaben, Pack- und Einkaufslisten, Budget, Kalender, Tagebuch und Papierkorb) beim Hinzufügen, Abhaken oder Filtern ihre Höhe fließend an.
+- ⌨️ **Durchgängige Tastaturbedienung für Menüs, Dialoge & Kalender**: Dialoge, Auswahlmenüs, Info-Fenster, die Kalender-Seitenleiste und die Benachrichtigungen übernehmen beim Öffnen automatisch den Fokus und geben ihn beim Schließen per Escape sauber zurück. Kalender, Tableisten, Menüs sowie Farb-, Avatar- und Schriftart-Auswahlen lassen sich mit den Pfeiltasten bedienen.
+- 🧭 **Klarere Tastatur-Reihenfolge & Fokusrahmen auf der Karte**: Karten-Werkzeuge und Pins sind in logischer Reihenfolge erreichbar, Pins öffnen sich per Enter oder Leertaste und eingeklappte mobile Bereiche werden übersprungen. Einheitlich abgerundete Fokusrahmen und verbesserte Screenreader-Ausgaben sorgen in der gesamten App für bessere Orientierung.
+
+### Einstellungen, Benachrichtigungen und Synchronisation
+
+- 🔔 **Präzisere Änderungs-Benachrichtigungen mit Hervorhebung**: Benachrichtigungen zu bearbeiteten Touren und Spots nennen jetzt konkret die geänderten Eigenschaften (zum Beispiel Beschreibung, Kosten oder Entfernung) und heben sie beim Öffnen in der Detailansicht grün hervor.
+- ⏰ **Persönliche Erinnerungen & Vorläufe**: Ein neuer Bereich in den Benachrichtigungs-Einstellungen trennt persönliche, zeitzonenbewusste Erinnerungen klar von Mitreisenden-Aktivitäten – einzeln konfigurierbar für Glocke, Push und E-Mail samt frei wählbaren Vorläufen vor Terminen, Touren sowie Check-in und Check-out.
+- 📅 **Tages-Briefing zur Wunsch-Uhrzeit**: Abreise-Countdown, fällige Aufgaben, Termine, Touren, geplante Spots sowie Check-in und Check-out von Unterkünften werden gebündelt zu deiner gewählten Uhrzeit zugestellt.
+- 🧳 **Smarte Vorab-Erinnerungen vor dem Urlaub**: Packliste (mit Rauslegen- und Einpacken-Fortschritt) sowie Vorab-Einkäufe und datumlose Aufgaben erinnern je nach Reisedauer automatisch oder an selbst gewählten Tagen – und entfallen, sobald alles erledigt ist.
+- 🌦️ **Wetter-Umschwung- & Unwetter-Hinweise**: Vor der Abreise und während des Urlaubs meldet das Tages-Briefing spürbare Wetterwechsel, deutliche Temperatursprünge und neu auftretende Unwetter-Warnungen ohne Benachrichtigungs-Spam.
+- 🎯 **Persönliche Mehrfach-Erinnerungen pro Element**: Direkt an einzelnen Terminen, Touren, Aufgaben, Spots und Unterkünften lassen sich mehrere individuelle Erinnerungen kombinieren oder einzelne Einträge privat stummschalten, ohne Mitreisende zu benachrichtigen.
+
+### Weitere Verbesserungen und Fehlerbehebungen
+
+- 🔗 **Direktlinks zu Urlauben**: Das Öffnen eines Direktlinks zu einem Urlaub leitet bei mehreren vorhandenen Reisen nicht mehr vorzeitig auf die Urlaubs-Übersicht um.
+- 💬 **Kommentar-Autoren bei Spots & Touren**: Kommentare an Spots und Touren zeigen Name und Avatar der Autorin bzw. des Autors wieder zuverlässig an.
+
 ## [2.6.1] - 2026-12-10
 
 - 🛠️ **Verbesserungen unter der Haube**.
