@@ -927,8 +927,8 @@ defineExpose({
   right: calc(12px + var(--control-height-lg, 52px) + var(--space-2));
   z-index: var(--z-fab, 120);
   transition:
-    box-shadow var(--duration-fast, 160ms) var(--ease-out, ease-out),
-    transform var(--duration-fast, 160ms) var(--ease-out, ease-out);
+    box-shadow var(--duration-slow, 0.42s) var(--ease-out, ease-out),
+    transform var(--duration-slow, 0.42s) var(--ease-out, ease-out);
 }
 
 .map-canvas-wrap .mobile-map-expand-btn.is-scroll-hint-highlighted {

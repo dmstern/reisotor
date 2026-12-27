@@ -89,36 +89,34 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Transition name="scroll-lock-hint-fade">
-    <div
-      v-if="isVisible && active"
-      class="map-scroll-lock-hint"
-      :class="`align-${align}`"
-      role="status"
-      aria-live="polite"
-      data-testid="map-scroll-lock-hint"
-    >
-      <div class="scroll-lock-hint-callout">
-        <span class="scroll-lock-hint-pill">{{ label }}</span>
-        <svg class="scroll-lock-hint-arrow" viewBox="0 0 80 54" fill="none" aria-hidden="true">
-          <path
-            d="M 10 8 C 36 8, 56 18, 64 44"
-            stroke="currentColor"
-            stroke-width="2.25"
-            stroke-linecap="round"
-            stroke-dasharray="5 5"
-          />
-          <path
-            d="M 55 39 L 65 46 L 70 35"
-            stroke="currentColor"
-            stroke-width="2.25"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </div>
+  <div
+    class="map-scroll-lock-hint"
+    :class="[`align-${align}`, { 'is-visible': isVisible && active }]"
+    :aria-hidden="!(isVisible && active)"
+    role="status"
+    aria-live="polite"
+    data-testid="map-scroll-lock-hint"
+  >
+    <div class="scroll-lock-hint-callout">
+      <span class="scroll-lock-hint-pill">{{ label }}</span>
+      <svg class="scroll-lock-hint-arrow" viewBox="0 0 80 54" fill="none" aria-hidden="true">
+        <path
+          d="M 10 8 C 36 8, 56 18, 64 44"
+          stroke="currentColor"
+          stroke-width="2.25"
+          stroke-linecap="round"
+          stroke-dasharray="5 5"
+        />
+        <path
+          d="M 55 39 L 65 46 L 70 35"
+          stroke="currentColor"
+          stroke-width="2.25"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
     </div>
-  </Transition>
+  </div>
 </template>
 
 <style scoped lang="scss">
@@ -130,6 +128,19 @@ onUnmounted(() => {
   border-radius: inherit;
   background: rgba(0, 0, 0, 0.36);
   backdrop-filter: blur(1.5px);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--duration-slow, 0.42s) var(--ease-in-out, ease-in-out),
+    visibility 0s linear var(--duration-slow, 0.42s);
+}
+
+.map-scroll-lock-hint.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--duration-slow, 0.42s) var(--ease-out, ease-out),
+    visibility 0s linear 0s;
 }
 
 .scroll-lock-hint-callout {
@@ -138,6 +149,12 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: flex-end;
   gap: var(--space-1);
+  transform: translateY(6px);
+  transition: transform var(--duration-slow, 0.42s) var(--ease-out, ease-out);
+}
+
+.map-scroll-lock-hint.is-visible .scroll-lock-hint-callout {
+  transform: translateY(0);
 }
 
 .align-bottom-right .scroll-lock-hint-callout {
@@ -190,23 +207,17 @@ onUnmounted(() => {
   }
 }
 
-.scroll-lock-hint-fade-enter-active {
-  transition: opacity var(--duration-fast, 160ms) var(--ease-out, ease-out);
-}
-
-.scroll-lock-hint-fade-leave-active {
-  transition: opacity var(--duration-normal, 260ms) var(--ease-out, ease-out);
-}
-
-.scroll-lock-hint-fade-enter-from,
-.scroll-lock-hint-fade-leave-to {
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .scroll-lock-hint-fade-enter-active,
-  .scroll-lock-hint-fade-leave-active {
-    transition: opacity 0.08s linear;
+  .map-scroll-lock-hint,
+  .map-scroll-lock-hint.is-visible {
+    transition:
+      opacity var(--duration-instant, 0.1s) linear,
+      visibility 0s linear;
+  }
+
+  .scroll-lock-hint-callout {
+    transform: none;
+    transition: none;
   }
 }
 </style>

@@ -397,8 +397,8 @@ $leg-map-expanded-height: 320px;
   right: 12px;
   z-index: var(--z-fab, 120);
   transition:
-    box-shadow var(--duration-fast, 160ms) var(--ease-out, ease-out),
-    transform var(--duration-fast, 160ms) var(--ease-out, ease-out);
+    box-shadow var(--duration-slow, 0.42s) var(--ease-out, ease-out),
+    transform var(--duration-slow, 0.42s) var(--ease-out, ease-out);
 }
 
 .leg-map-expand-btn.is-scroll-hint-highlighted {
