@@ -290,6 +290,7 @@ defineExpose({
             <EntityRemindersControl
               v-if="tripStore.currentTripId"
               v-model="draftReminders"
+              size="sm"
               align="right"
               :trip-id="tripStore.currentTripId"
               domain="ideas"

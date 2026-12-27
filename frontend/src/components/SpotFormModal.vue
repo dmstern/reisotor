@@ -512,6 +512,7 @@ function handleOpenScheduledDate(date: string) {
               <EntityRemindersControl
                 v-if="tripId > 0"
                 v-model="draftReminders"
+                size="sm"
                 align="right"
                 :trip-id="tripId"
                 domain="spots"
@@ -710,6 +711,7 @@ function handleOpenScheduledDate(date: string) {
             <EntityRemindersControl
               v-if="tripId > 0 && !isAccommodation"
               v-model="draftReminders"
+              size="sm"
               :trip-id="tripId"
               domain="spots"
               :entity-id="editingSpot?.id ?? null"
