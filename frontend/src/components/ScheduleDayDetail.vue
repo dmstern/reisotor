@@ -116,16 +116,21 @@ defineEmits<{
   container-type: inline-size;
   container-name: day-detail;
   min-width: 0;
+  margin-top: var(--space-sm);
 }
 
 .day-detail-head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-sm);
   margin-bottom: var(--space-md);
   flex-wrap: wrap;
   min-width: 0;
+}
+
+.day-detail-head:has(+ .day-meta-bar) {
+  margin-bottom: var(--space-xs);
 }
 
 .day-detail-title-group {
