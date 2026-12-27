@@ -490,6 +490,7 @@ onBeforeUnmount(() => {
     var(--shadow-md);
   z-index: 12;
   overflow-y: auto;
+  container: drawer-panel / inline-size;
   /* Rein defensiv (kein bekannter aktueller Grund für horizontalen Überlauf) – .resize-handle liegt
      bewusst NICHT mehr innerhalb dieser Box (siehe dort), gerade damit overflow-x:hidden es nicht
      mit clippen kann. */
@@ -760,6 +761,23 @@ onBeforeUnmount(() => {
 
   .drawer.maximized .resize-handle {
     display: none;
+  }
+}
+
+/* Schmale Drawer (<= 420px, analog .spots-col-body in ExcursionsView.vue):
+   Innenabstand auf --space-lg (16px) reduzieren und konzentrischen Kind-Radius
+   entsprechend nachführen (33px - 16px - 1px = 16px). */
+@include container-down('drawer-panel', 'mobile-sm') {
+  .drawer-header-actions {
+    top: var(--space-lg);
+    right: var(--space-lg);
+  }
+
+  .drawer-content {
+    --drawer-padding: var(--space-lg);
+    --concentric-child-radius: calc(
+      var(--drawer-radius) - var(--drawer-padding) - var(--border-width)
+    );
   }
 }
 
