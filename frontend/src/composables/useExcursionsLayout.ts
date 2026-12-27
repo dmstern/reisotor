@@ -247,7 +247,7 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     }
   }
 
-  function stopSheetTransition() {
+  function stopSheetTransition(clearFrozen = true) {
     if (sheetTransitionTimer != null) {
       clearTimeout(sheetTransitionTimer);
       sheetTransitionTimer = null;
@@ -260,15 +260,19 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
 
     sheetTransitioning.value = false;
 
-    if (!sheetDragging.value) {
+    if (clearFrozen && !sheetDragging.value) {
       clearFrozenBodyHeight();
     }
   }
 
   function startSheetTransition() {
-    stopSheetTransition();
+    stopSheetTransition(false);
 
     if (!isSheetOverlayMode.value || prefersReducedMotion() || !sheetEl.value) {
+      if (!sheetDragging.value) {
+        clearFrozenBodyHeight();
+      }
+
       return;
     }
 
@@ -276,7 +280,7 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     applyFrozenBodyHeight();
     sheetTransitionEl = sheetEl.value;
     sheetTransitionEl.addEventListener('transitionend', onSheetTransitionEnd);
-    sheetTransitionTimer = setTimeout(stopSheetTransition, SHEET_TRANSITION_SETTLE_MS);
+    sheetTransitionTimer = setTimeout(() => stopSheetTransition(), SHEET_TRANSITION_SETTLE_MS);
   }
 
   const FLICK_SAMPLE_WINDOW_MS = 120;

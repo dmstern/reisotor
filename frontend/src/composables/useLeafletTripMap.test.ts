@@ -16,7 +16,8 @@ import {
 import { useTripStore } from '../stores/trip';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
-import type { Excursion, Spot, TravelItem, Trip } from '../api/types';
+import leaflet from 'leaflet';
+import type { Excursion, Spot, TrackPoint, TravelItem, Trip } from '../api/types';
 import type { MapPoint } from './useMapPoints';
 
 describe('useLeafletTripMap', () => {
@@ -513,6 +514,73 @@ describe('useLeafletTripMap', () => {
     leafletTripMap.renderRoutes();
     expect(mapEl.querySelectorAll('path.leaflet-interactive').length).toBe(2);
 
+    leafletTripMap.destroyMap();
+    mapEl.remove();
+  });
+
+  it('recenterActiveFocus fits bounds for focusedTrack only when includeFocusedTrack is true (default)', () => {
+    const mapEl = document.createElement('div');
+    document.body.appendChild(mapEl);
+    vi.spyOn(mapEl, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    });
+
+    const focusedTrack = computed(() => ({ id: 42, title: 'Ridge Trail' }) as never);
+    const focusedTrackPoints = computed<TrackPoint[]>(() => [
+      { id: 1, track_id: 42, lat: 47.0, lng: 8.0, ele: 1000, recorded_at: '', accuracy: null },
+      { id: 2, track_id: 42, lat: 47.1, lng: 8.1, ele: 1200, recorded_at: '', accuracy: null },
+    ]);
+
+    const leafletTripMap = useLeafletTripMap({
+      travelItems: computed(() => []),
+      points: computed(() => []),
+      filteredPoints: computed(() => []),
+      vacationPoints: computed(() => []),
+      homePoints: computed(() => []),
+      visiblePoints: computed(() => []),
+      accommodationPoints: computed(() => []),
+      focusedExcursion: computed(() => null),
+      focusedTrack,
+      focusedTrackPoints,
+      focusedExcursionTracks: computed(() => []),
+      activePlaybackTrack: computed(() => null),
+      activePlaybackTrackPoints: computed(() => []),
+      focusedDateStations: computed(() => []),
+      excursionPhotoPoints: ref([]),
+      allTripPhotoPoints: ref([]),
+      ownPosition: ref(null),
+      ownHeading: ref(null),
+      currentBearing: ref(0),
+      users: ref([]),
+      trackPlaybackProgress: ref(0),
+      onPointClick: vi.fn(),
+    });
+
+    const fitBoundsSpy = vi.spyOn(leaflet.Map.prototype, 'fitBounds');
+    leafletTripMap.initMap(mapEl);
+    fitBoundsSpy.mockClear();
+
+    // Explicit false skips focusedTrack recentering (used inside renderMarkers)
+    leafletTripMap.recenterActiveFocus(false);
+    expect(fitBoundsSpy).not.toHaveBeenCalled();
+
+    // Default (true) recenters on the focusedTrack bounds
+    leafletTripMap.recenterActiveFocus();
+    expect(fitBoundsSpy).toHaveBeenCalledTimes(1);
+
+    // Explicit true also recenters on the focusedTrack bounds
+    leafletTripMap.recenterActiveFocus(true);
+    expect(fitBoundsSpy).toHaveBeenCalledTimes(2);
+
+    fitBoundsSpy.mockRestore();
     leafletTripMap.destroyMap();
     mapEl.remove();
   });

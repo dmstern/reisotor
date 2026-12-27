@@ -3233,7 +3233,7 @@ onUnmounted(() => {
   background: var(--color-surface);
   backdrop-filter: none;
   transform: translateZ(0);
-  transition: background-color 0.2s ease-out;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 /* Obere Glanzkante als eigenes Overlay-Layer über .spots-col-body und sticky .category-nav-wrap,
@@ -3354,7 +3354,7 @@ onUnmounted(() => {
 }
 
 .spots-col.is-sheet-moving .drawer-search-accordion,
-.spots-col.is-sheet-moving .drawer-search-accordion :deep(.accordion-inner) {
+.spots-col.is-sheet-moving .drawer-search-accordion :deep(.drawer-search-accordion-inner) {
   transition: none;
   animation: none;
 }

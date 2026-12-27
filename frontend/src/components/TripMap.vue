@@ -639,7 +639,7 @@ watch(
 watch(
   () => [props.coveredBottomPx, props.coveredLeftPx],
   () => {
-    leafletTripMap.recenterActiveFocus();
+    leafletTripMap.recenterActiveFocus(true);
   }
 );
 

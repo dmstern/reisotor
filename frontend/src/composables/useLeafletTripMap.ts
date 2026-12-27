@@ -589,7 +589,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     }
   }
 
-  function recenterActiveFocus(includeFocusedTrack = false) {
+  function recenterActiveFocus(includeFocusedTrack = true) {
     if (!map) {
       return;
     }
