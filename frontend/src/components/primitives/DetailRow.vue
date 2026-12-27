@@ -124,21 +124,4 @@ const resolvedIcon = computed<IconDef | undefined>(() => {
   gap: var(--space-1);
   flex-shrink: 0;
 }
-
-.detail-row__actions :deep(.copy-btn--sm) {
-  margin-left: 0;
-  margin-block: 0;
-}
-
-.detail-row__actions :deep(.copy-btn--lg) {
-  width: var(--control-height-sm, 36px);
-  height: var(--control-height-sm, 36px);
-  min-width: var(--control-height-sm, 36px);
-  min-height: var(--control-height-sm, 36px);
-}
-
-.detail-row__actions :deep(.entity-reminders-popover-wrap) {
-  display: inline-flex;
-  align-items: center;
-}
 </style>

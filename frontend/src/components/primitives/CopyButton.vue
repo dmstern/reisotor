@@ -12,7 +12,7 @@ const props = withDefaults(
     label?: string;
     /** Toast-Meldung nach erfolgreichem Kopieren */
     toastMessage?: string;
-    /** Größe des Buttons: 'sm' (24px, 14px Icon), 'md' (28px, 16px Icon), 'lg' (32px, 18px Icon) */
+    /** Größe des Buttons: 'sm' (22px, 14px Icon), 'md' (32px, 16px Icon), 'lg' (36px, 18px Icon) */
     size?: 'sm' | 'md' | 'lg';
     /**
      * Wenn true, wird der Button auf Desktop-Mausgeräten nur beim Hovern
@@ -186,10 +186,10 @@ async function handleCopy(event: MouseEvent) {
 }
 
 .copy-btn--lg {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  width: var(--control-height-sm, 36px);
+  height: var(--control-height-sm, 36px);
+  min-width: var(--control-height-sm, 36px);
+  min-height: var(--control-height-sm, 36px);
 }
 
 /* Standard: Auf Touch/Coarse dezent sichtbar (nicht aufdringlich, aber auffindbar) */

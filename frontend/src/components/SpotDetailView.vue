@@ -159,7 +159,13 @@ function toggleHeaderNote() {
     el.style.height = `${startHeight}px`;
     el.style.overflow = 'hidden';
     void el.offsetHeight;
+    isNoteExpanded.value = false;
     noteAnimationState.value = 'collapsing';
+  }
+
+  if (Math.abs(targetHeight - startHeight) <= NOTE_OVERFLOW_TOLERANCE_PX) {
+    resetHeaderNoteStyles(el);
+    return;
   }
 
   const fallbackMs = expanding ? NOTE_EXPAND_FALLBACK_MS : NOTE_COLLAPSE_FALLBACK_MS;
@@ -172,11 +178,6 @@ function toggleHeaderNote() {
 
     finished = true;
     cleanupNoteAnimation();
-
-    if (!expanding) {
-      isNoteExpanded.value = false;
-    }
-
     resetHeaderNoteStyles(el);
   };
 
@@ -241,7 +242,7 @@ watch(
   () => {
     cleanupNoteAnimation();
     resetHeaderNoteStyles(headerNoteContentRef.value);
-    isNoteExpanded.value = false;
+    isNoteExpanded.value = props.highlightedFields.includes('note');
     isNoteOverflowing.value = false;
     nextTick(() => {
       observeHeaderNote();
@@ -770,6 +771,7 @@ const linkedDiaryEntries = computed(() =>
 }
 
 .spot-detail-header-note__toggle {
+  @include touch-target($expand: true);
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
