@@ -3225,8 +3225,11 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   background: transparent;
-  border-radius: var(--radius-lg-squircle);
-  corner-shape: squircle;
+  @include concentric-parent(
+    $radius: var(--radius-lg),
+    $inset: var(--space-lg),
+    $border: var(--border-width)
+  );
   /* Feiner Rand wie bei Apples schwebendem Sheet (siehe PR-Referenzscreenshot) - ohne ihn verlor
      sich die Kante der Karte gegen eine bunte Karte im Hintergrund, der box-shadow allein reicht
      dafür nicht. Gleiches --color-border-Muster wie z. B. Drawer.vue's/.picker-menu's Buttons. */
@@ -3749,6 +3752,9 @@ onUnmounted(() => {
       overflow-x: hidden;
       --spots-col-pad: var(--space-xl);
       padding: var(--spots-col-pad);
+      --concentric-child-radius: calc(
+        var(--drawer-radius) - var(--spots-col-pad) - var(--border-width)
+      );
       touch-action: auto;
     }
 
@@ -4065,12 +4071,7 @@ onUnmounted(() => {
 }
 
 .tour-detail-back-btn {
-  margin-left: calc(var(--space-2) * -1);
   color: var(--color-text-muted);
-}
-
-.spots-col.collapsed .tour-detail-back-btn {
-  margin-left: 0;
 }
 
 .tour-drill-forward-enter-active,
