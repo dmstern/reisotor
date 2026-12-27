@@ -562,6 +562,7 @@ a.btn.is-loading {
   @include can-hover {
     &:hover:not(:disabled):not(.is-disabled) {
       background-color: var(--color-primary-dark);
+      color: var(--color-primary-contrast, white);
       box-shadow: var(--shadow-floating-island-hover);
       translate: 0 -1.5px;
     }
@@ -569,6 +570,7 @@ a.btn.is-loading {
 
   &:active:not(:disabled):not(.is-disabled) {
     background-color: var(--color-primary-dark);
+    color: var(--color-primary-contrast, white);
     box-shadow: var(--shadow-floating-island-active);
     transform: translateY(1px) scale(0.985);
     translate: 0 0;
