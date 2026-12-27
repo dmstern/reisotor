@@ -12,7 +12,12 @@ import { useExcursionsStore } from '../stores/excursions';
 import { useTracksStore } from '../stores/tracks';
 import { useToast } from '../composables/useToast';
 import { isGuestVisible } from '../utils/guestVisibility';
-import { WIDGET_COLORS, SECURITY_TILE_COLOR, TRASH_TILE_COLOR } from '../utils/widgetColors';
+import {
+  WIDGET_COLORS,
+  EXCURSIONS_TILE_COLOR,
+  SECURITY_TILE_COLOR,
+  TRASH_TILE_COLOR,
+} from '../utils/widgetColors';
 import { SCHEDULE_CATEGORY_META } from '../utils/scheduleCategory';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { ACCOMMODATION_ICON, SECURITY_CHECK_ICON } from '../utils/dashboardTiles';
@@ -35,6 +40,7 @@ import DashboardShoppingPreview from '../components/dashboard/DashboardShoppingP
 import DashboardTodoPreview from '../components/dashboard/DashboardTodoPreview.vue';
 import DashboardBudgetPreview from '../components/dashboard/DashboardBudgetPreview.vue';
 import DashboardTravelPreview from '../components/dashboard/DashboardTravelPreview.vue';
+import DashboardMapPreview from '../components/dashboard/DashboardMapPreview.vue';
 import DashboardCalendarPreview from '../components/dashboard/DashboardCalendarPreview.vue';
 import DashboardSecurityPreview from '../components/dashboard/DashboardSecurityPreview.vue';
 
@@ -242,17 +248,23 @@ onMounted(async () => {
 
         <DashboardTile
           :to="`/trip/${tripId}/excursions`"
-          :color="WIDGET_COLORS.get('excursions')!"
+          :color="EXCURSIONS_TILE_COLOR"
           :icon="SECTION_ICON_DEFS.excursions"
           title="Karte & Touren"
         >
-          <p class="guest-map-summary">
+          <DashboardMapPreview
+            :spots-count="guestSpotsCount"
+            :excursions-count="guestExcursionsCount"
+            :tracks-count="guestTracksCount"
+          />
+          <p v-if="guestSpotsCount || guestExcursionsCount || guestTracksCount">
             {{ guestSpotsCount }} {{ guestSpotsCount === 1 ? 'Spot' : 'Spots' }} ·
             {{ guestExcursionsCount }} {{ guestExcursionsCount === 1 ? 'Tour' : 'Touren'
             }}<span v-if="guestTracksCount > 0">
               · {{ guestTracksCount }} {{ guestTracksCount === 1 ? 'Track' : 'Tracks' }}</span
             >
           </p>
+          <p v-else>Noch keine freigegebenen Orte</p>
         </DashboardTile>
       </div>
     </template>
@@ -368,6 +380,37 @@ onMounted(async () => {
             :target="todoProgress.total"
             :color="WIDGET_COLORS.get('todo')!"
           />
+        </DashboardTile>
+
+        <!-- Karte & Touren -->
+        <DashboardTile
+          v-else-if="key === 'excursions'"
+          :to="`/trip/${tripId}/excursions`"
+          :color="EXCURSIONS_TILE_COLOR"
+          :icon="SECTION_ICON_DEFS.excursions"
+          title="Karte & Touren"
+        >
+          <DashboardMapPreview
+            :spots-count="spotsStore.spots.length"
+            :excursions-count="excursionsStore.excursions.length"
+            :tracks-count="tracksStore.tracks.length"
+          />
+          <p
+            v-if="
+              spotsStore.spots.length ||
+              excursionsStore.excursions.length ||
+              tracksStore.tracks.length
+            "
+          >
+            {{ spotsStore.spots.length }} {{ spotsStore.spots.length === 1 ? 'Spot' : 'Spots' }} ·
+            {{ excursionsStore.excursions.length }}
+            {{ excursionsStore.excursions.length === 1 ? 'Tour' : 'Touren'
+            }}<span v-if="tracksStore.tracks.length > 0">
+              · {{ tracksStore.tracks.length }}
+              {{ tracksStore.tracks.length === 1 ? 'Track' : 'Tracks' }}</span
+            >
+          </p>
+          <p v-else>Noch keine Spots oder Touren</p>
         </DashboardTile>
 
         <!-- Reise (Fahrten/Flüge) -->
@@ -565,10 +608,5 @@ onMounted(async () => {
   margin: 0;
   max-width: 42ch;
   font-size: var(--font-size-sm);
-}
-
-.guest-map-summary {
-  margin: 0;
-  color: var(--color-text-muted);
 }
 </style>
