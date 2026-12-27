@@ -419,4 +419,59 @@ describe('useLocationPickerMap', () => {
 
     app.unmount();
   });
+
+  it('disables scrollWheelZoom on desktop by default and enables it when expanded', async () => {
+    Object.defineProperty(window, 'innerWidth', {
+      writable: true,
+      configurable: true,
+      value: 1024,
+    });
+
+    let api!: ReturnType<typeof useLocationPickerMap>;
+
+    const Host = defineComponent({
+      setup() {
+        const mapEl = ref<HTMLDivElement | null>(null);
+        const polaroidCardEl = ref<HTMLDivElement | null>(null);
+        const modelValue = ref({ lat: 48.1351, lng: 11.582 });
+        const isDetailsVisible = ref(true);
+        const hasMediaSlot = ref(false);
+        api = useLocationPickerMap({
+          mapEl,
+          polaroidCardEl,
+          modelValue,
+          isDetailsVisible,
+          hasMediaSlot,
+          onManualCoordsSet: vi.fn(),
+        });
+        return () => h('div', { ref: mapEl });
+      },
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp(Host);
+    app.mount(container);
+
+    await nextTick();
+    await nextTick();
+
+    expect(mockMapInstance?.scrollWheelZoom.disable).toHaveBeenCalled();
+    expect(mockMapInstance?.dragging.enable).toHaveBeenCalled();
+
+    mockMapInstance?.scrollWheelZoom.enable.mockClear();
+    mockMapInstance?.scrollWheelZoom.disable.mockClear();
+
+    api.toggleMobileMapExpanded();
+    await nextTick();
+
+    expect(mockMapInstance?.scrollWheelZoom.enable).toHaveBeenCalled();
+
+    api.toggleMobileMapExpanded();
+    await nextTick();
+
+    expect(mockMapInstance?.scrollWheelZoom.disable).toHaveBeenCalled();
+
+    app.unmount();
+  });
 });

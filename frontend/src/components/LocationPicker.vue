@@ -729,7 +729,7 @@ defineExpose({
           <span>Tippe auf die Karte, um den Standort zu setzen</span>
         </div>
 
-        <!-- Mobile Expand / Collapse Button -->
+        <!-- Map Expand / Unlock Button (Mobile: Vorschau aufklappen, Desktop: Mausrad-Zoom freigeben) -->
         <Button
           :variant="isMobileMapExpanded ? 'primary' : 'overlay'"
           shape="pill"
@@ -737,6 +737,7 @@ defineExpose({
           class="mobile-map-expand-btn"
           :class="{ 'is-expanded': isMobileMapExpanded }"
           :aria-expanded="isMobileMapExpanded"
+          :title="isMobileMapExpanded ? 'Mausrad-Zoom wieder sperren' : 'Mausrad-Zoom freigeben'"
           :icon="isMobileMapExpanded ? ACTION_ICONS.done : ACTION_ICONS.maximize"
           data-testid="mobile-map-expand-btn"
           @click.stop="toggleMobileMapExpanded"
@@ -906,7 +907,11 @@ defineExpose({
 }
 
 .map-canvas-wrap .mobile-map-expand-btn {
-  display: none;
+  display: inline-flex;
+  position: absolute;
+  bottom: calc(12px + (var(--control-height-lg, 52px) - var(--control-height-xs, 30px)) / 2);
+  right: calc(12px + var(--control-height-lg, 52px) + var(--space-2));
+  z-index: var(--z-fab, 120);
 }
 
 @include container-down('tablet-sm') {
@@ -947,11 +952,9 @@ defineExpose({
   }
 
   .map-canvas-wrap .mobile-map-expand-btn {
-    display: inline-flex;
-    position: absolute;
     bottom: 12px;
     left: 12px;
-    z-index: var(--z-fab, 120);
+    right: auto;
   }
 }
 

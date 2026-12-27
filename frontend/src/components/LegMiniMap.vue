@@ -342,13 +342,14 @@ defineExpose({
   <div class="leg-mini-map-wrap" :class="{ 'is-map-expanded': isMapExpanded }">
     <div ref="mapEl" class="leg-mini-map" data-testid="leg-mini-map"></div>
 
-    <!-- Nur auf Mobile sichtbar: Karte bewusst zum Zoomen/Verschieben freigeben -->
+    <!-- Karte bewusst zum Zoomen/Verschieben freigeben -->
     <Button
       :variant="isMapExpanded ? 'primary' : 'overlay'"
       shape="pill"
       size="xs"
       class="leg-map-expand-btn"
       :aria-expanded="isMapExpanded"
+      :title="isMapExpanded ? 'Mausrad-Zoom wieder sperren' : 'Mausrad-Zoom freigeben'"
       :icon="isMapExpanded ? ACTION_ICONS.done : ACTION_ICONS.maximize"
       data-testid="leg-map-expand-btn"
       @click.stop="onToggleExpanded"
@@ -378,7 +379,11 @@ $leg-map-expanded-height: 320px;
 }
 
 .leg-map-expand-btn {
-  display: none;
+  display: inline-flex;
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: var(--z-fab, 120);
 }
 
 @include container-down('tablet-sm') {
@@ -393,11 +398,9 @@ $leg-map-expanded-height: 320px;
   }
 
   .leg-map-expand-btn {
-    display: inline-flex;
-    position: absolute;
     bottom: 12px;
     left: 12px;
-    z-index: var(--z-fab, 120);
+    right: auto;
   }
 }
 </style>
