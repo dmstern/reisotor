@@ -87,7 +87,7 @@ for (const [viewportName, viewport] of Object.entries({
       const sheet = page.locator('.spots-col');
       await expect(sheet).toBeVisible();
 
-      await page.locator('.fit-btn').first().click(); // 🔍 "Alle eingetragenen Orte anzeigen"
+      await page.locator('.focus-btn').click(); // 🎯 "Kartenausschnitt & Ausrichtung"
       await page.waitForTimeout(400);
 
       const markers = page.locator('.leaflet-marker-icon');

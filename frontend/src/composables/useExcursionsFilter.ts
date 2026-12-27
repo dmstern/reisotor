@@ -44,6 +44,7 @@ import type { PlaceVeganFilter, PlaceWheelchairFilter } from './usePlaceSearch';
 import {
   buildSpotStatusMap,
   extractSpotScheduledDates,
+  resolveItemStatus,
   resolveSpotStatus,
   type SpotStatusSummary,
 } from '../utils/spotStatus';
@@ -104,15 +105,7 @@ function isValidPreferencesPayload(raw: unknown): raw is TripUserPreferences {
 }
 
 export function resolveExcursionStatus(excursion: Excursion): SpotStatusFilter {
-  if (excursion.done) {
-    return 'done';
-  }
-
-  if (excursion.date) {
-    return 'planned';
-  }
-
-  return 'unplanned';
+  return resolveItemStatus(excursion);
 }
 
 export function buildSpotAttributeSearchText(spot: Pick<Spot, 'vegan' | 'wheelchair'>): string {

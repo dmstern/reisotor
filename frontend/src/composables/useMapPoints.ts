@@ -2,8 +2,10 @@ import { computed, type ComputedRef, type Ref } from 'vue';
 import type {
   Excursion,
   LocationTrack,
+  MapAreaFilter,
   ScheduleItem,
   Spot,
+  SpotStatusFilter,
   TrackPoint,
   TravelItem,
 } from '../api/types';
@@ -21,7 +23,11 @@ import { spotCategoryMeta } from '../utils/spotCategory';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { excursionStationKeys, type ExcursionStation } from '../utils/excursionStations';
 import { toLocalDateString } from '../utils/dateFormat';
-import { buildSpotStatusMap, extractSpotScheduledDates } from '../utils/spotStatus';
+import {
+  buildSpotStatusMap,
+  extractSpotScheduledDates,
+  resolveItemStatus,
+} from '../utils/spotStatus';
 import { isGuestVisible } from '../utils/guestVisibility';
 
 export type MapOrigin = 'travel' | 'spot' | 'location';
@@ -39,6 +45,7 @@ export interface MapPoint {
   category: string;
   homeSide?: boolean;
   done?: boolean;
+  status?: SpotStatusFilter;
   gallery?: MapFocusGallery;
 }
 
@@ -55,7 +62,8 @@ export interface UseMapPointsOptions {
   excursionPhotoPoints: Ref<MapPoint[]>;
   allTripPhotoPoints: Ref<MapPoint[]>;
   categoryFilter?: Ref<string[] | undefined>;
-  statusFilter?: Ref<('planned' | 'unplanned' | 'done')[] | undefined>;
+  statusFilter?: Ref<SpotStatusFilter[] | undefined>;
+  areaFilter?: Ref<MapAreaFilter[] | undefined>;
   tourRoleFilter?: Ref<string[] | undefined>;
 }
 
@@ -159,8 +167,14 @@ export function useMapPoints(options: UseMapPointsOptions) {
 
   const points = computed<MapPoint[]>(() => {
     const result: MapPoint[] = [];
+    const travelItemById = new Map<number, TravelItem>(
+      options.travelItems.value.map((item) => [item.id, item])
+    );
 
     for (const loc of buildTravelDerivedLocations(options.travelItems.value)) {
+      const sourceTravelItem = travelItemById.get(loc.travelItemId);
+      const travelStatus = sourceTravelItem ? resolveItemStatus(sourceTravelItem) : 'unplanned';
+
       result.push({
         key: loc.key,
         origin: 'travel',
@@ -169,6 +183,8 @@ export function useMapPoints(options: UseMapPointsOptions) {
         title: loc.title,
         category: loc.category,
         homeSide: loc.homeSide,
+        done: travelStatus === 'done',
+        status: travelStatus,
         icon: loc.tabler,
         color: TRAVEL_COLOR,
       });
@@ -230,10 +246,16 @@ export function useMapPoints(options: UseMapPointsOptions) {
     const categoryFilterActive =
       options.categoryFilter?.value && options.categoryFilter.value.length > 0;
     const statusFilterActive = options.statusFilter?.value && options.statusFilter.value.length > 0;
+    const areaFilterActive = options.areaFilter?.value && options.areaFilter.value.length > 0;
     const tourRoleFilterActive =
       options.tourRoleFilter?.value && options.tourRoleFilter.value.length > 0;
 
-    if (!categoryFilterActive && !statusFilterActive && !tourRoleFilterActive) {
+    if (
+      !categoryFilterActive &&
+      !statusFilterActive &&
+      !areaFilterActive &&
+      !tourRoleFilterActive
+    ) {
       return points.value;
     }
 
@@ -242,16 +264,30 @@ export function useMapPoints(options: UseMapPointsOptions) {
         return true;
       }
 
+      if (areaFilterActive) {
+        const pointArea: MapAreaFilter = point.homeSide ? 'home' : 'vacation';
+
+        if (!options.areaFilter!.value!.includes(pointArea)) {
+          return false;
+        }
+      }
+
       if (categoryFilterActive && !options.categoryFilter!.value!.includes(point.category)) {
         return false;
       }
 
-      if (statusFilterActive && point.origin === 'spot') {
-        const spotId = Number(point.key.slice('spot-'.length));
-        const primaryStatus = spotStatusMap.value.get(spotId)?.primaryStatus ?? 'unplanned';
+      if (statusFilterActive) {
+        if (point.origin === 'spot') {
+          const spotId = Number(point.key.slice('spot-'.length));
+          const primaryStatus = spotStatusMap.value.get(spotId)?.primaryStatus ?? 'unplanned';
 
-        if (!options.statusFilter!.value!.includes(primaryStatus)) {
-          return false;
+          if (!options.statusFilter!.value!.includes(primaryStatus)) {
+            return false;
+          }
+        } else if (point.origin === 'travel') {
+          if (!options.statusFilter!.value!.includes(point.status ?? 'unplanned')) {
+            return false;
+          }
         }
       }
 
@@ -384,7 +420,7 @@ export function useMapPoints(options: UseMapPointsOptions) {
   );
 
   const accommodationPoints = computed(() =>
-    points.value.filter((point) => point.category === 'Unterkunft')
+    filteredPoints.value.filter((point) => point.category === 'Unterkunft')
   );
 
   return {

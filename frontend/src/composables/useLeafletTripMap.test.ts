@@ -14,7 +14,9 @@ import {
   DEFAULT_TRIP_ZOOM,
 } from './useLeafletTripMap';
 import { useTripStore } from '../stores/trip';
-import type { TravelItem, Trip } from '../api/types';
+import { useSpotsStore } from '../stores/spots';
+import { useExcursionsStore } from '../stores/excursions';
+import type { Excursion, Spot, TravelItem, Trip } from '../api/types';
 import type { MapPoint } from './useMapPoints';
 
 describe('useLeafletTripMap', () => {
@@ -330,6 +332,186 @@ describe('useLeafletTripMap', () => {
 
     markerEl!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(onPointClick).toHaveBeenCalledTimes(2);
+
+    leafletTripMap.destroyMap();
+    mapEl.remove();
+  });
+
+  it('filters excursion and travel routes by statusFilter and areaFilter', () => {
+    const mapEl = document.createElement('div');
+    document.body.appendChild(mapEl);
+
+    const spotsStore = useSpotsStore();
+    spotsStore.spots = [
+      {
+        id: 1,
+        trip_id: 1,
+        title: 'Zuhause',
+        category: 'Sonstiges',
+        lat: 48.1,
+        lng: 11.5,
+        is_home: 1,
+      },
+      {
+        id: 2,
+        trip_id: 1,
+        title: 'Spot A',
+        category: 'Aktivität',
+        lat: 38.71,
+        lng: -9.13,
+        is_home: 0,
+      },
+      {
+        id: 3,
+        trip_id: 1,
+        title: 'Spot B',
+        category: 'Aktivität',
+        lat: 38.72,
+        lng: -9.14,
+        is_home: 0,
+      },
+    ] as unknown as Spot[];
+
+    const excursionsStore = useExcursionsStore();
+    excursionsStore.excursions = [
+      {
+        id: 100,
+        trip_id: 1,
+        title: 'Gemachte Tour',
+        date: '2026-06-02',
+        done: 1,
+        role: null,
+        spot_ids: [2, 3],
+      },
+      {
+        id: 101,
+        trip_id: 1,
+        title: 'Ungeplante Tour',
+        date: null,
+        done: 0,
+        role: null,
+        spot_ids: [2, 3],
+      },
+      {
+        id: 102,
+        trip_id: 1,
+        title: 'Gemischte Tour',
+        date: '2026-06-03',
+        done: 1,
+        role: null,
+        spot_ids: [1, 2],
+      },
+    ] as unknown as Excursion[];
+
+    const travelItems = computed<TravelItem[]>(() => [
+      {
+        id: 200,
+        trip_id: 1,
+        title: 'Anreise',
+        type: 'Flug',
+        from_location: 'Zuhause',
+        to_location: 'Spot A',
+        date: '2026-06-01',
+        departure_time: null,
+        arrival_time: null,
+        checkin_info: null,
+        amount: null,
+        paid_by_user_id: null,
+        luggage: null,
+        seat: null,
+        link: null,
+        note: null,
+        note_format: 'plain',
+        budget_expense_id: null,
+        from_maps_link: null,
+        from_lat: 48.1,
+        from_lng: 11.5,
+        to_maps_link: null,
+        to_lat: 38.71,
+        to_lng: -9.13,
+        role: 'arrival',
+        from_place_id: 1,
+        to_place_id: 2,
+        done: true,
+      },
+      {
+        id: 201,
+        trip_id: 1,
+        title: 'Transfer vor Ort',
+        type: 'Zug',
+        from_location: 'Spot A',
+        to_location: 'Spot B',
+        date: '2026-06-02',
+        departure_time: null,
+        arrival_time: null,
+        checkin_info: null,
+        amount: null,
+        paid_by_user_id: null,
+        luggage: null,
+        seat: null,
+        link: null,
+        note: null,
+        note_format: 'plain',
+        budget_expense_id: null,
+        from_maps_link: null,
+        from_lat: 38.71,
+        from_lng: -9.13,
+        to_maps_link: null,
+        to_lat: 38.72,
+        to_lng: -9.14,
+        role: 'onward',
+        from_place_id: 2,
+        to_place_id: 3,
+        done: true,
+      },
+    ]);
+
+    const statusFilter = ref<('planned' | 'unplanned' | 'done')[]>([]);
+    const areaFilter = ref<('vacation' | 'home')[]>([]);
+
+    const leafletTripMap = useLeafletTripMap({
+      statusFilter,
+      areaFilter,
+      travelItems,
+      points: computed(() => []),
+      filteredPoints: computed(() => []),
+      vacationPoints: computed(() => []),
+      homePoints: computed(() => []),
+      visiblePoints: computed(() => []),
+      accommodationPoints: computed(() => []),
+      focusedExcursion: computed(() => null),
+      focusedTrack: computed(() => null),
+      focusedTrackPoints: computed(() => []),
+      focusedExcursionTracks: computed(() => []),
+      activePlaybackTrack: computed(() => null),
+      activePlaybackTrackPoints: computed(() => []),
+      focusedDateStations: computed(() => []),
+      excursionPhotoPoints: ref([]),
+      allTripPhotoPoints: ref([]),
+      ownPosition: ref(null),
+      ownHeading: ref(null),
+      currentBearing: ref(0),
+      users: ref([]),
+      trackPlaybackProgress: ref(0),
+      onPointClick: vi.fn(),
+    });
+
+    leafletTripMap.initMap(mapEl);
+
+    // Ohne Filter: 2 Reise-Etappen + 3 Touren = 5 Routen
+    leafletTripMap.renderRoutes();
+    const unfilteredPaths = mapEl.querySelectorAll('path.leaflet-interactive').length;
+    expect(unfilteredPaths).toBe(5);
+
+    // Nur "Gemacht": Ungeplante Tour (101) entfällt → 4 Routen
+    statusFilter.value = ['done'];
+    leafletTripMap.renderRoutes();
+    expect(mapEl.querySelectorAll('path.leaflet-interactive').length).toBe(4);
+
+    // Nur "Gemacht" + "Urlaubsort": Anreise (200) & Gemischte Tour (102) entfallen → 2 Routen
+    areaFilter.value = ['vacation'];
+    leafletTripMap.renderRoutes();
+    expect(mapEl.querySelectorAll('path.leaflet-interactive').length).toBe(2);
 
     leafletTripMap.destroyMap();
     mapEl.remove();

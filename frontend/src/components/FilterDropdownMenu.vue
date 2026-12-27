@@ -47,6 +47,12 @@ const props = withDefaults(
     label?: string;
     resetLabel?: string;
     align?: 'left' | 'right';
+    buttonVariant?:
+      'ghost' | 'secondary' | 'tonal' | 'danger' | 'primary' | 'overlay' | 'floating' | 'glass';
+    buttonShape?: 'squircle' | 'circle';
+    buttonClass?: string;
+    menuClass?: string;
+    wide?: boolean;
   }>(),
   {
     activeCount: 0,
@@ -54,10 +60,16 @@ const props = withDefaults(
     label: 'Filtern',
     resetLabel: 'Filter zurücksetzen',
     align: 'right',
+    buttonVariant: 'ghost',
+    buttonShape: 'squircle',
+    buttonClass: undefined,
+    menuClass: undefined,
+    wide: false,
   }
 );
 
 const emit = defineEmits<{
+  (e: 'open'): void;
   (e: 'select', payload: { sectionKey: string; value: string }): void;
   (e: 'reset'): void;
 }>();
@@ -154,12 +166,24 @@ function toggleFilterMenu(event?: MouseEvent) {
     }
 
     startFilterMenuObserver(target);
+    emit('open');
     filterMenuOpen.value = true;
     nextTick(() => startFilterMenuObserver(target));
   } else {
     filterMenuOpen.value = false;
   }
 }
+
+defineExpose({
+  close: () => {
+    filterMenuOpen.value = false;
+  },
+  open: (event?: MouseEvent) => {
+    if (!filterMenuOpen.value) {
+      toggleFilterMenu(event);
+    }
+  },
+});
 
 watch(filterMenuOpen, (isOpen) => {
   if (!isOpen) {
@@ -178,13 +202,14 @@ onBeforeUnmount(() => {
   <div class="dropdown filter-dropdown">
     <IconButton
       ref="filterBtnRef"
-      variant="ghost"
+      :variant="buttonVariant"
+      :shape="buttonShape"
       :active="activeCount > 0"
       :badge="activeCount > 0 ? activeCount : undefined"
       :icon="icon"
       :title="triggerLabel"
       :aria-label="triggerLabel"
-      class="bar-icon-btn"
+      :class="buttonClass ? buttonClass : 'bar-icon-btn'"
       @click="toggleFilterMenu($event)"
     />
 
@@ -192,7 +217,8 @@ onBeforeUnmount(() => {
       <PickerMenu
         :open="filterMenuOpen"
         ref="filterMenuRef"
-        class="filter-popover-menu"
+        :wide="wide"
+        :class="['filter-popover-menu', menuClass]"
         :origin="align === 'left' ? 'top-left' : 'top-right'"
         :style="filterMenuStyle"
         @close="filterMenuOpen = false"
