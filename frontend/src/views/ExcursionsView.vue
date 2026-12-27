@@ -3185,6 +3185,7 @@ onUnmounted(() => {
      nicht die JS-Berechnung in sheetHeightPx() – die greift nur während eines aktiven Ziehens/beim
      Einrasten, nicht für diesen ruhenden Grundzustand. */
   --sheet-max-height: calc(100% - var(--app-header-height, 56px) - 8px);
+  --sheet-collapsed-height: 64px;
   position: absolute;
   /* Links und rechts auf var(--space-4) ausgerichtet (Fluchtlinie passend zum Standard-Seitenabstand). */
   left: var(--space-4);
@@ -3274,13 +3275,15 @@ onUnmounted(() => {
    Inhalt hineinragte. .spots-col-body braucht dafür kein eigenes display:none - flex:1 auf einem
    Elternelement, dessen Höhe exakt auf die Anfasser-Zeile passt, lässt ihm ohnehin keinen Platz
    mehr; schrumpft dadurch während der height-Transition weich zusammen statt beim Klassenwechsel
-   hart zu verschwinden. 999px + corner-shape:round (nicht squircle wie die Basis-Karte) - Pillen
-   bekommen laut DESIGN.md, Abschnitt "Eckenrundung", immer einen echten Kreisbogen. 64px ergibt
-   sich aus der Anfasser-Zeile selbst (~33px Inhalt + 16px Polster oben + 16px unten, siehe
+   hart zu verschwinden. border-radius nutzt bewusst exakt calc(var(--sheet-collapsed-height) / 2)
+   (= 32px) statt var(--radius-pill) (9999px) + corner-shape:round: bei 64px Ruhezustand entsteht
+   dieselbe echte Kreisbogen-Pille, aber beim Hochziehen (solange .collapsed noch aktiv ist) klemmt
+   CSS 9999px sonst auf min(Breite/2, Höhe/2) und bläht die Karte zu einem Riesenkreis auf. 64px
+   ergibt sich aus der Anfasser-Zeile selbst (~33px Inhalt + 16px Polster oben + 16px unten, siehe
    .sheet-handle-row unten) - kein willkürlicher Wert. */
 .spots-col.collapsed {
-  height: min(64px, var(--sheet-max-height));
-  border-radius: var(--radius-pill);
+  height: min(var(--sheet-collapsed-height), var(--sheet-max-height));
+  border-radius: calc(var(--sheet-collapsed-height) / 2);
   corner-shape: round;
 }
 
@@ -3374,12 +3377,14 @@ onUnmounted(() => {
 }
 
 /* Im collapsed-Zustand ist die Anfasser-Zeile der komplette sichtbare Inhalt der Pille (siehe
-   .spots-col.collapsed oben) - volle Höhe (100%), zentriertes Flex-Layout und seitliches Polster
-   von 12px innerhalb des 1px-Rahmens (= 13px zur Außenkante), damit sowohl das 38px hohe Suchfeld
-   links als auch die 38x38px-Stufenbuttons rechts oben, unten und seitlich exakt denselben
-   konzentrischen Abstand zur 64px-Pille (Radius 32px) einhalten. */
+   .spots-col.collapsed oben) - feste Höhe calc(var(--sheet-collapsed-height) - 2 * var(--border-width, 1px))
+   (= 62px innerhalb der 1px-Rahmen oben/unten) statt 100%, damit sie beim Hochziehen aus .collapsed
+   sauber oben verankert bleibt statt mitzuwachsen und den Titel mittig zu zentrieren. Zentriertes
+   Flex-Layout und seitliches Polster von 12px innerhalb des 1px-Rahmens (= 13px zur Außenkante),
+   damit sowohl das 38px hohe Suchfeld links als auch die 38x38px-Stufenbuttons rechts oben, unten
+   und seitlich exakt denselben konzentrischen Abstand zur 64px-Pille (Radius 32px) einhalten. */
 .spots-col.collapsed .sheet-handle-row {
-  height: 100%;
+  height: calc(var(--sheet-collapsed-height) - 2 * var(--border-width, 1px));
   box-sizing: border-box;
   align-items: center;
   padding: 0 var(--space-md);
