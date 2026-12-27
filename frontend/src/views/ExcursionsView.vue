@@ -2235,7 +2235,7 @@ onUnmounted(() => {
                     einem Tagesausflug zusammen. Eignet sich bspw. auch, um An- oder Abreise auf der
                     Karte zu visualisieren.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route und Wege auf
                     der Karte anzuzeigen.
                   </p>
@@ -2382,7 +2382,7 @@ onUnmounted(() => {
                     einem Tagesausflug zusammen. Eignet sich bspw. auch, um An- oder Abreise auf der
                     Karte zu visualisieren.
                   </p>
-                  <p class="popover-tip">
+                  <p v-if="!isGuestView" class="popover-tip">
                     <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route und Wege auf
                     der Karte anzuzeigen.
                   </p>
