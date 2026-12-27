@@ -61,49 +61,61 @@ const timeStr = computed(() => {
 <template>
   <div class="travel-preview-stage" aria-hidden="true">
     <!-- Boarding Pass / Ticket -->
-    <div class="ticket">
-      <!-- Haupt-Ticketbereich links -->
-      <div class="ticket-main">
-        <!-- Obere Kopfzeile mit Icon & Airline/Bahn-Code -->
-        <div class="ticket-header">
-          <span class="ticket-icon">{{ transportEmoji }}</span>
-          <span class="ticket-code">BOARDING PASS</span>
+    <div class="ticket-wrap">
+      <div class="ticket">
+        <!-- Haupt-Ticketbereich links -->
+        <div class="ticket-main">
+          <!-- Obere Kopfzeile mit Icon & Airline/Bahn-Code -->
+          <div class="ticket-header">
+            <span class="ticket-icon">{{ transportEmoji }}</span>
+            <span class="ticket-code">BOARDING PASS</span>
+          </div>
+
+          <!-- Strecke: Von ➔ Nach -->
+          <div class="ticket-route">
+            <span class="route-point">{{ origin }}</span>
+            <span class="route-arrow">➔</span>
+            <span class="route-point bold">{{ destination }}</span>
+          </div>
+
+          <!-- Zeit & Status -->
+          <div class="ticket-time">
+            <span class="time-badge">{{ timeStr }}</span>
+            <span class="seat-badge">GATE 1</span>
+          </div>
         </div>
 
-        <!-- Strecke: Von ➔ Nach -->
-        <div class="ticket-route">
-          <span class="route-point">{{ origin }}</span>
-          <span class="route-arrow">➔</span>
-          <span class="route-point bold">{{ destination }}</span>
-        </div>
+        <!-- Perforationslinie -->
+        <div class="perforation" />
 
-        <!-- Zeit & Status -->
-        <div class="ticket-time">
-          <span class="time-badge">{{ timeStr }}</span>
-          <span class="seat-badge">GATE 1</span>
-        </div>
-      </div>
-
-      <!-- Einkerbungen oben & unten (Notches) -->
-      <div class="notch notch-top" />
-      <div class="notch notch-bottom" />
-
-      <!-- Perforationslinie -->
-      <div class="perforation" />
-
-      <!-- Abreiß-Abschnitt (Stub) rechts -->
-      <div class="ticket-stub">
-        <span class="stub-tag">PASS</span>
-        <!-- Mini-Barcode -->
-        <div class="barcode">
-          <span class="bar bar-1" />
-          <span class="bar bar-2" />
-          <span class="bar bar-1" />
-          <span class="bar bar-3" />
-          <span class="bar bar-2" />
-          <span class="bar bar-1" />
+        <!-- Abreiß-Abschnitt (Stub) rechts -->
+        <div class="ticket-stub">
+          <span class="stub-tag">PASS</span>
+          <!-- Mini-Barcode -->
+          <div class="barcode">
+            <span class="bar bar-1" />
+            <span class="bar bar-2" />
+            <span class="bar bar-1" />
+            <span class="bar bar-3" />
+            <span class="bar bar-2" />
+            <span class="bar bar-1" />
+          </div>
         </div>
       </div>
+
+      <svg
+        class="ticket-outline"
+        viewBox="0 0 114 60"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <path
+          d="M 6 0.5 H 79 A 4.5 4.5 0 0 0 88 0.5 H 108 A 5.5 5.5 0 0 1 113.5 6 V 54 A 5.5 5.5 0 0 1 108 59.5 H 88 A 4.5 4.5 0 0 0 79 59.5 H 6 A 5.5 5.5 0 0 1 0.5 54 V 6 A 5.5 5.5 0 0 1 6 0.5 Z"
+          class="ticket-outline-path"
+          stroke-width="1"
+        />
+      </svg>
     </div>
   </div>
 </template>
@@ -121,39 +133,71 @@ const timeStr = computed(() => {
   pointer-events: none;
 }
 
-.ticket {
+.ticket-wrap {
   position: relative;
   width: 114px;
   height: 60px;
-  background: #ffffff;
-  border-radius: var(--radius-xs);
-  box-shadow:
-    0 5px 14px rgba(0, 0, 0, 0.16),
-    0 1px 3px rgba(0, 0, 0, 0.08);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  display: flex;
   transform: rotate(-1.5deg);
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.16)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
   transition:
     transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1),
-    box-shadow 0.22s ease;
-  overflow: visible;
+    filter 0.22s ease;
+}
+
+:root[data-theme='dark'] .ticket-wrap {
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.48)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ticket-wrap {
+    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.48)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
+  }
+}
+
+.ticket {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+  border-radius: var(--radius-xs);
+  display: flex;
+  overflow: hidden;
+  mask-image:
+    radial-gradient(circle 4.5px at 83.5px 0.5px, transparent 4.25px, #000 4.75px),
+    radial-gradient(circle 4.5px at 83.5px 59.5px, transparent 4.25px, #000 4.75px);
+  mask-composite: intersect;
 }
 
 :root[data-theme='dark'] .ticket {
   background: #1e293b;
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.45),
-    0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .ticket {
     background: #1e293b;
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow:
-      0 6px 16px rgba(0, 0, 0, 0.45),
-      0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+}
+
+.ticket-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ticket-outline-path {
+  stroke: rgba(0, 0, 0, 0.09);
+}
+
+:root[data-theme='dark'] .ticket-outline-path {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ticket-outline-path {
+    stroke: rgba(255, 255, 255, 0.14);
   }
 }
 
@@ -240,28 +284,9 @@ const timeStr = computed(() => {
 
 /* Perforation */
 .perforation {
-  width: 1px;
+  width: 0;
   border-left: 1px dashed rgba(148, 163, 184, 0.45);
-  margin: 6px 0;
-}
-
-/* Halbkreisförmige Einkerbungen oben und unten */
-.notch {
-  position: absolute;
-  left: 82px;
-  width: 8px;
-  height: 8px;
-  background: var(--color-surface, #ffffff);
-  border-radius: var(--radius-full);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  z-index: 2;
-}
-
-.notch-top {
-  top: -5px;
-}
-.notch-bottom {
-  bottom: -5px;
+  margin: 7px 0;
 }
 
 /* Abriss-Abschnitt */
@@ -326,12 +351,22 @@ const timeStr = computed(() => {
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .ticket,
-.travel-preview-stage:hover .ticket {
+:deep(.tile:hover) .ticket-wrap,
+.travel-preview-stage:hover .ticket-wrap {
   transform: rotate(0deg) translateY(-3px) scale(1.03);
-  box-shadow:
-    0 8px 18px rgba(0, 0, 0, 0.22),
-    0 2px 4px rgba(0, 0, 0, 0.1);
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.22)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+}
+
+:root[data-theme='dark'] :deep(.tile:hover) .ticket-wrap,
+:root[data-theme='dark'] .travel-preview-stage:hover .ticket-wrap {
+  filter: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.56)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :deep(.tile:hover) .ticket-wrap,
+  :root:not([data-theme='light']) .travel-preview-stage:hover .ticket-wrap {
+    filter: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.56)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+  }
 }
 
 :deep(.tile:hover) .ticket-stub,

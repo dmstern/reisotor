@@ -17,6 +17,18 @@ const latestNote = computed(() => {
 
 const MAX_PRIMARY_NOTE_PREVIEW_CHARS = 35;
 const MAX_SECONDARY_NOTE_PREVIEW_CHARS = 25;
+const MAX_VISIBLE_NOTES = 5;
+
+const noteCount = computed(() => props.notes.length);
+const isEmpty = computed(() => noteCount.value === 0);
+
+const backgroundLayers = computed(() => {
+  const visibleCount = Math.min(noteCount.value, MAX_VISIBLE_NOTES);
+  const backCount = Math.max(visibleCount - 1, 0);
+  return Array.from({ length: backCount }, (_, index) => backCount - index);
+});
+
+const overflowCount = computed(() => Math.max(noteCount.value - MAX_VISIBLE_NOTES, 0));
 
 const previewText = computed(() => {
   if (!latestNote.value) {
@@ -40,19 +52,21 @@ const secondPreviewText = computed(() => {
 
 <template>
   <div class="notes-preview-stage" aria-hidden="true">
-    <!-- Unterer Notizzettel (pastell-minze) -->
-    <div class="sticky-note bottom-note" />
+    <!-- Dynamische Hintergrund-Notizzettel passend zur tatsächlichen Anzahl -->
+    <div
+      v-for="layer in backgroundLayers"
+      :key="layer"
+      class="sticky-note"
+      :class="`back-note-${layer}`"
+    />
 
-    <!-- Mittlerer Notizzettel (pastell-rosa/pfirsich) -->
-    <div class="sticky-note middle-note" />
-
-    <!-- Oberer Notizzettel (gelbes Post-It) -->
-    <div class="sticky-note top-note">
+    <!-- Oberer Notizzettel (gelbes Post-It oder leerer Platzhalter) -->
+    <div class="sticky-note top-note" :class="{ 'is-empty': isEmpty }">
       <!-- Washi-Tape am oberen Rand -->
       <div class="washi-tape" />
 
       <!-- Eselsohr / Papierecke unten rechts -->
-      <div class="curl-corner" />
+      <div v-if="!isEmpty" class="curl-corner" />
 
       <!-- Linierte Notizzeilen -->
       <div class="note-lines">
@@ -66,6 +80,9 @@ const secondPreviewText = computed(() => {
         <p class="note-text">{{ previewText }}</p>
         <p v-if="secondPreviewText" class="note-subtext">· {{ secondPreviewText }}</p>
       </div>
+
+      <!-- Hinweis auf weitere Notizen bei mehr als 5 -->
+      <span v-if="overflowCount > 0" class="overflow-badge">+{{ overflowCount }}</span>
     </div>
   </div>
 </template>
@@ -96,29 +113,89 @@ const secondPreviewText = computed(() => {
     box-shadow 0.2s ease;
 }
 
-.bottom-note {
-  background: var(--color-travel-tint);
-  border: 1px solid var(--color-travel-border);
-  transform: rotate(-7deg) translate(-4px, 2px);
+.back-note-4 {
+  background: var(--color-like-tint);
+  border: 1px solid color-mix(in srgb, var(--color-like-border) 45%, transparent);
+  transform: rotate(-10deg) translate(-8px, 4px);
   z-index: 1;
 }
 
-.middle-note {
+.back-note-3 {
+  background: var(--color-primary-tint);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+  transform: rotate(9deg) translate(7px, 2px);
+  z-index: 2;
+}
+
+.back-note-2 {
+  background: var(--color-travel-tint);
+  border: 1px solid var(--color-travel-border);
+  transform: rotate(-6deg) translate(-4px, 2px);
+  z-index: 3;
+}
+
+.back-note-1 {
   background: var(--color-tour-tint);
   border: 1px solid var(--color-tour-border);
   transform: rotate(5deg) translate(3px, -1px);
-  z-index: 2;
+  z-index: 4;
 }
 
 .top-note {
   background: var(--color-highlight);
   border: 1px solid var(--color-highlight-border);
   transform: rotate(-1.5deg);
-  z-index: 3;
+  z-index: 5;
   padding: 12px 7px 6px 8px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+}
+
+.top-note.is-empty {
+  border-style: dashed;
+  border-color: rgba(161, 98, 7, 0.35);
+  background: color-mix(in srgb, var(--color-highlight) 70%, transparent);
+}
+
+:root[data-theme='dark'] .top-note.is-empty {
+  border-color: rgba(250, 204, 21, 0.3);
+  background: color-mix(in srgb, var(--color-highlight) 55%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .top-note.is-empty {
+    border-color: rgba(250, 204, 21, 0.3);
+    background: color-mix(in srgb, var(--color-highlight) 55%, transparent);
+  }
+}
+
+.overflow-badge {
+  position: absolute;
+  bottom: -5px;
+  left: -6px;
+  padding: 1px 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 1px solid var(--color-highlight-border);
+  color: #713f12;
+  font-size: 0.44rem;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  z-index: 6;
+}
+
+:root[data-theme='dark'] .overflow-badge {
+  color: #fef08a;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .overflow-badge {
+    color: #fef08a;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  }
 }
 
 /* Washi-Tape Klebestreifen */

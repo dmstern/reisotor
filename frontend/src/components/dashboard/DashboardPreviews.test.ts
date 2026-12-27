@@ -87,6 +87,52 @@ describe('Dashboard 3D Preview Components', () => {
       const app = createTestApp(DashboardNotesPreview, { notes: [] });
       const html = await renderToString(app);
       expect(html).toContain('Notiz schreiben');
+      expect(html).toContain('is-empty');
+      expect((html.match(/class="sticky-note\b/g) ?? []).length).toBe(1);
+    });
+
+    it('renders sticky note layers matching actual note count up to 5 with overflow badge', async () => {
+      const makeNotes = (count: number) =>
+        Array.from({ length: count }, (_, idx) => ({
+          id: idx + 1,
+          trip_id: 1,
+          title: `Notiz ${idx + 1}`,
+          content: '',
+          content_format: 'text',
+          created_by: 1,
+          created_at: '',
+          updated_at: '',
+          is_draft: 0,
+        }));
+
+      const html1 = await renderToString(
+        createTestApp(DashboardNotesPreview, { notes: makeNotes(1) })
+      );
+      expect((html1.match(/class="sticky-note\b/g) ?? []).length).toBe(1);
+      expect(html1).not.toContain('overflow-badge');
+
+      const html2 = await renderToString(
+        createTestApp(DashboardNotesPreview, { notes: makeNotes(2) })
+      );
+      expect((html2.match(/class="sticky-note\b/g) ?? []).length).toBe(2);
+
+      const html3 = await renderToString(
+        createTestApp(DashboardNotesPreview, { notes: makeNotes(3) })
+      );
+      expect((html3.match(/class="sticky-note\b/g) ?? []).length).toBe(3);
+
+      const html5 = await renderToString(
+        createTestApp(DashboardNotesPreview, { notes: makeNotes(5) })
+      );
+      expect((html5.match(/class="sticky-note\b/g) ?? []).length).toBe(5);
+      expect(html5).not.toContain('overflow-badge');
+
+      const html7 = await renderToString(
+        createTestApp(DashboardNotesPreview, { notes: makeNotes(7) })
+      );
+      expect((html7.match(/class="sticky-note\b/g) ?? []).length).toBe(5);
+      expect(html7).toContain('overflow-badge');
+      expect(html7).toContain('+2');
     });
   });
 
@@ -108,13 +154,13 @@ describe('Dashboard 3D Preview Components', () => {
   });
 
   describe('DashboardAccommodationPreview', () => {
-    it('renders polaroid with photo when accommodation has image_url', async () => {
+    it('renders polaroid with photo eagerly and trims whitespace in image_url', async () => {
       const app = createTestApp(DashboardAccommodationPreview, {
         accommodation: {
           id: 1,
           trip_id: 1,
           title: 'Strandvilla',
-          image_url: 'https://example.com/villa.jpg',
+          image_url: '  https://example.com/villa.jpg  ',
           category: 'Unterkunft',
           note: null,
           note_format: 'text',
@@ -138,6 +184,7 @@ describe('Dashboard 3D Preview Components', () => {
       const html = await renderToString(app);
       expect(html).toContain('Strandvilla');
       expect(html).toContain('src="/api/images/proxy?url=https%3A%2F%2Fexample.com%2Fvilla.jpg"');
+      expect(html).not.toContain('loading="lazy"');
       expect(html).toContain('polaroid-card');
     });
 
@@ -217,12 +264,100 @@ describe('Dashboard 3D Preview Components', () => {
   });
 
   describe('DashboardShoppingPreview', () => {
-    it('renders grocery bag with receipt checkmarks', async () => {
+    it('renders grocery bag with receipt checkmarks when only counts are passed', async () => {
       const app = createTestApp(DashboardShoppingPreview, { checked: 2, total: 4 });
       const html = await renderToString(app);
       expect(html).toContain('paper-bag');
       expect(html).toContain('receipt');
       expect(html).toContain('50% ERLEDIGT');
+    });
+
+    it('renders real shopping items with unchecked sorted first and max 3 rows', async () => {
+      const app = createTestApp(DashboardShoppingPreview, {
+        items: [
+          {
+            id: 1,
+            trip_id: 1,
+            label: 'Erledigt 1',
+            checked: 1,
+            assigned_to_user_id: null,
+            link: null,
+            note: null,
+            shop: null,
+            period: null,
+          },
+          {
+            id: 2,
+            trip_id: 1,
+            label: 'Sonnencreme',
+            checked: 0,
+            assigned_to_user_id: null,
+            link: null,
+            note: null,
+            shop: null,
+            period: null,
+          },
+          {
+            id: 3,
+            trip_id: 1,
+            label: 'Reiseadapter',
+            checked: 0,
+            assigned_to_user_id: null,
+            link: null,
+            note: null,
+            shop: null,
+            period: null,
+          },
+          {
+            id: 4,
+            trip_id: 1,
+            label: 'Snacks',
+            checked: 0,
+            assigned_to_user_id: null,
+            link: null,
+            note: null,
+            shop: null,
+            period: null,
+          },
+        ],
+        checked: 1,
+        total: 4,
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('Sonnencreme');
+      expect(html).toContain('Reiseadapter');
+      expect(html).toContain('Snacks');
+      expect(html).not.toContain('Erledigt 1');
+      expect((html.match(/class="receipt-row\b/g) ?? []).length).toBe(3);
+    });
+
+    it('marks checked shopping items with is-checked when displayed', async () => {
+      const app = createTestApp(DashboardShoppingPreview, {
+        items: [
+          {
+            id: 1,
+            trip_id: 1,
+            label: 'Sonnencreme',
+            checked: 1,
+            assigned_to_user_id: null,
+            link: null,
+            note: null,
+            shop: null,
+            period: null,
+          },
+        ],
+        checked: 1,
+        total: 1,
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('Sonnencreme');
+      expect(html).toContain('is-checked');
+    });
+
+    it('renders empty state when there are no shopping items', async () => {
+      const app = createTestApp(DashboardShoppingPreview, { items: [], checked: 0, total: 0 });
+      const html = await renderToString(app);
+      expect(html).toContain('Einkauf planen');
     });
   });
 
@@ -300,6 +435,9 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('Lissabon');
       expect(html).toContain('14:30');
       expect(html).toContain('ticket-stub');
+      expect(html).toContain('ticket-outline');
+      expect(html).not.toContain('notch-top');
+      expect(html).not.toContain('notch-bottom');
     });
   });
 

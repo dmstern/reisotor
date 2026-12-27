@@ -348,6 +348,7 @@ onMounted(async () => {
           title="Einkaufsliste"
         >
           <DashboardShoppingPreview
+            :items="shopping"
             :checked="shoppingProgress.checked"
             :total="shoppingProgress.total"
           />
@@ -425,7 +426,9 @@ onMounted(async () => {
           <p v-if="nextTravelItem">
             {{ formatDate(nextTravelItem.date!) }} — {{ nextTravelItem.title }}
           </p>
-          <p v-else-if="travelItems.length">{{ travelItems.length }} Einträge</p>
+          <p v-else-if="travelItems.length">
+            {{ travelItems.length }} {{ travelItems.length === 1 ? 'Eintrag' : 'Einträge' }}
+          </p>
           <p v-else>Noch nichts eingetragen</p>
         </DashboardTile>
 
@@ -448,7 +451,9 @@ onMounted(async () => {
               · {{ formatDate(currentOrNextAccommodation.start_date) }}</span
             >
           </p>
-          <p v-else-if="accommodations.length">{{ accommodations.length }} Einträge</p>
+          <p v-else-if="accommodations.length">
+            {{ accommodations.length }} {{ accommodations.length === 1 ? 'Eintrag' : 'Einträge' }}
+          </p>
           <p v-else>Noch nichts eingetragen</p>
         </DashboardTile>
 
