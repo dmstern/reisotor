@@ -1,7 +1,15 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Trip } from '../api/types';
 import { useLocationSharingStore } from './locationSharing';
 import { useTripStore } from './trip';
+
+function seedActiveTrip(tripId: number, myRole: 'admin' | 'member' | 'guest' = 'member') {
+  const tripStore = useTripStore();
+  tripStore.trips = [{ id: tripId, name: `Trip ${tripId}`, my_role: myRole } as Trip];
+  tripStore.currentTripId = tripId;
+  return tripStore;
+}
 
 const apiGet = vi.fn();
 const apiPut = vi.fn();
@@ -49,8 +57,7 @@ describe('useLocationSharingStore', () => {
   });
 
   it('sets activeDuration to day and persists when choosing day', async () => {
-    const tripStore = useTripStore();
-    tripStore.currentTripId = 42;
+    seedActiveTrip(42);
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     apiPut.mockResolvedValueOnce({ location_share_until: tomorrow });
 
@@ -69,8 +76,7 @@ describe('useLocationSharingStore', () => {
   });
 
   it('sets activeDuration to week and forever respectively', async () => {
-    const tripStore = useTripStore();
-    tripStore.currentTripId = 42;
+    seedActiveTrip(42);
 
     const inAWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     apiPut.mockResolvedValueOnce({ location_share_until: inAWeek });
@@ -87,8 +93,7 @@ describe('useLocationSharingStore', () => {
   });
 
   it('resets to off when choosing off', async () => {
-    const tripStore = useTripStore();
-    tripStore.currentTripId = 42;
+    seedActiveTrip(42);
 
     const inAWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     apiPut.mockResolvedValueOnce({ location_share_until: inAWeek });
@@ -106,8 +111,7 @@ describe('useLocationSharingStore', () => {
   });
 
   it('restores duration from localStorage on load()', async () => {
-    const tripStore = useTripStore();
-    tripStore.currentTripId = 42;
+    seedActiveTrip(42);
 
     const inAWeek = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
     localStorage.setItem(
@@ -125,8 +129,7 @@ describe('useLocationSharingStore', () => {
   });
 
   it('infers duration if localStorage is missing on load()', async () => {
-    const tripStore = useTripStore();
-    tripStore.currentTripId = 99;
+    seedActiveTrip(99);
 
     const farFuture = new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000).toISOString();
     apiGet.mockResolvedValueOnce({ location_share_until: farFuture });
@@ -139,8 +142,7 @@ describe('useLocationSharingStore', () => {
   });
 
   it('handles expired shareUntil by resetting to off', async () => {
-    const tripStore = useTripStore();
-    tripStore.currentTripId = 99;
+    seedActiveTrip(99);
 
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     apiGet.mockResolvedValueOnce({ location_share_until: yesterday });
