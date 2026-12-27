@@ -8,8 +8,10 @@ import {
   formatTripDateRange,
   formatWeekdayDate,
   fromLocalDatetimeInputValue,
+  isFutureDate,
   isNewWeek,
   startOfWeek,
+  toLocalDateString,
   toLocalDatetimeInputValue,
 } from './dateFormat';
 import { useCalendarSettingsStore } from '../stores/calendarSettings';
@@ -252,5 +254,29 @@ describe('isNewWeek', () => {
     // 2026-11-28 is Saturday, 2026-11-29 is Sunday, 2026-11-30 is Monday
     expect(isNewWeek('2026-11-28', '2026-11-29')).toBe(true);
     expect(isNewWeek('2026-11-29', '2026-11-30')).toBe(false);
+  });
+});
+
+describe('isFutureDate', () => {
+  const now = new Date(2026, 11, 27, 18, 0, 0); // 2026-12-27 local
+
+  it('returns false for empty, null, undefined or invalid values', () => {
+    expect(isFutureDate(null, now)).toBe(false);
+    expect(isFutureDate(undefined, now)).toBe(false);
+    expect(isFutureDate('', now)).toBe(false);
+    expect(isFutureDate('invalid', now)).toBe(false);
+  });
+
+  it('returns false for past dates and today', () => {
+    expect(isFutureDate('2025-07-15', now)).toBe(false);
+    expect(isFutureDate('2026-12-26', now)).toBe(false);
+    expect(isFutureDate(toLocalDateString(now), now)).toBe(false);
+    expect(isFutureDate('2026-12-27T23:59:59', now)).toBe(false);
+  });
+
+  it('returns true strictly for future dates', () => {
+    expect(isFutureDate('2026-12-28', now)).toBe(true);
+    expect(isFutureDate('2027-01-10', now)).toBe(true);
+    expect(isFutureDate('2099-07-15T08:00:00', now)).toBe(true);
   });
 });

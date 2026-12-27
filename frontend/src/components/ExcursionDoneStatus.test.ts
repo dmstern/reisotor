@@ -15,7 +15,7 @@ describe('ExcursionDoneStatus', () => {
     id: 1,
     trip_id: 1,
     title: 'Wanderung',
-    date: '2026-07-15',
+    date: '2025-07-15',
     done: 0,
     created_by: 1,
   } as unknown as Excursion;
@@ -159,7 +159,142 @@ describe('ExcursionDoneStatus', () => {
     ) as HTMLButtonElement | null;
     expect(jumpBtn).not.toBeNull();
     jumpBtn?.click();
-    expect(openCalendarSpy).toHaveBeenCalledWith('2026-07-15');
+    expect(openCalendarSpy).toHaveBeenCalledWith('2025-07-15');
+
+    app.unmount();
+    el.remove();
+  });
+
+  it('disables the checkbox in tour-dates-popover for future dates that are not yet done', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const { useExcursionsStore } = await import('../stores/excursions');
+    const excursionsStore = useExcursionsStore();
+    const setDoneSpy = vi.spyOn(excursionsStore, 'setDone').mockResolvedValue();
+
+    const futureExcursion: Excursion = {
+      ...mockExcursion,
+      date: '2099-07-15',
+      done: 0,
+    };
+
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const app = createApp({
+      render: () =>
+        h(ExcursionDoneStatus, {
+          excursion: futureExcursion,
+          expanded: true,
+        }),
+    });
+    app.use(pinia);
+    app.mount(el);
+
+    const toggleBtn = el.querySelector('.done-toggle') as HTMLButtonElement | null;
+    toggleBtn?.click();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const checkItem = document.body.querySelector('.date-check-item') as HTMLElement | null;
+    const checkbox = checkItem?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    expect(checkItem?.classList.contains('is-disabled')).toBe(true);
+    expect(checkbox?.disabled).toBe(true);
+    expect(setDoneSpy).not.toHaveBeenCalled();
+
+    app.unmount();
+    el.remove();
+  });
+
+  it('keeps the checkbox enabled to uncheck an already-done future excursion', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const { useExcursionsStore } = await import('../stores/excursions');
+    const excursionsStore = useExcursionsStore();
+    const setDoneSpy = vi.spyOn(excursionsStore, 'setDone').mockResolvedValue();
+
+    const futureDoneExcursion: Excursion = {
+      ...mockExcursion,
+      date: '2099-07-15',
+      done: 1,
+    };
+
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const app = createApp({
+      render: () =>
+        h(ExcursionDoneStatus, {
+          excursion: futureDoneExcursion,
+          expanded: true,
+        }),
+    });
+    app.use(pinia);
+    app.mount(el);
+
+    const toggleBtn = el.querySelector('.done-toggle') as HTMLButtonElement | null;
+    toggleBtn?.click();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const checkItem = document.body.querySelector('.date-check-item') as HTMLElement | null;
+    const checkbox = checkItem?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    expect(checkItem?.classList.contains('is-disabled')).toBe(false);
+    expect(checkbox?.disabled).toBe(false);
+    checkItem?.click();
+    expect(setDoneSpy).toHaveBeenCalledWith(1, false);
+
+    app.unmount();
+    el.remove();
+  });
+
+  it('opens tour-unplanned-popover on click and disables done button for future dates while keeping plan enabled', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const { useExcursionsStore } = await import('../stores/excursions');
+    const excursionsStore = useExcursionsStore();
+    const setDateSpy = vi.spyOn(excursionsStore, 'setDate').mockResolvedValue();
+    const setDoneSpy = vi.spyOn(excursionsStore, 'setDone').mockResolvedValue();
+
+    const unplannedExcursion: Excursion = {
+      ...mockExcursion,
+      date: null,
+      done: 0,
+    };
+
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const app = createApp({
+      render: () =>
+        h(ExcursionDoneStatus, {
+          excursion: unplannedExcursion,
+          expanded: true,
+        }),
+    });
+    app.use(pinia);
+    app.mount(el);
+
+    const toggleBtn = el.querySelector('.done-toggle') as HTMLButtonElement | null;
+    toggleBtn?.click();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const popover = document.body.querySelector('.tour-unplanned-popover');
+    const dateInput = popover?.querySelector('input[type="date"]') as HTMLInputElement | null;
+
+    if (dateInput) {
+      dateInput.value = '2099-08-05';
+      dateInput.dispatchEvent(new Event('input'));
+    }
+
+    await new Promise((r) => setTimeout(r, 10));
+
+    const buttons = Array.from(popover?.querySelectorAll('button') ?? []);
+    const doneBtn = buttons.find((btn) => btn.textContent?.includes('Als gemacht markieren'));
+    const planBtn = buttons.find((btn) => btn.textContent?.includes('Für Datum einplanen'));
+    expect(doneBtn?.disabled).toBe(true);
+    expect(planBtn?.disabled).toBe(false);
+
+    planBtn?.click();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(setDateSpy).toHaveBeenCalledWith(1, '2099-08-05');
+    expect(setDoneSpy).not.toHaveBeenCalled();
 
     app.unmount();
     el.remove();

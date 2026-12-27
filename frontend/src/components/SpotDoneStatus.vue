@@ -12,7 +12,7 @@ import WeatherIcon from './WeatherIcon.vue';
 import AppIcon from './AppIcon.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { getTourRoleIconDef } from '../utils/travelRole';
-import { formatDate as formatDateShared } from '../utils/dateFormat';
+import { formatDate as formatDateShared, isFutureDate } from '../utils/dateFormat';
 
 const props = withDefaults(
   defineProps<{
@@ -157,17 +157,26 @@ function checklistItemTitle(item: ScheduledSpotItem): string | undefined {
   return undefined;
 }
 
+const FUTURE_VISITED_DISABLED_TITLE =
+  'Termine in der Zukunft können nicht als besucht markiert werden';
+
 const spotDateItems = computed<DoneDateChecklistItem[]>(() =>
-  scheduledItemsForSpot.value.map((item) => ({
-    id: item.id,
-    date: item.date,
-    done: !!item.done,
-    sourceClass: dateSourceClass(item),
-    title: checklistItemTitle(item),
-    statusLabel: item.done ? 'Besucht' : 'Geplant',
-    jumpTitle: jumpTitleFor(item),
-    jumpAriaLabel: jumpAriaLabelFor(item),
-  }))
+  scheduledItemsForSpot.value.map((item) => {
+    const futureDisabled = isFutureDate(item.date) && !item.done;
+
+    return {
+      id: item.id,
+      date: item.date,
+      done: !!item.done,
+      sourceClass: dateSourceClass(item),
+      title: checklistItemTitle(item),
+      statusLabel: item.done ? 'Besucht' : 'Geplant',
+      jumpTitle: jumpTitleFor(item),
+      jumpAriaLabel: jumpAriaLabelFor(item),
+      disabled: futureDisabled,
+      disabledTitle: futureDisabled ? FUTURE_VISITED_DISABLED_TITLE : undefined,
+    };
+  })
 );
 
 function findScheduledItem(itemId: string | number): ScheduledSpotItem | undefined {
@@ -283,6 +292,7 @@ function handleItemJump(checklistItem: DoneDateChecklistItem) {
     subtext="Wähle ein Datum für diesen Spot:"
     date-aria-label="Datum für diesen Spot"
     done-button-label="Als besucht markieren"
+    :future-disabled-title="FUTURE_VISITED_DISABLED_TITLE"
     @close="unplannedPopoverOpen = false"
     @submit-done="submitUnplannedDone"
     @submit-plan="submitUnplannedPlan"

@@ -18,6 +18,8 @@ export interface DoneDateChecklistItem {
   statusLabel: string;
   jumpTitle: string;
   jumpAriaLabel: string;
+  disabled?: boolean;
+  disabledTitle?: string;
 }
 
 defineProps<{
@@ -56,8 +58,14 @@ const emit = defineEmits<{
               variant="popover"
               :model-value="item.done"
               :label="formatDateShared(item.date)"
+              :disabled="item.disabled"
+              :title="item.disabled ? item.disabledTitle : undefined"
               class="date-check-item"
-              @update:model-value="emit('toggle-item', item)"
+              @update:model-value="
+                if (!item.disabled) {
+                  emit('toggle-item', item);
+                }
+              "
             >
               <template v-if="item.title" #description>
                 <span :title="item.title">{{ item.title }}</span>
@@ -195,7 +203,7 @@ const emit = defineEmits<{
 }
 
 @include can-hover {
-  .is-calendar .date-check-item:not(.is-checked):hover {
+  .is-calendar .date-check-item:not(.is-checked):not(.is-disabled):hover {
     border-color: var(--color-scheduled);
   }
 }
@@ -209,7 +217,7 @@ const emit = defineEmits<{
 }
 
 @include can-hover {
-  .is-diary .date-check-item:not(.is-checked):hover {
+  .is-diary .date-check-item:not(.is-checked):not(.is-disabled):hover {
     border-color: var(--color-primary);
   }
 }
@@ -229,7 +237,7 @@ const emit = defineEmits<{
 }
 
 @include can-hover {
-  .is-tour .date-check-item:not(.is-checked):hover {
+  .is-tour .date-check-item:not(.is-checked):not(.is-disabled):hover {
     border-color: var(--color-tour);
   }
 }
@@ -249,7 +257,7 @@ const emit = defineEmits<{
 }
 
 @include can-hover {
-  .is-travel .date-check-item:not(.is-checked):hover {
+  .is-travel .date-check-item:not(.is-checked):not(.is-disabled):hover {
     border-color: var(--color-travel);
   }
 }

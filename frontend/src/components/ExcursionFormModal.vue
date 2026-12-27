@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, toRef, watch } from 'vue';
+import { computed, ref, toRef, watch } from 'vue';
 import type { Excursion, IdeaRole, LocationTrack, User } from '../api/types';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
@@ -24,7 +24,7 @@ import DiaryEntryPicker from './DiaryEntryPicker.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
-import { formatDateTime } from '../utils/dateFormat';
+import { formatDateTime, isFutureDate } from '../utils/dateFormat';
 import { formatDurationShort } from '../utils/trackGeometry';
 import { getTrackTitle } from '../utils/trackTitles';
 import { TRAVEL_ROLE_OPTIONS, TRAVEL_ROLE_META } from '../utils/travelRole';
@@ -106,6 +106,31 @@ const {
   discardEditExcursionDraft,
   deleteEditingExcursion,
 } = tourFormComposable;
+
+const FUTURE_DONE_DISABLED_TITLE =
+  'Termine in der Zukunft können nicht als gemacht markiert werden';
+
+const isTourDoneFutureDisabled = computed(
+  () => isFutureDate(activeExcursionForm.value.date) && !activeExcursionForm.value.done
+);
+
+const tourFormDoneAriaLabel = computed(() => {
+  if (isTourDoneFutureDisabled.value) {
+    return FUTURE_DONE_DISABLED_TITLE;
+  }
+
+  return activeExcursionForm.value.done
+    ? 'Status Gemacht, auf nicht gemacht umschalten'
+    : 'Status nicht gemacht, als Gemacht markieren';
+});
+
+const tourFormDoneTitle = computed(() => {
+  if (isTourDoneFutureDisabled.value) {
+    return FUTURE_DONE_DISABLED_TITLE;
+  }
+
+  return activeExcursionForm.value.done ? 'Als nicht gemacht markieren' : 'Als Gemacht markieren';
+});
 
 watch(
   () => [props.show, props.excursion],
@@ -315,15 +340,10 @@ defineExpose({
             v-model="activeExcursionForm.done"
             variant="field"
             label="Gemacht"
+            :disabled="isTourDoneFutureDisabled"
             :modified="modified"
-            :aria-label="
-              activeExcursionForm.done
-                ? 'Status Gemacht, auf nicht gemacht umschalten'
-                : 'Status nicht gemacht, als Gemacht markieren'
-            "
-            :title="
-              activeExcursionForm.done ? 'Als nicht gemacht markieren' : 'Als Gemacht markieren'
-            "
+            :aria-label="tourFormDoneAriaLabel"
+            :title="tourFormDoneTitle"
           />
         </FormField>
       </div>

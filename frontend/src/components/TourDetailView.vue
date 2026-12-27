@@ -32,7 +32,11 @@ import { formatEuroAmount, summarizeTourCosts } from '../utils/tourCosts';
 import { summarizeTourLegsByTransport } from '../utils/travelDuration';
 import { travelTypeIconDef } from '../utils/travelTypeIcon';
 import { weatherCodeMeta } from '../utils/weather';
-import { formatDate as formatDateShared, formatWeekdayDate } from '../utils/dateFormat';
+import {
+  formatDate as formatDateShared,
+  formatWeekdayDate,
+  isFutureDate,
+} from '../utils/dateFormat';
 import IconButton from './primitives/IconButton.vue';
 
 const props = withDefaults(
@@ -78,13 +82,28 @@ const doneToggleId = useId();
 const showComments = ref(false);
 const showCostBreakdown = ref(false);
 
+const FUTURE_DONE_DISABLED_TITLE =
+  'Termine in der Zukunft können nicht als gemacht markiert werden';
+
 const pendingDone = ref<boolean | null>(null);
 const isDone = computed(() => pendingDone.value ?? Boolean(props.excursion.done));
+const isDoneFutureDisabled = computed(() => isFutureDate(props.excursion.date) && !isDone.value);
+const doneToggleTitle = computed(() => {
+  if (isDoneFutureDisabled.value) {
+    return FUTURE_DONE_DISABLED_TITLE;
+  }
+
+  return isDone.value ? 'Als nicht gemacht markieren' : 'Als gemacht markieren';
+});
 let doneQueueTail = Promise.resolve();
 let doneRequestSeq = 0;
 
 /** Serialisiert schnelle Toggle-Klicks, damit ältere API-Antworten keinen neueren Status überschreiben. */
 function onToggleDone(nextDone: boolean) {
+  if (nextDone && isFutureDate(props.excursion.date)) {
+    return;
+  }
+
   const excursionId = props.excursion.id;
   const requestSeq = ++doneRequestSeq;
   pendingDone.value = nextDone;
@@ -618,8 +637,9 @@ const costToggleAriaLabel = computed(
             :id="doneToggleId"
             size="sm"
             :model-value="isDone"
-            :aria-label="isDone ? 'Als nicht gemacht markieren' : 'Als gemacht markieren'"
-            :title="isDone ? 'Als nicht gemacht markieren' : 'Als gemacht markieren'"
+            :disabled="isDoneFutureDisabled"
+            :aria-label="doneToggleTitle"
+            :title="doneToggleTitle"
             @update:model-value="onToggleDone"
           />
           <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->

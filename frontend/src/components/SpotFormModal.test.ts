@@ -517,7 +517,7 @@ describe('SpotFormModal', () => {
     const dateInput = document.querySelector(
       '.add-schedule-popover input[type="date"]'
     ) as HTMLInputElement;
-    dateInput.value = '2026-10-22';
+    dateInput.value = '2025-10-22';
     dateInput.dispatchEvent(new Event('input', { bubbles: true }));
     dateInput.dispatchEvent(new Event('change', { bubbles: true }));
     await nextTick();
@@ -525,11 +525,43 @@ describe('SpotFormModal', () => {
     const chip = document.querySelector('.assign-chip--schedule') as HTMLElement;
     const chipToggle = chip.querySelector('.assign-chip-done-toggle') as HTMLButtonElement;
     expect(chipToggle).not.toBeNull();
+    expect(chipToggle.disabled).toBe(false);
     expect(chip.classList.contains('is-done')).toBe(false);
 
     chipToggle.click();
     await nextTick();
     expect(chip.classList.contains('is-done')).toBe(true);
+    cleanUp();
+  });
+
+  it('disables visited toggle on future date chips in create mode', async () => {
+    const { cleanUp } = mountModal({
+      show: true,
+      spot: null,
+      tripId: 1,
+      users: [dummyUser],
+      spotScheduledDates: new Map(),
+    });
+    await nextTick();
+
+    const addScheduleBtn = document.querySelector('.add-schedule-btn') as HTMLButtonElement;
+    addScheduleBtn.click();
+    await nextTick();
+
+    const dateInput = document.querySelector(
+      '.add-schedule-popover input[type="date"]'
+    ) as HTMLInputElement;
+    dateInput.value = '2099-10-22';
+    dateInput.dispatchEvent(new Event('input', { bubbles: true }));
+    dateInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await nextTick();
+
+    const chip = document.querySelector('.assign-chip--schedule') as HTMLElement;
+    const chipToggle = chip.querySelector('.assign-chip-done-toggle') as HTMLButtonElement;
+    expect(chipToggle.disabled).toBe(true);
+    chipToggle.click();
+    await nextTick();
+    expect(chip.classList.contains('is-done')).toBe(false);
     cleanUp();
   });
 

@@ -16,6 +16,7 @@ import { ACTION_ICONS } from '../utils/actionIcons';
 import { normalizeWebUrl } from '../utils/linkLabel';
 import { isEmptyRichText } from '../utils/richText';
 import { isBookingLink, isPlaceLink } from '../utils/locationInputClassifier';
+import { isFutureDate } from '../utils/dateFormat';
 import type LocationPicker from '../components/LocationPicker.vue';
 import type { PlaceSearchResult } from '../components/LocationPicker.vue';
 import type { TourItem } from '../components/TourAssignDropdown.vue';
@@ -671,6 +672,11 @@ export function useSpotForm(options: UseSpotFormOptions) {
   function toggleScheduledDateDone(date: string) {
     const form = activeSpotForm.value;
     const currentMap = form.scheduledDateDone ?? {};
+
+    if (!Boolean(currentMap[date]) && isFutureDate(date)) {
+      return;
+    }
+
     const nextDone = !Boolean(currentMap[date]);
     form.scheduledDateDone = { ...currentMap, [date]: nextDone };
     form.done = form.scheduledDates.some((scheduledDate) =>

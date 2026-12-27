@@ -45,7 +45,7 @@ describe('useExcursionDoneStatus', () => {
     const excursionsStore = useExcursionsStore();
     const setDoneSpy = vi.spyOn(excursionsStore, 'setDone').mockResolvedValue();
 
-    const excursion = ref(createMockExcursion({ done: 0, date: '2026-07-10' }));
+    const excursion = ref(createMockExcursion({ done: 0, date: '2025-07-10' }));
     const { onToggleDone, datesPopoverOpen, unplannedPopoverOpen, togglePlannedDone } =
       useExcursionDoneStatus({ excursion });
 
@@ -58,7 +58,31 @@ describe('useExcursionDoneStatus', () => {
     await togglePlannedDone();
     expect(setDoneSpy).toHaveBeenCalledWith(10, true);
 
-    excursion.value = createMockExcursion({ done: 1, date: '2026-07-10' });
+    excursion.value = createMockExcursion({ done: 1, date: '2025-07-10' });
+    await togglePlannedDone();
+    expect(setDoneSpy).toHaveBeenCalledWith(10, false);
+  });
+
+  it('blockiert Markieren als gemacht für zukünftige Termine, erlaubt aber Abwählen', async () => {
+    const excursionsStore = useExcursionsStore();
+    const setDoneSpy = vi.spyOn(excursionsStore, 'setDone').mockResolvedValue();
+
+    const excursion = ref(createMockExcursion({ done: 0, date: '2099-07-10' }));
+    const { togglePlannedDone, submitUnplannedDone, submitUnplannedPlan, unplannedDoneDate } =
+      useExcursionDoneStatus({ excursion });
+
+    await togglePlannedDone();
+    expect(setDoneSpy).not.toHaveBeenCalled();
+
+    unplannedDoneDate.value = '2099-07-12';
+    await submitUnplannedDone();
+    expect(setDoneSpy).not.toHaveBeenCalled();
+
+    const setDateSpy = vi.spyOn(excursionsStore, 'setDate').mockResolvedValue();
+    await submitUnplannedPlan();
+    expect(setDateSpy).toHaveBeenCalledWith(10, '2099-07-12');
+
+    excursion.value = createMockExcursion({ done: 1, date: '2099-07-10' });
     await togglePlannedDone();
     expect(setDoneSpy).toHaveBeenCalledWith(10, false);
   });
@@ -120,11 +144,11 @@ describe('useExcursionDoneStatus', () => {
     );
 
     unplannedPopoverOpen.value = true;
-    unplannedDoneDate.value = '2026-07-12';
+    unplannedDoneDate.value = '2025-07-12';
 
     await submitUnplannedDone();
 
-    expect(setDateSpy).toHaveBeenCalledWith(10, '2026-07-12');
+    expect(setDateSpy).toHaveBeenCalledWith(10, '2025-07-12');
     expect(setDoneSpy).toHaveBeenCalledWith(10, true);
     expect(unplannedPopoverOpen.value).toBe(false);
   });

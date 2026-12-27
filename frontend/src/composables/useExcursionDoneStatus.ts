@@ -2,6 +2,7 @@ import { toValue, type MaybeRefOrGetter, type Ref } from 'vue';
 import type { Excursion } from '../api/types';
 import { useExcursionsStore } from '../stores/excursions';
 import { useDrawersStore } from '../stores/drawers';
+import { isFutureDate } from '../utils/dateFormat';
 import {
   DATES_POPOVER_WIDTH_PX,
   UNPLANNED_POPOVER_HEIGHT_PX,
@@ -76,10 +77,19 @@ export function useExcursionDoneStatus(
 
   async function togglePlannedDone() {
     const excursion = toValue(options.excursion);
+
+    if (!excursion.done && isFutureDate(excursion.date)) {
+      return;
+    }
+
     await excursionsStore.setDone(excursion.id, !excursion.done);
   }
 
   async function submitUnplannedDone() {
+    if (isFutureDate(unplannedDoneDate.value)) {
+      return;
+    }
+
     const excursion = toValue(options.excursion);
 
     if (unplannedDoneDate.value) {

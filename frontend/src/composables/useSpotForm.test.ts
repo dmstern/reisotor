@@ -359,20 +359,50 @@ describe('useSpotForm - openSpotForm', () => {
     });
 
     openSpotForm();
-    addScheduleDateVal.value = '2026-07-05';
+    addScheduleDateVal.value = '2025-07-05';
     submitAddSpotToDate();
-    addScheduleDateVal.value = '2026-07-07';
+    addScheduleDateVal.value = '2025-07-07';
     submitAddSpotToDate();
 
-    expect(isScheduledDateDone('2026-07-05')).toBe(false);
+    expect(isScheduledDateDone('2025-07-05')).toBe(false);
     expect(spotForm.value.done).toBe(false);
 
-    toggleScheduledDateDone('2026-07-05');
-    expect(isScheduledDateDone('2026-07-05')).toBe(true);
+    toggleScheduledDateDone('2025-07-05');
+    expect(isScheduledDateDone('2025-07-05')).toBe(true);
     expect(spotForm.value.done).toBe(true);
 
-    removeScheduledDate('2026-07-05');
-    expect(spotForm.value.scheduledDates).toEqual(['2026-07-07']);
+    removeScheduledDate('2025-07-05');
+    expect(spotForm.value.scheduledDates).toEqual(['2025-07-07']);
+    expect(spotForm.value.done).toBe(false);
+  });
+
+  it('prevents marking a future visit date as done while allowing unchecking already-done future dates', () => {
+    const {
+      openSpotForm,
+      spotForm,
+      addScheduleDateVal,
+      submitAddSpotToDate,
+      toggleScheduledDateDone,
+      isScheduledDateDone,
+    } = useSpotForm({
+      tripId: 1,
+      users: ref([]),
+      spotScheduledDates: ref(new Map()),
+    });
+
+    openSpotForm();
+    addScheduleDateVal.value = '2099-07-05';
+    submitAddSpotToDate();
+
+    toggleScheduledDateDone('2099-07-05');
+    expect(isScheduledDateDone('2099-07-05')).toBe(false);
+    expect(spotForm.value.done).toBe(false);
+
+    // Bereits als besucht markierter Zukunftstermin kann abgewählt werden
+    spotForm.value.scheduledDateDone = { '2099-07-05': true };
+    spotForm.value.done = true;
+    toggleScheduledDateDone('2099-07-05');
+    expect(isScheduledDateDone('2099-07-05')).toBe(false);
     expect(spotForm.value.done).toBe(false);
   });
 
@@ -407,14 +437,14 @@ describe('useSpotForm - openSpotForm', () => {
       paid_by_user_id: null,
       budget_expense_id: null,
       done: 0,
-      dates: [{ id: 1, trip_id: 1, spot_id: 12, date: '2026-07-10', done: 0, created_at: '' }],
+      dates: [{ id: 1, trip_id: 1, spot_id: 12, date: '2025-07-10', done: 0, created_at: '' }],
     });
 
-    expect(editSpotForm.value.scheduledDates).toEqual(['2026-07-10']);
-    expect(isScheduledDateDone('2026-07-10')).toBe(false);
+    expect(editSpotForm.value.scheduledDates).toEqual(['2025-07-10']);
+    expect(isScheduledDateDone('2025-07-10')).toBe(false);
 
-    toggleScheduledDateDone('2026-07-10');
-    expect(isScheduledDateDone('2026-07-10')).toBe(true);
+    toggleScheduledDateDone('2025-07-10');
+    expect(isScheduledDateDone('2025-07-10')).toBe(true);
     expect(editSpotForm.value.done).toBe(true);
   });
 

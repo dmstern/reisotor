@@ -9,7 +9,7 @@ import DoneDatesPopover, { type DoneDateChecklistItem } from './DoneDatesPopover
 import AppIcon from './AppIcon.vue';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import { formatDate as formatDateShared } from '../utils/dateFormat';
+import { formatDate as formatDateShared, isFutureDate } from '../utils/dateFormat';
 
 const props = defineProps<{
   excursion: Excursion;
@@ -51,10 +51,15 @@ const dropdownTitle = computed(() => {
     : 'Tour einplanen oder als gemacht markieren';
 });
 
+const FUTURE_DONE_DISABLED_TITLE =
+  'Termine in der Zukunft können nicht als gemacht markiert werden';
+
 const tourDateItems = computed<DoneDateChecklistItem[]>(() => {
   if (!props.excursion.date) {
     return [];
   }
+
+  const futureDisabled = isFutureDate(props.excursion.date) && !props.excursion.done;
 
   return [
     {
@@ -65,6 +70,8 @@ const tourDateItems = computed<DoneDateChecklistItem[]>(() => {
       statusLabel: props.excursion.done ? 'Gemacht' : 'Geplant',
       jumpTitle: 'Diesen Tag im Kalender öffnen',
       jumpAriaLabel: `${formatDateShared(props.excursion.date)} im Kalender öffnen`,
+      disabled: futureDisabled,
+      disabledTitle: futureDisabled ? FUTURE_DONE_DISABLED_TITLE : undefined,
     },
   ];
 });
@@ -173,6 +180,7 @@ function openCalendarAtDate(date: string) {
     subtext="Wähle ein Datum für diese Tour:"
     date-aria-label="Datum für diese Tour"
     done-button-label="Als gemacht markieren"
+    :future-disabled-title="FUTURE_DONE_DISABLED_TITLE"
     @close="unplannedPopoverOpen = false"
     @submit-done="submitUnplannedDone"
     @submit-plan="submitUnplannedPlan"
