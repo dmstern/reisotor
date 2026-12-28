@@ -8,6 +8,22 @@ Alle Skripte liegen zentral in [`package.json`](package.json) (`npm run dev`, `t
 
 - **Einzelne Tests (strikte Pflicht):** Backend: `npx -y vitest run backend/test/<pfad> --bail 1` bzw. `npx -y vitest run -t "<name>" --bail 1`; Frontend: `npm --prefix frontend test -- <pfad> --bail 1`; E2E: `npx -y playwright test <spec>`. **Niemals** ganze Test-Suiten im Chat ausführen.
 
+## OpenCode-Kompatibilität (Skills, Tools & Slash-Commands)
+
+Alle Skills unter `.agent/skills/` laufen in Antigravity **und** OpenCode: `.opencode/skills` und `.claude/skills` verweisen auf `.agent/skills`, `opencode.json` registriert die Skill-Quelle und Slash-Commands (`/triage`, `/pr-review`, `/review-polish`, `/release-audit`, `/release-notes-review`, `/ui-audit`, `/pr-screenshots`, `/view-refactor`; alternativ `@<skill-id>`). In OpenCode die Antigravity-Toolnamen so übersetzen:
+
+| Antigravity                                                                   | OpenCode                                                                                                                                                                                              |
+| :---------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invoke_subagent(TypeName: "self", Workspace: "inherit")`                     | `subagent`-Tool mit `agent: "general"`; liefert sofort eine `sessionID` und das Ergebnis asynchron als `<background-result>` — strikt sequenziell, nächsten Subagenten erst nach dem Ergebnis starten |
+| `define_subagent` / `invoke_subagent(TypeName: "code-fixer", Model: "flash")` | Custom-Agent [`code-fixer`](.opencode/agents/code-fixer.md) über `subagent` mit `agent: "code-fixer"` starten                                                                                         |
+| `send_message` an Subagent                                                    | `subagent`-Tool mit derselben `sessionID` fortsetzen                                                                                                                                                  |
+| `ask_question`                                                                | `question`-Tool                                                                                                                                                                                       |
+| `read_file` / `view_file`                                                     | `read` (Bilddateien bleiben weiterhin tabu — nie per Read-Tool öffnen)                                                                                                                                |
+| `exit_plan_mode` (Auto-Modellwechsel)                                         | entfällt; manuell Modell wechseln oder Fix-Subagent starten                                                                                                                                           |
+| `run_command` als Hintergrund-Task                                            | Shell-Tool mit `background: true` (Turn beenden, Benachrichtigung bei Abschluss)                                                                                                                      |
+
+Voraussetzung für GitHub-Skills (`pr-review`, `review-polish`, `release-audit`, `triage`, `view-refactor`, `pr-screenshots`): `gh` CLI muss im PATH der laufenden Umgebung verfügbar sein.
+
 ## Parallele Sessions & Worktree-Disziplin
 
 - **Pre-Flight-Check (Pflicht vor Edits):** `git status --porcelain` prüfen. Bei uncommitteten Fremdänderungen **niemals** blind überschreiben, zurücksetzen (`git restore`/`checkout`) oder in eigenem Commit mischen — und **kein** LLM-Polling (Timer/Sleeps). Sofort stoppen, modifizierte Dateien nennen und Nutzer fragen.
@@ -70,6 +86,15 @@ Jede Änderung an `backend/src/db/index.ts` braucht diesen Check:
 
 Vollständiges Ablaufdiagramm (`🔍️ needs-triage` → `⚠️ needs-refinement` / `✅️ dev-ready` → `🚦️ complexity:*`): [`docs/ISSUE_WORKFLOW_GUIDE.md`](docs/ISSUE_WORKFLOW_GUIDE.md).
 
+> **Harness-Hinweis:** Die Tabelle unten nennt die **Antigravity-/Gemini-4-Modelle**. In **OpenCode Go** laufen stattdessen die OpenCode-Go-/Openweight-Modelle; Harness-Erkennung und vollständiges Mapping stehen im Skill [`triage`](.agent/skills/triage/SKILL.md) (OpenCode: `/triage` bzw. `@triage`). Kurz-Mapping für OpenCode Go:
+>
+> - 🩵 **`T1`:** `DeepSeek V4.1 Flash 1214` _(Alt: `Claude Haiku 5.5`)_
+> - 🟢 **`T2`:** `Kimi K3.2 Flash` _(Alt: `DeepSeek V4.1 Flash 1214`)_
+> - 🟡 **`T3`:** **Plan:** `Gemini 4 Argon` / `GLM-5.4` → **Code:** `DeepSeek V4.1 Flash 1214` _(oder `Qwen4 Max`; UI/Screenshots: `MiniMax M4`)_
+> - 🔴 **`T4`:** **Plan/Review:** `Kimi K3.1 Pro` _(Alt: `Grok 4.7` / `Gemini 4 Argon`)_ → **Code:** `Qwen4 Max` _(Alt: `MiniMax M4` / `Kimi K3.2 Flash`)_
+>
+> In OpenCode Go zeigt `DeepSeek V4.1 Flash 1214` nur bei Region `Global` in den Privacy-Settings des Workspaces (sonst auf die Alternativen ausweichen).
+
 Alle Aufgaben (mit/ohne Issue) werden in `T1`–`T4` (`🚦️ complexity:trivial/low/mid/high`) klassifiziert:
 
 - 🩵 **`T1` · `trivial`**: 1–2 Dateien, Typo, Copy, kleiner CSS-Fix, einfacher Test, Config-Bump.
@@ -84,7 +109,7 @@ Alle Aufgaben (mit/ohne Issue) werden in `T1`–`T4` (`🚦️ complexity:trivia
 | 🟡 **`T3`** · `complexity:mid` _(Default)_ | **Orchestrator (`Gemini 4 Neon Medium`)**                                                | Automatischer Plan-Execute-Split im Chat (**kein automatisches Abschluss-Review!**). | **Selektiv in frischem Diff-Chat (`4 Neon Medium`)** nur bei Risiko-Signalen (siehe unten). |
 | 🔴 **`T4`** · `complexity:high`            | **Plan:** `4 Carbon (Medium/High)` · **Code:** `4 Neon (Medium)` / `4 Hydrogen (High)`\* | Bewusster 2-Phasen-Wechsel nach freigegebenem Plan.                                  | **Immer** frischer Review-Chat auf Planungsniveau (`4 Carbon` / `4 Neon High`).             |
 
-_\*`T4`-Umsetzung:_ Bei vollständig ausformuliertem Plan reicht `4 Hydrogen (High)`, sonst `4 Neon (Medium)`. Quota-Fallback: `Claude Sonnet 5.5 (Medium)` ≈ `T3`, `Claude Opus 5.5 (Medium)` ≈ `T4`.
+_\*`T4`-Umsetzung:_ Bei vollständig ausformuliertem Plan reicht `4 Hydrogen (High)`, sonst `4 Neon (Medium)`. Quota-Fallback (Antigravity): `Claude Sonnet 5.5 (Medium)` ≈ `T3`, `Claude Opus 5.5 (Medium)` ≈ `T4` (OpenCode-Go-Alternativen: siehe Harness-Hinweis oben).
 
 - **Risiko-Signale für selektives `T3`-Diff-Review** (kurzer, frischer Chat auf `gh pr diff <nr>` statt Review im aufgeblähten Bau-Chat):
   - Großer Scope (`> ~8–10` geänderte Dateien oder `> ~300` Zeilen Diff), **oder**
@@ -94,12 +119,12 @@ _\*`T4`-Umsetzung:_ Bei vollständig ausformuliertem Plan reicht `4 Hydrogen (Hi
 
 1. **Zero-Code-Read:** Vor der Einstufung **keine** Code-Dateien lesen und **kein** `grep`/Code-Search starten. Einzige erlaubte Lese-Aktion bei genanntem Issue: `gh issue view <nr> --json number,title,body,labels`.
 2. **Label prüfen/setzen:** Fehlt `🚦️ complexity:*` beim Issue, direkt ad-hoc per `gh issue edit <nr> --add-label "🚦️ complexity:<trivial|low|mid|high>"` setzen.
-3. **Stopp vs. Go:** Passt das Modell (oder `Orchestrator` für `T3`), Kompass ausgeben und loslegen. Passt es nicht (zu schwach, deutlicher Overkill wie `Carbon`/`Neon` für `T1`/`T2`, oder Nutzer fragt nach Modell), **hart stoppen** (keine Edits, kein `exit_plan_mode`, kein Kontext-Check), Kompass ausgeben und auf Modellwechsel + „weiter“ warten:
+3. **Stopp vs. Go:** Passt das Modell (oder `Orchestrator` für `T3`; in OpenCode Go entspricht `T3` dem Plan→Code-Wechsel `Gemini 4 Argon`/`GLM-5.4` → `DeepSeek V4.1 Flash 1214`), Kompass ausgeben und loslegen. Passt es nicht (zu schwach, deutlicher Overkill wie `Carbon`/`Neon` für `T1`/`T2`, oder Nutzer fragt nach Modell), **hart stoppen** (keine Edits, kein `exit_plan_mode`, kein Kontext-Check), Kompass ausgeben und auf Modellwechsel + „weiter“ warten:
    > **🧭 Triage & Modell-Kompass** _(`#<nr>` oder Aufgabe)_
    >
    > - **Stufe:** _[Stufe & Label]_ | **Setup:** _[Modell + Thinking]_ | **Bereich:** _[1 Zeile]_
    > - **👉 Nächster Schritt:** _[„Setup passt – ich lege los“ ODER „Bitte auf **<Ziel-Modell>** wechseln und kurz ‚weiter‘ schreiben“]_
-4. **Leitprinzipien:** Start-Low-and-Escalate (`4 Hydrogen Low`); kein Wechsel bei `T1`/`T2`; dynamische Eskalation nach 2 Fehlversuchen ohne Label-Drift; neue selbst erstellte Issues immer mit `--label "🚦️ complexity:<...>"`.
+4. **Leitprinzipien:** Start-Low-and-Escalate (`4 Hydrogen Low`; in OpenCode Go `DeepSeek V4.1 Flash 1214`); kein Wechsel bei `T1`/`T2`; dynamische Eskalation nach 2 Fehlversuchen ohne Label-Drift; neue selbst erstellte Issues immer mit `--label "🚦️ complexity:<...>"`.
 5. **Scope-Cap & Refinement-Gate (`T3` & `T4`):** Sobald eine Aufgabe voraussichtlich `> 8–10` Dateien, `> ~800` LoC oder **Logik/State/Map-Layer + größere neue UI** in einem PR bündelt (oder `⚠️ needs-refinement` mit offenen UX-Zuständen trägt), im Kompass explizit vor Context-Creep warnen, einen **Split in 2–3 eigenständige Phasen/PRs** empfehlen und offene UX-Fragen vor Implementierungsstart klären.
 
 ## PR-Workflow

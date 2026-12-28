@@ -14,7 +14,7 @@ description: >-
 ## Strikte Schutzregeln
 
 1. **Keine automatischen Screenshots im Standard-Workflow:** Screenshots (weder Baseline-Updates noch Scratch-Screenshots) dürfen **niemals automatisch oder unaufgefordert** angefertigt werden, sondern ausschließlich auf explizite Aufforderung der Nutzerin / des Nutzers.
-2. **Kein Selbst-Inspizieren per `view_file` / `read_file`:** Wenn der Nutzer Screenshots anfordert, erzeugt der Agent diese, legt sie ab und verlinkt sie per Markdown (`![Label](URL)` ohne Backticks um die URL) im Chat oder Walkthrough. Der Agent ruft **niemals `view_file` / `read_file` auf Bilddateien auf** (~4.000 multimodale Tokens pro Bild). Die visuelle Prüfung erfolgt rein durch das menschliche Auge.
+2. **Kein Selbst-Inspizieren von Bilddateien:** Wenn der Nutzer Screenshots anfordert, erzeugt der Agent diese, legt sie ab und verlinkt sie per Markdown (`![Label](URL)` ohne Backticks um die URL) im Chat oder Walkthrough. Der Agent ruft **niemals `read` / `view_file` / `read_file` auf Bilddateien auf** (~4.000 multimodale Tokens pro Bild). Die visuelle Prüfung erfolgt rein durch das menschliche Auge.
 3. **Baseline-Disziplin:** In `docs/screenshots/` niemals willkürliche neue Dateinamen erfinden oder blind ablegen.
 
 ---
@@ -54,5 +54,5 @@ Bilden den aktuellen Stand aller relevanten Ansichten der gesamten App im Git-Re
 Ist eine sichtbare UI-Änderung nicht durch die regulären Baseline-Images abgedeckt (z. B. einzelner Dialog, Teilkomponente, Hover-/Fehlerzustand) und der Nutzer wünscht explizit Screenshots:
 
 1. In einer temporären Scratch-Spec vor `page.goto(...)` immer `forceFontDisplayBlock(page)` aufrufen und Daten aus `e2e/fixtures/seeded-data.json` nutzen.
-2. Vorher- und Nachher-Screenshot anfertigen und direkt im Chat/Walkthrough per Markdown verlinken (ohne `view_file` / `read_file` auf die Bilder).
+2. Vorher- und Nachher-Screenshot anfertigen und direkt im Chat/Walkthrough per Markdown verlinken (ohne `read` / `view_file` / `read_file` auf die Bilder).
 3. Diese temporären Scratch-Screenshots gehören **nicht** in `docs/screenshots/`, sondern können per GitHub-CLI (`gh`) als Attachment an den PR angehängt werden. Temporäre Scratch-Dateien vor dem Commit wieder entfernen.

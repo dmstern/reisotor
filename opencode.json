@@ -1,0 +1,38 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "skills": ["./.agent/skills"],
+  "commands": {
+    "triage": {
+      "description": "Zero-Code-Triage & Modell-Kompass (T1–T4)",
+      "template": "Lade den Skill `triage` über das `skill`-Tool und führe das Zero-Code-Triage-Gate aus (ohne Code zu lesen). Befolge die strikten Leitplanken, die Harness-Erkennung, die Label-Prüfung und das Pflicht-Output-Format des Skills.\n\nAufgabe/Issue: $ARGUMENTS"
+    },
+    "pr-review": {
+      "description": "Systematisches PR-Review, PR-Board & review:*-Labels",
+      "template": "Lade den Skill `pr-review` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
+    },
+    "review-polish": {
+      "description": "PR-Review, direkte Fixes und CI-Green-Workflow",
+      "template": "Lade den Skill `review-polish` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
+    },
+    "release-audit": {
+      "description": "Pre-Release-Audit (Teams 1–6, sequenziell) & Release-Gate",
+      "template": "Lade den Skill `release-audit` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
+    },
+    "release-notes-review": {
+      "description": "Release-Notes kuratieren & Highlights auswählen",
+      "template": "Lade den Skill `release-notes-review` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
+    },
+    "ui-audit": {
+      "description": "Lokaler UI-/Layout-Audit einer View",
+      "template": "Lade den Skill `ui-audit` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
+    },
+    "pr-screenshots": {
+      "description": "Baseline-/Scratch-Screenshots & HTML-Diff-Report (nur auf Anfrage)",
+      "template": "Lade den Skill `pr-screenshots` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
+    },
+    "view-refactor": {
+      "description": "Phasen-basiertes View-/Komponenten-Refactoring (Phase 0–4)",
+      "template": "Lade den Skill `view-refactor` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
+    }
+  }
+}
