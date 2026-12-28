@@ -45,6 +45,11 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
   const contentTouched = ref(false);
   const dateTouched = ref(false);
 
+  // Mit heute vorbefülltes Datum beim Öffnen des Formulars – ein ungeändert beibehaltenes
+  // Standarddatum gilt als beabsichtigt und wird vom #1053-Warn-Dialog bewusst ignoriert,
+  // sonst würde jedes vor Urlaubbeginn geschriebene Tagebuch bei jedem Speichern nachfragen.
+  const prefilledDate = ref('');
+
   const upload = useDiaryImageUpload({ tripId });
 
   const isContentEmpty = computed(() => isEmptyRichText(form.value.content));
@@ -82,6 +87,7 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
     contentTouched.value = false;
     dateTouched.value = false;
     form.value = createEmptyDiaryForm(undefined, defaultGuestVisible());
+    prefilledDate.value = form.value.date;
     moveSpotIds.value = [];
     showSpotPicker.value = false;
     form.value.excursion_ids = excursionsStore.excursions
@@ -110,8 +116,13 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
     }
 
     // #1053: Liegt das Tagebuch-Datum außerhalb des Urlaubszeitraums, nachfragen – Entwürfe
-    // (closeForm) werden bewusst nicht angemahnt, da dort nichts final gespeichert wird.
-    if (!(await confirmOutsideTripDates([form.value.date]))) {
+    // (closeForm) werden bewusst nicht angemahnt, da dort nichts final gespeichert wird. Das
+    // ungeändert beibehaltene Vorgabe-Datum (regelmäßig „heute“ bei noch nicht begonnenen
+    // Reisen) löst den Dialog nicht aus, siehe prefilledDate.
+    if (
+      form.value.date !== prefilledDate.value &&
+      !(await confirmOutsideTripDates([form.value.date]))
+    ) {
       return;
     }
 

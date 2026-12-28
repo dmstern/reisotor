@@ -4,6 +4,7 @@ import { useDrawersStore } from '../stores/drawers';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
 import { isFutureDate } from '../utils/dateFormat';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 
 export interface UsePendingScheduleOptions {
   standalone?: boolean;
@@ -18,6 +19,7 @@ export function usePendingSchedule(options: UsePendingScheduleOptions = {}) {
   const drawers = useDrawersStore();
   const excursionsStore = useExcursionsStore();
   const spotsStore = useSpotsStore();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const pendingScheduleLabel = computed(() => {
     const pending = drawers.pendingSchedule;
@@ -53,6 +55,13 @@ export function usePendingSchedule(options: UsePendingScheduleOptions = {}) {
     pending: { kind: 'excursion' | 'spot'; id: number; mode: 'plan' | 'confirm-done' },
     date: string
   ) {
+    // #1053: Auch der im Kalender ausgewählte Tag wird gegen den Urlaubszeitraum geprüft (wie in
+    // den Formularen) – bei „Nein, ändern“ bleibt der Auswahlmodus aktiv, es wird nichts
+    // gespeichert und ein anderer Tag gewählt werden.
+    if (!(await confirmOutsideTripDates([date]))) {
+      return;
+    }
+
     const shouldMarkDone = pending.mode === 'confirm-done' && !isFutureDate(date);
 
     if (pending.kind === 'excursion') {

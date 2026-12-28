@@ -1,4 +1,16 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+// Der Demo-Urlaub des Seeds liegt in der Zukunft (heute +14 bis +24), deshalb mahnt der
+// #1053-Warn-Dialog bewusst gesetzte Daten außerhalb des Zeitraums an. Der Bestätigungs-Helper
+// klickt durch den Dialog, damit die Specs ihr ursprüngliches Ziel (Datum/Sortierung) prüfen.
+async function acceptOutsideTripWarning(page: Page) {
+  const warning = page.locator('.modal', {
+    hasText: 'Datum außerhalb des Urlaubszeitraums',
+  });
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Ja, speichern' }).click();
+  await expect(warning).toBeHidden();
+}
 
 // Regressionsnetz für das frei änderbare Datum eines Tagebucheintrags (siehe backend/src/routes/
 // diary.ts, DiaryView.vue) - vorher gab es dafür nur das unveränderliche created_at. Deckt ab: das
@@ -45,6 +57,7 @@ test.describe('Tagebuch: Datum eines Eintrags', () => {
     await expect(secondEditor).toBeFocused();
     await secondEditor.pressSequentially('Rückblickend nachgetragener Eintrag von vorgestern.');
     await secondModal.locator('button[type="submit"]').click();
+    await acceptOutsideTripWarning(page);
 
     const todayEntry = page.locator('.entry', { hasText: todayTitle });
     const pastEntry = page.locator('.entry', { hasText: pastTitle });
@@ -74,6 +87,7 @@ test.describe('Tagebuch: Datum eines Eintrags', () => {
     const futureDateStr = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(future.getDate()).padStart(2, '0')}`;
     await editDateInput.fill(futureDateStr);
     await editModal.locator('button[type="submit"]').click();
+    await acceptOutsideTripWarning(page);
 
     await expect(todayEntry).toBeVisible();
     await expect(todayEntry.locator('.date')).toBeVisible();

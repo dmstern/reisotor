@@ -116,6 +116,13 @@ export function useTourForm(options: UseTourFormOptions) {
     computed(() => editingExcursion.value !== null)
   );
 
+  // Beim Öffnen des Bearbeiten-Formulars eingefrorenes Datum – Basis für den #1053-Warn-Dialog.
+  // Bewusst NICHT der Live-Stand aus dem Store: eine zwischenzeitliche Echtzeit-Sync-Änderung
+  // eines Mitreisenden würde sonst das unangetastete Formular-Datum als „geändert“ melden und
+  // spuriously den Warn-Dialog auslösen (und ein „Ja, speichern“ würde die Änderung des
+  // Mitreisenden stillschweigend zurückrollen).
+  const editExcursionInitialDate = ref('');
+
   const initialEditingExcursion = computed(() => {
     if (editingExcursion.value == null) {
       return null;
@@ -306,6 +313,7 @@ export function useTourForm(options: UseTourFormOptions) {
         .map((track) => track.id),
       guest_visible: Boolean(excursion.guest_visible),
     };
+    editExcursionInitialDate.value = editExcursionForm.value.date;
     editingExcursion.value = excursion.id;
   }
 
@@ -325,11 +333,10 @@ export function useTourForm(options: UseTourFormOptions) {
     const excId = editingExcursion.value;
 
     // #1053: Liegt das geänderte Touren-Datum außerhalb des Urlaubszeitraums, nachfragen – ein
-    // unverändertes Datum wird bewusst nicht erneut angemahnt.
-    const initialDate = initialEditingExcursion.value?.date ?? '';
-
+    // unverändertes Datum wird bewusst nicht erneut angemahnt. Als Basis dient das beim Öffnen
+    // eingefrorene initialDate, nicht der Live-Stand (siehe editExcursionInitialDate).
     if (
-      (editExcursionForm.value.date || '') !== initialDate &&
+      (editExcursionForm.value.date || '') !== editExcursionInitialDate.value &&
       !(await confirmOutsideTripDates([editExcursionForm.value.date]))
     ) {
       return;

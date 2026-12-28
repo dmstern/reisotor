@@ -6,14 +6,13 @@ import { useDraftAutosave } from './useDraftAutosave';
 import { useToast } from './useToast';
 import { useDiaryImageUpload } from './useDiaryImageUpload';
 import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
+import { ISO_DATE_LENGTH } from '../utils/dateFormat';
 import {
   createEmptyDiaryForm,
   hasDiaryEntryContent,
   type DiaryFormData,
 } from './useDiaryFormTypes';
 import type RichTextEditor from '../components/RichTextEditor.vue';
-
-const ISO_DATE_LENGTH = 10;
 
 export interface UseDiaryEditFormOptions {
   onEntryUpdated: (entry: DiaryEntry) => void;

@@ -69,7 +69,10 @@ const WEEKDAY_OFFSET_MONDAY = 6;
 const DAYS_IN_WEEK = 7;
 const WEEK_END_OFFSET_DAYS = 6;
 const ISO_YEAR_LENGTH = 4;
-const ISO_DATE_LENGTH = 10;
+/** Länge eines ISO-Datums (`YYYY-MM-DD`) – zentral exportiert, damit alle Stellen, die Datums-
+ *  Strings an dieser Länge kürzen (z. B. tripDateRange.ts, Tagebuch-Baseline), denselben Wert
+ *  nutzen, statt eigene Kopien der Magic Number zu pflegen. */
+export const ISO_DATE_LENGTH = 10;
 const ISO_DATE_PREFIX_PATTERN = /^\d{4}-\d{2}-\d{2}/;
 const MS_PER_MINUTE = 60000;
 const DAYS_PER_MONTH_APPROX = 30;

@@ -192,8 +192,10 @@ export function hasPositiveSpotAmount(amount: string | number | null | undefined
 
 /** Sammelt die Datumskandidaten, die beim Speichern gegen den Urlaubszeitraum geprüft werden
  *  (#1053): beim Anlegen alle Datumswerte, beim Bearbeiten nur solche, die gegenüber dem
- *  bestehenden Spot neu sind oder geändert wurden. Zu den Besuchsterminen kommen bei
- *  Unterkünften die geänderten Zeitraum-Ecken (start_date/end_date) hinzu. */
+ *  bestehenden Spot neu sind oder geändert wurden. Zu den Besuchsterminen kommen die
+ *  Zeitraum-Ecken (start_date/end_date) hinzu, sobald sie neu gesetzt oder geändert wurden –
+ *  unabhängig von der Kategorie, da spotToBody sie in jedem Fall mitschickt (ein Wechsel der
+ *  Kategorie versteckt nur die Felder, verwirft aber nicht ihre Werte). */
 export function spotOutsideDateCandidates(
   formData: Pick<SpotFormData, 'scheduledDates' | 'category' | 'start_date' | 'end_date'>,
   initialSpot?: Pick<Spot, 'dates' | 'start_date' | 'end_date'> | null
@@ -203,10 +205,6 @@ export function spotOutsideDateCandidates(
   const candidates: (string | null | undefined)[] = scheduled.filter(
     (date) => !initialVisitDates.has(date)
   );
-
-  if (formData.category !== 'Unterkunft') {
-    return candidates;
-  }
 
   if ((formData.start_date || '') !== (initialSpot?.start_date || '')) {
     candidates.push(formData.start_date || null);

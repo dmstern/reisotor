@@ -6,6 +6,7 @@ import { useScheduleStore } from '../stores/schedule';
 import { useDrawersStore } from '../stores/drawers';
 import { resolveSpotStatus, type ScheduledSpotItem } from '../utils/spotStatus';
 import { isFutureDate } from '../utils/dateFormat';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 import {
   DATES_POPOVER_WIDTH_PX,
   UNPLANNED_POPOVER_HEIGHT_PX,
@@ -47,6 +48,7 @@ export function useSpotDoneStatus(options: UseSpotDoneStatusOptions): UseSpotDon
   const spotsStore = useSpotsStore();
   const scheduleStore = useScheduleStore();
   const drawers = useDrawersStore();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const {
     datesPopoverOpen,
@@ -130,6 +132,17 @@ export function useSpotDoneStatus(options: UseSpotDoneStatusOptions): UseSpotDon
     const spot = toValue(options.spot);
 
     if (unplannedDoneDate.value) {
+      // #1053: Auch die Direkteingabe im Popover wie im Spot-Formular gegen den Urlaubszeitraum
+      // prüfen. Das Popover wird dafür geschlossen und bei „Nein, ändern“ (an alter Position,
+      // mit dem getippten Datum) wieder geöffnet – sein PickerMenu-Backdrop läge sonst mit
+      // --z-popover ÜBER dem Modal und schluckte den ersten Klick auf dessen Buttons.
+      unplannedPopoverOpen.value = false;
+
+      if (!(await confirmOutsideTripDates([unplannedDoneDate.value]))) {
+        unplannedPopoverOpen.value = true;
+        return;
+      }
+
       await spotsStore.addDate(spot.id, unplannedDoneDate.value, done);
       unplannedPopoverOpen.value = false;
       return;
