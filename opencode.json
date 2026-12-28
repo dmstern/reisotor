@@ -33,6 +33,10 @@
     "view-refactor": {
       "description": "Phasen-basiertes View-/Komponenten-Refactoring (Phase 0–4)",
       "template": "Lade den Skill `view-refactor` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
+    },
+    "plan-execute": {
+      "description": "Plan-/Code-Split: Plan auf starkem Modell, Code via coder-Subagent (Triage-Gate)",
+      "template": "Lade den Skill `plan-execute` über das `skill`-Tool und befolge ihn vollständig.\n\nAufgabe/Argumente: $ARGUMENTS"
     }
   }
 }

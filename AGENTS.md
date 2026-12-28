@@ -10,12 +10,13 @@ Alle Skripte liegen zentral in [`package.json`](package.json) (`npm run dev`, `t
 
 ## OpenCode-Kompatibilität (Skills, Tools & Slash-Commands)
 
-Alle Skills unter `.agent/skills/` laufen in Antigravity **und** OpenCode: `.opencode/skills` und `.claude/skills` verweisen auf `.agent/skills`, `opencode.json` registriert die Skill-Quelle und Slash-Commands (`/triage`, `/pr-review`, `/review-polish`, `/release-audit`, `/release-notes-review`, `/ui-audit`, `/pr-screenshots`, `/view-refactor`; alternativ `@<skill-id>`). In OpenCode die Antigravity-Toolnamen so übersetzen:
+Alle Skills unter `.agent/skills/` laufen in Antigravity **und** OpenCode: `.opencode/skills` und `.claude/skills` verweisen auf `.agent/skills`, `opencode.json` registriert die Skill-Quelle und Slash-Commands (`/triage`, `/pr-review`, `/review-polish`, `/release-audit`, `/release-notes-review`, `/ui-audit`, `/pr-screenshots`, `/view-refactor`, `/plan-execute`; alternativ `@<skill-id>`). In OpenCode die Antigravity-Toolnamen so übersetzen:
 
 | Antigravity                                                                   | OpenCode                                                                                                                                                                                              |
 | :---------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `invoke_subagent(TypeName: "self", Workspace: "inherit")`                     | `subagent`-Tool mit `agent: "general"`; liefert sofort eine `sessionID` und das Ergebnis asynchron als `<background-result>` — strikt sequenziell, nächsten Subagenten erst nach dem Ergebnis starten |
 | `define_subagent` / `invoke_subagent(TypeName: "code-fixer", Model: "flash")` | Custom-Agent [`code-fixer`](.opencode/agents/code-fixer.md) über `subagent` mit `agent: "code-fixer"` starten                                                                                         |
+| `define_subagent` / `invoke_subagent(TypeName: "coder", Model: "flash")`      | Custom-Agent [`coder`](.opencode/agents/coder.md) über `subagent` mit `agent: "coder"` starten; Claude Code: [`coder`](.claude/agents/coder.md) mit `subagent_type: "coder"`                          |
 | `send_message` an Subagent                                                    | `subagent`-Tool mit derselben `sessionID` fortsetzen                                                                                                                                                  |
 | `ask_question`                                                                | `question`-Tool                                                                                                                                                                                       |
 | `read_file` / `view_file`                                                     | `read` (Bilddateien bleiben weiterhin tabu — nie per Read-Tool öffnen)                                                                                                                                |
@@ -23,6 +24,14 @@ Alle Skills unter `.agent/skills/` laufen in Antigravity **und** OpenCode: `.ope
 | `run_command` als Hintergrund-Task                                            | Shell-Tool mit `background: true` (Turn beenden, Benachrichtigung bei Abschluss)                                                                                                                      |
 
 Voraussetzung für GitHub-Skills (`pr-review`, `review-polish`, `release-audit`, `triage`, `view-refactor`, `pr-screenshots`): `gh` CLI muss im PATH der laufenden Umgebung verfügbar sein.
+
+### `coder`-Subagent (Antigravity, Claude Code, OpenCode)
+
+Der kanonische, harness-neutrale Body inkl. Modell-Mapping liegt in [`.agent/agents/coder.md`](.agent/agents/coder.md). `.opencode/agents/coder.md` und `.claude/agents/coder.md` enthalten denselben Body mit harness-spezifischem Frontmatter (Sync-Quelle per Kommentar markiert).
+
+- **Antigravity** hat keine dateibasierte Agenten-Ablage im Repo: einmalig per `define_subagent` mit `Name: "coder"`, `EnableWriteTools: true`, `EnableSubagentTools: false`, `EnableMCPTools: false` und `SystemPrompt` = Body aus `.agent/agents/coder.md` definieren; aufrufen mit `invoke_subagent(TypeName: "coder", Model: "flash", Workspace: "inherit", Role: "Feature Implementer", Prompt: <Umsetzungsplan>)` (Gemini 4 Hydrogen; Fallback `Claude Sonnet 5.5 (Medium)`). Folgeaufträge an denselben Subagenten per `send_message`.
+- **Claude Code:** Projekt-Subagent [`.claude/agents/coder.md`](.claude/agents/coder.md) (`model: haiku`, Fallback `sonnet`) wird automatisch erkannt; Aufruf über das Agent-Tool mit `subagent_type: "coder"`.
+- **OpenCode:** Custom-Agent [`.opencode/agents/coder.md`](.opencode/agents/coder.md) (`mode: subagent`, `model: opencode-go/deepseek-v4.1-flash`; nur bei Region `Global` verfügbar, sonst `opencode-go/claude-haiku-5-5` oder `opencode-go/kimi-k3.2-flash`) über `subagent` mit `agent: "coder"` starten.
 
 ## Parallele Sessions & Worktree-Disziplin
 

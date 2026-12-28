@@ -1,5 +1,7 @@
 .claude/*
 !.claude/skills
+!.claude/agents
+!.claude/commands
 .agents
 
 # Persoenliche Werte fuers Deploy-Skript (Domain, SSH-User, lokaler Hostname).
