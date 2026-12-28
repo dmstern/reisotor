@@ -2,14 +2,16 @@
 name: triage
 description: >-
   Zero-Code-Triage-Gate & Model-Routing-Check (T1-T4) für Antigravity (Gemini 4)
-  und OpenCode Go / Openweight-Modelle. Triggered via /triage or when the user
-  asks to assess task complexity, choose the right model and thinking level, or
-  check for model overkill before reading code.
+  und OpenCode Go / Openweight-Modelle. Triggered via /triage, @triage (OpenCode)
+  or when the user asks to assess task complexity, choose the right model and
+  thinking level, or check for model overkill before reading code.
 ---
 
 # Zero-Code Triage & Model Routing
 
 Führe eine reine Komplexitäts- und Modell-Einschätzung durch, **ohne die Aufgabe zu lösen und ohne Code einzulesen**.
+
+> **Aufruf in OpenCode:** Skill per `@triage` oder Slash-Command `/triage` laden (der Command weist das Modell an, diesen Skill über das `skill`-Tool zu laden).
 
 ## Strikte Leitplanken
 
@@ -58,6 +60,8 @@ Referenz-Übersetzung für Sessions in **OpenCode Go** (bzw. bei expliziter Nach
 - 🟢 **T2:** `Kimi K3.2 Flash` · Alt: `DeepSeek V4.1 Flash 1214`
 - 🟡 **T3:** **Plan:** `Gemini 4 Argon` / `GLM-5.4` → **Code:** `DeepSeek V4.1 Flash 1214` _(oder durchgehend `Qwen4 Max`; bei UI/Screenshots: `MiniMax M4`)_
 - 🔴 **T4:** **Plan/Review:** `Kimi K3.1 Pro` _(Alt: `Grok 4.7` / `Gemini 4 Argon`)_ → **Code:** `Qwen4 Max` _(Alt: `MiniMax M4` / `Kimi K3.2 Flash`)_
+
+> **Hinweis OpenCode Go (Region `Global`):** `DeepSeek V4.1 Flash 1214` (inkl. `... Fast`) ist in Workspaces mit der Standard-Region **Europe & United States** blockiert und erscheint in `/models` sonst nicht. Ein Admin muss in **Settings › Privacy › Regions** `Global` aktivieren; alternativ auf `Claude Haiku 5.5` bzw. `Kimi K3.2 Flash` ausweichen.
 
 ## Scope- & Review-Regeln
 

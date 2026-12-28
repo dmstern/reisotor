@@ -1,4 +1,10 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "skills": ["./.agent/skills"]
+  "skills": ["./.agent/skills"],
+  "commands": {
+    "triage": {
+      "description": "Zero-Code-Triage & Modell-Kompass (T1–T4)",
+      "template": "Lade den Skill `triage` über das `skill`-Tool und führe das Zero-Code-Triage-Gate aus (ohne Code zu lesen). Befolge die strikten Leitplanken, die Harness-Erkennung, die Label-Prüfung und das Pflicht-Output-Format des Skills.\n\nAufgabe/Issue: $ARGUMENTS"
+    }
+  }
 }
