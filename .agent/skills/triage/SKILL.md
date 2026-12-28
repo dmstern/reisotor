@@ -29,9 +29,18 @@ Führe eine reine Komplexitäts- und Modell-Einschätzung durch, **ohne die Aufg
 
 - **Quota-Fallback (Antigravity):** `Claude Sonnet 5.5 (Medium)` ≈ T3, `Claude Opus 5.5 (Medium)` ≈ T4.
 
+## Harness-Erkennung (Antigravity vs. OpenCode Go)
+
+Prüfe **ohne zusätzliche Tool-Calls** (anhand von eigenem Systemkontext, Tool-/Harness-Namen und aktuellem Modell), in welcher Umgebung die Session läuft:
+
+1. **Explizite Angabe hat Vorrang:** Nennt der Nutzer ausdrücklich `OpenCode`/`Openweight` oder `Antigravity`/`Gemini`, nutze diese Empfehlungsspalte.
+2. **Antigravity erkannt:** Empfiehl ausschließlich das passende **Gemini-4-Setup** (bzw. Antigravity-Quota-Fallback) aus der 4-Stufen-Matrix.
+3. **OpenCode erkannt:** Empfiehl ausschließlich das passende **OpenCode-Go- / Openweight-Modell** aus dem Mapping unten.
+4. **Unklar / nicht eindeutig erkennbar:** Gib beide Zeilen (`Antigravity` + `OpenCode Go`) aus.
+
 ## OpenCode Go / Openweight-Mapping
 
-Bei Nutzung von **OpenCode Go** direkt das passende Äquivalent im Kompass mit ausgeben (ohne dass der Nutzer nachschlagen muss):
+Referenz-Übersetzung für Sessions in **OpenCode Go** (bzw. bei expliziter Nachfrage):
 
 | Antigravity (Referenz)                 | OpenCode Go (Empfehlung)                                                      | Alternative                                             | Wann / Warum                                                                                                             |
 | :------------------------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
@@ -60,7 +69,6 @@ Bei Nutzung von **OpenCode Go** direkt das passende Äquivalent im Kompass mit a
 > **🧭 Triage & Modell-Kompass** _(`#<nr>` oder Aufgabe)_
 >
 > - **Stufe:** _[🩵 T1 / 🟢 T2 / 🟡 T3 / 🔴 T4]_ · _[`complexity:<...>` oder ohne Issue]_
-> - **Antigravity:** _[Gemini 4 Modell + Thinking-Level]_
-> - **OpenCode Go:** _[Empfohlenes Openweight-/Go-Modell (bei T3/T4 ggf. Plan → Code + Alt bei UI/Screenshots)]_
+> - **Empfohlenes Setup:** _[Erkannter Harness: **Antigravity** → Gemini 4 Modell + Thinking-Level | **OpenCode Go** → Openweight-/Go-Modell (bei T3/T4 ggf. Plan → Code + Alt bei UI/Screenshots). Nur bei unklarer Erkennung beide Zeilen ausgeben.]_
 > - **Vermuteter Bereich:** _[1 kurze Zeile, welche Schicht/Dateigruppe vermutlich betroffen ist]_
 > - **👉 Nächster Schritt:** _[„Setup passt – sag einfach ‚weiter‘“ ODER „Bitte auf **<Ziel-Modell>** wechseln und kurz ‚weiter‘ schreiben“]_
