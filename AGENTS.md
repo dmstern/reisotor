@@ -10,7 +10,7 @@ Alle Skripte liegen zentral in [`package.json`](package.json) (`npm run dev`, `t
 
 ## OpenCode-Kompatibilität (Skills, Tools & Slash-Commands)
 
-Alle Skills unter `.agent/skills/` laufen in Antigravity **und** OpenCode: `.opencode/skills` und `.claude/skills` verweisen auf `.agent/skills`, `opencode.json` registriert die Skill-Quelle und Slash-Commands (`/triage`, `/pr-review`, `/review-polish`, `/release-audit`, `/release-notes-review`, `/ui-audit`, `/pr-screenshots`, `/view-refactor`; alternativ `@<skill-id>`). In OpenCode die Antigravity-Toolnamen so übersetzen:
+Alle Skills unter `.agent/skills/` laufen in Antigravity **und** OpenCode: `.opencode/skills` und `.claude/skills` verweisen auf `.agent/skills`, `opencode.json` registriert die Skill-Quelle und Slash-Commands (`/triage`, `/pr-review`, `/review-polish`, `/release-audit`, `/release-notes-review`, `/ui-audit`, `/pr-screenshots`, `/view-refactor`, `/plan-execute`; alternativ `@<skill-id>`). In OpenCode die Antigravity-Toolnamen so übersetzen:
 
 | Antigravity                                                                   | OpenCode                                                                                                                                                                                              |
 | :---------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
