@@ -112,7 +112,7 @@ node .agent/skills/pr-review/scripts/pr-labels.mjs set <pr-nr> \
        AUDIT_ROUTE=<route> npm --prefix e2e run test:audit -- --reporter=line
        ```
 
-     - **Token-Schutz (strikt):** Nur bei echten Layout-Änderungen ausführen (bei reinen Copy-, Text-, Logik-, Backend- oder isolierten Token-Fixes überspringen); **niemals** `AUDIT_SCREENSHOTS=true` ohne expliziten Nutzerwunsch und **niemals** Bilder per `read_file` öffnen.
+     - **Token-Schutz (strikt):** Nur bei echten Layout-Änderungen ausführen (bei reinen Copy-, Text-, Logik-, Backend- oder isolierten Token-Fixes überspringen); **niemals** `AUDIT_SCREENSHOTS=true` ohne expliziten Nutzerwunsch und **niemals** Bilder per Datei-/Read-Tool öffnen (`read`, `read_file`, `view_file`).
      - Bei größeren visuellen Umbauten, bei denen rein ästhetische Harmonie/Proportionen geprüft werden müssen, zusätzlich im Review-Kommentar unter _Manueller Test-Check_ konkrete Blickpunkte benennen (z. B. Light/Dark Mode, `320px` Mobile vs. Desktop mit geöffneter Kalenderschublade, Alignment zu Nachbarelementen).
 
 3. **Review-Ergebnis & Ziel-Labels bestimmen:**

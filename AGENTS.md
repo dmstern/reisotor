@@ -8,6 +8,22 @@ Alle Skripte liegen zentral in [`package.json`](package.json) (`npm run dev`, `t
 
 - **Einzelne Tests (strikte Pflicht):** Backend: `npx -y vitest run backend/test/<pfad> --bail 1` bzw. `npx -y vitest run -t "<name>" --bail 1`; Frontend: `npm --prefix frontend test -- <pfad> --bail 1`; E2E: `npx -y playwright test <spec>`. **Niemals** ganze Test-Suiten im Chat ausführen.
 
+## OpenCode-Kompatibilität (Skills, Tools & Slash-Commands)
+
+Alle Skills unter `.agent/skills/` laufen in Antigravity **und** OpenCode: `.opencode/skills` und `.claude/skills` verweisen auf `.agent/skills`, `opencode.json` registriert die Skill-Quelle und Slash-Commands (`/triage`, `/pr-review`, `/review-polish`, `/release-audit`, `/release-notes-review`, `/ui-audit`, `/pr-screenshots`, `/view-refactor`; alternativ `@<skill-id>`). In OpenCode die Antigravity-Toolnamen so übersetzen:
+
+| Antigravity                                                                   | OpenCode                                                                                                                                                                                              |
+| :---------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invoke_subagent(TypeName: "self", Workspace: "inherit")`                     | `subagent`-Tool mit `agent: "general"`; liefert sofort eine `sessionID` und das Ergebnis asynchron als `<background-result>` — strikt sequenziell, nächsten Subagenten erst nach dem Ergebnis starten |
+| `define_subagent` / `invoke_subagent(TypeName: "code-fixer", Model: "flash")` | Custom-Agent [`code-fixer`](.opencode/agents/code-fixer.md) über `subagent` mit `agent: "code-fixer"` starten                                                                                         |
+| `send_message` an Subagent                                                    | `subagent`-Tool mit derselben `sessionID` fortsetzen                                                                                                                                                  |
+| `ask_question`                                                                | `question`-Tool                                                                                                                                                                                       |
+| `read_file` / `view_file`                                                     | `read` (Bilddateien bleiben weiterhin tabu — nie per Read-Tool öffnen)                                                                                                                                |
+| `exit_plan_mode` (Auto-Modellwechsel)                                         | entfällt; manuell Modell wechseln oder Fix-Subagent starten                                                                                                                                           |
+| `run_command` als Hintergrund-Task                                            | Shell-Tool mit `background: true` (Turn beenden, Benachrichtigung bei Abschluss)                                                                                                                      |
+
+Voraussetzung für GitHub-Skills (`pr-review`, `review-polish`, `release-audit`, `triage`, `view-refactor`, `pr-screenshots`): `gh` CLI muss im PATH der laufenden Umgebung verfügbar sein.
+
 ## Parallele Sessions & Worktree-Disziplin
 
 - **Pre-Flight-Check (Pflicht vor Edits):** `git status --porcelain` prüfen. Bei uncommitteten Fremdänderungen **niemals** blind überschreiben, zurücksetzen (`git restore`/`checkout`) oder in eigenem Commit mischen — und **kein** LLM-Polling (Timer/Sleeps). Sofort stoppen, modifizierte Dateien nennen und Nutzer fragen.

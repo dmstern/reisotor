@@ -15,7 +15,7 @@ Führe eine reine Komplexitäts- und Modell-Einschätzung durch, **ohne die Aufg
 
 ## Strikte Leitplanken
 
-1. **Zero-Code-Read:** Lies **keine** Quelldateien, starte **kein** `grep`/Code-Search, führe **keine** Edits aus und rufe **kein** `exit_plan_mode` auf.
+1. **Zero-Code-Read:** Lies **keine** Quelldateien, starte **kein** `grep`/Code-Search, führe **keine** Edits aus und rufe **kein** `exit_plan_mode` auf (Antigravity); starte in OpenCode keine Umsetzung oder Edits.
 2. **Einzige erlaubte Lese-Aktion:** Wenn eine GitHub-Issue-Nummer genannt wird, prüfe sie per `gh issue view <nr> --json number,title,body,labels`.
 3. **Issue-Label (optional, bei GitHub-Issues):** Fehlt ein `complexity:*`-Label im Repo, prüfe kurz per `gh label list --search "complexity"` die exakte Schreibweise (z. B. `🚦️ complexity:...`) und ergänze das passende Label per `gh issue edit <nr> --add-label "<label>"`.
 4. **Harter Stopp:** Nach Ausgabe des Kompasses **immer anhalten** (kein Kontext-Check, keine weiteren Tool-Calls) und auf Modellwechsel bzw. ein kurzes „weiter“ warten.

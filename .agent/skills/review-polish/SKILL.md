@@ -6,8 +6,8 @@ description: >-
   review:* label updates, 6-point checklist + 2-stage UI/Primitives/Design-System
   gate, structured PR comments), checks and fixes open PR comments and manual
   test feedback first before the code review, and fixes discovered
-  blockers/polish issues via a cheaper model (flash subagent or orchestrator
-  plan-execute split) until CI passes. Use when the user asks for
+  blockers/polish issues via a cheaper model (flash/code-fixer subagent or
+  orchestration split) until CI passes. Use when the user asks for
   "review-polish", "review-fix", or to review a PR, address PR/manual-test
   feedback, fix findings directly, and ensure CI is green.
 ---
@@ -70,19 +70,21 @@ Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt,
 
 1. **Rollen-Split:**
    - **Haupt-Agent (Reviewer, starkes Modell):** Diff-Analyse, Risikobewertung, präzises Fix-Briefing, kurze End-Abnahme (`git diff <old>..<new>`), Labels & **genau 1** konsolidierter PR-Kommentar.
-   - **Strikte Verbote im Haupt-Agenten:** Keine Routine-Edits oder Format-Runden direkt im teuren Review-Kontext; **niemals** `gh run view --log` / `--log-failed` roh aufrufen (immer `ci-watch.mjs`); **niemals** `gh pr checks` oder `schedule` in einer Polling-Schleife nutzen; **niemals** Screenshots/Bilder per `read_file` öffnen.
+   - **Strikte Verbote im Haupt-Agenten:** Keine Routine-Edits oder Format-Runden direkt im teuren Review-Kontext; **niemals** `gh run view --log` / `--log-failed` roh aufrufen (immer `ci-watch.mjs`); **niemals** `gh pr checks` oder `schedule` in einer Polling-Schleife nutzen; **niemals** Screenshots/Bilder per Read-Tool öffnen (`read`, `read_file`, `view_file`).
 2. **Fix-Ausführung auf günstigerem Modell (2 Pfade):**
-   - **Pfad A — Dedizierter `code-fixer`-Subagent (`Model: "flash"`, Standard im Einzel-Modell-Chat):**
-     - Einmalig definieren über `define_subagent`:
+   - **Pfad A — Dedizierter `code-fixer`-Subagent (Standard im Einzel-Modell-Chat):**
+     - **Antigravity:** Einmalig definieren über `define_subagent`:
        - `Name`: `"code-fixer"`
        - `EnableWriteTools`: `true`, `EnableSubagentTools`: `false`, `EnableMCPTools`: `false`
        - `SystemPrompt`: Kompakte Reisotor-Umsetzungsregeln (`AGENTS.md`: ESLint `curly: all`, keine Magic Numbers, frühe Returns, `npx -y prettier --write <dateien>`, `npx -y eslint <dateien>`, `npm run typecheck`, nur gezielte Einzel-Tests mit `--bail 1` statt Voll-Suiten, kein Scope-Creep, niemals auf `main` pushen; Rückgabe als kurzes JSON/Markdown mit Commit-SHA, geänderten Dateien, verifizierten Befehlen und offenen Risiken).
-     - Aufruf: `invoke_subagent(TypeName: "code-fixer", Model: "flash", Workspace: "inherit", Role: "PR Polish Fixer", Prompt: <Fix-Briefing>)`.
-     - Bei CI-Nachbesserungen **denselben** Subagenten via `send_message` wiederverwenden (behält Kontext seiner Änderungen).
+       - Aufruf: `invoke_subagent(TypeName: "code-fixer", Model: "flash", Workspace: "inherit", Role: "PR Polish Fixer", Prompt: <Fix-Briefing>)`.
+       - Bei CI-Nachbesserungen **denselben** Subagenten via `send_message` wiederverwenden (behält Kontext seiner Änderungen).
+     - **OpenCode:** Der Custom-Agent [`code-fixer`](../../../.opencode/agents/code-fixer.md) ist vorkonfiguriert (`mode: subagent`, günstiges Modell, kompakte Reisotor-Regeln). Aufruf mit dem `subagent`-Tool: `agent: "code-fixer"`, `prompt: <Fix-Briefing>`; der Aufruf liefert eine `sessionID` und das Ergebnis asynchron als `<background-result>`. Bei CI-Nachbesserungen **denselben** Subagenten über `subagent` mit derselben `sessionID` fortsetzen (behält Kontext seiner Änderungen).
    - **Pfad B — Orchestrator Plan-Execute-Split:**
-     - Läuft der Chat bereits im Plan-Execute-Orchestrator, schließt das Planungsmodell Phase 1a + 1b read-only ab und übergibt Fix-Briefing + CI-Watch-Loop via `exit_plan_mode` ans günstigere Execution-Modell.
+     - **Antigravity:** Läuft der Chat bereits im Plan-Execute-Orchestrator, schließt das Planungsmodell Phase 1a + 1b read-only ab und übergibt Fix-Briefing + CI-Watch-Loop via `exit_plan_mode` ans günstigere Execution-Modell.
+     - **OpenCode:** Kein `exit_plan_mode`-Auto-Switch; entweder Pfad A (Fix-Subagent) nutzen oder den Nutzer bitten, für die Umsetzung manuell auf das günstigere Modell zu wechseln (T3/T4-Plan→Code-Split gemäß Skill `triage`).
 3. **0-Token CI-Polling:**
-   - Starte `node .agent/skills/review-polish/scripts/ci-watch.mjs wait <pr> --sha <sha>` als **einzelnen** Hintergrund-`run_command` (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 1200`, `IsDaemon: false`) und **beende den Turn** (keine weiteren Tool-Calls). Das Node-Skript pollt adaptiv im Hintergrund (0 LLM-Tokens!) und weckt dich reaktiv beim Ergebnis.
+   - Starte `node .agent/skills/review-polish/scripts/ci-watch.mjs wait <pr> --sha <sha>` als **einzelnen** Hintergrund-Befehl (Antigravity: `run_command` mit `WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 1200`, `IsDaemon: false`; OpenCode: Shell-Tool mit `background: true`) und **beende den Turn** (keine weiteren Tool-Calls). Das Node-Skript pollt adaptiv im Hintergrund (0 LLM-Tokens!) und weckt dich reaktiv beim Ergebnis.
 
 ## Ablauf Modus 4 (Phasen 0–5)
 
@@ -93,8 +95,8 @@ Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt,
    ```bash
    gh pr view <nr> --json number,title,body,state,isDraft,baseRefName,headRefName,headRefOid,labels,files,additions,deletions,comments,reviews
    ```
-3. **Sprechende Benennung (Antigravity-Chat & neuer Worktree):** Aus dem PR-Titel (ohne Conventional-Commit-Präfix wie `feat(ui):` oder `docs(agent):`) **2–4 prägnante Wörter** ableiten:
-   - **Antigravity-Chat umbenennen (best-effort):** Wenn `$ANTIGRAVITY_LS_ADDRESS`, `$ANTIGRAVITY_CSRF_TOKEN` und `$ANTIGRAVITY_CONVERSATION_ID` gesetzt sind, den aktuellen Chat über `ConversationService/UpdateConversation` (siehe Skill `conversations`) auf `Review #<nr>: <2–4 prägnante Wörter>` umbenennen (z. B. `Review #953: PR-Kommentare in review-polish`) — per kompaktem Node-Einzeiler (`fetch` + `JSON.stringify`, damit Sonderzeichen im Titel nie kaputtes JSON erzeugen; best-effort, blockiert das Review nicht, falls Sandbox lokal blockt).
+3. **Sprechende Benennung (Session/Chat & neuer Worktree):** Aus dem PR-Titel (ohne Conventional-Commit-Präfix wie `feat(ui):` oder `docs(agent):`) **2–4 prägnante Wörter** ableiten:
+   - **Antigravity-Chat umbenennen (best-effort):** Wenn `$ANTIGRAVITY_LS_ADDRESS`, `$ANTIGRAVITY_CSRF_TOKEN` und `$ANTIGRAVITY_CONVERSATION_ID` gesetzt sind, den aktuellen Chat über `ConversationService/UpdateConversation` (siehe Skill `conversations`) auf `Review #<nr>: <2–4 prägnante Wörter>` umbenennen (z. B. `Review #953: PR-Kommentare in review-polish`) — per kompaktem Node-Einzeiler (`fetch` + `JSON.stringify`, damit Sonderzeichen im Titel nie kaputtes JSON erzeugen; best-effort, blockiert das Review nicht, falls Sandbox lokal blockt). In OpenCode optional den Session-Titel sprechend setzen (kein Pflichtschritt).
    - **Worktree sprechend benennen (beim Neuanlegen):** Stimmt `git branch --show-current` nicht mit `headRefName` überein, zuerst `git worktree list` prüfen (ob ein anderer Worktree den Branch bereits ausgecheckt hat). Wird ein neuer Worktree angelegt (z. B. über `git worktree add ../pr-<nr>-<kurz-slug> <headRefName>`), das Verzeichnis nach `pr-<nr>-<kurz-slug>` benennen (kleingeschrieben, Bindestriche, 2–4 prägnante Wörter aus dem PR-Titel, max. ~40 Zeichen, z. B. `pr-953-review-polish-pr-comments` statt nur `pr-953`). **Schutzregel:** Einen bereits aktiven Worktree der laufenden Session **niemals** per `git worktree move` verschieben (würde das aktive Workspace-`cwd` brechen).
 4. Ist der aktuelle Worktree sauber und auf `main`/anderem Branch ohne eigenen Worktree-Bedarf, alternativ `gh pr checkout <nr>` nutzen. **Niemals auf `main` committen**, **niemals PRs automatisch mergen**.
 
@@ -107,7 +109,7 @@ Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt,
 2. **Token-Schutz & Relevanz-Filter:** Fokus auf menschliche Kommentare, offene Punkte aus früheren Review-Checklisten und Rückmeldungen aus manuellem Testen seit dem letzten Fix-Commit. Bereits erledigte oder veraltete Bot-Kommentare ignorieren.
 3. **Autonomie-Check auf das Feedback:** Unklare Produkt-/UX-Fragen oder große Scope-Erweiterungen **sofort stoppen** (`🛠️ review:needs-polish` + Rückfrage), bevor unnötig Review- oder Fix-Tokens verbraucht werden.
 4. **Umsetzung vor dem Code-Review (2 Fälle):**
-   - **Funktionales/größeres Test- oder Kommentar-Feedback:** Zuerst über `code-fixer` (`Model: "flash"`) bzw. das Execution-Modell lokal umsetzen und gezielt testen (noch **kein** verfrühter CI-Wait!). Danach läuft Phase 1b direkt auf dem aktualisierten Diff — das verhindert ein doppeltes Review auf veraltetem Code.
+   - **Funktionales/größeres Test- oder Kommentar-Feedback:** Zuerst über den `code-fixer`-Subagenten bzw. das Execution-Modell lokal umsetzen und gezielt testen (noch **kein** verfrühter CI-Wait!). Danach läuft Phase 1b direkt auf dem aktualisierten Diff — das verhindert ein doppeltes Review auf veraltetem Code.
    - **Kleine, isolierte Punkte (z. B. 1–2 Zeilen Copy/CSS):** Direkt vormerken und gemeinsam mit den Befunden aus Phase 1b in einem einzigen Fix-Briefing & Push in Phase 2 bündeln.
 
 ### Phase 1b: CI-Kurzcheck & Systematisches Code-Review
@@ -139,7 +141,7 @@ Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt,
 
 ### Phase 2: Fix-Briefing & Umsetzung auf günstigem Modell
 
-Übergib dem `code-fixer` (`Model: "flash"`) bzw. Execution-Modell ein kompaktes, konkretes Briefing:
+Übergib dem `code-fixer`-Subagenten (Antigravity `Model: "flash"`; OpenCode `agent: "code-fixer"`) bzw. dem Execution-Modell ein kompaktes, konkretes Briefing:
 
 - Branch & aktueller Commit-SHA,
 - alle vorgemerkten offenen PR-Kommentar- und manuellen Test-Feedback-Punkte aus Phase 1a (sofern nicht bereits vorab in Phase 1a erledigt),
@@ -149,10 +151,10 @@ Wenn der Nutzer ausdrücklich **nur** ein Review ohne Code-Änderungen verlangt,
 
 ### Phase 3: 0-Token CI-Watch-Loop & CI-Fixes (max. 2 Runden)
 
-1. Starte `node .agent/skills/review-polish/scripts/ci-watch.mjs wait <pr> --sha <new-sha>` als Hintergrund-`run_command` (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 1200`) und beende den Turn.
+1. Starte `node .agent/skills/review-polish/scripts/ci-watch.mjs wait <pr> --sha <new-sha>` als Hintergrund-Befehl (Antigravity: `run_command` mit `WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 1200`; OpenCode: Shell-Tool mit `background: true`) und beende den Turn.
 2. Reaktion auf das Ergebnis:
    - **`Exit 0` (`CI_PASSED`):** Weiter zu Phase 4.
-   - **`Exit 1` (`CI_FAILED`):** Sende den gedruckten destillierten Fehler-Digest (max. ~120 Zeilen) per `send_message` an `code-fixer` (`flash`). Braucht der Fixer für einen Job mehr Kontext, nutzt er gezielt `node .agent/skills/review-polish/scripts/ci-watch.mjs logs <pr> --run <runId> --job <jobId> --max-lines 250`. Fixer reproduziert nur den betroffenen Einzeltest lokal (`--bail 1`), fixt, prüft, committet & pusht → danach erneuter 0-Token `ci-watch.mjs wait`.
+   - **`Exit 1` (`CI_FAILED`):** Sende den gedruckten destillierten Fehler-Digest (max. ~120 Zeilen) per `send_message` (Antigravity) bzw. `subagent` mit derselben `sessionID` (OpenCode) an `code-fixer`. Braucht der Fixer für einen Job mehr Kontext, nutzt er gezielt `node .agent/skills/review-polish/scripts/ci-watch.mjs logs <pr> --run <runId> --job <jobId> --max-lines 250`. Fixer reproduziert nur den betroffenen Einzeltest lokal (`--bail 1`), fixt, prüft, committet & pusht → danach erneuter 0-Token `ci-watch.mjs wait`.
    - **Flake-Ausnahme:** Scheitert ein einzelner E2E-Shard offensichtlich flaky (Timeout ohne Bezug zum PR-Diff) und läuft lokal 2× grün → max. 1× `gh run rerun <runId> --failed` + erneut `ci-watch.mjs wait`.
    - **Harte Obergrenze:** Maximal **2 automatische CI-Fix-Runden**. Bleibt CI danach rot (oder bei `Exit 3` Timeout / `Exit 2` SHA-Drift) → sofort stoppen, `🛠️ review:needs-polish` setzen, Befund & verbleibenden CI-Fehler im PR kommentieren und Nutzer informieren.
    - **Eskalation:** Scheitert `code-fixer` 2× am selben technischen Problem, übernimmt der Haupt-Agent kurz die Root-Cause-Korrektur oder stoppt sauber mit Rückfrage.
