@@ -44,13 +44,23 @@ const availableSuggestions = computed(() =>
 );
 
 function addTag(raw: string) {
-  const tag = raw.trim().slice(0, MAX_TAG_LENGTH);
+  const next = [...props.modelValue];
 
-  if (!tag || isFull.value || props.modelValue.includes(tag)) {
-    return;
+  // Komma ist das Trennzeichen der Deep-Link-URL (tags=A,B) und darf daher nicht Teil eines
+  // Tags sein - eingegebene oder per Paste eingefügte Kommas spalten den Text in mehrere Tags.
+  for (const part of raw.split(',')) {
+    const tag = part.trim().slice(0, MAX_TAG_LENGTH);
+
+    if (!tag || next.length >= MAX_TAGS || next.includes(tag)) {
+      continue;
+    }
+
+    next.push(tag);
   }
 
-  emit('update:modelValue', [...props.modelValue, tag]);
+  if (next.length !== props.modelValue.length) {
+    emit('update:modelValue', next);
+  }
 }
 
 function commitInput() {

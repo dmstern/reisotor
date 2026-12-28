@@ -27,6 +27,7 @@ import { restoreTrashItem } from '../api/trash';
 import { useDraftAutosave } from '../composables/useDraftAutosave';
 import AppIcon from '../components/AppIcon.vue';
 import Accordion from '../components/primitives/Accordion.vue';
+import Badge from '../components/primitives/Badge.vue';
 import Button from '../components/primitives/Button.vue';
 import ButtonGroup from '../components/primitives/ButtonGroup.vue';
 import Card from '../components/primitives/Card.vue';
@@ -543,12 +544,11 @@ async function remove(id: number) {
               </div>
             </div>
             <div v-if="note.tags?.length" class="note-tags">
-              <button
+              <Badge
                 v-for="tag in note.tags"
                 :key="tag"
-                type="button"
-                class="note-tag"
-                :class="{ 'note-tag--active': isTagFiltered(tag) }"
+                as="button"
+                :variant="isTagFiltered(tag) ? 'primary' : 'default'"
                 :aria-pressed="isTagFiltered(tag)"
                 :title="
                   isTagFiltered(tag)
@@ -558,7 +558,7 @@ async function remove(id: number) {
                 @click="toggleTagFilter(tag)"
               >
                 {{ tag }}
-              </button>
+              </Badge>
             </div>
             <RichTextDisplay
               class="content"
@@ -758,46 +758,12 @@ async function remove(id: number) {
   color: var(--color-text-muted);
 }
 
-/* Tag-Pille (#1056): Klick aktiviert/deaktiviert den Tag-Filter - aktive Pills heben sich mit
-   Primary-Tint ab (analog Badge--primary), sonst gleiche Optik wie die Vorschlags-Chips. */
+/* Tag-Filter (#1056): Die klickbaren Pills sind das Badge-Primitiv (as="button"), hier nur
+   der umbrechende Container. */
 .note-tags {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-}
-
-.note-tag {
-  padding: var(--space-2xs) var(--space-sm);
-  font-family: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  line-height: var(--line-height-tight);
-  white-space: nowrap;
-  color: var(--color-text-muted);
-  background: var(--color-hover);
-  border: none;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  transition:
-    color var(--transition-fast) var(--ease-out),
-    background-color var(--transition-fast) var(--ease-out);
-}
-
-.note-tag--active {
-  background: var(--color-primary-tint);
-  color: var(--color-primary-dark);
-}
-
-.note-tag:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
-}
-
-@include can-hover {
-  .note-tag:not(.note-tag--active):is(:hover, :focus-visible) {
-    color: var(--color-text);
-    background: var(--color-control-hover-bg);
-  }
 }
 
 .note-card {

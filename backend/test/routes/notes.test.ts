@@ -135,6 +135,21 @@ describe('notes route tags (#1056)', () => {
     expect(res.json().tags).toEqual(['Wetter', 'Regen']);
   });
 
+  it('splits comma-containing entries so tags never contain the URL separator', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/notes',
+      headers: { cookie },
+      payload: {
+        trip_id: tripId,
+        content: 'Komma-Tags',
+        tags: ['Packen, Wetter', 'Wetter'],
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().tags).toEqual(['Packen', 'Wetter']);
+  });
+
   it('defaults tags to an empty array when not sent', async () => {
     const res = await app.inject({
       method: 'POST',

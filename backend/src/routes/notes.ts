@@ -34,15 +34,14 @@ function normalizeNoteTags(value: unknown): string[] {
     return [];
   }
 
+  // Komma ist das Trennzeichen der Deep-Link-URL (tags=A,B) und darf deshalb nicht in einem
+  // Tag vorkommen - kommahaltige Einträge werden wie mehrere Tags behandelt.
+  const parts = value.flatMap((entry) => (typeof entry === 'string' ? entry.split(',') : []));
   const seen = new Set<string>();
   const tags: string[] = [];
 
-  for (const entry of value) {
-    if (typeof entry !== 'string') {
-      continue;
-    }
-
-    const tag = entry.trim();
+  for (const part of parts) {
+    const tag = part.trim();
 
     if (!tag || tag.length > MAX_TAG_LENGTH || tags.length >= MAX_TAGS_PER_NOTE) {
       continue;
