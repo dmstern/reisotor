@@ -724,6 +724,8 @@ export interface Note {
   updated_at: string | null;
   /** Entwurf, nur für created_by sichtbar (#89) - siehe DraftBadge/isDraft-Handling in NotesView.vue. */
   is_draft: 0 | 1;
+  /** Freitext-Tags (#1056) - kommt als echtes Array aus der API (routes/notes.ts' toNoteDto). */
+  tags: string[];
   /** Nur clientseitig gesetzt, siehe PackingItem._pending oben. */
   _pending?: boolean;
 }

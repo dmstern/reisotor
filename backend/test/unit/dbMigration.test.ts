@@ -1424,3 +1424,52 @@ describe('Budget-Quickstart budget_mode Migration (#931)', () => {
     ]);
   });
 });
+
+describe('notes.tags Migration (#1056)', () => {
+  let dbPath: string | undefined;
+
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    delete process.env.DB_PATH;
+
+    if (dbPath) {
+      rmSync(path.dirname(dbPath), { recursive: true, force: true });
+    }
+  });
+
+  it('ergänzt die Spalte tags in einer bestehenden notes Tabelle, bestehende Zeilen erhalten ein leeres Array', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'reisotor-notes-tags-migration-test-'));
+    dbPath = path.join(dir, 'legacy.sqlite');
+
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL, password_hash TEXT NOT NULL);
+      CREATE TABLE notes (
+        id INTEGER PRIMARY KEY,
+        title TEXT,
+        content TEXT NOT NULL,
+        created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT
+      );
+      INSERT INTO notes (id, title, content, created_at) VALUES (1, 'Alte Notiz', 'Bestand', '2026-09-01T00:00:00Z');
+    `);
+    legacy.close();
+
+    process.env.DB_PATH = dbPath;
+    const { db } = await import('../../src/db/index.js');
+
+    const columns = db.prepare('PRAGMA table_info(notes)').all() as { name: string }[];
+    expect(columns.some((column) => column.name === 'tags')).toBe(true);
+
+    // Bestehende Zeilen bekommen den Spalten-Default '[]' - alte Notizen sind einfach ungetaggt.
+    const row = db.prepare('SELECT id, tags FROM notes WHERE id = 1').get() as {
+      id: number;
+      tags: string;
+    };
+    expect(row.tags).toBe('[]');
+  });
+});

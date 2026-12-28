@@ -810,6 +810,7 @@ export function createDemoData(baseDate: Date = new Date()): DemoDataSet {
       trip_id: 1,
       title: 'Packliste-Ideen',
       content: 'Nicht vergessen: Steckdosenadapter, Regenjacke für den Abend.',
+      tags: [],
       content_format: 'plain',
       created_by: 1,
       created_at: nowIso,
