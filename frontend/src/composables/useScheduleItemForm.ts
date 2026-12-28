@@ -6,6 +6,7 @@ import { useScheduleStore } from '../stores/schedule';
 import { useEntityRemindersStore } from '../stores/entityReminders';
 import { useDraftAutosave } from './useDraftAutosave';
 import { useToast } from './useToast';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 import { restoreTrashItem } from '../api/trash';
 import { parseLatLngFromMapsLink } from '../utils/googleMaps';
 
@@ -58,6 +59,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
   const scheduleStore = useScheduleStore();
   const entityRemindersStore = useEntityRemindersStore();
   const { showToast } = useToast();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   // --- Add Form State ---
   const newStartDate = ref('');
@@ -345,6 +347,18 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
       return;
     }
 
+    // #1053: Liegt der Termin außerhalb des Urlaubszeitraums, nachfragen – bewusst VOR der
+    // optionalen Spot-Erstellung, damit bei „Nein, ändern“ kein Spot angelegt wurde.
+    if (!(await confirmOutsideTripDates([newStartDate.value, newEndDate.value]))) {
+      return;
+    }
+
+    await persistAddItem(tripStore.currentTripId);
+  }
+
+  /** Persistiert den Termin nach bestandener Validierung (+ ggf. Warn-Dialog): löst Koordinaten
+   *  auf, erstellt auf Wunsch einen Spot aus dem Ort und speichert Termin wie auch Erinnerungen. */
+  async function persistAddItem(tripId: number) {
     const parsed = parseLatLngFromMapsLink(newMapsLink.value);
     const resolvedLat = newLat.value ?? parsed?.lat ?? undefined;
     const resolvedLng = newLng.value ?? parsed?.lng ?? undefined;
@@ -352,7 +366,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
 
     if (spot_id == null && newSaveAsSpot.value) {
       const createdSpotId = await maybeCreateSpotFromLocation({
-        tripId: tripStore.currentTripId,
+        tripId,
         fallbackTitle: newTitle.value,
         location: newLocation.value,
         mapsLink: newMapsLink.value,
@@ -372,7 +386,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     const linked = spot_id != null;
     const pendingReminders = newReminders.value;
     const created = await scheduleStore.create({
-      trip_id: tripStore.currentTripId,
+      trip_id: tripId,
       date: newStartDate.value,
       end_date: newEndDate.value || undefined,
       time: newTime.value || undefined,
@@ -387,12 +401,7 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     });
 
     if (created?.id && pendingReminders !== null) {
-      await entityRemindersStore.setReminders(
-        tripStore.currentTripId,
-        'schedule',
-        created.id,
-        pendingReminders
-      );
+      await entityRemindersStore.setReminders(tripId, 'schedule', created.id, pendingReminders);
     }
 
     closeAddForm();
@@ -427,6 +436,14 @@ export function useScheduleItemForm(options: UseScheduleItemFormOptions = {}) {
     }
 
     if (!editingItem.value || isItemUploadingAttachments.value || tripStore.currentTripId == null) {
+      return;
+    }
+
+    // #1053: Das Startdatum ist im Bearbeiten-Formular nicht änderbar – nur ein geändertes
+    // Enddatum wird geprüft und angemahnt (bewusst vor der optionalen Spot-Erstellung).
+    const isEndDateModified = (editForm.value.endDate || '') !== (editingItem.value.end_date || '');
+
+    if (isEndDateModified && !(await confirmOutsideTripDates([editForm.value.endDate]))) {
       return;
     }
 

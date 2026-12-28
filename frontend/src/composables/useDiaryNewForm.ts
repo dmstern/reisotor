@@ -7,6 +7,7 @@ import { useToast } from './useToast';
 import { useExcursionsStore } from '../stores/excursions';
 import { useTripStore } from '../stores/trip';
 import { useDiaryImageUpload } from './useDiaryImageUpload';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 import {
   createEmptyDiaryForm,
   hasDiaryEntryContent,
@@ -32,6 +33,7 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
   const excursionsStore = useExcursionsStore();
   const tripStore = useTripStore();
   const { showToast } = useToast();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const showForm = ref(false);
   const form = ref<DiaryFormData>(createEmptyDiaryForm());
@@ -104,6 +106,12 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
     }
 
     if (upload.uploading.value) {
+      return;
+    }
+
+    // #1053: Liegt das Tagebuch-Datum außerhalb des Urlaubszeitraums, nachfragen – Entwürfe
+    // (closeForm) werden bewusst nicht angemahnt, da dort nichts final gespeichert wird.
+    if (!(await confirmOutsideTripDates([form.value.date]))) {
       return;
     }
 

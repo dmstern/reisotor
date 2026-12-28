@@ -9,6 +9,7 @@ import { useExcursionsStore } from '../stores/excursions';
 import { useDiaryStore } from '../stores/diary';
 import { useDraftAutosave } from './useDraftAutosave';
 import { useToast } from './useToast';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 import { parseLatLngFromMapsLink, tilePreviewUrl, buildGoogleMapsLink } from '../utils/googleMaps';
 import { computePopoverPosition } from '../utils/popoverPosition';
 import { spotCategoryMeta, isHomeCategory, isVacationCategory } from '../utils/spotCategory';
@@ -189,6 +190,35 @@ export function hasPositiveSpotAmount(amount: string | number | null | undefined
   return Number.isFinite(parsed) && parsed > 0;
 }
 
+/** Sammelt die Datumskandidaten, die beim Speichern gegen den Urlaubszeitraum geprüft werden
+ *  (#1053): beim Anlegen alle Datumswerte, beim Bearbeiten nur solche, die gegenüber dem
+ *  bestehenden Spot neu sind oder geändert wurden. Zu den Besuchsterminen kommen bei
+ *  Unterkünften die geänderten Zeitraum-Ecken (start_date/end_date) hinzu. */
+export function spotOutsideDateCandidates(
+  formData: Pick<SpotFormData, 'scheduledDates' | 'category' | 'start_date' | 'end_date'>,
+  initialSpot?: Pick<Spot, 'dates' | 'start_date' | 'end_date'> | null
+): (string | null | undefined)[] {
+  const initialVisitDates = new Set<string>((initialSpot?.dates ?? []).map((entry) => entry.date));
+  const scheduled = Array.isArray(formData.scheduledDates) ? formData.scheduledDates : [];
+  const candidates: (string | null | undefined)[] = scheduled.filter(
+    (date) => !initialVisitDates.has(date)
+  );
+
+  if (formData.category !== 'Unterkunft') {
+    return candidates;
+  }
+
+  if ((formData.start_date || '') !== (initialSpot?.start_date || '')) {
+    candidates.push(formData.start_date || null);
+  }
+
+  if ((formData.end_date || '') !== (initialSpot?.end_date || '')) {
+    candidates.push(formData.end_date || null);
+  }
+
+  return candidates;
+}
+
 export function deriveVeganFromPreview(preview: {
   vegan?: SpotVeganStatus | null;
   attributes?: string[];
@@ -266,6 +296,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
   const excursionsStore = useExcursionsStore();
   const diaryStore = useDiaryStore();
   const { showToast } = useToast();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const showSpotForm = ref(false);
   const spotForm = ref<SpotFormData>(emptySpotForm());
@@ -1482,6 +1513,11 @@ export function useSpotForm(options: UseSpotFormOptions) {
       return null;
     }
 
+    // #1053: Liegen Datumswerte außerhalb des Urlaubszeitraums, nachfragen bevor gespeichert wird.
+    if (!(await confirmOutsideTripDates(spotOutsideDateCandidates(spotForm.value)))) {
+      return null;
+    }
+
     const body = spotToBody(spotForm.value, spotManualPin.value);
     const result =
       spotPendingFixId.value != null
@@ -1667,6 +1703,15 @@ export function useSpotForm(options: UseSpotFormOptions) {
     }
 
     if (!editingSpot.value || isSpotUploadingAttachments.value || isSpotUploadingCoverImage.value) {
+      return;
+    }
+
+    // #1053: Nur neu hinterlegte/geänderte Datumswerte prüfen – unveränderte nicht erneut anmahnen.
+    if (
+      !(await confirmOutsideTripDates(
+        spotOutsideDateCandidates(editSpotForm.value, editingSpot.value)
+      ))
+    ) {
       return;
     }
 

@@ -5,6 +5,7 @@ import { useTracksStore } from '../stores/tracks';
 import { useDiaryStore } from '../stores/diary';
 import { useTripStore } from '../stores/trip';
 import { useToast } from './useToast';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 import { useDraftAutosave } from './useDraftAutosave';
 import { isEmptyRichText } from '../utils/richText';
 
@@ -69,6 +70,7 @@ export function useTourForm(options: UseTourFormOptions) {
   const diaryStore = useDiaryStore();
   const tripStore = useTripStore();
   const { showToast } = useToast();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const showExcursionForm = ref(false);
   const excursionForm = ref<ExcursionFormData>(emptyExcursionForm());
@@ -258,6 +260,11 @@ export function useTourForm(options: UseTourFormOptions) {
       return;
     }
 
+    // #1053: Liegt das Touren-Datum außerhalb des Urlaubszeitraums, nachfragen bevor gespeichert wird.
+    if (!(await confirmOutsideTripDates([excursionForm.value.date]))) {
+      return;
+    }
+
     const created = await excursionsStore.create(tourPayload(excursionForm.value));
     diaryStore.syncLinksForExcursion(
       created.id,
@@ -316,6 +323,18 @@ export function useTourForm(options: UseTourFormOptions) {
     }
 
     const excId = editingExcursion.value;
+
+    // #1053: Liegt das geänderte Touren-Datum außerhalb des Urlaubszeitraums, nachfragen – ein
+    // unverändertes Datum wird bewusst nicht erneut angemahnt.
+    const initialDate = initialEditingExcursion.value?.date ?? '';
+
+    if (
+      (editExcursionForm.value.date || '') !== initialDate &&
+      !(await confirmOutsideTripDates([editExcursionForm.value.date]))
+    ) {
+      return;
+    }
+
     await excursionsStore.update(excId, tourPayload(editExcursionForm.value));
     diaryStore.syncLinksForExcursion(
       excId,
