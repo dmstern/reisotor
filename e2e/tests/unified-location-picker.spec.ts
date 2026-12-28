@@ -899,8 +899,10 @@ test.describe('Unified Location Picker E2E Test Suite', () => {
         await expect(getDropdownOptions(page)).toHaveCount(0);
       }
 
-      // Manual map clicking must remain fully functional
-      await clickMiniMap(picker, 0.5, 0.5);
+      // Manual map clicking must remain fully functional. Click below the floating search row
+      // (whose expanded error details overlay the upper half of the map) so the click target is
+      // not covered by the error dropdown.
+      await clickMiniMap(picker, 0.5, 0.85);
       await expect(getStatusBadge(picker)).toBeVisible();
     });
 
@@ -913,8 +915,10 @@ test.describe('Unified Location Picker E2E Test Suite', () => {
 
       await input.fill('Café Central');
 
-      // Verify user can still place manual pin without blocking
-      await clickMiniMap(picker, 0.5, 0.5);
+      // Verify user can still place manual pin without blocking. Click below the floating search
+      // row (whose expanded error details overlay the upper half of the map) so the click target
+      // is not covered by the error dropdown.
+      await clickMiniMap(picker, 0.5, 0.85);
       await expect(getStatusBadge(picker)).toBeVisible();
     });
 
