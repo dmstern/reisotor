@@ -46,7 +46,8 @@ Plan als präzises Briefing an den `coder`-Subagenten übergeben (Dateien, exakt
 - **OpenCode:** `subagent`-Tool mit `agent: "coder"` (gepinnt auf `opencode-go/deepseek-v4.1-flash`), `prompt: <Briefing>`. Ergebnis asynchron; bei Nachbesserungen dieselbe `sessionID` wiederverwenden.
 - **Claude Code:** `coder`-Subagent (`.claude/agents/coder.md`, `model: haiku`).
 - **Antigravity:** `invoke_subagent(TypeName: "coder", Model: "flash", Workspace: "inherit", Prompt: <Briefing>)`; Nachbesserungen via `send_message` an denselben Subagenten.
-  Der `coder` liest/schreibt Code, formatiert, prüft (Typecheck, gezielte Einzel-Tests `--bail 1`), committet semantisch und pusht den Feature-Branch. Für T4 den Plan vollständig ausformulieren, damit das günstige Code-Modell sicher umsetzt; der starke Plan compensiert mit Detailtiefe + Abnahme.
+
+Der `coder` liest/schreibt Code, formatiert, prüft (Typecheck, gezielte Einzel-Tests `--bail 1`), committet semantisch und pusht den Feature-Branch. Für T4 den Plan vollständig ausformulieren, damit das günstige Code-Modell sicher umsetzt; der starke Plan kompensiert mit Detailtiefe + Abnahme.
 
 ### Phase 4: Abnahme (starkes Modell) + Standard-Flow
 
