@@ -231,8 +231,27 @@ const visibleListSpotIds = computed<number[]>(() => {
 const visibleListSpotIdsKey = computed(() => visibleListSpotIds.value.join(','));
 let mapListSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
+function hasExplicitMapFocus(): boolean {
+  return Boolean(
+    drawers.mapFocusExcursionId != null ||
+    drawers.mapFocusDate ||
+    drawers.mapFocusTrackId != null ||
+    drawers.mapFocusLocation ||
+    drawers.mapFocusAllPhotos
+  );
+}
+
 watch(mapListSync, (enabled) => {
-  if (!enabled || isDetailOpen.value || groupMode.value === 'tracks') {
+  if (!enabled) {
+    if (mapListSyncTimer) {
+      clearTimeout(mapListSyncTimer);
+      mapListSyncTimer = null;
+    }
+
+    return;
+  }
+
+  if (isDetailOpen.value || groupMode.value === 'tracks') {
     return;
   }
 
@@ -242,7 +261,17 @@ watch(mapListSync, (enabled) => {
 });
 
 watch(visibleListSpotIdsKey, () => {
-  if (!mapListSync.value || isDetailOpen.value || groupMode.value === 'tracks') {
+  if (
+    !mapListSync.value ||
+    isDetailOpen.value ||
+    groupMode.value === 'tracks' ||
+    hasExplicitMapFocus()
+  ) {
+    if (mapListSyncTimer) {
+      clearTimeout(mapListSyncTimer);
+      mapListSyncTimer = null;
+    }
+
     return;
   }
 
@@ -257,6 +286,7 @@ watch(visibleListSpotIdsKey, () => {
       mapListSync.value &&
       !isDetailOpen.value &&
       groupMode.value !== 'tracks' &&
+      !hasExplicitMapFocus() &&
       visibleListSpotIds.value.length > 0
     ) {
       tripMapRef.value?.fitToSpotIds(visibleListSpotIds.value);
