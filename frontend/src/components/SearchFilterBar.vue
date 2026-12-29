@@ -589,8 +589,8 @@ function clearFilters() {
       :icon="MAP_TOOL_ICONS.focusGroup"
       :title="
         mapSyncEnabled
-          ? 'Mit Karte synchronisieren (aktiv) – Kartenausschnitt folgt automatisch der Liste'
-          : 'Mit Karte synchronisieren – Kartenausschnitt automatisch an die Liste anpassen'
+          ? 'Mit Karte synchronisieren (aktiv) – Karte folgt automatisch Liste und geöffneten Details'
+          : 'Mit Karte synchronisieren – Karte automatisch an Liste und geöffnete Details anpassen'
       "
       aria-label="Mit Karte synchronisieren"
       @click="emit('update:mapSyncEnabled', !mapSyncEnabled)"

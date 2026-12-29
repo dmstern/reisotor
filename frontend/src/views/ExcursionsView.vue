@@ -251,7 +251,12 @@ watch(mapListSync, (enabled) => {
     return;
   }
 
-  if (isDetailOpen.value || groupMode.value === 'tracks') {
+  if (isDetailOpen.value) {
+    syncOpenDetailToMap();
+    return;
+  }
+
+  if (groupMode.value === 'tracks') {
     return;
   }
 
@@ -392,6 +397,70 @@ const isTourDetailOpen = computed(
 );
 
 const isDetailOpen = computed(() => isSpotDetailOpen.value || isTourDetailOpen.value);
+
+function excursionHasMapContent(excursion: Excursion): boolean {
+  const hasMappedSpot = excursion.spot_ids.some((spotId) => {
+    const spot = spotsStore.spots.find((spotItem) => spotItem.id === spotId);
+    return spot != null && spot.lat != null && spot.lng != null;
+  });
+
+  if (hasMappedSpot) {
+    return true;
+  }
+
+  return tracksStore.tracks.some((track) => track.excursion_id === excursion.id);
+}
+
+function syncOpenDetailToMap() {
+  if (!mapListSync.value) {
+    return;
+  }
+
+  const spot = selectedSpot.value;
+
+  if (spot) {
+    if (spot.lat != null && spot.lng != null && drawers.mapFocusKey !== `spot-${spot.id}`) {
+      drawers.openMapAt(`spot-${spot.id}`);
+    }
+
+    return;
+  }
+
+  const excursion = selectedExcursion.value;
+
+  if (
+    excursion &&
+    excursionHasMapContent(excursion) &&
+    drawers.mapFocusExcursionId !== excursion.id
+  ) {
+    drawers.openMapForExcursion(excursion.id);
+  }
+}
+
+watch(
+  () => [selectedSpot.value?.id ?? null, selectedExcursion.value?.id ?? null] as const,
+  ([spotId, excursionId], [prevSpotId, prevExcursionId]) => {
+    if (!mapListSync.value) {
+      return;
+    }
+
+    if (spotId != null || excursionId != null) {
+      syncOpenDetailToMap();
+      return;
+    }
+
+    const wasDetailOpen = prevSpotId != null || prevExcursionId != null;
+
+    if (
+      wasDetailOpen &&
+      groupMode.value !== 'tracks' &&
+      !hasExplicitMapFocus() &&
+      visibleListSpotIds.value.length > 0
+    ) {
+      tripMapRef.value?.fitToSpotIds(visibleListSpotIds.value);
+    }
+  }
+);
 
 const detailBackLabel = computed(() => {
   if (isSpotDetailOpen.value) {
@@ -1797,6 +1866,10 @@ function onTourViewAfterEnter() {
 }
 
 async function openTourDetail(excursionId: number) {
+  if (selectedExcursionId.value === excursionId && selectedSpotId.value == null) {
+    return;
+  }
+
   clearDetailHighlightIfOther('ideas', excursionId);
 
   if (drawers.mapFocusExcursionId && drawers.mapFocusExcursionId !== excursionId) {
