@@ -47,6 +47,7 @@ import type { IconGroup } from '../stores/iconStyle';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import AppIcon from './AppIcon.vue';
 import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
 import Badge from './primitives/Badge.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import ImageUrlInput from './ImageUrlInput.vue';
@@ -662,13 +663,12 @@ function handleModalClose(visible: boolean) {
           @update:model-value="(val) => emit('update:modelValue', val)"
         />
 
-        <div class="actions-row">
+        <ButtonGroup no-margin align="stretch" class="actions-row">
           <Button
             v-if="modelValue"
             type="button"
             variant="danger"
             secondary
-            class="actions-delete-btn"
             :icon="ACTION_ICONS.delete"
             title="Bild entfernen"
             aria-label="Bild entfernen"
@@ -690,7 +690,7 @@ function handleModalClose(visible: boolean) {
             Zurücksetzen
           </Button>
           <Button type="button" :disabled="isUploading" @click="showModal = false">Fertig</Button>
-        </div>
+        </ButtonGroup>
       </div>
     </Modal>
   </div>
@@ -944,13 +944,10 @@ function handleModalClose(visible: boolean) {
   font-style: italic;
 }
 
-.actions-delete-btn {
-  margin-right: auto;
-}
-
-@include container-down('modal', 'mobile-sm') {
-  .actions-delete-btn {
-    margin-right: 0;
-  }
+/* Bei 3 Aktionen (Entfernen, Zurücksetzen, Fertig) verhindert flex-basis: auto im 480px-Modal
+   ein Umbrechen von „Zurücksetzen"; bei 1–2 Aktionen gilt die exakte Gleichverteilung. */
+.image-submodal .actions-row:has(> :nth-child(3)) :deep(.btn) {
+  flex: 1 1 auto;
+  white-space: nowrap;
 }
 </style>
