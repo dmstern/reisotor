@@ -479,4 +479,72 @@ describe('useExcursionsLayout - drawer swipe gestures and click suppression (#75
     // Only the initial pointerdown read (plus optional frozen height uses cached dragMaxHeight)
     expect(computedStyleSpy.mock.calls.length).toBe(callsOnDown);
   });
+
+  it('sets isSpotsColCompact only on desktop when width is at or below 420px', async () => {
+    const desktopRef = ref(true);
+    const layout = useExcursionsLayout({ isDesktop: desktopRef, tripMapRef });
+
+    // Default width (380px) is compact on desktop
+    layout.spotsColWidth.value = 380;
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(true);
+
+    // At 420px boundary still compact
+    layout.spotsColWidth.value = 420;
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(true);
+
+    // Above 420px no longer compact
+    layout.spotsColWidth.value = 421;
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(false);
+
+    // Mobile overlay mode is never compact
+    layout.spotsColWidth.value = 320;
+    desktopRef.value = false;
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(false);
+  });
+
+  it('uses measured spotsCol width for isSpotsColCompact and ignores zero-width rects', async () => {
+    const desktopRef = ref(true);
+    const layout = useExcursionsLayout({ isDesktop: desktopRef, tripMapRef });
+    const mockSheetEl = document.createElement('div');
+    layout.sheetEl.value = mockSheetEl;
+
+    const configuredWidth = 480;
+    const clampedCompactWidth = 360;
+    const wideMeasuredWidth = 460;
+    let rectWidth = clampedCompactWidth;
+
+    vi.spyOn(mockSheetEl, 'getBoundingClientRect').mockImplementation(
+      () =>
+        ({
+          width: rectWidth,
+          right: rectWidth,
+          left: 0,
+          top: 0,
+          bottom: 0,
+          height: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        }) as DOMRect
+    );
+
+    layout.spotsColWidth.value = configuredWidth;
+    layout.updateSpotsColRight();
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(true);
+
+    rectWidth = wideMeasuredWidth;
+    layout.updateSpotsColRight();
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(false);
+
+    rectWidth = 0;
+    layout.updateSpotsColRight();
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(false);
+  });
 });

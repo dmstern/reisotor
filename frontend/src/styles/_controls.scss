@@ -782,15 +782,27 @@
 /// unruhigen „Tastatur-/Taschenrechner“-Effekt in dichten Grids). Erst bei Hover/Active
 /// erwacht die fokussierte Kachel sanft mit dezenter Anhebung, Primär-Rahmenakzent und Schatten.
 /// @param {Color|String} $surface - Ruhe-Hintergrund (Standard: var(--color-surface-sunken), z. B. var(--color-surface) für luftige Kalender-Grids)
-/// @param {Length|String} $radius - Eckenradius (Standard: var(--radius-sm-squircle))
+/// @param {Length|String|Null} $radius - Eckenradius (Standard: var(--radius-sm-squircle); `null` erbt konzentrisch via `concentric-child`)
+/// @param {Length|String} $min-radius - Untergrenze bei konzentrischem Modus (`$radius: null`, Standard: var(--radius-xs))
+/// @param {Boolean} $squircle - Ob Squircle-Faktor + `corner-shape: squircle` angewendet wird (Standard: true)
 @mixin surface-tile-interactive(
   $surface: var(--color-surface-sunken),
-  $radius: var(--radius-sm-squircle)
+  $radius: var(--radius-sm-squircle),
+  $min-radius: var(--radius-xs),
+  $squircle: true
 ) {
   background-color: $surface;
   border: var(--border-width) solid var(--color-border-divider);
-  border-radius: $radius;
-  corner-shape: squircle;
+
+  @if $radius == null {
+    @include concentric-child($fallback: var(--radius-sm), $min: $min-radius, $squircle: $squircle);
+  } @else {
+    border-radius: $radius;
+
+    @if $squircle {
+      corner-shape: squircle;
+    }
+  }
   box-shadow: none;
   cursor: pointer;
   transition:

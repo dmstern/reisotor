@@ -636,7 +636,7 @@ function handleOpenScheduledDate(date: string) {
       >
         <SegmentedToggle
           id="spotVeganToggle"
-          size="sm"
+          size="md"
           auto-width
           role="group"
           aria-label="Veganes Angebot"
@@ -655,7 +655,7 @@ function handleOpenScheduledDate(date: string) {
       >
         <SegmentedToggle
           id="spotWheelchairToggle"
-          size="sm"
+          size="md"
           auto-width
           role="group"
           aria-label="Barrierefreiheit"
@@ -711,19 +711,19 @@ function handleOpenScheduledDate(date: string) {
               ref="addScheduleBtnRef"
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               :active="addSchedulePopoverOpen"
               class="add-schedule-btn"
               title="Zu einem Datum einplanen"
               @click="toggleAddSchedulePopover($event)"
             >
-              <AppIcon :icon="ACTION_ICONS.calendarPlus" :size="15" group="actions" />
+              <AppIcon :icon="ACTION_ICONS.calendarPlus" :size="18" group="actions" />
               <span>Datum hinzufügen</span>
             </Button>
             <EntityRemindersControl
               v-if="tripId > 0 && !isAccommodation"
               v-model="draftReminders"
-              size="sm"
+              size="md"
               :trip-id="tripId"
               domain="spots"
               :entity-id="editingSpot?.id ?? null"

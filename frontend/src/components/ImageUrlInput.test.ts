@@ -77,7 +77,7 @@ describe('ImageUrlInput component', () => {
     ) as HTMLButtonElement | undefined;
     expect(uploadBtn).toBeDefined();
     expect(uploadBtn?.classList.contains('btn--secondary')).toBe(true);
-    expect(uploadBtn?.classList.contains('btn--sm')).toBe(true);
+    expect(uploadBtn?.classList.contains('btn--sm')).toBe(false);
 
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     expect(fileInput).not.toBeNull();
@@ -241,7 +241,7 @@ describe('ImageUrlInput component', () => {
     ) as HTMLButtonElement | undefined;
     expect(button).toBeDefined();
     expect(button?.classList.contains('btn--secondary')).toBe(true);
-    expect(button?.classList.contains('btn--sm')).toBe(true);
+    expect(button?.classList.contains('btn--sm')).toBe(false);
     button?.click();
 
     expect(isOpen.value).toBe(true);

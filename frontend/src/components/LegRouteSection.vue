@@ -87,7 +87,7 @@ const resolvedRouteErrorDetails = computed<CapturedError | undefined>(() => {
           <Button
             type="button"
             variant="secondary"
-            size="sm"
+            size="md"
             class="btn-calc-route"
             :loading="isCalculatingRoute"
             @click="emit('calculateRoute')"

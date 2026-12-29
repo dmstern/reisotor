@@ -197,7 +197,12 @@ function isTripEnd(date: string) {
 }
 
 .day {
-  @include surface-tile-interactive(var(--color-surface));
+  @include surface-tile-interactive(
+    var(--color-surface),
+    $radius: null,
+    $min-radius: var(--radius-2xs),
+    $squircle: true
+  );
   position: relative;
   padding: var(--space-1-5) var(--space-xs);
   display: flex;

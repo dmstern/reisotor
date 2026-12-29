@@ -402,6 +402,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: var(--space-lg);
   min-width: 0;
+  transition: padding var(--duration-base) var(--ease-out-expo);
 }
 
 /* Als eigenständige Seite (Route /calendar) übernimmt kein Drawer-Panel mehr das Scrollen/die
@@ -470,7 +471,8 @@ onMounted(async () => {
 }
 
 .weeks {
-  padding: var(--space-sm);
+  --card-padding: var(--space-xs);
+  padding: var(--space-sm) 0 0;
   min-width: 0;
   transition:
     border-color 0.2s ease,
@@ -510,6 +512,9 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: 100%;
   padding: var(--space-xs);
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  corner-shape: inherit;
 }
 
 .calendar-weeks-page {
@@ -565,6 +570,10 @@ onMounted(async () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .calendar-drawer-content {
+    transition: none;
+  }
+
   .calendar-slide-next-enter-active,
   .calendar-slide-next-leave-active,
   .calendar-slide-prev-enter-active,

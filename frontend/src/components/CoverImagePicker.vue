@@ -618,7 +618,7 @@ function handleModalClose(visible: boolean) {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               :icon="ACTION_ICONS.scrollLeft"
               :disabled="currentIndex <= 0 || isSearching || isUploading"
               title="Zurück zum vorherigen Bild"
@@ -629,7 +629,7 @@ function handleModalClose(visible: boolean) {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               :disabled="
                 isSearching ||
                 isUploading ||
@@ -643,7 +643,7 @@ function handleModalClose(visible: boolean) {
               <AppIcon
                 v-if="isSearchingAction !== 'next'"
                 :icon="ACTION_ICONS.scrollRight"
-                :size="18"
+                :size="20"
                 group="actions"
               />
             </Button>

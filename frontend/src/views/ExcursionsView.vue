@@ -136,6 +136,7 @@ const {
   canCollapseSheet,
   spotsColRightPx,
   isSheetOverlayMode,
+  isSpotsColCompact,
   mapCoveredBottomPx,
   mapCoveredLeftPx,
 } = layout;
@@ -2178,7 +2179,11 @@ onUnmounted(() => {
         class="spots-col"
         :class="[
           isSheetOverlayMode ? sheetState : null,
-          { dragging: sheetDragging, 'is-sheet-moving': isSheetMoving },
+          {
+            dragging: sheetDragging,
+            'is-sheet-moving': isSheetMoving,
+            'is-compact': isSpotsColCompact,
+          },
         ]"
       >
         <div class="sheet-handle-row" @pointerdown="onSheetDragStart">
@@ -2970,13 +2975,13 @@ onUnmounted(() => {
                         !statusFilter.length
                       "
                       variant="primary"
-                      size="sm"
+                      size="md"
                       class="empty-cta-btn"
                       @click="openSpotForm('Unterkunft')"
                     >
                       <AppIcon
                         :icon="spotCategoryMeta('Unterkunft').tabler"
-                        :size="15"
+                        :size="18"
                         group="categories"
                       />
                       <span>Unterkunft eintragen</span>
@@ -2990,22 +2995,22 @@ onUnmounted(() => {
                         !statusFilter.length
                       "
                       variant="primary"
-                      size="sm"
+                      size="md"
                       class="empty-cta-btn"
                       @click="openExcursionForm(defaultTravelRole, defaultTravelTitle)"
                     >
-                      <AppIcon :icon="SECTION_ICON_DEFS.travel" :size="15" group="actions" />
+                      <AppIcon :icon="SECTION_ICON_DEFS.travel" :size="18" group="actions" />
                       <span>{{ emptyTravelCtaLabel }}</span>
                     </Button>
 
                     <Button
                       v-if="hasActiveFilters"
                       variant="secondary"
-                      size="sm"
+                      size="md"
                       class="clear-filters-btn"
                       @click="resetAllFiltersAndSearch"
                     >
-                      <AppIcon :icon="ACTION_ICONS.close" :size="13" group="actions" />
+                      <AppIcon :icon="ACTION_ICONS.close" :size="16" group="actions" />
                       <span>Filter zurücksetzen</span>
                     </Button>
                   </div>
@@ -3747,7 +3752,24 @@ onUnmounted(() => {
 
       /* Override mobile transforms and bottom offsets */
       transform: none;
-      transition: none;
+      transition: border-radius var(--duration-base) var(--ease-out-expo);
+    }
+
+    .spots-col.is-compact,
+    .spots-col.is-compact.collapsed,
+    .spots-col.is-compact.partial,
+    .spots-col.is-compact.full {
+      --drawer-padding: var(--drawer-padding-compact);
+      --drawer-radius: var(--drawer-radius-compact);
+      @include concentric-parent(
+        $radius: var(--drawer-radius),
+        $inset: var(--drawer-padding),
+        $border: var(--border-width)
+      );
+      --card-radius: max(
+        calc(var(--drawer-radius) - var(--drawer-padding) - var(--border-width)),
+        var(--radius-sm)
+      );
     }
 
     .spots-col::before,
@@ -3775,6 +3797,7 @@ onUnmounted(() => {
       --concentric-child-radius: calc(
         var(--drawer-radius) - var(--spots-col-pad) - var(--border-width)
       );
+      transition: padding var(--duration-base) var(--ease-out-expo);
       touch-action: auto;
     }
 
@@ -3842,15 +3865,6 @@ onUnmounted(() => {
   flex: 1;
   justify-content: center;
   min-width: 0;
-}
-
-@include container-spots-col-down('mobile-sm') {
-  .spots-col-body,
-  .spots-col.collapsed .spots-col-body,
-  .spots-col.partial .spots-col-body,
-  .spots-col.full .spots-col-body {
-    --spots-col-pad: var(--space-lg);
-  }
 }
 
 @include container-spots-col-down('mobile') {
@@ -3964,7 +3978,9 @@ onUnmounted(() => {
   transition:
     background 0.25s ease,
     box-shadow 0.25s ease,
-    border-color 0.25s ease;
+    border-color 0.25s ease,
+    margin-left var(--duration-base) var(--ease-out-expo),
+    margin-right var(--duration-base) var(--ease-out-expo);
 }
 
 .category-group.is-tour-group.list-move,
@@ -4017,6 +4033,9 @@ onUnmounted(() => {
   gap: 0;
   margin-left: calc(var(--spots-col-pad, var(--space-lg)) * -1);
   margin-right: calc(var(--spots-col-pad, var(--space-lg)) * -1);
+  transition:
+    margin-left var(--duration-base) var(--ease-out-expo),
+    margin-right var(--duration-base) var(--ease-out-expo);
 }
 
 .cards.is-list-mode
@@ -4132,7 +4151,9 @@ onUnmounted(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .spots-col,
-  .spots-col::before {
+  .spots-col::before,
+  .spots-col-body,
+  .cards.is-list-mode {
     transition: none;
   }
   .category-group.is-tour-group {

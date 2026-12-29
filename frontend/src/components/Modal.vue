@@ -576,7 +576,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
                 <p class="confirm-close-message">
                   {{ resolvedConfirmMessage }}
                 </p>
-                <ButtonGroup class="confirm-close-actions">
+                <ButtonGroup align="stretch" class="confirm-close-actions">
                   <Button type="button" variant="secondary" @click="cancelConfirmClose">
                     {{ confirmCloseCancelLabel || 'Weiter bearbeiten' }}
                   </Button>
@@ -619,15 +619,19 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   --tab-bar-fade-bg: var(--color-surface);
   border: var(--border-width) solid var(--color-border);
   --modal-inset: var(--space-xl);
+  --modal-body-bottom-pad: var(--space-lg);
   @include concentric-parent(
     $radius: var(--radius-xl),
     $inset: var(--modal-inset),
     $border: var(--border-width)
   );
-  /* Ausreichend Außen-Padding unten (20px Desktop, 12px Mobile), damit der Scrollbereich
-     klar innerhalb der abgerundeten Squircle-Ecken von .modal bleibt; weitere 16px Abstand
-     (--space-lg) liegen innerhalb von .modal-body für unbeschnittene Schatten (gesamt 36px Desktop / 28px Mobile). */
-  padding: var(--space-xl) var(--space-xl) var(--space-3-5);
+  /* Symmetrischer Gesamt-Abstand unten wie seitlich:
+     Desktop 8px Außen-Padding + 16px Innen-Padding in .modal-body = 24px (--space-xl);
+     Mobile 4px Außen-Padding + 12px Innen-Padding in .modal-body = 16px (--space-lg).
+     So bleiben Button-Schatten und Fokusringe unbeschnitten und Scrollbar/Fade-Overlay
+     enden sauber oberhalb der unteren Squircle-Ecken. */
+  padding: var(--modal-inset) var(--modal-inset)
+    calc(var(--modal-inset) - var(--modal-body-bottom-pad));
   max-width: 480px;
   width: 100%;
   max-height: min(90vh, 100%);
@@ -657,7 +661,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
 
   .modal {
     --modal-inset: var(--space-lg);
-    padding: var(--space-lg);
+    --modal-body-bottom-pad: var(--space-md);
   }
 }
 
@@ -706,11 +710,11 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
-  /* 6px oben/seitlich für Fokus-Rahmen (5px); 16px unten zusätzlich für Button-Schatten
-     (--shadow-control: 7px, --shadow-control-hover: 11px) und Fokus-Rahmen am Ende des Inhalts.
-     display: block auf dem Scroll-Container stellt sicher, dass padding-bottom bei Überlauf
-     nicht von CSS-Flexbox ignoriert wird und Teil von scrollHeight bleibt. */
-  padding: var(--space-1-5) var(--space-1-5) var(--space-lg);
+  /* 6px oben/seitlich für Fokus-Rahmen (5px); --modal-body-bottom-pad (16px Desktop / 12px Mobile)
+     unten zusätzlich für Button-Schatten (--shadow-control: 7px, --shadow-control-hover: 11px) und
+     Fokus-Rahmen am Ende des Inhalts. display: block auf dem Scroll-Container stellt sicher, dass
+     padding-bottom bei Überlauf nicht von CSS-Flexbox ignoriert wird und Teil von scrollHeight bleibt. */
+  padding: var(--space-1-5) var(--space-1-5) var(--modal-body-bottom-pad);
 }
 
 .modal-body-content {
@@ -794,6 +798,13 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   flex: 1;
 }
 
+.modal-body-content :slotted(form) .actions-row.button-group--align-stretch,
+.modal-body-content :slotted(*) .actions-row.button-group--align-stretch,
+.modal-body-content :slotted(.actions-row.button-group--align-stretch) {
+  justify-content: stretch;
+  align-items: stretch;
+}
+
 @include container-down('modal', 'mobile-sm') {
   .modal-body-content :slotted(form) .actions-row,
   .modal-body-content :slotted(*) .actions-row,
@@ -862,15 +873,19 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
 .confirm-close-actions {
   display: flex;
   flex-direction: row;
-  justify-content: flex-end;
+  align-items: stretch;
   flex-wrap: nowrap;
   gap: var(--space-2);
+  width: 100%;
   margin-top: var(--space-2);
 }
 
 .confirm-close-actions :deep(.btn),
 .confirm-close-actions :deep(button) {
-  white-space: nowrap;
+  flex: 1 1 0%;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
 }
 
 @include media-down('tablet-sm') {
@@ -886,6 +901,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
 
   .confirm-close-actions :deep(.btn),
   .confirm-close-actions :deep(button) {
+    flex: initial;
     width: 100%;
     justify-content: center;
   }

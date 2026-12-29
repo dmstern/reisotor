@@ -213,7 +213,7 @@ async function leaveTrip() {
             type="button"
             variant="danger"
             secondary
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.logout"
             :loading="leaving"
             :disabled="leaving || isOnlyAdminWithOthers"
@@ -230,14 +230,14 @@ async function leaveTrip() {
             v-if="canPreviewAsGuest"
             type="button"
             variant="secondary"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.show"
             @click="startGuestPreview"
           >
             Als Gast ansehen
           </Button>
         </div>
-        <Button type="button" variant="secondary" size="sm" @click="close">Schließen</Button>
+        <Button type="button" variant="secondary" size="md" @click="close">Schließen</Button>
       </div>
     </div>
 

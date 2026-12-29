@@ -48,7 +48,7 @@ function handleConfirm() {
         <template v-if="tourTitle"> der Tour „{{ tourTitle }}“</template>
         zuordnest, wird sie <strong>für alle Mitreisenden sichtbar</strong>.
       </p>
-      <ButtonGroup no-margin class="actions-row">
+      <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button type="button" variant="secondary" class="btn-cancel" @click="close">
           Abbrechen
         </Button>
