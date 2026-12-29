@@ -63,7 +63,7 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     }
 
     const spotsRect = sheetEl.value.getBoundingClientRect();
-    spotsColMeasuredWidth.value = Math.round(spotsRect.width);
+    spotsColMeasuredWidth.value = spotsRect.width > 0 ? Math.round(spotsRect.width) : null;
     const mapLeft = tripMapRef.value?.$el?.getBoundingClientRect().left ?? 0;
     spotsColRightPx.value = Math.max(0, Math.round(spotsRect.right - mapLeft));
   }

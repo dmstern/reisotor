@@ -505,4 +505,46 @@ describe('useExcursionsLayout - drawer swipe gestures and click suppression (#75
     await nextTick();
     expect(layout.isSpotsColCompact.value).toBe(false);
   });
+
+  it('uses measured spotsCol width for isSpotsColCompact and ignores zero-width rects', async () => {
+    const desktopRef = ref(true);
+    const layout = useExcursionsLayout({ isDesktop: desktopRef, tripMapRef });
+    const mockSheetEl = document.createElement('div');
+    layout.sheetEl.value = mockSheetEl;
+
+    const configuredWidth = 480;
+    const clampedCompactWidth = 360;
+    const wideMeasuredWidth = 460;
+    let rectWidth = clampedCompactWidth;
+
+    vi.spyOn(mockSheetEl, 'getBoundingClientRect').mockImplementation(
+      () =>
+        ({
+          width: rectWidth,
+          right: rectWidth,
+          left: 0,
+          top: 0,
+          bottom: 0,
+          height: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        }) as DOMRect
+    );
+
+    layout.spotsColWidth.value = configuredWidth;
+    layout.updateSpotsColRight();
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(true);
+
+    rectWidth = wideMeasuredWidth;
+    layout.updateSpotsColRight();
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(false);
+
+    rectWidth = 0;
+    layout.updateSpotsColRight();
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(false);
+  });
 });

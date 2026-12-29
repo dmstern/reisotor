@@ -710,10 +710,10 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
-  /* 6px oben/seitlich für Fokus-Rahmen (5px); 16px unten zusätzlich für Button-Schatten
-     (--shadow-control: 7px, --shadow-control-hover: 11px) und Fokus-Rahmen am Ende des Inhalts.
-     display: block auf dem Scroll-Container stellt sicher, dass padding-bottom bei Überlauf
-     nicht von CSS-Flexbox ignoriert wird und Teil von scrollHeight bleibt. */
+  /* 6px oben/seitlich für Fokus-Rahmen (5px); --modal-body-bottom-pad (16px Desktop / 12px Mobile)
+     unten zusätzlich für Button-Schatten (--shadow-control: 7px, --shadow-control-hover: 11px) und
+     Fokus-Rahmen am Ende des Inhalts. display: block auf dem Scroll-Container stellt sicher, dass
+     padding-bottom bei Überlauf nicht von CSS-Flexbox ignoriert wird und Teil von scrollHeight bleibt. */
   padding: var(--space-1-5) var(--space-1-5) var(--modal-body-bottom-pad);
 }
 
