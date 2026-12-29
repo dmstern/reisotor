@@ -98,11 +98,9 @@ const hasCount = computed(
   border-radius: var(--radius-pill);
   line-height: var(--line-height-tight);
   white-space: nowrap;
-  --badge-ring: color-mix(in srgb, var(--color-text) 10%, transparent);
-  background: var(--color-hover);
-  color: var(--color-text-muted);
+  background: var(--color-badge-default-bg, var(--color-hover));
+  color: var(--color-badge-default-text, var(--color-text-muted));
   border: none;
-  box-shadow: inset 0 0 0 1px var(--badge-ring);
   margin: 0;
   max-width: 100%;
   box-sizing: border-box;
@@ -135,55 +133,47 @@ const hasCount = computed(
 }
 
 .badge--primary {
-  background: var(--color-primary-tint);
+  background: var(--color-badge-primary-bg, var(--color-primary-tint));
   color: var(--color-primary-dark);
-  --badge-ring: color-mix(in srgb, var(--color-primary) 22%, transparent);
 }
 
 .badge--success {
-  background: var(--color-success-tint);
+  background: var(--color-badge-success-bg, var(--color-success-tint));
   color: var(--color-success-dark, var(--color-success));
-  --badge-ring: color-mix(in srgb, var(--color-success) 24%, transparent);
 }
 
 .badge--info {
-  background: var(--color-info-tint);
+  background: var(--color-badge-info-bg, var(--color-info-tint));
   color: var(--color-info-dark, var(--color-info));
-  --badge-ring: color-mix(in srgb, var(--color-info) 24%, transparent);
 }
 
 .badge--danger {
-  background: var(--color-danger-tint);
+  background: var(--color-badge-danger-bg, var(--color-danger-tint));
   color: var(--color-danger-dark, var(--color-danger));
-  --badge-ring: color-mix(in srgb, var(--color-danger) 24%, transparent);
 }
 
 .badge--accent {
-  background: var(--color-highlight);
+  background: var(--color-badge-accent-bg, var(--color-highlight));
   color: var(--color-accent-dark, var(--color-accent));
-  --badge-ring: color-mix(in srgb, var(--color-accent) 26%, transparent);
 }
 
 .badge--warning {
-  background: var(--color-warning-tint);
+  background: var(--color-badge-warning-bg, var(--color-warning-tint));
   color: var(--color-warning-dark);
-  --badge-ring: color-mix(in srgb, var(--color-warning) 28%, transparent);
 }
 
 .badge--accent-secondary {
-  background: var(--color-accent-secondary-bg);
+  background: var(--color-badge-accent-secondary-bg, var(--color-accent-secondary-bg));
   color: var(--color-accent-secondary);
-  --badge-ring: color-mix(in srgb, var(--color-accent-secondary) 24%, transparent);
 }
 
 .badge--custom {
-  background: var(--badge-bg, var(--color-hover));
+  background: var(--badge-bg, var(--color-badge-default-bg, var(--color-hover)));
   color: var(--badge-color, var(--color-text));
-  --badge-ring: var(--badge-border, transparent);
 }
 
 .badge--default.badge--translucent {
-  background: var(--color-control-hover-bg);
+  background: var(--color-badge-default-translucent-bg, var(--color-control-hover-bg));
 }
 
 .badge--primary.badge--translucent {
@@ -214,104 +204,6 @@ const hasCount = computed(
   background: color-mix(in srgb, var(--color-accent-secondary) 14%, transparent);
 }
 
-@mixin badge-dark-theme {
-  .badge {
-    background: color-mix(in srgb, var(--color-text) 13%, var(--color-surface));
-    color: color-mix(in srgb, var(--color-text) 55%, var(--color-text-muted));
-    --badge-ring: color-mix(in srgb, var(--color-text) 16%, transparent);
-  }
-
-  .badge--primary {
-    background: color-mix(in srgb, var(--color-primary) 22%, var(--color-surface));
-    color: var(--color-primary-dark);
-    --badge-ring: color-mix(in srgb, var(--color-primary) 34%, transparent);
-  }
-
-  .badge--success {
-    background: color-mix(in srgb, var(--color-success) 22%, var(--color-surface));
-    color: var(--color-success-dark, var(--color-success));
-    --badge-ring: color-mix(in srgb, var(--color-success) 34%, transparent);
-  }
-
-  .badge--info {
-    background: color-mix(in srgb, var(--color-info) 22%, var(--color-surface));
-    color: var(--color-info-dark, var(--color-info));
-    --badge-ring: color-mix(in srgb, var(--color-info) 34%, transparent);
-  }
-
-  .badge--danger {
-    background: color-mix(in srgb, var(--color-danger) 22%, var(--color-surface));
-    color: var(--color-danger-dark, var(--color-danger));
-    --badge-ring: color-mix(in srgb, var(--color-danger) 34%, transparent);
-  }
-
-  .badge--accent {
-    background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface));
-    color: var(--color-accent-dark, var(--color-accent));
-    --badge-ring: color-mix(in srgb, var(--color-accent) 34%, transparent);
-  }
-
-  .badge--warning {
-    background: color-mix(in srgb, var(--color-warning) 22%, var(--color-surface));
-    color: var(--color-warning-dark);
-    --badge-ring: color-mix(in srgb, var(--color-warning) 34%, transparent);
-  }
-
-  .badge--accent-secondary {
-    background: color-mix(in srgb, var(--color-accent-secondary) 22%, var(--color-surface));
-    color: color-mix(in srgb, var(--color-accent-secondary) 80%, white);
-    --badge-ring: color-mix(in srgb, var(--color-accent-secondary) 36%, transparent);
-  }
-
-  .badge--custom {
-    background: var(--badge-bg, color-mix(in srgb, var(--color-text) 13%, var(--color-surface)));
-    color: var(--badge-color, var(--color-text));
-    --badge-ring: var(--badge-border, transparent);
-  }
-
-  .badge--default.badge--translucent {
-    background: color-mix(in srgb, var(--color-text) 14%, transparent);
-  }
-
-  .badge--primary.badge--translucent {
-    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
-  }
-
-  .badge--success.badge--translucent {
-    background: color-mix(in srgb, var(--color-success) 20%, transparent);
-  }
-
-  .badge--info.badge--translucent {
-    background: color-mix(in srgb, var(--color-info) 22%, transparent);
-  }
-
-  .badge--danger.badge--translucent {
-    background: color-mix(in srgb, var(--color-danger) 20%, transparent);
-  }
-
-  .badge--warning.badge--translucent {
-    background: color-mix(in srgb, var(--color-warning) 22%, transparent);
-  }
-
-  .badge--accent.badge--translucent {
-    background: color-mix(in srgb, var(--color-accent) 20%, transparent);
-  }
-
-  .badge--accent-secondary.badge--translucent {
-    background: color-mix(in srgb, var(--color-accent-secondary) 22%, transparent);
-  }
-}
-
-:root[data-theme='dark'] {
-  @include badge-dark-theme;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    @include badge-dark-theme;
-  }
-}
-
 .badge--interactive {
   cursor: pointer;
   text-align: left;
@@ -325,9 +217,7 @@ const hasCount = computed(
 
 .badge--interactive:hover {
   transform: translateY(-1px);
-  box-shadow:
-    inset 0 0 0 1px var(--badge-ring, transparent),
-    var(--shadow-sm);
+  box-shadow: var(--shadow-sm);
 }
 
 .badge--interactive:active {
