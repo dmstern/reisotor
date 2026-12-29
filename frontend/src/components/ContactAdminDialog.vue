@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import Modal from './Modal.vue';
 import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
 import Input from './primitives/Input.vue';
 import Textarea from './primitives/Textarea.vue';
 import AppIcon from './AppIcon.vue';
@@ -131,13 +132,13 @@ async function onSubmit() {
 
         <p v-if="error" class="error-banner">{{ error }}</p>
 
-        <div class="actions">
+        <ButtonGroup no-margin align="stretch" class="actions-row">
           <Button type="button" variant="secondary" @click="close">Abbrechen</Button>
           <Button type="submit" :loading="submitting" :disabled="submitting || !message.trim()">
             <AppIcon :icon="ACTION_ICONS.send" :size="16" group="actions" />
             Nachricht senden
           </Button>
-        </div>
+        </ButtonGroup>
       </form>
     </div>
   </Modal>
@@ -189,12 +190,5 @@ async function onSubmit() {
   color: var(--color-danger, #ef4444);
   border-radius: var(--radius-sm-squircle, 6px);
   font-size: var(--font-size-sm);
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
 }
 </style>

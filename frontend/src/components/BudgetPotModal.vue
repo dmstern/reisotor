@@ -370,7 +370,7 @@ async function confirmDelete() {
         Das letzte Budget eines Urlaubs kann nicht gelöscht werden.
       </p>
 
-      <ButtonGroup no-margin class="actions-row">
+      <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button
           v-if="isEdit"
           type="button"
@@ -383,7 +383,6 @@ async function confirmDelete() {
         >
           Löschen
         </Button>
-        <div v-if="isEdit" class="spacer"></div>
         <Button type="button" variant="secondary" class="btn-cancel" @click="handleClose">
           Abbrechen
         </Button>

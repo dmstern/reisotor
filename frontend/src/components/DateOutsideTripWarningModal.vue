@@ -80,7 +80,7 @@ function handleAccept() {
     <div class="trip-date-warning-modal">
       <p class="trip-date-warning-intro">{{ introText }}</p>
       <p class="trip-date-warning-desc">{{ questionText }}</p>
-      <ButtonGroup no-margin class="actions-row">
+      <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button type="button" variant="secondary" class="btn-cancel" @click="handleDecline">
           Nein, ändern
         </Button>

@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Card from '../primitives/Card.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
+import ButtonGroup from '../primitives/ButtonGroup.vue';
 import IconButton from '../primitives/IconButton.vue';
 import Alert from '../primitives/Alert.vue';
 import Modal from '../Modal.vue';
@@ -581,10 +582,10 @@ function handleMigrateData() {
           <p v-if="editJsonError" class="hint error">{{ editJsonError }}</p>
         </div>
 
-        <div class="actions-row">
+        <ButtonGroup no-margin align="stretch" class="actions-row">
           <Button type="button" variant="secondary" @click="closeEditModal">Abbrechen</Button>
           <Button type="submit" variant="primary">Speichern</Button>
-        </div>
+        </ButtonGroup>
       </form>
     </Modal>
   </Card>

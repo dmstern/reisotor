@@ -7,6 +7,7 @@ export const STORAGE_KEY_REMEMBER_ROLE = 'reisotor_admin_last_created_user_role'
 import { ref, computed, watch } from 'vue';
 import Modal from './Modal.vue';
 import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
 import IconButton from './primitives/IconButton.vue';
 import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
@@ -221,8 +222,7 @@ async function submit() {
 
       <p v-if="error" class="error-msg">{{ error }}</p>
 
-      <div class="actions-row">
-        <div class="spacer"></div>
+      <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button type="button" variant="secondary" class="btn-cancel" @click="close"
           >Abbrechen</Button
         >
@@ -232,7 +232,7 @@ async function submit() {
             <AppIcon :icon="ACTION_ICONS.userPlus" :size="14" group="actions" /> Nutzer anlegen
           </template>
         </Button>
-      </div>
+      </ButtonGroup>
     </form>
   </Modal>
 </template>
