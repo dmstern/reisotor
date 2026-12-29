@@ -1700,22 +1700,20 @@ export function useSpotForm(options: UseSpotFormOptions) {
       return;
     }
 
-    if (!editingSpot.value || isSpotUploadingAttachments.value || isSpotUploadingCoverImage.value) {
+    const spot = editingSpot.value;
+
+    if (!spot || isSpotUploadingAttachments.value || isSpotUploadingCoverImage.value) {
       return;
     }
 
     // #1053: Nur neu hinterlegte/geänderte Datumswerte prüfen – unveränderte nicht erneut anmahnen.
-    if (
-      !(await confirmOutsideTripDates(
-        spotOutsideDateCandidates(editSpotForm.value, editingSpot.value)
-      ))
-    ) {
+    if (!(await confirmOutsideTripDates(spotOutsideDateCandidates(editSpotForm.value, spot)))) {
       return;
     }
 
-    const body = spotToBody(editSpotForm.value, editSpotManualPin.value, editingSpot.value);
-    const updated = await spotsStore.update(editingSpot.value.id, body);
-    diaryStore.syncLinksForSpot(editingSpot.value.id, body.diary_ids);
+    const body = spotToBody(editSpotForm.value, editSpotManualPin.value, spot);
+    const updated = await spotsStore.update(spot.id, body);
+    diaryStore.syncLinksForSpot(spot.id, body.diary_ids);
     drawers.touchLocations();
 
     if (body.maps_link && updated.lat == null && !editSpotManualPin.value) {
@@ -1724,7 +1722,7 @@ export function useSpotForm(options: UseSpotFormOptions) {
       return;
     }
 
-    await syncSpotTours(editingSpot.value.id, editSpotForm.value.tourTitles);
+    await syncSpotTours(spot.id, editSpotForm.value.tourTitles);
     editSpotLocationError.value = false;
     editSpotDraft.clear();
     editingSpot.value = null;

@@ -112,7 +112,7 @@ export function useDiaryEditForm(options: UseDiaryEditFormOptions) {
       images: [...(entry.images ?? [])],
       excursion_ids: [...(entry.excursion_ids ?? [])],
       spot_ids: [...(entry.spot_ids ?? [])],
-      date: entry.date ?? entry.created_at?.slice(0, 10) ?? '',
+      date: entry.date ?? entry.created_at?.slice(0, ISO_DATE_LENGTH) ?? '',
       guest_visible: Boolean(entry.guest_visible),
     };
     editShowExcursionPicker.value = editForm.value.excursion_ids.length > 0;

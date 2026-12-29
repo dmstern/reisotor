@@ -57,7 +57,7 @@ export function usePendingSchedule(options: UsePendingScheduleOptions = {}) {
   ) {
     // #1053: Auch der im Kalender ausgewählte Tag wird gegen den Urlaubszeitraum geprüft (wie in
     // den Formularen) – bei „Nein, ändern“ bleibt der Auswahlmodus aktiv, es wird nichts
-    // gespeichert und ein anderer Tag gewählt werden.
+    // gespeichert und es kann ein anderer Tag gewählt werden.
     if (!(await confirmOutsideTripDates([date]))) {
       return;
     }

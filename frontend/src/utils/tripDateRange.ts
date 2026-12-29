@@ -10,7 +10,7 @@ export interface TripDateRange {
 }
 
 /** Prüft, ob ein Datum (`YYYY-MM-DD`, toleriert angehängte Uhrzeit) außerhalb des
- *  Urlaubszeitraums liegt. Ohne Urlaubs-Startdatum gibt es keine Abweichung (false), ein
+ *  Urlaubszeitraums liegt. Ohne Urlaubs-Start- und Enddatum gibt es keine Abweichung (false), ein
  *  fehlendes Start- bzw. Enddatum lässt den Zeitraum nach unten bzw. oben offen. Reine
  *  String-Vergleiche genügen, da beide Seiten ISO-formatiert sind. */
 export function isDateOutsideTrip(

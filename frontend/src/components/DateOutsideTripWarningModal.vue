@@ -21,9 +21,20 @@ const formattedDates = computed(() =>
   outsideDates.value.map((date) => `„${formatDate(date)}“`).join(', ')
 );
 
-const tripRangeLabel = computed(() =>
-  formatTripDateRange(tripStore.currentTrip?.start_date, tripStore.currentTrip?.end_date)
-);
+const tripRangeLabel = computed(() => {
+  const start = tripStore.currentTrip?.start_date;
+  const end = tripStore.currentTrip?.end_date;
+
+  if (start && !end) {
+    return `ab ${formatDate(start)}`;
+  }
+
+  if (!start && end) {
+    return `bis ${formatDate(end)}`;
+  }
+
+  return formatTripDateRange(start, end);
+});
 
 const introText = computed(() => {
   const range = tripRangeLabel.value;
