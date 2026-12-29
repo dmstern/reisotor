@@ -49,6 +49,7 @@ const emit = defineEmits<{
             v-if="!allFilteredSelected && filteredCount > selectedCount"
             variant="ghost"
             size="md"
+            class="select-all-btn"
             @click="emit('select-all-filtered')"
           >
             Alle {{ filteredCount }} auswählen
@@ -139,7 +140,7 @@ const emit = defineEmits<{
   bottom: calc(var(--navbar-bottom-offset, 0px) + var(--space-3));
   z-index: calc(var(--z-nav, 100) + 10);
   width: fit-content;
-  max-width: min(1120px, calc(100vw - var(--space-4)));
+  max-width: min(var(--page-max-width, 1400px), calc(100vw - var(--space-4)));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -158,10 +159,16 @@ const emit = defineEmits<{
 }
 
 .bulk-info {
+  flex: 1 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
+}
+
+.select-all-btn {
+  margin-left: auto;
 }
 
 .bulk-count {
@@ -173,10 +180,15 @@ const emit = defineEmits<{
 }
 
 .bulk-actions {
+  flex: 1 1 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+}
+
+.bulk-actions :deep(.btn) {
+  flex: 1 0 auto;
 }
 
 @include media-down('mobile') {
