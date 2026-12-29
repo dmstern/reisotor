@@ -1,12 +1,14 @@
 import { computed, ref, watch } from 'vue';
 import { api } from '../api/client';
-import type { Attachment, DiaryEntry, ExcursionLeg } from '../api/types';
+import type { Attachment, DiaryEntry, ExcursionLeg, TripPhoto } from '../api/types';
 import type { AttachmentPreviewItem } from '../utils/attachment';
 import { useTripStore } from '../stores/trip';
 import { useDrawersStore, type MapFocusGalleryItem } from '../stores/drawers';
 import { useExcursionsStore } from '../stores/excursions';
+import { useLiveSyncStore } from '../stores/liveSync';
 import { extractExifFromUrl, type ImageExifMetadata } from '../utils/imageCompression';
 import { isImageAttachment } from '../utils/fileUpload';
+import { isGuestVisible } from '../utils/guestVisibility';
 import { formatDate as formatDateShared, toLocalDateString } from '../utils/dateFormat';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import type { MapPoint } from './useMapPoints';
@@ -19,10 +21,14 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
   const tripStore = useTripStore();
   const drawers = useDrawersStore();
   const excursionsStore = useExcursionsStore();
+  const liveSync = useLiveSyncStore();
 
   const excursionPhotoPoints = ref<MapPoint[]>([]);
   const allTripPhotoPoints = ref<MapPoint[]>([]);
   const allTripPhotosLoaded = ref(false);
+  let loadedTripId: number | null = null;
+  let loadedGuestPreview = false;
+  let loadSeq = 0;
 
   // Photo preview modal state
   const photoPreviewOpen = ref(false);
@@ -190,14 +196,24 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
   }
 
   async function loadAllTripPhotos(force = false) {
-    if (allTripPhotosLoaded.value && !force) {
+    const tripId = tripStore.currentTripId;
+    const guestPreview = tripStore.guestPreview;
+
+    if (
+      allTripPhotosLoaded.value &&
+      !force &&
+      loadedTripId === tripId &&
+      loadedGuestPreview === guestPreview
+    ) {
       return;
     }
 
-    const tripId = tripStore.currentTripId;
+    const seq = ++loadSeq;
 
     if (tripId == null) {
       allTripPhotoPoints.value = [];
+      loadedTripId = null;
+      loadedGuestPreview = guestPreview;
       allTripPhotosLoaded.value = true;
       return;
     }
@@ -207,15 +223,21 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
       const isGuest =
         tripStore.isGuestRole ||
         tripStore.trips.find((trip) => trip.id === tripId)?.my_role === 'guest';
-      const [attachments, diaryEntries] = await Promise.all([
+      const [tripPhotos, attachments, diaryEntries] = await Promise.all([
+        api.get<TripPhoto[]>(`/photos?trip_id=${tripId}`).catch(() => []),
         isGuest
           ? Promise.resolve<Attachment[]>([])
           : api.get<Attachment[]>(`/attachments?trip_id=${tripId}`).catch(() => []),
         api.get<DiaryEntry[]>(`/diary?trip_id=${tripId}`).catch(() => []),
       ]);
 
+      if (seq !== loadSeq) {
+        return;
+      }
+
       interface CandidateItem {
         id?: number;
+        pointKey?: string;
         url: string;
         original_name: string;
         filename?: string;
@@ -227,6 +249,68 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
 
       const seenUrls = new Set<string>();
       const candidates: CandidateItem[] = [];
+      const itemsWithMeta: {
+        item: CandidateItem;
+        meta: ImageExifMetadata;
+        timestamp: number;
+      }[] = [];
+
+      const visibleTripPhotos = guestPreview
+        ? tripPhotos.filter((photo) => isGuestVisible(photo.guest_visible))
+        : tripPhotos;
+
+      for (const photo of visibleTripPhotos) {
+        if (!photo.url || photo.lat == null || photo.lng == null || seenUrls.has(photo.url)) {
+          continue;
+        }
+
+        seenUrls.add(photo.url);
+        let dateTime: Date | undefined;
+
+        if (photo.taken_at) {
+          const parsedTakenAt = new Date(photo.taken_at);
+
+          if (!Number.isNaN(parsedTakenAt.getTime())) {
+            dateTime = parsedTakenAt;
+          }
+        }
+
+        const meta: ImageExifMetadata = {
+          latitude: photo.lat,
+          longitude: photo.lng,
+          altitude: photo.altitude ?? undefined,
+          dateTime,
+        };
+
+        let timestamp = 0;
+
+        if (dateTime) {
+          timestamp = dateTime.getTime();
+        } else {
+          const fallbackTs = photo.effective_timestamp || photo.created_at;
+
+          if (fallbackTs) {
+            const parsedFallback = new Date(fallbackTs).getTime();
+            timestamp = Number.isNaN(parsedFallback) ? 0 : parsedFallback;
+          }
+        }
+
+        itemsWithMeta.push({
+          item: {
+            // id bewusst undefined lassen: AttachmentPreviewModal.download() nutzt sonst /api/attachments/:id/download
+            pointKey: `all-photo-album-${photo.id}`,
+            url: photo.url,
+            original_name: photo.caption?.trim() || photo.original_name || 'Foto-Standort',
+            filename: photo.filename,
+            mime_type: photo.mime_type,
+            size_bytes: photo.size_bytes,
+            created_at: photo.created_at,
+            dateFallback: photo.effective_date || photo.created_at,
+          },
+          meta,
+          timestamp,
+        });
+      }
 
       for (const att of attachments) {
         if (isImageAttachment(att) && att.url && !seenUrls.has(att.url)) {
@@ -288,39 +372,41 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
         }
       }
 
-      if (!candidates.length) {
+      if (!candidates.length && !itemsWithMeta.length) {
         allTripPhotoPoints.value = [];
+        loadedTripId = tripId;
+        loadedGuestPreview = guestPreview;
         allTripPhotosLoaded.value = true;
         return;
       }
 
-      const itemsWithMeta: {
-        item: CandidateItem;
-        meta: ImageExifMetadata;
-        timestamp: number;
-      }[] = [];
+      if (candidates.length > 0) {
+        await Promise.all(
+          candidates.map(async (item) => {
+            try {
+              const meta = await extractExifFromUrl(item.url);
 
-      await Promise.all(
-        candidates.map(async (item) => {
-          try {
-            const meta = await extractExifFromUrl(item.url);
+              if (meta?.latitude != null && meta?.longitude != null) {
+                let timestamp = 0;
 
-            if (meta?.latitude != null && meta?.longitude != null) {
-              let timestamp = 0;
+                if (meta.dateTime) {
+                  timestamp = meta.dateTime.getTime();
+                } else if (item.dateFallback) {
+                  timestamp = new Date(item.dateFallback).getTime();
+                }
 
-              if (meta.dateTime) {
-                timestamp = meta.dateTime.getTime();
-              } else if (item.dateFallback) {
-                timestamp = new Date(item.dateFallback).getTime();
+                itemsWithMeta.push({ item, meta, timestamp });
               }
-
-              itemsWithMeta.push({ item, meta, timestamp });
+            } catch {
+              // Bild ohne lesbare EXIF-Daten überspringen
             }
-          } catch {
-            // Bild ohne lesbare EXIF-Daten überspringen
-          }
-        })
-      );
+          })
+        );
+      }
+
+      if (seq !== loadSeq) {
+        return;
+      }
 
       itemsWithMeta.sort((a, b) => a.timestamp - b.timestamp);
 
@@ -345,7 +431,8 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
 
         const URL_KEY_TAIL_SLICE = -12;
         return {
-          key: `all-photo-${item.id ?? index}-${item.url.slice(URL_KEY_TAIL_SLICE)}`,
+          key:
+            item.pointKey ?? `all-photo-${item.id ?? index}-${item.url.slice(URL_KEY_TAIL_SLICE)}`,
           origin: 'location',
           lat: meta.latitude!,
           lng: meta.longitude!,
@@ -361,6 +448,9 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
           },
         };
       });
+
+      loadedTripId = tripId;
+      loadedGuestPreview = guestPreview;
 
       if (drawers.mapFocusAllPhotos) {
         options.onPhotosUpdated?.();
@@ -385,6 +475,28 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
     { immediate: true }
   );
 
+  watch(
+    () => liveSync.domainVersion.photos,
+    () => {
+      if (allTripPhotosLoaded.value) {
+        void loadAllTripPhotos(true);
+      }
+    }
+  );
+
+  watch(
+    () => tripStore.guestPreview,
+    () => {
+      if (allTripPhotosLoaded.value) {
+        void loadAllTripPhotos(true);
+      }
+    }
+  );
+
+  function onPhotosChanged() {
+    void loadAllTripPhotos(true);
+  }
+
   function onAttachmentsChanged(e: Event) {
     loadAllTripPhotos(true);
     const custom = e as CustomEvent<{ domain: string; entityId: number }>;
@@ -401,12 +513,14 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
   function setupPhotoListeners() {
     if (typeof window !== 'undefined') {
       window.addEventListener('attachments-changed', onAttachmentsChanged);
+      window.addEventListener('photos-changed', onPhotosChanged);
     }
   }
 
   function cleanupPhotoListeners() {
     if (typeof window !== 'undefined') {
       window.removeEventListener('attachments-changed', onAttachmentsChanged);
+      window.removeEventListener('photos-changed', onPhotosChanged);
     }
   }
 

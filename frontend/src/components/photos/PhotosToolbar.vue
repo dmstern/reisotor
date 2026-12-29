@@ -20,6 +20,7 @@ import FilterDropdownMenu, { type FilterDropdownSection } from '../FilterDropdow
 import SegmentedToggle from '../SegmentedToggle.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
+import Card from '../primitives/Card.vue';
 import IconButton from '../primitives/IconButton.vue';
 import Input from '../primitives/Input.vue';
 
@@ -354,7 +355,7 @@ const hasActiveFilterOrSearch = computed(
 </script>
 
 <template>
-  <div class="photos-toolbar">
+  <Card class="photos-toolbar">
     <div class="toolbar-main">
       <div class="search-wrap">
         <AppIcon :icon="ACTION_ICONS.search" :size="15" group="actions" class="search-icon" />
@@ -461,7 +462,7 @@ const hasActiveFilterOrSearch = computed(
       </Button>
       <span class="result-count">{{ filteredCount }} von {{ totalCount }}</span>
     </div>
-  </div>
+  </Card>
 </template>
 
 <style lang="scss" scoped>
@@ -469,10 +470,6 @@ const hasActiveFilterOrSearch = computed(
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  padding: var(--space-sm);
-  background: var(--color-primary-tint);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
   margin-bottom: var(--space-lg);
 }
 

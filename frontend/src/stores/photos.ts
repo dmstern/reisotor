@@ -52,6 +52,12 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function notifyPhotosChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('photos-changed'));
+  }
+}
+
 export const usePhotosStore = defineStore('photos', () => {
   const tripStore = useTripStore();
   const liveSync = useLiveSyncStore();
@@ -121,6 +127,7 @@ export const usePhotosStore = defineStore('photos', () => {
       signal: options?.signal,
     });
     upsertPhoto(res);
+    notifyPhotosChanged();
     return res;
   }
 
@@ -133,6 +140,7 @@ export const usePhotosStore = defineStore('photos', () => {
     photos.value = photos.value.map((photo) =>
       photo.id === photoId ? { ...photo, guest_visible: nextVal } : photo
     );
+    notifyPhotosChanged();
     return res;
   }
 
@@ -147,6 +155,7 @@ export const usePhotosStore = defineStore('photos', () => {
     photos.value = photos.value.map((photo) =>
       idSet.has(photo.id) ? { ...photo, guest_visible: nextVal } : photo
     );
+    notifyPhotosChanged();
     return res;
   }
 
@@ -180,6 +189,7 @@ export const usePhotosStore = defineStore('photos', () => {
   async function deletePhoto(photoId: number) {
     await api.delete(`/photos/${photoId}`);
     photos.value = photos.value.filter((photo) => photo.id !== photoId);
+    notifyPhotosChanged();
   }
 
   async function bulkDeletePhotos(tripId: number, photoIds: number[]) {
@@ -190,12 +200,14 @@ export const usePhotosStore = defineStore('photos', () => {
     );
     const deletedSet = new Set(res.deleted_ids);
     photos.value = photos.value.filter((photo) => !deletedSet.has(photo.id));
+    notifyPhotosChanged();
     return res;
   }
 
   async function restorePhotos(photoIds: number[]) {
     await Promise.all(photoIds.map((id) => restoreTrashItem('trip_photo', id)));
     await load();
+    notifyPhotosChanged();
   }
 
   async function downloadZip(

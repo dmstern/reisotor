@@ -38,7 +38,7 @@ const emit = defineEmits<{
         <div class="bulk-info">
           <IconButton
             variant="ghost"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.close"
             title="Auswahl aufheben"
             aria-label="Auswahl aufheben"
@@ -48,7 +48,7 @@ const emit = defineEmits<{
           <Button
             v-if="!allFilteredSelected && filteredCount > selectedCount"
             variant="ghost"
-            size="xs"
+            size="md"
             @click="emit('select-all-filtered')"
           >
             Alle {{ filteredCount }} auswählen
@@ -58,7 +58,7 @@ const emit = defineEmits<{
         <div class="bulk-actions">
           <Button
             variant="primary"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.download"
             :loading="downloadingZip"
             :disabled="busy || downloadingZip"
@@ -70,7 +70,7 @@ const emit = defineEmits<{
           <Button
             v-if="hasAnyNotDownloaded"
             variant="secondary"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.done"
             :disabled="busy"
             title="Als heruntergeladen markieren"
@@ -81,7 +81,7 @@ const emit = defineEmits<{
           <Button
             v-if="hasAnyDownloaded"
             variant="secondary"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.refresh"
             :disabled="busy"
             title="Download-Status zurücksetzen"
@@ -93,7 +93,7 @@ const emit = defineEmits<{
           <Button
             v-if="hasAnyHiddenFromGuests"
             variant="tonal"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.guestVisible"
             :disabled="busy"
             @click="emit('set-guest-visible', true)"
@@ -103,7 +103,7 @@ const emit = defineEmits<{
           <Button
             v-if="hasAnyVisibleToGuests"
             variant="secondary"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.guestHidden"
             :disabled="busy"
             @click="emit('set-guest-visible', false)"
@@ -113,7 +113,7 @@ const emit = defineEmits<{
 
           <Button
             variant="danger"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.delete"
             :disabled="busy || !canDeleteSelected"
             :title="
@@ -138,18 +138,22 @@ const emit = defineEmits<{
   transform: translateX(-50%);
   bottom: calc(var(--navbar-bottom-offset, 0px) + var(--space-3));
   z-index: calc(var(--z-nav, 100) + 10);
-  width: min(920px, calc(100vw - var(--space-4)));
+  width: fit-content;
+  max-width: min(1120px, calc(100vw - var(--space-4)));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
+  gap: var(--space-md);
+  padding: var(--space-lg);
   background: var(--color-surface-glass);
   backdrop-filter: var(--backdrop-blur-md);
-  border: 1px solid var(--color-surface-glass-border);
-  border-radius: var(--radius-lg-squircle);
-  corner-shape: squircle;
+  border: var(--border-width) solid var(--color-surface-glass-border);
+  @include concentric-parent(
+    $radius: var(--radius-lg),
+    $inset: var(--space-lg),
+    $border: var(--border-width)
+  );
   box-shadow: var(--shadow-floating-island);
 }
 
@@ -172,7 +176,19 @@ const emit = defineEmits<{
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
+}
+
+@include media-down('mobile') {
+  .photo-bulk-bar {
+    width: calc(100vw - var(--space-4));
+    padding: var(--space-md);
+    @include concentric-parent(
+      $radius: var(--radius-lg),
+      $inset: var(--space-md),
+      $border: var(--border-width)
+    );
+  }
 }
 
 .bulk-bar-slide-enter-active,

@@ -85,4 +85,191 @@ describe('useMapPhotos', () => {
     expect(photos.allTripPhotoPoints.value[0].lat).toBe(48.8584);
     expect(photos.allTripPhotoPoints.value[0].lng).toBe(2.2945);
   });
+
+  it('loads album photos with lat/lng directly without extractExifFromUrl and deduplicates against attachments', async () => {
+    const tripStore = useTripStore();
+    tripStore.currentTripId = 1;
+
+    vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+      if (path.startsWith('/photos')) {
+        return [
+          {
+            id: 42,
+            trip_id: 1,
+            filename: 'album-photo.jpg',
+            url: '/api/uploads/album-photo.jpg',
+            thumb_url: '/api/uploads/album-photo-thumb.jpg',
+            original_name: 'IMG_1234.jpg',
+            caption: 'Am Hafen',
+            mime_type: 'image/jpeg',
+            size_bytes: 2048,
+            lat: 40.8518,
+            lng: 14.2681,
+            altitude: 12,
+            taken_at: '2026-08-05T14:00:00Z',
+            effective_date: '2026-08-05',
+            effective_timestamp: '2026-08-05T14:00:00Z',
+            guest_visible: 1,
+            created_at: '2026-08-05T15:00:00Z',
+            links: [],
+          },
+          {
+            id: 43,
+            trip_id: 1,
+            filename: 'no-gps.jpg',
+            url: '/api/uploads/no-gps.jpg',
+            thumb_url: '/api/uploads/no-gps-thumb.jpg',
+            original_name: 'screenshot.png',
+            mime_type: 'image/png',
+            size_bytes: 1024,
+            lat: null,
+            lng: null,
+            effective_date: '2026-08-05',
+            effective_timestamp: '2026-08-05T16:00:00Z',
+            guest_visible: 1,
+            created_at: '2026-08-05T16:00:00Z',
+            links: [],
+          },
+        ];
+      }
+
+      if (path.startsWith('/attachments')) {
+        return [
+          {
+            id: 99,
+            trip_id: 1,
+            url: '/api/uploads/album-photo.jpg',
+            original_name: 'IMG_1234.jpg',
+            mime_type: 'image/jpeg',
+            size_bytes: 2048,
+            created_at: '2026-08-05T15:00:00Z',
+          },
+        ];
+      }
+
+      return [];
+    });
+
+    const imageCompression = await import('../utils/imageCompression');
+    const exifSpy = vi.mocked(imageCompression.extractExifFromUrl);
+
+    const photos = useMapPhotos();
+    await photos.loadAllTripPhotos();
+
+    expect(photos.allTripPhotosLoaded.value).toBe(true);
+    expect(photos.allTripPhotoPoints.value.length).toBe(1);
+    expect(photos.allTripPhotoPoints.value[0].key).toBe('all-photo-album-42');
+    expect(photos.allTripPhotoPoints.value[0].title).toBe('Am Hafen');
+    expect(photos.allTripPhotoPoints.value[0].lat).toBe(40.8518);
+    expect(photos.allTripPhotoPoints.value[0].lng).toBe(14.2681);
+    expect(photos.allTripPhotoPoints.value[0].gallery?.attachments[0].id).toBeUndefined();
+    expect(exifSpy).not.toHaveBeenCalled();
+  });
+
+  it('filters out non-guest-visible album photos in guest preview mode', async () => {
+    const tripStore = useTripStore();
+    tripStore.currentTripId = 1;
+    tripStore.guestPreview = true;
+
+    vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+      if (path.startsWith('/photos')) {
+        return [
+          {
+            id: 1,
+            trip_id: 1,
+            filename: 'public.jpg',
+            url: '/api/uploads/public.jpg',
+            thumb_url: '/api/uploads/public-thumb.jpg',
+            original_name: 'public.jpg',
+            mime_type: 'image/jpeg',
+            size_bytes: 1000,
+            lat: 40.8,
+            lng: 14.2,
+            effective_date: '2026-08-05',
+            effective_timestamp: '2026-08-05T10:00:00Z',
+            guest_visible: 1,
+            created_at: '2026-08-05T10:00:00Z',
+            links: [],
+          },
+          {
+            id: 2,
+            trip_id: 1,
+            filename: 'private.jpg',
+            url: '/api/uploads/private.jpg',
+            thumb_url: '/api/uploads/private-thumb.jpg',
+            original_name: 'private.jpg',
+            mime_type: 'image/jpeg',
+            size_bytes: 1000,
+            lat: 40.9,
+            lng: 14.3,
+            effective_date: '2026-08-05',
+            effective_timestamp: '2026-08-05T11:00:00Z',
+            guest_visible: 0,
+            created_at: '2026-08-05T11:00:00Z',
+            links: [],
+          },
+        ];
+      }
+
+      return [];
+    });
+
+    const photos = useMapPhotos();
+    await photos.loadAllTripPhotos();
+
+    expect(photos.allTripPhotoPoints.value.length).toBe(1);
+    expect(photos.allTripPhotoPoints.value[0].key).toBe('all-photo-album-1');
+  });
+
+  it('reloads album photos when photos-changed event is dispatched', async () => {
+    const tripStore = useTripStore();
+    tripStore.currentTripId = 1;
+    tripStore.loaded = true;
+
+    let callCount = 0;
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+      if (path.startsWith('/photos')) {
+        callCount += 1;
+
+        if (callCount === 1) {
+          return [];
+        }
+
+        return [
+          {
+            id: 7,
+            trip_id: 1,
+            filename: 'new.jpg',
+            url: '/api/uploads/new.jpg',
+            thumb_url: '/api/uploads/new-thumb.jpg',
+            original_name: 'new.jpg',
+            mime_type: 'image/jpeg',
+            size_bytes: 1000,
+            lat: 40.85,
+            lng: 14.27,
+            effective_date: '2026-08-05',
+            effective_timestamp: '2026-08-05T12:00:00Z',
+            guest_visible: 1,
+            created_at: '2026-08-05T12:00:00Z',
+            links: [],
+          },
+        ];
+      }
+
+      return [];
+    });
+
+    const photos = useMapPhotos();
+    photos.setupPhotoListeners();
+    await photos.loadAllTripPhotos();
+    expect(photos.allTripPhotoPoints.value.length).toBe(0);
+
+    window.dispatchEvent(new CustomEvent('photos-changed'));
+    await vi.waitFor(() => {
+      expect(photos.allTripPhotoPoints.value.length).toBe(1);
+    });
+
+    expect(getSpy).toHaveBeenCalledWith('/photos?trip_id=1');
+    photos.cleanupPhotoListeners();
+  });
 });
