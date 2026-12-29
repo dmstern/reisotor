@@ -11,6 +11,7 @@ import IconButton from './IconButton.vue';
 
 const COLLAPSED_HEIGHT_PX = 64;
 const OVERFLOW_EPSILON_PX = 1;
+const BORDER_ALLOWANCE_PX = 2;
 
 const props = withDefaults(
   defineProps<{
@@ -139,14 +140,13 @@ function measureFitContentHeight() {
   const paddingTop = parseFloat(bodyStyle.paddingTop) || 0;
   const paddingBottom = parseFloat(bodyStyle.paddingBottom) || 0;
   const headerHeight = headerRowEl.value?.offsetHeight || COLLAPSED_HEIGHT_PX;
-  // 2px für oberen + unteren Rahmen (1px border)
-  const borderAllowance = 2;
+  // Rahmen oben + unten (je 1px border)
   const targetHeight = Math.ceil(
     headerHeight +
       fitContentInnerEl.value.offsetHeight +
       paddingTop +
       paddingBottom +
-      borderAllowance
+      BORDER_ALLOWANCE_PX
   );
 
   if (targetHeight > 0) {
@@ -169,10 +169,14 @@ function connectFitObserver() {
     measureFitContentHeight();
   });
   fitResizeObserver.observe(fitContentInnerEl.value);
+
+  if (bodyEl.value) {
+    fitResizeObserver.observe(bodyEl.value);
+  }
 }
 
 watch(
-  [fitContentInnerEl, () => props.fitContent],
+  [fitContentInnerEl, bodyEl, () => props.fitContent],
   () => {
     connectFitObserver();
     void nextTick(measureFitContentHeight);

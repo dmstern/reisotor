@@ -17,6 +17,165 @@ export interface UseMapPhotosOptions {
   onPhotosUpdated?: () => void;
 }
 
+interface PhotoCandidateItem {
+  id?: number;
+  pointKey?: string;
+  url: string;
+  original_name: string;
+  filename?: string;
+  mime_type?: string;
+  size_bytes?: number;
+  created_at?: string;
+  dateFallback?: string;
+}
+
+interface PhotoMetaItem {
+  item: PhotoCandidateItem;
+  meta: ImageExifMetadata;
+  timestamp: number;
+}
+
+function parseTimestamp(value: string | null | undefined): number {
+  if (!value) {
+    return 0;
+  }
+
+  const parsed = new Date(value).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function collectTripPhotoMetaItems(
+  tripPhotos: TripPhoto[],
+  guestPreview: boolean,
+  seenUrls: Set<string>
+): PhotoMetaItem[] {
+  const items: PhotoMetaItem[] = [];
+
+  for (const photo of tripPhotos) {
+    if (!photo.url || seenUrls.has(photo.url)) {
+      continue;
+    }
+
+    // Immer als gesehen markieren (auch bei fehlendem GPS oder in der Gast-Vorschau),
+    // damit weder private Fotos über Fallback-Quellen durchsickern noch redundante EXIF-Fetches laufen.
+    seenUrls.add(photo.url);
+
+    if (
+      (guestPreview && !isGuestVisible(photo.guest_visible)) ||
+      photo.lat == null ||
+      photo.lng == null
+    ) {
+      continue;
+    }
+
+    const parsedTakenAt = photo.taken_at ? new Date(photo.taken_at) : null;
+    const dateTime =
+      parsedTakenAt && !Number.isNaN(parsedTakenAt.getTime()) ? parsedTakenAt : undefined;
+    const meta: ImageExifMetadata = {
+      latitude: photo.lat,
+      longitude: photo.lng,
+      altitude: photo.altitude ?? undefined,
+      dateTime,
+    };
+    const timestamp = dateTime
+      ? dateTime.getTime()
+      : parseTimestamp(photo.effective_timestamp || photo.created_at);
+
+    items.push({
+      item: {
+        // id bewusst undefined lassen: AttachmentPreviewModal.download() nutzt sonst /api/attachments/:id/download
+        pointKey: `all-photo-album-${photo.id}`,
+        url: photo.url,
+        original_name: photo.caption?.trim() || photo.original_name || 'Foto-Standort',
+        filename: photo.filename,
+        mime_type: photo.mime_type,
+        size_bytes: photo.size_bytes,
+        created_at: photo.created_at,
+        dateFallback: photo.effective_date || photo.created_at,
+      },
+      meta,
+      timestamp,
+    });
+  }
+
+  return items;
+}
+
+function collectFallbackCandidates(
+  attachments: Attachment[],
+  diaryEntries: DiaryEntry[],
+  guestPreview: boolean,
+  seenUrls: Set<string>
+): PhotoCandidateItem[] {
+  const candidates: PhotoCandidateItem[] = [];
+
+  for (const att of attachments) {
+    if (isImageAttachment(att) && att.url && !seenUrls.has(att.url)) {
+      seenUrls.add(att.url);
+      candidates.push({
+        id: att.id,
+        url: att.url,
+        original_name: att.original_name,
+        filename: att.filename,
+        mime_type: att.mime_type,
+        size_bytes: att.size_bytes,
+        created_at: att.created_at,
+        dateFallback: att.created_at,
+      });
+    }
+  }
+
+  for (const entry of diaryEntries) {
+    if (guestPreview && !isGuestVisible(entry.guest_visible)) {
+      continue;
+    }
+
+    for (const img of entry.images ?? []) {
+      const url = typeof img === 'string' ? img : img.url;
+
+      if (!url || seenUrls.has(url)) {
+        continue;
+      }
+
+      seenUrls.add(url);
+      const original_name =
+        typeof img === 'string'
+          ? url.split('/').pop() || 'Foto'
+          : img.original_name || url.split('/').pop() || 'Foto';
+      candidates.push({
+        url,
+        original_name,
+        filename: url.split('/').pop(),
+        created_at: entry.created_at,
+        dateFallback: entry.date || entry.created_at,
+      });
+    }
+
+    const matches = entry.content?.includes('<img')
+      ? entry.content.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)
+      : [];
+
+    for (const match of matches) {
+      const url = match[1];
+
+      if (!url || seenUrls.has(url)) {
+        continue;
+      }
+
+      seenUrls.add(url);
+      candidates.push({
+        url,
+        original_name: url.split('/').pop() || 'Foto',
+        filename: url.split('/').pop(),
+        created_at: entry.created_at,
+        dateFallback: entry.date || entry.created_at,
+      });
+    }
+  }
+
+  return candidates;
+}
+
 export function useMapPhotos(options: UseMapPhotosOptions = {}) {
   const tripStore = useTripStore();
   const drawers = useDrawersStore();
@@ -220,12 +379,13 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
 
     try {
       await tripStore.ensureLoaded();
-      const isGuest =
+      const isGuestView =
+        guestPreview ||
         tripStore.isGuestRole ||
         tripStore.trips.find((trip) => trip.id === tripId)?.my_role === 'guest';
       const [tripPhotos, attachments, diaryEntries] = await Promise.all([
         api.get<TripPhoto[]>(`/photos?trip_id=${tripId}`).catch(() => []),
-        isGuest
+        isGuestView
           ? Promise.resolve<Attachment[]>([])
           : api.get<Attachment[]>(`/attachments?trip_id=${tripId}`).catch(() => []),
         api.get<DiaryEntry[]>(`/diary?trip_id=${tripId}`).catch(() => []),
@@ -235,142 +395,14 @@ export function useMapPhotos(options: UseMapPhotosOptions = {}) {
         return;
       }
 
-      interface CandidateItem {
-        id?: number;
-        pointKey?: string;
-        url: string;
-        original_name: string;
-        filename?: string;
-        mime_type?: string;
-        size_bytes?: number;
-        created_at?: string;
-        dateFallback?: string;
-      }
-
       const seenUrls = new Set<string>();
-      const candidates: CandidateItem[] = [];
-      const itemsWithMeta: {
-        item: CandidateItem;
-        meta: ImageExifMetadata;
-        timestamp: number;
-      }[] = [];
-
-      const visibleTripPhotos = guestPreview
-        ? tripPhotos.filter((photo) => isGuestVisible(photo.guest_visible))
-        : tripPhotos;
-
-      for (const photo of visibleTripPhotos) {
-        if (!photo.url || photo.lat == null || photo.lng == null || seenUrls.has(photo.url)) {
-          continue;
-        }
-
-        seenUrls.add(photo.url);
-        let dateTime: Date | undefined;
-
-        if (photo.taken_at) {
-          const parsedTakenAt = new Date(photo.taken_at);
-
-          if (!Number.isNaN(parsedTakenAt.getTime())) {
-            dateTime = parsedTakenAt;
-          }
-        }
-
-        const meta: ImageExifMetadata = {
-          latitude: photo.lat,
-          longitude: photo.lng,
-          altitude: photo.altitude ?? undefined,
-          dateTime,
-        };
-
-        let timestamp = 0;
-
-        if (dateTime) {
-          timestamp = dateTime.getTime();
-        } else {
-          const fallbackTs = photo.effective_timestamp || photo.created_at;
-
-          if (fallbackTs) {
-            const parsedFallback = new Date(fallbackTs).getTime();
-            timestamp = Number.isNaN(parsedFallback) ? 0 : parsedFallback;
-          }
-        }
-
-        itemsWithMeta.push({
-          item: {
-            // id bewusst undefined lassen: AttachmentPreviewModal.download() nutzt sonst /api/attachments/:id/download
-            pointKey: `all-photo-album-${photo.id}`,
-            url: photo.url,
-            original_name: photo.caption?.trim() || photo.original_name || 'Foto-Standort',
-            filename: photo.filename,
-            mime_type: photo.mime_type,
-            size_bytes: photo.size_bytes,
-            created_at: photo.created_at,
-            dateFallback: photo.effective_date || photo.created_at,
-          },
-          meta,
-          timestamp,
-        });
-      }
-
-      for (const att of attachments) {
-        if (isImageAttachment(att) && att.url && !seenUrls.has(att.url)) {
-          seenUrls.add(att.url);
-          candidates.push({
-            id: att.id,
-            url: att.url,
-            original_name: att.original_name,
-            filename: att.filename,
-            mime_type: att.mime_type,
-            size_bytes: att.size_bytes,
-            created_at: att.created_at,
-            dateFallback: att.created_at,
-          });
-        }
-      }
-
-      for (const entry of diaryEntries) {
-        for (const img of entry.images ?? []) {
-          const url = typeof img === 'string' ? img : img.url;
-
-          if (!url || seenUrls.has(url)) {
-            continue;
-          }
-
-          seenUrls.add(url);
-          const original_name =
-            typeof img === 'string'
-              ? url.split('/').pop() || 'Foto'
-              : img.original_name || url.split('/').pop() || 'Foto';
-          candidates.push({
-            url,
-            original_name,
-            filename: url.split('/').pop(),
-            created_at: entry.created_at,
-            dateFallback: entry.date || entry.created_at,
-          });
-        }
-
-        const matches = entry.content?.includes('<img')
-          ? entry.content.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)
-          : [];
-
-        for (const match of matches) {
-          const url = match[1];
-
-          if (!url || seenUrls.has(url)) {
-            continue;
-          }
-
-          seenUrls.add(url);
-          candidates.push({
-            url,
-            original_name: url.split('/').pop() || 'Foto',
-            filename: url.split('/').pop(),
-            created_at: entry.created_at,
-            dateFallback: entry.date || entry.created_at,
-          });
-        }
-      }
+      const itemsWithMeta = collectTripPhotoMetaItems(tripPhotos, guestPreview, seenUrls);
+      const candidates = collectFallbackCandidates(
+        attachments,
+        diaryEntries,
+        guestPreview,
+        seenUrls
+      );
 
       if (!candidates.length && !itemsWithMeta.length) {
         allTripPhotoPoints.value = [];

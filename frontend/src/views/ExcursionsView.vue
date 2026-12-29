@@ -3842,7 +3842,7 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .spots-col,
   .spots-col::before,
-  .spots-col-body,
+  .spots-col :deep(.spots-col-body),
   .cards.is-list-mode {
     transition: none;
   }

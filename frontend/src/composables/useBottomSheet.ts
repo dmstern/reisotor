@@ -354,7 +354,7 @@ export function useBottomSheet(options: UseBottomSheetOptions = {}) {
       return;
     }
 
-    if (event.pointerType === 'mouse' && !enabled.value) {
+    if (!enabled.value) {
       return;
     }
 

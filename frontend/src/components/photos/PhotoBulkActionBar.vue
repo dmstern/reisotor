@@ -569,7 +569,7 @@ onBeforeUnmount(() => {
   gap: var(--space-sm);
 }
 
-.bulk-actions :deep(.btn) {
+.bulk-actions > * {
   flex: 1 0 auto;
 }
 
@@ -602,7 +602,7 @@ onBeforeUnmount(() => {
   gap: var(--space-sm);
 }
 
-.bulk-actions-mobile :deep(.btn) {
+.bulk-actions-mobile > * {
   width: 100%;
 }
 

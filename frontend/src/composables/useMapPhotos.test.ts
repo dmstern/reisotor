@@ -171,7 +171,7 @@ describe('useMapPhotos', () => {
     tripStore.currentTripId = 1;
     tripStore.guestPreview = true;
 
-    vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
       if (path.startsWith('/photos')) {
         return [
           {
@@ -211,14 +211,54 @@ describe('useMapPhotos', () => {
         ];
       }
 
+      if (path.startsWith('/attachments')) {
+        return [
+          {
+            id: 99,
+            trip_id: 1,
+            url: '/api/uploads/private.jpg',
+            original_name: 'private.jpg',
+            mime_type: 'image/jpeg',
+            size_bytes: 1000,
+            created_at: '2026-08-05T11:00:00Z',
+          },
+        ];
+      }
+
+      if (path.startsWith('/diary')) {
+        return [
+          {
+            id: 50,
+            trip_id: 1,
+            guest_visible: 0,
+            date: '2026-08-05',
+            created_at: '2026-08-05T11:00:00Z',
+            images: [{ url: '/api/uploads/private.jpg', original_name: 'private.jpg' }],
+          },
+          {
+            id: 51,
+            trip_id: 1,
+            guest_visible: 0,
+            date: '2026-08-05',
+            created_at: '2026-08-05T11:30:00Z',
+            content: '<img src="/api/uploads/private-diary-only.jpg" />',
+          },
+        ];
+      }
+
       return [];
     });
+
+    const imageCompression = await import('../utils/imageCompression');
+    const exifSpy = vi.mocked(imageCompression.extractExifFromUrl);
 
     const photos = useMapPhotos();
     await photos.loadAllTripPhotos();
 
     expect(photos.allTripPhotoPoints.value.length).toBe(1);
     expect(photos.allTripPhotoPoints.value[0].key).toBe('all-photo-album-1');
+    expect(getSpy).not.toHaveBeenCalledWith(expect.stringContaining('/attachments'));
+    expect(exifSpy).not.toHaveBeenCalled();
   });
 
   it('reloads album photos when photos-changed event is dispatched', async () => {
