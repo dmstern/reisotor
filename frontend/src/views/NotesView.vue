@@ -2,41 +2,31 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, ApiError } from '../api/client';
-import type { Note, NoteComment, NoteLike, User, Attachment } from '../api/types';
+import type { Note, NoteComment, NoteLike, User } from '../api/types';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { useLiveSyncStore } from '../stores/liveSync';
-import RichTextEditor from '../components/RichTextEditor.vue';
-import FormField from '../components/FormField.vue';
-import RichTextDisplay from '../components/RichTextDisplay.vue';
-import { isEmptyRichText } from '../utils/richText';
 import { createLatestWinsSaveQueue } from '../utils/richTextChecklist';
-import Modal from '../components/Modal.vue';
-import EditButton from '../components/EditButton.vue';
-import SocialRow from '../components/SocialRow.vue';
-import Comments from '../components/Comments.vue';
-import FileAttachments from '../components/FileAttachments.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 import AnimatedList from '../components/primitives/AnimatedList.vue';
-import DraftStatusBar from '../components/DraftStatusBar.vue';
-import DraftBadge from '../components/DraftBadge.vue';
-import PendingSyncBadge from '../components/PendingSyncBadge.vue';
+import NoteCard from '../components/notes/NoteCard.vue';
+import NoteDialog from '../components/notes/NoteDialog.vue';
 import { formatDateTime } from '../utils/dateFormat';
 import { useToast } from '../composables/useToast';
 import { restoreTrashItem } from '../api/trash';
-import { useDraftAutosave } from '../composables/useDraftAutosave';
 import AppIcon from '../components/AppIcon.vue';
-import Accordion from '../components/primitives/Accordion.vue';
-import Badge from '../components/primitives/Badge.vue';
 import Button from '../components/primitives/Button.vue';
-import ButtonGroup from '../components/primitives/ButtonGroup.vue';
-import Card from '../components/primitives/Card.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
-import Input from '../components/primitives/Input.vue';
 import ListSettingsMenu from '../components/ListSettingsMenu.vue';
-import TagInput from '../components/TagInput.vue';
 import { useNotesFilter } from '../composables/useNotesFilter';
+import {
+  distributeMasonryColumns,
+  estimateNoteCardWeight,
+  useMasonryColumnCount,
+} from '../composables/useMasonryColumns';
 import { ACTION_ICONS } from '../utils/actionIcons';
+
+const STAGGER_DELAY_MS = 60;
 
 const auth = useAuthStore();
 const tripStore = useTripStore();
@@ -49,10 +39,10 @@ const likes = ref<NoteLike[]>([]);
 const comments = ref<NoteComment[]>([]);
 const loading = ref(true);
 const error = ref('');
-const openComments = ref<Set<number>>(new Set());
 const highlightedIds = ref<Set<number>>(new Set());
 
-const emptyForm = () => ({ title: '', content: '', tags: [] as string[] });
+const groupsContainerRef = ref<HTMLElement | null>(null);
+const { columnCount } = useMasonryColumnCount(groupsContainerRef);
 
 // Tag-Gruppierung/-Filter der Notiz-Liste (#1056) - Zustand deeplink-bar über URL-Parameter
 // (group/tags), siehe composables/useNotesFilter.ts.
@@ -68,13 +58,17 @@ const {
 } = useNotesFilter({ route: useRoute(), router: useRouter(), notes });
 
 // Gruppierungs-Ansicht: bei groupMode 'tags' eine Sektion pro Tag, sonst eine einzelne
-// pseudo-Gruppe ohne Überschrift - damit die Karten-Markup nur einmal existiert.
+// pseudo-Gruppe ohne Überschrift - jede Gruppe wird horizontal auf Masonry-Spalten verteilt.
 const displayGroups = computed(() => {
-  if (groupMode.value === 'tags') {
-    return groupedNotes.value;
-  }
+  const rawGroups =
+    groupMode.value === 'tags'
+      ? groupedNotes.value
+      : [{ key: '__all__', label: '', notes: filteredNotes.value }];
 
-  return [{ key: '__all__', label: '', notes: filteredNotes.value }];
+  return rawGroups.map((group) => ({
+    ...group,
+    columns: distributeMasonryColumns(group.notes, columnCount.value, estimateNoteCardWeight),
+  }));
 });
 
 const noteGroupByOptions = [
@@ -86,69 +80,20 @@ function onGroupByChange(value: string) {
   groupMode.value = value === 'tags' ? 'tags' : 'none';
 }
 
-const editingNote = ref<Note | null>(null);
-const isNoteUploadingAttachments = ref(false);
-const editForm = ref(emptyForm());
-const editorRef = ref<InstanceType<typeof RichTextEditor> | null>(null);
-const noteContentTouched = ref(false);
+const activeNoteId = ref<number | null>(null);
+const dialogMode = ref<'view' | 'edit'>('view');
+const dialogOpenedInMode = ref<'view' | 'edit'>('view');
+const focusCommentsOnOpen = ref(false);
 
-const isContentEmpty = computed(() => isEmptyRichText(editForm.value.content));
-const showContentError = computed(() => noteContentTouched.value && isContentEmpty.value);
-
-const isNewEmptyDraft = computed(
-  () => Boolean(editingNote.value?.is_draft) && !hasFormContent(editForm.value)
-);
-
-const canSaveNote = computed(() => !isContentEmpty.value && !isNoteUploadingAttachments.value);
-const noteSaveTooltip = computed(() => {
-  if (isNoteUploadingAttachments.value) {
-    return 'Dateianhänge werden noch hochgeladen…';
-  }
-
-  if (isContentEmpty.value) {
-    return 'Bitte fülle zuerst den Inhalt der Notiz aus';
-  }
-
-  return undefined;
-});
-
-const isNoteDeleteDisabled = computed(
-  () => isNoteUploadingAttachments.value || isNewEmptyDraft.value
-);
-const noteDeleteTooltip = computed(() => {
-  if (isNoteUploadingAttachments.value) {
-    return 'Dateianhänge werden noch hochgeladen…';
-  }
-
-  if (isNewEmptyDraft.value) {
-    return 'Neuer Entwurf ist noch leer';
-  }
-
-  return undefined;
-});
-
-// Entwurfs-Zwischenspeicherung (Nutzer-Feedback: Eingaben sollen bei einem App-Absturz nicht
-// verloren gehen) - siehe composables/useDraftAutosave.ts. draftKey der Edit-Instanz wird erst beim
-// Öffnen ausgewertet (editingNote ist zu dem Zeitpunkt bereits gesetzt), daher als Getter statt
-// eines statischen Strings.
-const editDraft = useDraftAutosave(
-  () => `notes:edit:${editingNote.value?.id}`,
-  editForm,
-  computed(() => editingNote.value !== null)
+const activeNote = computed(
+  () => notes.value.find((note) => note.id === activeNoteId.value) ?? null
 );
 
 // Bereits als Entwurf gesicherte, aber noch nicht veröffentlichte eigene Notiz (#89) - höchstens
-// eine gleichzeitig, siehe openNew()/closeForm() unten, die genau diesen Entwurf statt eines
-// zusätzlichen zweiten wiederverwenden.
+// eine gleichzeitig, siehe openNew(), das genau diesen Entwurf statt eines zweiten wiederverwendet.
 const myDraft = computed(
   () => notes.value.find((note) => note.is_draft && note.created_by === auth.user?.id) ?? null
 );
-
-// Tags gelten als Inhalt: ein Entwurf nur mit Tags wird beim Schließen nicht automatisch gelöscht
-// (sonst würde die Eingabe stillschweigend verloren gehen) und darf nicht als "leer" gelten.
-function hasFormContent(form: { title: string; content: string; tags: string[] }) {
-  return form.title.trim().length > 0 || !isEmptyRichText(form.content) || form.tags.length > 0;
-}
 
 async function load() {
   try {
@@ -211,14 +156,6 @@ function commentItemsFor(noteId: number) {
   }));
 }
 
-function toggleComments(noteId: number) {
-  if (openComments.value.has(noteId)) {
-    openComments.value.delete(noteId);
-  } else {
-    openComments.value.add(noteId);
-  }
-}
-
 const noteSaveQueue = createLatestWinsSaveQueue<Note>();
 
 function replaceNote(updated: Note) {
@@ -265,7 +202,7 @@ async function toggleLike(noteId: number) {
     likes.value.push({ id: Date.now(), note_id: noteId, user_id: auth.user!.id });
   } else {
     likes.value = likes.value.filter(
-      (like) => !(like.note_id === noteId && like.user_id === auth.user!.id)
+      (like) => !(like.note_id === noteId && like.user_id === auth.user?.id)
     );
   }
 }
@@ -331,150 +268,77 @@ function formatDate(iso?: string | null) {
   return iso ? formatDateTime(iso) : '';
 }
 
+function openNoteView(note: Note, options?: { focusComments?: boolean }) {
+  if (note.is_draft) {
+    openNoteEdit(note);
+    return;
+  }
+
+  activeNoteId.value = note.id;
+  dialogMode.value = 'view';
+  dialogOpenedInMode.value = 'view';
+  focusCommentsOnOpen.value = Boolean(options?.focusComments);
+}
+
+function openNoteEdit(note: Note) {
+  activeNoteId.value = note.id;
+  dialogMode.value = 'edit';
+  dialogOpenedInMode.value = 'edit';
+  focusCommentsOnOpen.value = false;
+}
+
 // "+ Neue Notiz": ein bereits gesicherter eigener Entwurf wird weiterbearbeitet statt einen
 // zweiten, parallelen Entwurf anzulegen (#89). Ansonsten wird direkt ein neuer Entwurf in
 // der Datenbank angelegt, damit sofort Anhänge (Bilder/Dateien) hochgeladen werden können.
 async function openNew() {
-  noteContentTouched.value = false;
-
   if (myDraft.value) {
-    startEdit(myDraft.value);
-  } else {
-    try {
-      const created = await api.post<Note>('/notes', {
-        trip_id: tripId,
-        title: undefined,
-        content: '',
-        content_format: 'html',
-        is_draft: true,
-      });
-      notes.value.unshift(created);
-      startEdit(created);
-    } catch (err) {
-      error.value = err instanceof ApiError ? err.message : 'Fehler beim Anlegen der Notiz.';
-    }
-  }
-}
-
-function startEdit(note: Note) {
-  noteContentTouched.value = false;
-  editForm.value = { title: note.title ?? '', content: note.content, tags: [...(note.tags ?? [])] };
-  editingNote.value = note;
-}
-
-const isNoteTitleModified = computed(
-  () =>
-    editingNote.value !== null &&
-    !editingNote.value.is_draft &&
-    editForm.value.title !== (editingNote.value.title ?? '')
-);
-const isNoteContentModified = computed(
-  () =>
-    editingNote.value !== null &&
-    !editingNote.value.is_draft &&
-    editForm.value.content !== editingNote.value.content
-);
-const isNoteTagsModified = computed(
-  () =>
-    editingNote.value !== null &&
-    !editingNote.value.is_draft &&
-    editForm.value.tags.join('\u0000') !== (editingNote.value.tags ?? []).join('\u0000')
-);
-
-// Explizites "Speichern"/"Veröffentlichen" macht aus einem Entwurf immer eine veröffentlichte Notiz
-// (is_draft:false) - für bereits veröffentlichte Notizen ist das ein No-op, da dort schon 0.
-async function submitEdit() {
-  if (isContentEmpty.value) {
-    noteContentTouched.value = true;
-    editorRef.value?.focus();
+    openNoteEdit(myDraft.value);
     return;
   }
 
-  if (!editingNote.value || isNoteUploadingAttachments.value) {
+  try {
+    const created = await api.post<Note>('/notes', {
+      trip_id: tripId,
+      title: undefined,
+      content: '',
+      content_format: 'html',
+      is_draft: true,
+    });
+    notes.value.unshift(created);
+    openNoteEdit(created);
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Fehler beim Anlegen der Notiz.';
+  }
+}
+
+function closeDialog() {
+  activeNoteId.value = null;
+  focusCommentsOnOpen.value = false;
+}
+
+function onDialogSaved(updated: Note, returnToView: boolean) {
+  replaceNote(updated);
+
+  if (returnToView) {
+    dialogMode.value = 'view';
+    focusCommentsOnOpen.value = false;
     return;
   }
 
-  const updated = await api.put<Note>(`/notes/${editingNote.value.id}`, {
-    title: editForm.value.title || undefined,
-    content: editForm.value.content,
-    content_format: 'html',
-    is_draft: false,
-    tags: editForm.value.tags,
-  });
-  const idx = notes.value.findIndex((note) => note.id === updated.id);
-
-  if (idx !== -1) {
-    notes.value[idx] = updated;
-  }
-
-  editDraft.clear();
-  editingNote.value = null;
+  closeDialog();
 }
 
-// Schließen ohne "Speichern" bei einem noch unveröffentlichten Entwurf sichert den aktuellen Stand
-// weiterhin als Entwurf (statt die Änderungen zu verwerfen) - bei einer bereits veröffentlichten
-// Notiz bleibt es wie bisher beim reinen Verwerfen des Bearbeitungs-Zwischenstands.
-// Leere Entwürfe (ohne Titel/Inhalt und ohne Anhänge) werden automatisch wieder gelöscht,
-// um die Übersicht nicht mit Dateileichen zu füllen.
-async function closeEditForm() {
-  if (editingNote.value?.is_draft) {
-    if (hasFormContent(editForm.value)) {
-      const updated = await api.put<Note>(`/notes/${editingNote.value.id}`, {
-        title: editForm.value.title || undefined,
-        content: editForm.value.content,
-        content_format: 'html',
-        is_draft: true,
-        tags: editForm.value.tags,
-      });
-      const idx = notes.value.findIndex((note) => note.id === updated.id);
-
-      if (idx !== -1) {
-        notes.value[idx] = updated;
-      }
-    } else {
-      // Prüfen, ob Dateianhänge existieren - wenn nein, den leeren Entwurf löschen.
-      try {
-        const attachments = await api.get<Attachment[]>(
-          `/attachments?domain=notes&entity_id=${editingNote.value.id}`
-        );
-
-        if (attachments.length === 0) {
-          await api.delete(`/notes/${editingNote.value.id}`);
-          notes.value = notes.value.filter((note) => note.id !== editingNote.value!.id);
-        }
-      } catch (e) {
-        console.error('Fehler beim Aufräumen des leeren Entwurfs', e);
-      }
-    }
-  }
-
-  editDraft.clear();
-  editingNote.value = null;
+function onDialogDraftSaved(updated: Note) {
+  replaceNote(updated);
 }
 
-function discardEditDraft() {
-  if (!editingNote.value) {
-    return;
-  }
-
-  const isDraft = editingNote.value.is_draft;
-  startEdit(editingNote.value);
-  editDraft.clear();
-  showToast({
-    message: isDraft ? 'Entwurf verworfen.' : 'Änderungen verworfen.',
-    type: 'info',
-  });
+function onDialogDraftRemoved(noteId: number) {
+  notes.value = notes.value.filter((note) => note.id !== noteId);
 }
 
-async function deleteEditingNote() {
-  if (!editingNote.value || isNoteUploadingAttachments.value) {
-    return;
-  }
-
-  const id = editingNote.value.id;
-  editDraft.clear();
-  editingNote.value = null;
-  await remove(id);
+async function onDialogDelete(noteId: number) {
+  closeDialog();
+  await remove(noteId);
 }
 
 async function remove(id: number) {
@@ -513,178 +377,83 @@ async function remove(id: number) {
           @update:group-by="onGroupByChange"
           @update:filter="tagFilter = $event"
         />
-        <Button @click="openNew"
-          ><AppIcon :icon="ACTION_ICONS.filePlus" :size="14" group="actions" /> Neue Notiz</Button
-        >
+        <Button @click="openNew">
+          <AppIcon :icon="ACTION_ICONS.filePlus" :size="14" group="actions" /> Neue Notiz
+        </Button>
       </div>
     </div>
 
     <p v-if="error" class="error">{{ error }}</p>
 
-    <section v-for="group in displayGroups" :key="group.key" class="note-group">
-      <h2 v-if="groupMode === 'tags'" class="note-group-title">
-        {{ group.label }}
-        <span class="note-group-count">({{ group.notes.length }})</span>
-      </h2>
-      <AnimatedList tag="div" class="masonry cards" :pin-leaving="false" :animate-height="false">
-        <Card
-          v-for="(note, index) in group.notes"
-          :key="note.id"
-          class="note-card animate-cascade"
-          :style="{ '--stagger-delay': `${index * 60}ms` }"
-          :highlight="highlightedIds.has(note.id)"
-        >
-          <div class="note-body">
-            <div class="note-head">
-              <h3 v-if="note.title">{{ note.title }}</h3>
-              <div
-                v-if="note.is_draft || note._pending"
-                class="note-badges"
-                :class="{ 'note-badges--below': Boolean(note.title) }"
-              >
-                <DraftBadge v-if="note.is_draft" />
-                <PendingSyncBadge v-if="note._pending" />
-              </div>
-              <div class="note-actions">
-                <EditButton size="md" shape="squircle" variant="ghost" @click="startEdit(note)" />
-              </div>
-            </div>
-            <RichTextDisplay
-              class="content"
-              :content="note.content"
-              :format="note.content_format"
-              interactive
-              @update:content="(html) => updateNoteContent(note, html)"
+    <div ref="groupsContainerRef" class="notes-groups">
+      <section v-for="group in displayGroups" :key="group.key" class="note-group">
+        <h2 v-if="groupMode === 'tags'" class="note-group-title">
+          {{ group.label }}
+          <span class="note-group-count">({{ group.notes.length }})</span>
+        </h2>
+        <div class="notes-masonry-grid">
+          <AnimatedList
+            v-for="(column, colIndex) in group.columns"
+            :key="`${group.key}-col-${colIndex}`"
+            tag="div"
+            class="notes-masonry-column"
+            :pin-leaving="false"
+            :animate-height="false"
+          >
+            <NoteCard
+              v-for="entry in column"
+              :key="entry.item.id"
+              :note="entry.item"
+              :author-label="authorLabel(entry.item.created_by)"
+              :date-label="formatDate(entry.item.updated_at ?? entry.item.created_at)"
+              :like-count="likesFor(entry.item.id).length"
+              :liked="likedByMe(entry.item.id)"
+              :comment-count="commentsFor(entry.item.id).length"
+              :highlight="highlightedIds.has(entry.item.id)"
+              :stagger-delay="entry.originalIndex * STAGGER_DELAY_MS"
+              :is-tag-filtered="isTagFiltered"
+              @open-view="openNoteView"
+              @open-comments="(note) => openNoteView(note, { focusComments: true })"
+              @edit="openNoteEdit"
+              @toggle-like="toggleLike"
+              @toggle-tag="toggleTagFilter"
+              @update:content="updateNoteContent"
             />
-            <FileAttachments domain="notes" :entity-id="note.id" :editable="false" />
-            <div class="note-bottom">
-              <div v-if="note.tags?.length" class="note-tags">
-                <Badge
-                  v-for="tag in note.tags"
-                  :key="tag"
-                  as="button"
-                  :variant="isTagFiltered(tag) ? 'primary' : 'default'"
-                  :aria-pressed="isTagFiltered(tag)"
-                  :title="
-                    isTagFiltered(tag)
-                      ? `Filter nach „${tag}“ aufheben`
-                      : `Notizen mit dem Tag „${tag}“ zeigen`
-                  "
-                  @click="toggleTagFilter(tag)"
-                >
-                  {{ tag }}
-                </Badge>
-              </div>
-              <div class="note-footer">
-                <p class="meta">
-                  {{ authorLabel(note.created_by) }} ·
-                  {{ formatDate(note.updated_at ?? note.created_at) }}
-                </p>
-                <SocialRow
-                  :like-count="likesFor(note.id).length"
-                  :liked="likedByMe(note.id)"
-                  :comment-count="commentsFor(note.id).length"
-                  :comments-open="openComments.has(note.id)"
-                  @toggle-like="toggleLike(note.id)"
-                  @toggle-comments="toggleComments(note.id)"
-                />
-              </div>
-            </div>
-          </div>
-          <Accordion :expanded="openComments.has(note.id)">
-            <Comments
-              :comments="commentItemsFor(note.id)"
-              @submit="(content) => submitComment(note.id, content)"
-              @remove="removeComment"
-              @update="updateComment"
-              @toggle-like="toggleCommentLike"
-            />
-          </Accordion>
-        </Card>
-      </AnimatedList>
-    </section>
+          </AnimatedList>
+        </div>
+      </section>
+    </div>
+
     <EmptyState v-if="!filteredNotes.length">
       {{ hasActiveTagFilter ? 'Keine Notizen mit den gewählten Tags.' : 'Noch keine Notizen.' }}
     </EmptyState>
 
-    <Modal
-      :model-value="editingNote !== null"
-      :title="editingNote?.is_draft ? 'Notiz anlegen' : 'Notiz bearbeiten'"
-      full-height
-      :confirm-close="!editingNote?.is_draft && editDraft.isDirty.value"
-      confirm-close-entity="Notiz"
-      @update:model-value="(v) => !v && closeEditForm()"
-    >
-      <form class="add-form" @submit.prevent="submitEdit">
-        <FormField
-          icon="title"
-          label="Titel"
-          :modified="isNoteTitleModified"
-          v-slot="{ id, modified }"
-        >
-          <Input
-            :id="id"
-            v-model="editForm.title"
-            type="text"
-            placeholder="Titel"
-            :modified="modified"
-          />
-        </FormField>
-        <FormField icon="category" label="Tags" :modified="isNoteTagsModified">
-          <TagInput v-model="editForm.tags" :suggestions="allTags" />
-        </FormField>
-        <FormField
-          icon="note"
-          label="Inhalt"
-          required
-          :invalid="showContentError"
-          :modified="isNoteContentModified"
-          :error="showContentError ? 'Dieses Feld muss noch ausgefüllt werden.' : undefined"
-          v-slot="{ invalid, modified }"
-        >
-          <RichTextEditor
-            ref="editorRef"
-            v-model="editForm.content"
-            :invalid="invalid"
-            :modified="modified"
-            @blur="noteContentTouched = true"
-          />
-        </FormField>
-        <FileAttachments
-          v-if="editingNote"
-          domain="notes"
-          :entity-id="editingNote.id"
-          v-model:uploading="isNoteUploadingAttachments"
-        />
-        <DraftStatusBar
-          :status="editDraft.status.value"
-          :restored="editDraft.restored.value"
-          :can-discard="true"
-          :mode="editingNote?.is_draft ? 'create' : 'edit'"
-          @discard="discardEditDraft"
-        />
-        <ButtonGroup no-margin class="actions-row">
-          <Button
-            type="button"
-            variant="danger"
-            secondary
-            :icon="ACTION_ICONS.delete"
-            :disabled="isNoteDeleteDisabled"
-            :title="noteDeleteTooltip"
-            @click="deleteEditingNote"
-          >
-            Löschen
-          </Button>
-          <div class="spacer"></div>
-          <Button type="button" variant="secondary" class="btn-cancel" @click="closeEditForm">
-            Abbrechen
-          </Button>
-          <Button type="submit" :disabled="!canSaveNote" :title="noteSaveTooltip">{{
-            editingNote?.is_draft ? 'Veröffentlichen' : 'Speichern'
-          }}</Button>
-        </ButtonGroup>
-      </form>
-    </Modal>
+    <NoteDialog
+      :note="activeNote"
+      :mode="dialogMode"
+      :opened-in-mode="dialogOpenedInMode"
+      :focus-comments="focusCommentsOnOpen"
+      :all-tags="allTags"
+      :author-label="activeNote ? authorLabel(activeNote.created_by) : ''"
+      :date-label="activeNote ? formatDate(activeNote.updated_at ?? activeNote.created_at) : ''"
+      :like-count="activeNote ? likesFor(activeNote.id).length : 0"
+      :liked="activeNote ? likedByMe(activeNote.id) : false"
+      :comments="activeNote ? commentItemsFor(activeNote.id) : []"
+      :is-tag-filtered="isTagFiltered"
+      @close="closeDialog"
+      @update:mode="dialogMode = $event"
+      @saved="onDialogSaved"
+      @draft-saved="onDialogDraftSaved"
+      @draft-removed="onDialogDraftRemoved"
+      @delete="onDialogDelete"
+      @update:content="updateNoteContent"
+      @toggle-like="toggleLike"
+      @toggle-tag="toggleTagFilter"
+      @submit-comment="submitComment"
+      @remove-comment="removeComment"
+      @update-comment="updateComment"
+      @toggle-comment-like="toggleCommentLike"
+    />
   </div>
   <ViewLoadingState v-else />
 </template>
@@ -730,14 +499,8 @@ async function remove(id: number) {
   }
 }
 
-.add-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
-}
-
-.cards {
-  column-width: 280px;
+.notes-groups {
+  width: 100%;
 }
 
 .note-group {
@@ -766,101 +529,22 @@ async function remove(id: number) {
   color: var(--color-text-muted);
 }
 
-/* Tag-Filter (#1056): Die klickbaren Pills sind das Badge-Primitiv (as="button"), hier nur
-   der umbrechende Container. */
-.note-tags {
+.notes-masonry-grid {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1-5);
+  align-items: flex-start;
+  gap: var(--space-3);
 }
 
-.note-card {
-  display: flex;
-  flex-direction: column;
-}
-
-.note-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  flex: 1;
-}
-
-.note-bottom {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  margin-top: auto;
-}
-
-.note-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.note-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs) var(--space-sm);
-}
-
-.note-head h3 {
-  flex: 1;
+.notes-masonry-column {
+  flex: 1 1 0%;
   min-width: 0;
-  margin: 0;
-  font-size: var(--font-size-md);
-  color: var(--color-primary-dark);
-  overflow-wrap: break-word;
-}
-
-.note-badges {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs);
-  min-width: 0;
-}
-
-/* Bei vorhandenem Titel rutschen Status-Badges in eine eigene Zeile unter Titel + Edit-Button,
-   damit h3 (flex: 1; min-width: 0) nicht neben den nicht-schrumpfenden Badges auf 1 Zeichen
-   Breite gestaucht wird. Ohne Titel stehen sie direkt links neben dem Edit-Button. */
-.note-badges--below {
-  flex-basis: 100%;
-  order: 1;
-}
-
-.note-actions {
-  display: flex;
-  gap: var(--space-xs);
-  flex-shrink: 0;
-  /* Rückt die Buttons auch dann ans rechte Zeilenende, wenn kein h3 (flex:1) daneben steht, das
-     sie von selbst dorthin schiebt - z. B. bei einem Entwurf ohne Titel, wo nur DraftBadge.vue's
-     Pille (white-space:nowrap, kein flex:1) davor sitzt. Ohne das drängten Badge+Buttons auf
-     schmalen Karten/Screens ungebremst über den rechten Card-Rand hinaus (siehe flex-wrap oben,
-     das genau für diesen Fall zusätzlich einen Zeilenumbruch statt Überlauf erlaubt). */
-  margin-left: auto;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .error {
   color: var(--color-danger);
   margin: 0 0 var(--space-lg);
-}
-
-.content {
-  margin: 0;
-  color: var(--color-text);
-  overflow-wrap: anywhere;
-}
-
-.meta {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  min-width: 0;
-  overflow-wrap: break-word;
 }
 </style>
