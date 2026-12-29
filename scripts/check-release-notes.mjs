@@ -325,7 +325,7 @@ export function checkNotes(options = {}) {
     }
 
     console.error(
-      `\n💡 Tipp: Nutze ausschließlich kanonische '### '-Kategorien aus AGENTS.md und verzichte auf technischen Code-Jargon.`
+      `\n💡 Tipp: Nutze ausschließlich kanonische '### '-Kategorien aus docs/PR_AND_RELEASE_NOTES.md und verzichte auf technischen Code-Jargon.`
     );
 
     if (exitOnError) {

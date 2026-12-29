@@ -44,7 +44,7 @@ export function checkAgentsBudget({
 
   const content = fs.readFileSync(filePath, 'utf8');
   const byteLength = Buffer.byteLength(content, 'utf8');
-  const lineCount = content.split(/\r?\n/).length;
+  const lineCount = content.length === 0 ? 0 : content.replace(/\r?\n$/, '').split(/\r?\n/).length;
 
   if (byteLength > maxBytes) {
     return {
