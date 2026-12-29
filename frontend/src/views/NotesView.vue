@@ -537,8 +537,14 @@ async function remove(id: number) {
           <div class="note-body">
             <div class="note-head">
               <h3 v-if="note.title">{{ note.title }}</h3>
-              <DraftBadge v-if="note.is_draft" />
-              <PendingSyncBadge v-if="note._pending" />
+              <div
+                v-if="note.is_draft || note._pending"
+                class="note-badges"
+                :class="{ 'note-badges--below': Boolean(note.title) }"
+              >
+                <DraftBadge v-if="note.is_draft" />
+                <PendingSyncBadge v-if="note._pending" />
+              </div>
               <div class="note-actions">
                 <EditButton size="md" shape="squircle" variant="ghost" @click="startEdit(note)" />
               </div>
@@ -799,7 +805,7 @@ async function remove(id: number) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs) var(--space-sm);
 }
 
 .note-head h3 {
@@ -809,6 +815,22 @@ async function remove(id: number) {
   font-size: var(--font-size-md);
   color: var(--color-primary-dark);
   overflow-wrap: break-word;
+}
+
+.note-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+/* Bei vorhandenem Titel rutschen Status-Badges in eine eigene Zeile unter Titel + Edit-Button,
+   damit h3 (flex: 1; min-width: 0) nicht neben den nicht-schrumpfenden Badges auf 1 Zeichen
+   Breite gestaucht wird. Ohne Titel stehen sie direkt links neben dem Edit-Button. */
+.note-badges--below {
+  flex-basis: 100%;
+  order: 1;
 }
 
 .note-actions {
