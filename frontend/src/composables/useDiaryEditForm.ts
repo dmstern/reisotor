@@ -5,6 +5,8 @@ import { isEmptyRichText } from '../utils/richText';
 import { useDraftAutosave } from './useDraftAutosave';
 import { useToast } from './useToast';
 import { useDiaryImageUpload } from './useDiaryImageUpload';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
+import { ISO_DATE_LENGTH } from '../utils/dateFormat';
 import {
   createEmptyDiaryForm,
   hasDiaryEntryContent,
@@ -26,6 +28,7 @@ export interface UseDiaryEditFormOptions {
 export function useDiaryEditForm(options: UseDiaryEditFormOptions) {
   const { onEntryUpdated, onEntryRemoved, onLinkDone } = options;
   const { showToast } = useToast();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const editingEntry = ref<DiaryEntry | null>(null);
   const editForm = ref<DiaryFormData>(createEmptyDiaryForm());
@@ -109,7 +112,7 @@ export function useDiaryEditForm(options: UseDiaryEditFormOptions) {
       images: [...(entry.images ?? [])],
       excursion_ids: [...(entry.excursion_ids ?? [])],
       spot_ids: [...(entry.spot_ids ?? [])],
-      date: entry.date ?? entry.created_at?.slice(0, 10) ?? '',
+      date: entry.date ?? entry.created_at?.slice(0, ISO_DATE_LENGTH) ?? '',
       guest_visible: Boolean(entry.guest_visible),
     };
     editShowExcursionPicker.value = editForm.value.excursion_ids.length > 0;
@@ -136,7 +139,19 @@ export function useDiaryEditForm(options: UseDiaryEditFormOptions) {
       return;
     }
 
-    const entryId = editingEntry.value.id;
+    const entry = editingEntry.value;
+
+    // #1053: Nur ein geändertes Datum anmahnen – unveränderte werden bewusst nicht erneut
+    // gefragt. Die Initialwert-Ableitung entspricht startEdit.
+    if (
+      (editForm.value.date || '') !==
+        (entry.date ?? entry.created_at?.slice(0, ISO_DATE_LENGTH) ?? '') &&
+      !(await confirmOutsideTripDates([editForm.value.date]))
+    ) {
+      return;
+    }
+
+    const entryId = entry.id;
     const body = {
       title: editForm.value.title || undefined,
       content: editForm.value.content,

@@ -24,6 +24,7 @@ import SplashScreen from './components/SplashScreen.vue';
 import MustChangePasswordModal from './components/MustChangePasswordModal.vue';
 import ToastNotification from './components/ToastNotification.vue';
 import ErrorDetailModal from './components/ErrorDetailModal.vue';
+import DateOutsideTripWarningModal from './components/DateOutsideTripWarningModal.vue';
 import UpdateAvailableModal from './components/UpdateAvailableModal.vue';
 import ChangelogModal from './components/ChangelogModal.vue';
 import AccountTierModal from './components/AccountTierModal.vue';
@@ -214,6 +215,7 @@ const firstLoadDone = ref(
 <template>
   <ToastNotification />
   <ErrorDetailModal />
+  <DateOutsideTripWarningModal />
   <MustChangePasswordModal v-if="auth.user?.must_change_password" />
   <UpdateAvailableModal />
   <ChangelogModal v-if="auth.user" />

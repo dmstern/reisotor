@@ -3,6 +3,7 @@ import type { Excursion } from '../api/types';
 import { useExcursionsStore } from '../stores/excursions';
 import { useDrawersStore } from '../stores/drawers';
 import { isFutureDate } from '../utils/dateFormat';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 import {
   DATES_POPOVER_WIDTH_PX,
   UNPLANNED_POPOVER_HEIGHT_PX,
@@ -35,6 +36,7 @@ export function useExcursionDoneStatus(
 ): UseExcursionDoneStatusReturn {
   const excursionsStore = useExcursionsStore();
   const drawers = useDrawersStore();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const {
     datesPopoverOpen,
@@ -93,6 +95,17 @@ export function useExcursionDoneStatus(
     const excursion = toValue(options.excursion);
 
     if (unplannedDoneDate.value) {
+      // #1053: Direkteingabe im Popover gegen den Urlaubszeitraum prüfen. Das Popover wird
+      // dafür geschlossen und bei „Nein, ändern“ (an alter Position, mit dem getippten Datum)
+      // wieder geöffnet – sein PickerMenu-Backdrop läge sonst mit --z-popover ÜBER dem Modal
+      // und schluckte den ersten Klick auf dessen Buttons.
+      unplannedPopoverOpen.value = false;
+
+      if (!(await confirmOutsideTripDates([unplannedDoneDate.value]))) {
+        unplannedPopoverOpen.value = true;
+        return;
+      }
+
       await excursionsStore.setDate(excursion.id, unplannedDoneDate.value);
     }
 
@@ -104,6 +117,13 @@ export function useExcursionDoneStatus(
     const excursion = toValue(options.excursion);
 
     if (!unplannedDoneDate.value) {
+      return;
+    }
+
+    unplannedPopoverOpen.value = false;
+
+    if (!(await confirmOutsideTripDates([unplannedDoneDate.value]))) {
+      unplannedPopoverOpen.value = true;
       return;
     }
 

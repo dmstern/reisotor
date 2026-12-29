@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,18 @@ const tripId = seeded.trip.id;
 
 function localDateStr(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Der Demo-Urlaub des Seeds liegt in der Zukunft (heute +14 bis +24) – Zeitpunkt- bzw.
+// Datumswahlen außerhalb des Zeitraums mahnt der #1053-Warn-Dialog an. Der Bestätigungs-Helper
+// klickt durch den Dialog, damit die Specs ihr ursprüngliches Ziel (Gemacht-Status) prüfen.
+async function acceptOutsideTripWarning(page: Page) {
+  const warning = page.locator('.modal', {
+    hasText: 'Datum außerhalb des Urlaubszeitraums',
+  });
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Ja, speichern' }).click();
+  await expect(warning).toBeHidden();
 }
 
 // Regressionsnetz für die #106-Überarbeitung: Status-Kette in Planung -> geplant -> gemacht statt
@@ -62,6 +74,7 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     await expect(banner).toContainText(spotTitle);
     await expect(banner).toContainText('besucht');
     await page.locator(`.day[data-date="${today}"]`).click();
+    await acceptOutsideTripWarning(page);
     await expect(banner).toBeHidden();
 
     // #147: der Status-Button ist in der Detailansicht ein Dropdown-Trigger (aria-haspopup="menu")
@@ -181,6 +194,7 @@ test.describe('"Gemacht"-Status: Spots/Touren', () => {
     const dateInput = popover.locator('input[type="date"]');
     await dateInput.fill(targetDate);
     await popover.getByRole('button', { name: 'Als besucht markieren' }).click();
+    await acceptOutsideTripWarning(page);
 
     await expect(popover).toBeHidden();
     await expect(toggle).toHaveAttribute('aria-label', 'Nicht mehr als gemacht markiert');

@@ -7,6 +7,7 @@ import { useToast } from './useToast';
 import { useExcursionsStore } from '../stores/excursions';
 import { useTripStore } from '../stores/trip';
 import { useDiaryImageUpload } from './useDiaryImageUpload';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 import {
   createEmptyDiaryForm,
   hasDiaryEntryContent,
@@ -32,6 +33,7 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
   const excursionsStore = useExcursionsStore();
   const tripStore = useTripStore();
   const { showToast } = useToast();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const showForm = ref(false);
   const form = ref<DiaryFormData>(createEmptyDiaryForm());
@@ -42,6 +44,11 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
   const editorRef = ref<InstanceType<typeof RichTextEditor> | null>(null);
   const contentTouched = ref(false);
   const dateTouched = ref(false);
+
+  // Mit heute vorbefülltes Datum beim Öffnen des Formulars – ein ungeändert beibehaltenes
+  // Standarddatum gilt als beabsichtigt und wird vom #1053-Warn-Dialog bewusst ignoriert,
+  // sonst würde jedes vor Urlaubbeginn geschriebene Tagebuch bei jedem Speichern nachfragen.
+  const prefilledDate = ref('');
 
   const upload = useDiaryImageUpload({ tripId });
 
@@ -80,6 +87,7 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
     contentTouched.value = false;
     dateTouched.value = false;
     form.value = createEmptyDiaryForm(undefined, defaultGuestVisible());
+    prefilledDate.value = form.value.date;
     moveSpotIds.value = [];
     showSpotPicker.value = false;
     form.value.excursion_ids = excursionsStore.excursions
@@ -104,6 +112,17 @@ export function useDiaryNewForm(options: UseDiaryNewFormOptions) {
     }
 
     if (upload.uploading.value) {
+      return;
+    }
+
+    // #1053: Liegt das Tagebuch-Datum außerhalb des Urlaubszeitraums, nachfragen – Entwürfe
+    // (closeForm) werden bewusst nicht angemahnt, da dort nichts final gespeichert wird. Das
+    // ungeändert beibehaltene Vorgabe-Datum (regelmäßig „heute“ bei noch nicht begonnenen
+    // Reisen) löst den Dialog nicht aus, siehe prefilledDate.
+    if (
+      form.value.date !== prefilledDate.value &&
+      !(await confirmOutsideTripDates([form.value.date]))
+    ) {
       return;
     }
 

@@ -5,6 +5,7 @@ import { useTracksStore } from '../stores/tracks';
 import { useDiaryStore } from '../stores/diary';
 import { useTripStore } from '../stores/trip';
 import { useToast } from './useToast';
+import { useOutsideTripDateConfirm } from './useOutsideTripDateConfirm';
 import { useDraftAutosave } from './useDraftAutosave';
 import { isEmptyRichText } from '../utils/richText';
 
@@ -69,6 +70,7 @@ export function useTourForm(options: UseTourFormOptions) {
   const diaryStore = useDiaryStore();
   const tripStore = useTripStore();
   const { showToast } = useToast();
+  const { confirmOutsideTripDates } = useOutsideTripDateConfirm();
 
   const showExcursionForm = ref(false);
   const excursionForm = ref<ExcursionFormData>(emptyExcursionForm());
@@ -113,6 +115,13 @@ export function useTourForm(options: UseTourFormOptions) {
     editExcursionForm,
     computed(() => editingExcursion.value !== null)
   );
+
+  // Beim Öffnen des Bearbeiten-Formulars eingefrorenes Datum – Basis für den #1053-Warn-Dialog.
+  // Bewusst NICHT der Live-Stand aus dem Store: eine zwischenzeitliche Echtzeit-Sync-Änderung
+  // eines Mitreisenden würde sonst das unangetastete Formular-Datum als „geändert“ melden und
+  // spuriously den Warn-Dialog auslösen (und ein „Ja, speichern“ würde die Änderung des
+  // Mitreisenden stillschweigend zurückrollen).
+  const editExcursionInitialDate = ref('');
 
   const initialEditingExcursion = computed(() => {
     if (editingExcursion.value == null) {
@@ -258,6 +267,11 @@ export function useTourForm(options: UseTourFormOptions) {
       return;
     }
 
+    // #1053: Liegt das Touren-Datum außerhalb des Urlaubszeitraums, nachfragen bevor gespeichert wird.
+    if (!(await confirmOutsideTripDates([excursionForm.value.date]))) {
+      return;
+    }
+
     const created = await excursionsStore.create(tourPayload(excursionForm.value));
     diaryStore.syncLinksForExcursion(
       created.id,
@@ -299,6 +313,7 @@ export function useTourForm(options: UseTourFormOptions) {
         .map((track) => track.id),
       guest_visible: Boolean(excursion.guest_visible),
     };
+    editExcursionInitialDate.value = editExcursionForm.value.date;
     editingExcursion.value = excursion.id;
   }
 
@@ -316,6 +331,17 @@ export function useTourForm(options: UseTourFormOptions) {
     }
 
     const excId = editingExcursion.value;
+
+    // #1053: Liegt das geänderte Touren-Datum außerhalb des Urlaubszeitraums, nachfragen – ein
+    // unverändertes Datum wird bewusst nicht erneut angemahnt. Als Basis dient das beim Öffnen
+    // eingefrorene initialDate, nicht der Live-Stand (siehe editExcursionInitialDate).
+    if (
+      (editExcursionForm.value.date || '') !== editExcursionInitialDate.value &&
+      !(await confirmOutsideTripDates([editExcursionForm.value.date]))
+    ) {
+      return;
+    }
+
     await excursionsStore.update(excId, tourPayload(editExcursionForm.value));
     diaryStore.syncLinksForExcursion(
       excId,
