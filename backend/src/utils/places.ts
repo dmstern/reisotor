@@ -2322,3 +2322,9 @@ export async function reverseGeocode(
   const outcome = await reverseGeocodeWithMeta(options);
   return outcome.result;
 }
+
+export async function reverseGeocodeNominatim(
+  options: ReverseGeocodeOptions
+): Promise<{ ok: boolean; result: ReverseGeocodeResult | null; reason?: string }> {
+  return fetchNominatimReverse(options);
+}

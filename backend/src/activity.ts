@@ -8,6 +8,7 @@ import {
 import { notifyTripMembers } from './push.js';
 import { isUserAdmin } from './registrationConfig.js';
 import { isTripGuest } from './tripAccess.js';
+import { isPhotoDraftHiddenForUser } from './services/photoSync.js';
 
 interface SseConnection {
   reply: FastifyReply;
@@ -35,6 +36,12 @@ const stmtIsIdeaGuestVisibleIncludingDeleted = db.prepare(
 );
 const stmtIsTrackGuestVisible = db.prepare(
   "SELECT 1 FROM location_tracks WHERE trip_id = ? AND visibility = 'guests' AND deleted_at IS NULL AND (id = ? OR excursion_id = ?) LIMIT 1"
+);
+const stmtIsPhotoGuestVisible = db.prepare(
+  'SELECT 1 FROM trip_photos WHERE id = ? AND trip_id = ? AND deleted_at IS NULL AND guest_visible = 1'
+);
+const stmtIsPhotoGuestVisibleIncludingDeleted = db.prepare(
+  'SELECT 1 FROM trip_photos WHERE id = ? AND trip_id = ? AND guest_visible = 1'
 );
 
 // In-Memory statt in der DB: Verbindungen sind pro Prozess flüchtig (überleben keinen Neustart,
@@ -253,6 +260,16 @@ export function isActivityGuestVisible(activity: {
 
     const stmt = isDelete ? stmtIsIdeaGuestVisibleIncludingDeleted : stmtIsIdeaGuestVisible;
     return Boolean(stmt.get(activity.entity_id, activity.trip_id));
+  }
+
+  if (activity.domain === 'photos') {
+    const stmt = isDelete ? stmtIsPhotoGuestVisibleIncludingDeleted : stmtIsPhotoGuestVisible;
+
+    if (!stmt.get(activity.entity_id, activity.trip_id)) {
+      return false;
+    }
+
+    return !isPhotoDraftHiddenForUser(activity.entity_id, null);
   }
 
   return false;

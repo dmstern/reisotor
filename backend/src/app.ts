@@ -42,6 +42,7 @@ import { placesRoutes } from './routes/places.js';
 import { legalRoutes } from './routes/legal.js';
 import { adminSettingsRoutes } from './routes/adminSettings.js';
 import { uploadsRoutes } from './routes/uploads.js';
+import { photosRoutes } from './routes/photos.js';
 import { isVersionBelowMin } from './utils/clientVersion.js';
 
 const HTTP_UPGRADE_REQUIRED = 426;
@@ -165,6 +166,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
         await protectedApi.register(placesRoutes);
         await protectedApi.register(adminSettingsRoutes);
         await protectedApi.register(uploadsRoutes);
+        await protectedApi.register(photosRoutes);
       });
     },
     { prefix: '/api' }

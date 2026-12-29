@@ -580,13 +580,33 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
       .all(req.params.id) as {
       filename: string;
     }[];
+    const photoFiles = db
+      .prepare('SELECT filename, thumb_filename FROM trip_photos WHERE trip_id = ?')
+      .all(req.params.id) as {
+      filename: string;
+      thumb_filename: string | null;
+    }[];
     const result = db.prepare('DELETE FROM trips WHERE id = ?').run(req.params.id);
 
     if (result.changes === 0) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
     }
 
+    const filesToDelete = new Set<string>();
+
     for (const { filename } of attachmentFiles) {
+      filesToDelete.add(filename);
+    }
+
+    for (const photo of photoFiles) {
+      filesToDelete.add(photo.filename);
+
+      if (photo.thumb_filename) {
+        filesToDelete.add(photo.thumb_filename);
+      }
+    }
+
+    for (const filename of filesToDelete) {
       await unlink(path.join(uploadsDir, filename)).catch(() => {});
     }
 

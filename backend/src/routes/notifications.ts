@@ -109,7 +109,7 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
              ON notification_reads.activity_id = trip_activity.id AND notification_reads.user_id = ?
            WHERE trip_activity.trip_id = ?
              AND trip_activity.actor_user_id != ?
-             AND trip_activity.domain IN ('diary', 'spots', 'ideas')
+             AND trip_activity.domain IN ('diary', 'spots', 'ideas', 'photos')
            ORDER BY trip_activity.created_at DESC`
         )
         .all(req.session.userId, req.query.trip_id, req.session.userId) as NotificationRow[];
