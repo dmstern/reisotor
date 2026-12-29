@@ -14,6 +14,7 @@ import { useBudgetStore } from '../stores/budget';
 import { useBudgetTransferForm } from '../composables/useBudgetTransferForm';
 import { useToast } from '../composables/useToast';
 import { restoreTrashItem } from '../api/trash';
+import { isEmptyRichText } from '../utils/richText';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -59,13 +60,21 @@ const dirtyBaseline = ref<{
   note: string;
 } | null>(null);
 
+function normalizeNote(value?: string | null): string {
+  if (!value || isEmptyRichText(value)) {
+    return '';
+  }
+
+  return value;
+}
+
 function snapshotTransferForm() {
   return {
     from_user_id: String(transferForm.value.from_user_id),
     to_user_id: String(transferForm.value.to_user_id),
     amount: String(transferForm.value.amount),
     date: transferForm.value.date ?? '',
-    note: transferForm.value.note ?? '',
+    note: normalizeNote(transferForm.value.note),
   };
 }
 
@@ -117,7 +126,8 @@ const isDateModified = computed(
 );
 const isNoteModified = computed(
   () =>
-    initialSnapshot.value !== null && (transferForm.value.note ?? '') !== initialSnapshot.value.note
+    initialSnapshot.value !== null &&
+    normalizeNote(transferForm.value.note) !== initialSnapshot.value.note
 );
 
 const isDirty = computed(() => {
@@ -130,7 +140,7 @@ const isDirty = computed(() => {
     String(transferForm.value.to_user_id) !== dirtyBaseline.value.to_user_id ||
     String(transferForm.value.amount) !== dirtyBaseline.value.amount ||
     (transferForm.value.date ?? '') !== dirtyBaseline.value.date ||
-    (transferForm.value.note ?? '') !== dirtyBaseline.value.note
+    normalizeNote(transferForm.value.note) !== dirtyBaseline.value.note
   );
 });
 

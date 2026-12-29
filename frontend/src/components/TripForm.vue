@@ -230,9 +230,50 @@ watch(
   { immediate: true }
 );
 
+function areTripInitialValuesEqual(a?: TripFormData, b?: TripFormData): boolean {
+  if (a === b) {
+    return true;
+  }
+
+  if (!a || !b) {
+    return false;
+  }
+
+  const coordsA = a.lat != null && a.lng != null ? { lat: a.lat, lng: a.lng } : null;
+  const coordsB = b.lat != null && b.lng != null ? { lat: b.lat, lng: b.lng } : null;
+
+  if (!areCoordsEqual(coordsA, coordsB)) {
+    return false;
+  }
+
+  const stringKeys = [
+    'name',
+    'destination',
+    'start_date',
+    'end_date',
+    'maps_link',
+    'image_url',
+    'weather_model',
+  ] as const;
+
+  if (stringKeys.some((key) => (a[key] ?? '') !== (b[key] ?? ''))) {
+    return false;
+  }
+
+  return (
+    Boolean(a.packing_category_required) === Boolean(b.packing_category_required) &&
+    Boolean(a.default_guest_visible) === Boolean(b.default_guest_visible) &&
+    Boolean(a.create_default_entries) === Boolean(b.create_default_entries)
+  );
+}
+
 watch(
   () => props.initial,
-  (initial) => {
+  (initial, prevInitial) => {
+    if (areTripInitialValuesEqual(initial, prevInitial)) {
+      return;
+    }
+
     form.value = initial ? { ...initial } : blankForm();
     manualPin.value =
       initial?.lat != null && initial?.lng != null ? { lat: initial.lat, lng: initial.lng } : null;

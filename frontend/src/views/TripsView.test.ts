@@ -6,6 +6,30 @@ import { useTripStore } from '../stores/trip';
 import type { Trip } from '../api/types';
 import TripsView from './TripsView.vue';
 
+if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
+if (typeof globalThis.ResizeObserver !== 'function') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 const pushMock = vi.fn();
 
 vi.mock('vue-router', async (importOriginal) => {
@@ -59,6 +83,10 @@ describe('TripsView guest trips section', () => {
     pushMock.mockReset();
     pinia = createPinia();
     setActivePinia(pinia);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
   });
 
   it('splits own trips and guest trips into separate sections', async () => {
@@ -121,6 +149,94 @@ describe('TripsView guest trips section', () => {
     expect(guestSection).not.toBeNull();
     expect(guestSection?.textContent).toContain('Urlaube von anderen');
     expect(guestSection?.textContent).toContain('Nur als Gast');
+
+    cleanUp();
+  });
+
+  it('preserves edits when dirty state changes and confirms closing only while dirty', async () => {
+    const tripStore = useTripStore();
+    tripStore.trips = [createTripFixture({ id: 1, name: 'Portugal 2026', my_role: 'admin' })];
+
+    const { container, cleanUp } = mountTripsView(pinia);
+    await nextTick();
+
+    const editBtn = container.querySelector('.trip-card .edit-btn') as HTMLButtonElement | null;
+    expect(editBtn).not.toBeNull();
+    editBtn?.click();
+    await nextTick();
+    await nextTick();
+
+    const nameInput = document.querySelector('.modal input[type="text"]') as HTMLInputElement;
+    expect(nameInput).not.toBeNull();
+    expect(nameInput.value).toBe('Portugal 2026');
+
+    nameInput.value = 'Portugal 2027';
+    nameInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    await nextTick();
+
+    expect(nameInput.value).toBe('Portugal 2027');
+
+    const closeBtn = document.querySelector('.modal .close-btn') as HTMLButtonElement;
+    closeBtn.click();
+    await nextTick();
+
+    const confirmDialog = document.querySelector('.confirm-close-dialog');
+    expect(confirmDialog).not.toBeNull();
+    expect(confirmDialog?.textContent).toContain('diesem Urlaub');
+
+    const keepEditingBtn = Array.from(
+      document.querySelectorAll('.confirm-close-actions button')
+    ).find((btn) => btn.textContent?.includes('Weiter bearbeiten')) as HTMLButtonElement;
+    expect(keepEditingBtn).toBeDefined();
+    keepEditingBtn.click();
+    await nextTick();
+    await nextTick();
+
+    expect(document.querySelector('.confirm-close-dialog')).toBeNull();
+
+    nameInput.value = 'Portugal 2026';
+    nameInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    await nextTick();
+
+    closeBtn.click();
+    await nextTick();
+
+    expect(document.querySelector('.confirm-close-dialog')).toBeNull();
+    expect(document.querySelector('.modal')).toBeNull();
+
+    cleanUp();
+  });
+
+  it('shows draft confirm-close dialog when closing a new trip with input', async () => {
+    const tripStore = useTripStore();
+    tripStore.trips = [createTripFixture({ id: 1, name: 'Portugal 2026', my_role: 'admin' })];
+
+    const { container, cleanUp } = mountTripsView(pinia);
+    await nextTick();
+
+    const createBtn = Array.from(container.querySelectorAll('.header button')).find((btn) =>
+      btn.textContent?.includes('Neuer Urlaub')
+    ) as HTMLButtonElement;
+    expect(createBtn).toBeDefined();
+    createBtn.click();
+    await nextTick();
+    await nextTick();
+
+    const nameInput = document.querySelector('.modal input[type="text"]') as HTMLInputElement;
+    nameInput.value = 'Spanien 2027';
+    nameInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    await nextTick();
+
+    const closeBtn = document.querySelector('.modal .close-btn') as HTMLButtonElement;
+    closeBtn.click();
+    await nextTick();
+
+    const confirmDialog = document.querySelector('.confirm-close-dialog');
+    expect(confirmDialog).not.toBeNull();
+    expect(confirmDialog?.textContent).toContain('diesen Urlaub');
 
     cleanUp();
   });

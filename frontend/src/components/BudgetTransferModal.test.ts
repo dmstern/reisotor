@@ -229,4 +229,45 @@ describe('BudgetTransferModal', () => {
 
     cleanUp();
   });
+
+  it('shows confirm-close dialog when editing amount and closes directly when unmodified', async () => {
+    const transfer = {
+      id: 12,
+      trip_id: 1,
+      from_user_id: 1,
+      to_user_id: 2,
+      amount: 120,
+      date: '2026-11-01',
+      note: '',
+    };
+    const onUpdateModelValue = vi.fn();
+
+    const { cleanUp } = mountModal({
+      modelValue: true,
+      transfer,
+      'onUpdate:modelValue': onUpdateModelValue,
+    });
+    await nextTick();
+
+    const closeBtn = document.querySelector('.close-btn') as HTMLButtonElement;
+    closeBtn.click();
+    await nextTick();
+    expect(document.querySelector('.confirm-close-dialog')).toBeNull();
+    expect(onUpdateModelValue).toHaveBeenCalledWith(false);
+
+    onUpdateModelValue.mockClear();
+    const amountInput = document.querySelector('input[placeholder*="Betrag"]') as HTMLInputElement;
+    amountInput.value = '150';
+    amountInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    closeBtn.click();
+    await nextTick();
+    const confirmDialog = document.querySelector('.confirm-close-dialog');
+    expect(confirmDialog).not.toBeNull();
+    expect(confirmDialog?.textContent).toContain('dieser Überweisung');
+    expect(onUpdateModelValue).not.toHaveBeenCalled();
+
+    cleanUp();
+  });
 });
