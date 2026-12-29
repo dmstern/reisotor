@@ -21,7 +21,13 @@ import { useMapLiveLocation } from '../composables/useMapLiveLocation';
 import { useLeafletTripMap } from '../composables/useLeafletTripMap';
 import type { DrawerNearbyPlace, DrawerSearchBounds } from '../composables/useDrawerNearbySearch';
 import { ACTION_ICONS } from '../utils/actionIcons';
-import { TOUR_ROLE_META } from '../utils/travelRole';
+import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS } from '../utils/travelRole';
+import {
+  getExcludedCount,
+  isFilterNone,
+  toggleAllMultiOptions,
+  toggleMultiOption,
+} from '../utils/multiSelectFilter';
 import Button from './primitives/Button.vue';
 import IconButton from './primitives/IconButton.vue';
 import EmptyState from './primitives/EmptyState.vue';
@@ -69,6 +75,9 @@ const emit = defineEmits<{
   (e: 'update:tourRoleFilter', value: string[]): void;
 }>();
 
+const STATUS_OPTIONS: readonly SpotStatusFilter[] = ['done', 'planned', 'unplanned'];
+const AREA_OPTIONS: readonly MapAreaFilter[] = ['vacation', 'home'];
+
 const STATUS_SUMMARY_LABELS: Record<SpotStatusFilter, string> = {
   done: 'Gemacht',
   planned: 'Geplant',
@@ -81,31 +90,46 @@ const AREA_SUMMARY_LABELS: Record<MapAreaFilter, string> = {
 };
 
 const areaFilter = ref<MapAreaFilter[]>([]);
+const showPhotos = ref(true);
 let suppressNextAreaFit = false;
 const tripMapToolsRef = ref<InstanceType<typeof TripMapTools> | null>(null);
 
-function toggleArrayValue<T extends string>(current: readonly T[], value: T): T[] {
-  if (current.includes(value)) {
-    return current.filter((item) => item !== value);
-  }
-
-  return [...current, value];
+function togglePhotosFilter() {
+  showPhotos.value = !showPhotos.value;
 }
 
 function toggleStatusFilter(value: SpotStatusFilter) {
-  emit('update:statusFilter', toggleArrayValue(props.statusFilter, value));
+  emit('update:statusFilter', toggleMultiOption(props.statusFilter, value, STATUS_OPTIONS));
 }
 
 function toggleAreaFilter(value: MapAreaFilter) {
-  areaFilter.value = toggleArrayValue(areaFilter.value, value);
+  areaFilter.value = toggleMultiOption(areaFilter.value, value, AREA_OPTIONS);
 }
 
 function toggleCategoryFilter(value: string) {
-  emit('update:categoryFilter', toggleArrayValue(props.categoryFilter, value));
+  emit(
+    'update:categoryFilter',
+    toggleMultiOption(props.categoryFilter, value, props.categoryOptions)
+  );
 }
 
 function toggleTourRoleFilter(value: string) {
-  emit('update:tourRoleFilter', toggleArrayValue(props.tourRoleFilter, value));
+  emit('update:tourRoleFilter', toggleMultiOption(props.tourRoleFilter, value, TOUR_ROLE_OPTIONS));
+}
+
+function toggleSectionAll(sectionKey: 'status' | 'area' | 'category' | 'tourRole') {
+  if (sectionKey === 'status') {
+    emit('update:statusFilter', toggleAllMultiOptions(props.statusFilter, STATUS_OPTIONS));
+  } else if (sectionKey === 'area') {
+    areaFilter.value = toggleAllMultiOptions(areaFilter.value, AREA_OPTIONS);
+  } else if (sectionKey === 'category') {
+    emit(
+      'update:categoryFilter',
+      toggleAllMultiOptions(props.categoryFilter, props.categoryOptions)
+    );
+  } else if (sectionKey === 'tourRole') {
+    emit('update:tourRoleFilter', toggleAllMultiOptions(props.tourRoleFilter, TOUR_ROLE_OPTIONS));
+  }
 }
 
 function resetMapFilters() {
@@ -113,6 +137,7 @@ function resetMapFilters() {
     areaFilter.value = [];
   }
 
+  showPhotos.value = true;
   emit('update:categoryFilter', []);
   emit('update:statusFilter', []);
   emit('update:tourRoleFilter', []);
@@ -120,34 +145,53 @@ function resetMapFilters() {
 
 const activeMapFilterCount = computed(
   () =>
-    props.statusFilter.length +
-    areaFilter.value.length +
-    props.categoryFilter.length +
-    props.tourRoleFilter.length
+    (showPhotos.value ? 0 : 1) +
+    getExcludedCount(props.statusFilter, STATUS_OPTIONS) +
+    getExcludedCount(areaFilter.value, AREA_OPTIONS) +
+    getExcludedCount(props.categoryFilter, props.categoryOptions) +
+    getExcludedCount(props.tourRoleFilter, TOUR_ROLE_OPTIONS)
 );
 
 const showActiveFilterPill = computed(
-  () => activeMapFilterCount.value > 0 && (props.sheetCollapsed || areaFilter.value.length > 0)
+  () =>
+    activeMapFilterCount.value > 0 &&
+    (props.sheetCollapsed || areaFilter.value.length > 0 || !showPhotos.value)
 );
 
 const activeFilterSummaryLabel = computed(() => {
   const parts: string[] = [];
 
-  for (const area of areaFilter.value) {
-    parts.push(AREA_SUMMARY_LABELS[area]);
+  if (!showPhotos.value) {
+    parts.push('Ohne Fotos');
   }
 
-  for (const status of props.statusFilter) {
-    parts.push(STATUS_SUMMARY_LABELS[status]);
+  if (isFilterNone(areaFilter.value)) {
+    parts.push('Kein Bereich');
+  } else {
+    for (const area of areaFilter.value) {
+      parts.push(AREA_SUMMARY_LABELS[area]);
+    }
   }
 
-  if (props.categoryFilter.length === 1) {
+  if (isFilterNone(props.statusFilter)) {
+    parts.push('Kein Status');
+  } else {
+    for (const status of props.statusFilter) {
+      parts.push(STATUS_SUMMARY_LABELS[status]);
+    }
+  }
+
+  if (isFilterNone(props.categoryFilter)) {
+    parts.push('Keine Kategorien');
+  } else if (props.categoryFilter.length === 1) {
     parts.push(props.categoryFilter[0]);
   } else if (props.categoryFilter.length > 1) {
     parts.push(`${props.categoryFilter.length} Kategorien`);
   }
 
-  if (props.tourRoleFilter.length === 1) {
+  if (isFilterNone(props.tourRoleFilter)) {
+    parts.push('Keine Touren');
+  } else if (props.tourRoleFilter.length === 1) {
     const roleKey = props.tourRoleFilter[0] as keyof typeof TOUR_ROLE_META;
     parts.push(TOUR_ROLE_META[roleKey]?.label ?? props.tourRoleFilter[0]);
   } else if (props.tourRoleFilter.length > 1) {
@@ -262,6 +306,7 @@ const mapPoints = useMapPoints({
   statusFilter: toRef(props, 'statusFilter'),
   areaFilter,
   tourRoleFilter: toRef(props, 'tourRoleFilter'),
+  showPhotos,
 });
 const {
   focusedExcursion,
@@ -381,7 +426,7 @@ const leafletTripMap = useLeafletTripMap({
 });
 
 const {
-  fitAll,
+  fitToSpotIds,
   fitVacation,
   fitHome,
   fitAccommodations,
@@ -392,6 +437,7 @@ const {
 } = leafletTripMap;
 
 defineExpose({
+  fitToSpotIds,
   focusCategory,
   getVisibleSearchBounds,
   focusPreviewPlace,
@@ -429,12 +475,16 @@ function handlePointClick(point: MapPoint) {
 }
 
 async function focusAllPhotos() {
-  drawers.openMapForAllPhotos();
+  showPhotos.value = true;
 
   if (!allTripPhotosLoaded.value) {
     await loadAllTripPhotos();
   }
 
+  clearFocus();
+  await nextTick();
+  leafletTripMap.renderMarkers();
+  leafletTripMap.renderRoutes();
   leafletTripMap.fitAllPhotos();
 }
 
@@ -540,6 +590,8 @@ watch(
       areaFilter.value = [];
     }
 
+    showPhotos.value = true;
+
     await loadAll();
     leafletTripMap.renderMarkers();
     leafletTripMap.renderRoutes();
@@ -586,9 +638,13 @@ watch(
 );
 
 watch(allTripPhotoPoints, () => {
-  if (drawers.mapFocusAllPhotos) {
+  if (showPhotos.value || drawers.mapFocusAllPhotos) {
     leafletTripMap.renderMarkers();
   }
+});
+
+watch(showPhotos, () => {
+  leafletTripMap.renderMarkers();
 });
 
 watch(excursionPhotoPoints, () => {
@@ -816,7 +872,6 @@ watch(
       </Transition>
       <TripMapTools
         ref="tripMapToolsRef"
-        :filtered-points-count="filteredPoints.length"
         :vacation-points-count="vacationPoints.length"
         :home-points-count="homePoints.length"
         :accommodation-points-count="accommodationPoints.length"
@@ -830,12 +885,12 @@ watch(
         :has-member-position="hasMemberPosition"
         :map-orientation-mode="mapOrientation.mode"
         :read-only="tripStore.isGuestView"
+        :show-photos="showPhotos"
         :status-filter="props.statusFilter"
         :area-filter="areaFilter"
         :category-filter="props.categoryFilter"
         :tour-role-filter="props.tourRoleFilter"
         :category-options="props.categoryOptions"
-        @fit-all="fitAll"
         @fit-vacation="fitVacation"
         @fit-home="fitHome"
         @fit-accommodations="fitAccommodations"
@@ -844,10 +899,12 @@ watch(
         @jump-my-location="jumpToMyLocation"
         @jump-member-location="jumpToMemberLocation"
         @set-orientation-mode="setMapOrientationMode"
+        @toggle-photos-filter="togglePhotosFilter"
         @toggle-status-filter="toggleStatusFilter"
         @toggle-area-filter="toggleAreaFilter"
         @toggle-category-filter="toggleCategoryFilter"
         @toggle-tour-role-filter="toggleTourRoleFilter"
+        @toggle-section-all="toggleSectionAll"
         @reset-map-filters="resetMapFilters"
       />
       <div ref="mapEl" class="map"></div>

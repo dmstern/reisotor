@@ -32,6 +32,7 @@ export interface FilterDropdownSection {
   hint?: string;
   hintActive?: boolean;
   defaultExpanded?: boolean;
+  allowToggleAll?: boolean;
 }
 
 const DEFAULT_FILTER_MENU_WIDTH_PX = 240;
@@ -71,6 +72,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'open'): void;
   (e: 'select', payload: { sectionKey: string; value: string }): void;
+  (e: 'toggle-section-all', sectionKey: string): void;
   (e: 'reset'): void;
 }>();
 
@@ -267,6 +269,20 @@ onBeforeUnmount(() => {
             stagger
             inner-class="popover-options-list"
           >
+            <Button
+              v-if="
+                section.mode === 'multi' && section.allowToggleAll && section.options.length > 1
+              "
+              type="button"
+              variant="ghost"
+              size="xs"
+              class="section-toggle-all-btn"
+              @click="emit('toggle-section-all', section.key)"
+            >
+              {{
+                section.options.every((opt) => opt.selected) ? 'Alle abwählen' : 'Alle auswählen'
+              }}
+            </Button>
             <template v-for="option in section.options" :key="option.value">
               <DropdownMenuItem
                 v-if="section.mode === 'multi'"
@@ -422,6 +438,21 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .section-chevron {
     transition: none !important;
+  }
+}
+
+.section-toggle-all-btn {
+  align-self: flex-start;
+  margin-bottom: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+@include can-hover {
+  .section-toggle-all-btn:hover:not(:disabled) {
+    color: var(--color-primary);
   }
 }
 

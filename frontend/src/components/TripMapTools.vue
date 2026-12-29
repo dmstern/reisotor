@@ -9,6 +9,7 @@ import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS } from '../utils/travelRole';
+import { getExcludedCount, isMultiOptionChecked } from '../utils/multiSelectFilter';
 import IconButton from './primitives/IconButton.vue';
 import Divider from './primitives/Divider.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
@@ -16,8 +17,10 @@ import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
 import FilterDropdownMenu, { type FilterDropdownSection } from './FilterDropdownMenu.vue';
 import TrackRecordingWarningModal from './TrackRecordingWarningModal.vue';
 
+const STATUS_OPTIONS: readonly SpotStatusFilter[] = ['done', 'planned', 'unplanned'];
+const AREA_OPTIONS: readonly MapAreaFilter[] = ['vacation', 'home'];
+
 interface Props {
-  filteredPointsCount: number;
   vacationPointsCount: number;
   homePointsCount: number;
   accommodationPointsCount: number;
@@ -31,6 +34,7 @@ interface Props {
   hasMemberPosition?: (id: number) => boolean;
   mapOrientationMode?: 'north' | 'heading';
   readOnly?: boolean;
+  showPhotos?: boolean;
   statusFilter?: SpotStatusFilter[];
   areaFilter?: MapAreaFilter[];
   categoryFilter?: string[];
@@ -45,6 +49,7 @@ const props = withDefaults(defineProps<Props>(), {
   hasMemberPosition: () => false,
   mapOrientationMode: 'north',
   readOnly: false,
+  showPhotos: true,
   statusFilter: () => [],
   areaFilter: () => [],
   categoryFilter: () => [],
@@ -53,7 +58,6 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const emit = defineEmits<{
-  (e: 'fit-all'): void;
   (e: 'fit-vacation'): void;
   (e: 'fit-home'): void;
   (e: 'fit-accommodations'): void;
@@ -62,10 +66,12 @@ const emit = defineEmits<{
   (e: 'jump-my-location'): void;
   (e: 'jump-member-location', memberId: number): void;
   (e: 'set-orientation-mode', mode: 'north' | 'heading'): void;
+  (e: 'toggle-photos-filter'): void;
   (e: 'toggle-status-filter', value: SpotStatusFilter): void;
   (e: 'toggle-area-filter', value: MapAreaFilter): void;
   (e: 'toggle-category-filter', value: string): void;
   (e: 'toggle-tour-role-filter', value: string): void;
+  (e: 'toggle-section-all', sectionKey: 'status' | 'area' | 'category' | 'tourRole'): void;
   (e: 'reset-map-filters'): void;
 }>();
 
@@ -77,10 +83,11 @@ const activeMembersWithPosition = computed(() =>
 
 const activeMapFilterCount = computed(
   () =>
-    props.statusFilter.length +
-    props.areaFilter.length +
-    props.categoryFilter.length +
-    props.tourRoleFilter.length
+    (props.showPhotos ? 0 : 1) +
+    getExcludedCount(props.statusFilter, STATUS_OPTIONS) +
+    getExcludedCount(props.areaFilter, AREA_OPTIONS) +
+    getExcludedCount(props.categoryFilter, props.categoryOptions) +
+    getExcludedCount(props.tourRoleFilter, TOUR_ROLE_OPTIONS)
 );
 
 const accommodationMenuTitle = computed(() => {
@@ -104,32 +111,49 @@ const accommodationMenuTitle = computed(() => {
 const mapFilterSections = computed<FilterDropdownSection[]>(() => {
   const sections: FilterDropdownSection[] = [
     {
+      key: 'photos',
+      title: 'Fotos',
+      icon: MAP_TOOL_ICONS.photos,
+      mode: 'multi',
+      defaultExpanded: true,
+      activeCount: props.showPhotos ? 0 : 1,
+      options: [
+        {
+          value: 'photos',
+          label: 'Orte mit Bildern',
+          icon: MAP_TOOL_ICONS.photos,
+          selected: props.showPhotos,
+        },
+      ],
+    },
+    {
       key: 'status',
       title: 'Status',
       icon: ACTION_ICONS.done,
       mode: 'multi',
+      allowToggleAll: true,
       defaultExpanded: true,
-      activeCount: props.statusFilter.length,
+      activeCount: getExcludedCount(props.statusFilter, STATUS_OPTIONS),
       options: [
         {
           value: 'done',
           label: 'Gemacht',
           icon: ACTION_ICONS.done,
-          selected: props.statusFilter.includes('done'),
+          selected: isMultiOptionChecked(props.statusFilter, 'done'),
         },
         {
           value: 'planned',
           label: 'Geplant',
           icon: FORM_FIELD_ICONS.date,
           iconGroup: 'formFields',
-          selected: props.statusFilter.includes('planned'),
+          selected: isMultiOptionChecked(props.statusFilter, 'planned'),
         },
         {
           value: 'unplanned',
           label: 'Ungeplant',
           icon: FORM_FIELD_ICONS.note,
           iconGroup: 'formFields',
-          selected: props.statusFilter.includes('unplanned'),
+          selected: isMultiOptionChecked(props.statusFilter, 'unplanned'),
         },
       ],
     },
@@ -138,20 +162,21 @@ const mapFilterSections = computed<FilterDropdownSection[]>(() => {
       title: 'Bereich',
       icon: MAP_TOOL_ICONS.vacation,
       mode: 'multi',
+      allowToggleAll: true,
       defaultExpanded: true,
-      activeCount: props.areaFilter.length,
+      activeCount: getExcludedCount(props.areaFilter, AREA_OPTIONS),
       options: [
         {
           value: 'vacation',
           label: 'Urlaubsort',
           icon: MAP_TOOL_ICONS.vacation,
-          selected: props.areaFilter.includes('vacation'),
+          selected: isMultiOptionChecked(props.areaFilter, 'vacation'),
         },
         {
           value: 'home',
           label: 'Heimat',
           icon: MAP_TOOL_ICONS.home,
-          selected: props.areaFilter.includes('home'),
+          selected: isMultiOptionChecked(props.areaFilter, 'home'),
         },
       ],
     },
@@ -163,14 +188,15 @@ const mapFilterSections = computed<FilterDropdownSection[]>(() => {
       title: 'Kategorie',
       icon: ACTION_ICONS.filter,
       mode: 'multi',
+      allowToggleAll: true,
       defaultExpanded: false,
-      activeCount: props.categoryFilter.length,
+      activeCount: getExcludedCount(props.categoryFilter, props.categoryOptions),
       options: props.categoryOptions.map((cat) => ({
         value: cat,
         label: cat,
         icon: spotCategoryMeta(cat).tabler,
         iconGroup: 'categories',
-        selected: props.categoryFilter.includes(cat),
+        selected: isMultiOptionChecked(props.categoryFilter, cat),
         itemClass: 'category-option',
       })),
     });
@@ -182,8 +208,9 @@ const mapFilterSections = computed<FilterDropdownSection[]>(() => {
     icon: SECTION_ICON_DEFS.excursions,
     iconGroup: 'navigation',
     mode: 'multi',
+    allowToggleAll: true,
     defaultExpanded: false,
-    activeCount: props.tourRoleFilter.length,
+    activeCount: getExcludedCount(props.tourRoleFilter, TOUR_ROLE_OPTIONS),
     options: TOUR_ROLE_OPTIONS.map((role) => {
       const meta = TOUR_ROLE_META[role];
       return {
@@ -191,7 +218,7 @@ const mapFilterSections = computed<FilterDropdownSection[]>(() => {
         label: meta.label,
         icon: meta.tabler,
         iconGroup: 'categories',
-        selected: props.tourRoleFilter.includes(role),
+        selected: isMultiOptionChecked(props.tourRoleFilter, role),
       };
     }),
   });
@@ -200,6 +227,11 @@ const mapFilterSections = computed<FilterDropdownSection[]>(() => {
 });
 
 function onFilterSelect(payload: { sectionKey: string; value: string }) {
+  if (payload.sectionKey === 'photos') {
+    emit('toggle-photos-filter');
+    return;
+  }
+
   if (payload.sectionKey === 'status') {
     emit('toggle-status-filter', payload.value as SpotStatusFilter);
     return;
@@ -217,6 +249,17 @@ function onFilterSelect(payload: { sectionKey: string; value: string }) {
 
   if (payload.sectionKey === 'tourRole') {
     emit('toggle-tour-role-filter', payload.value);
+  }
+}
+
+function onToggleSectionAll(sectionKey: string) {
+  if (
+    sectionKey === 'status' ||
+    sectionKey === 'area' ||
+    sectionKey === 'category' ||
+    sectionKey === 'tourRole'
+  ) {
+    emit('toggle-section-all', sectionKey);
   }
 }
 
@@ -269,6 +312,7 @@ defineExpose({
     :active-count="activeMapFilterCount"
     @open="closeAllMenus"
     @select="onFilterSelect"
+    @toggle-section-all="onToggleSectionAll"
     @reset="emit('reset-map-filters')"
   />
 
@@ -320,17 +364,6 @@ defineExpose({
       @close="focusMenuOpen = false"
     >
       <DropdownMenuItem
-        :disabled="!filteredPointsCount"
-        :title="
-          !filteredPointsCount
-            ? 'Keine angezeigten Orte vorhanden'
-            : 'Auf alle angezeigten Orte auf der Karte fokussieren'
-        "
-        :icon="MAP_TOOL_ICONS.fitAll"
-        label="Alle angezeigten Orte"
-        @click="selectFocus(() => emit('fit-all'))"
-      />
-      <DropdownMenuItem
         :disabled="!vacationPointsCount"
         :title="
           !vacationPointsCount
@@ -367,8 +400,8 @@ defineExpose({
             : !allTripPhotoPointsCount
               ? 'Keine Fotos mit Standortinformationen im Urlaub hinterlegt'
               : allTripPhotoPointsCount === 1
-                ? '1 Foto mit Standort auf der Karte anzeigen'
-                : `${allTripPhotoPointsCount} Fotos mit Standort auf der Karte anzeigen`
+                ? 'Auf 1 Foto mit Standort fokussieren'
+                : `Auf ${allTripPhotoPointsCount} Fotos mit Standort fokussieren`
         "
         :icon="MAP_TOOL_ICONS.photos"
         label="Alle Fotos mit Standort"

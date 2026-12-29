@@ -108,15 +108,16 @@ describe('SearchFilterBar', () => {
     cleanUp();
   });
 
-  it('calculates totalActiveCount correctly including non-default sorting', async () => {
+  it('calculates totalActiveCount correctly including excluded filters and non-default sorting', async () => {
     const { container, cleanUp } = mountBar({
+      categoryOptions: ['Kultur', 'Natur'],
       categoryFilter: ['Kultur'],
       sortMode: 'alpha',
     });
 
     const badge = container.querySelector('.active-badge');
     expect(badge).not.toBeNull();
-    expect(badge?.textContent).toBe('2'); // 1 Filter + 1 Sortierung
+    expect(badge?.textContent).toBe('2'); // 1 ausgeschlossene Kategorie (Natur) + 1 Sortierung
 
     const filterBtn = container.querySelector('.bar-icon-btn');
     expect(filterBtn?.getAttribute('aria-label')).toBe('Filtern & Sortieren (2 aktiv)');
@@ -365,9 +366,9 @@ describe('SearchFilterBar', () => {
       }
     );
 
-    // Nur statusFilter ('planned') zählt; categoryFilter und sortMode 'distance' werden im Tour-Modus ignoriert
+    // statusFilter ['planned'] schließt 2 Status aus (unplanned, done); categoryFilter und sortMode 'distance' werden im Tour-Modus ignoriert
     const badge = container.querySelector('.active-badge');
-    expect(badge?.textContent).toBe('1');
+    expect(badge?.textContent).toBe('2');
 
     const filterBtn = container.querySelector<HTMLButtonElement>('.bar-icon-btn');
     filterBtn?.click();
@@ -395,6 +396,27 @@ describe('SearchFilterBar', () => {
     expect(onUpdateSort).not.toHaveBeenCalled();
     expect(onUpdateStatus).toHaveBeenCalledWith([]);
 
+    cleanUp();
+  });
+
+  it('renders map sync toggle button when showMapSyncToggle is true and emits toggled state', async () => {
+    const onUpdateMapSync = vi.fn();
+    const { container, cleanUp } = mountBar(
+      {
+        showMapSyncToggle: true,
+        mapSyncEnabled: false,
+      },
+      {
+        'onUpdate:mapSyncEnabled': onUpdateMapSync,
+      }
+    );
+
+    const syncBtn = container.querySelector<HTMLButtonElement>('.map-sync-btn');
+    expect(syncBtn).not.toBeNull();
+    expect(syncBtn?.getAttribute('aria-pressed')).toBe('false');
+    syncBtn?.click();
+    await nextTick();
+    expect(onUpdateMapSync).toHaveBeenCalledWith(true);
     cleanUp();
   });
 });
