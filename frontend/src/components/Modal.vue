@@ -21,9 +21,17 @@ const ENTITY_ARTICLES: Record<string, { acc: string; dat: string }> = {
   Spot: { acc: 'diesen Spot', dat: 'diesem Spot' },
   Tour: { acc: 'diese Tour', dat: 'dieser Tour' },
   Ausgabe: { acc: 'diese Ausgabe', dat: 'dieser Ausgabe' },
+  Gutschrift: { acc: 'diese Gutschrift', dat: 'dieser Gutschrift' },
   Eintrag: { acc: 'diesen Eintrag', dat: 'diesem Eintrag' },
   Notiz: { acc: 'diese Notiz', dat: 'dieser Notiz' },
   Aufgabe: { acc: 'diese Aufgabe', dat: 'dieser Aufgabe' },
+  Gegenstand: { acc: 'diesen Gegenstand', dat: 'diesem Gegenstand' },
+  Urlaub: { acc: 'diesen Urlaub', dat: 'diesem Urlaub' },
+  Budget: { acc: 'dieses Budget', dat: 'diesem Budget' },
+  Überweisung: { acc: 'diese Überweisung', dat: 'dieser Überweisung' },
+  Aufzeichnung: { acc: 'diese Aufzeichnung', dat: 'dieser Aufzeichnung' },
+  Weg: { acc: 'diesen Weg', dat: 'diesem Weg' },
+  Kategorie: { acc: 'diese Kategorie', dat: 'dieser Kategorie' },
 };
 
 const props = withDefaults(

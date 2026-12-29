@@ -42,6 +42,7 @@ const emit = defineEmits<{
   (e: 'delete'): void;
   (e: 'cancel'): void;
   (e: 'navigate'): void;
+  (e: 'update:dirty', dirty: boolean): void;
 }>();
 
 const TABS: TabBarItem[] = [
@@ -190,6 +191,44 @@ const isDefaultGuestVisibleModified = computed(() => {
 
   return Boolean(form.value.default_guest_visible) !== Boolean(props.initial.default_guest_visible);
 });
+
+const isDirty = computed(() => {
+  if (props.initial) {
+    return (
+      isNameModified.value ||
+      isStartDateModified.value ||
+      isEndDateModified.value ||
+      isImageModified.value ||
+      isWeatherModelModified.value ||
+      isLocationModified.value ||
+      isPackingCategoryRequiredModified.value ||
+      isDefaultGuestVisibleModified.value
+    );
+  }
+
+  const defaults = blankForm();
+  return (
+    (form.value.name || '').trim() !== '' ||
+    (form.value.destination || '').trim() !== '' ||
+    (form.value.start_date || '') !== '' ||
+    (form.value.end_date || '') !== '' ||
+    (form.value.maps_link || '').trim() !== '' ||
+    (form.value.image_url || '').trim() !== '' ||
+    manualPin.value !== null ||
+    Boolean(form.value.packing_category_required) !== Boolean(defaults.packing_category_required) ||
+    (form.value.weather_model || 'ecmwf_ifs025') !== defaults.weather_model ||
+    Boolean(form.value.default_guest_visible) !== Boolean(defaults.default_guest_visible) ||
+    Boolean(form.value.create_default_entries) !== Boolean(defaults.create_default_entries)
+  );
+});
+
+watch(
+  isDirty,
+  (dirty) => {
+    emit('update:dirty', dirty);
+  },
+  { immediate: true }
+);
 
 watch(
   () => props.initial,

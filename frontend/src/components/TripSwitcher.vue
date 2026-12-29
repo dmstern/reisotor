@@ -40,6 +40,7 @@ const {
   showForm,
   editingTrip,
   tripFormLocationError,
+  isFormDirty,
   openCreate,
   openEdit,
   closeForm,
@@ -227,6 +228,9 @@ function selectAndClose(id: number) {
       :model-value="showForm"
       :title="editingTrip ? 'Urlaub bearbeiten' : 'Neuen Urlaub anlegen'"
       full-height
+      :confirm-close="isFormDirty"
+      :confirm-close-mode="editingTrip ? 'unsaved' : 'draft'"
+      confirm-close-entity="Urlaub"
       @update:model-value="(v) => !v && closeForm()"
     >
       <TripForm
@@ -251,6 +255,7 @@ function selectAndClose(id: number) {
               }
             : undefined
         "
+        @update:dirty="isFormDirty = $event"
         @submit="onSubmit"
         @delete="onDelete"
         @cancel="closeForm()"

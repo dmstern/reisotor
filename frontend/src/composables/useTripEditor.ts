@@ -46,11 +46,13 @@ export function useTripEditor() {
   // bereits angelegten Urlaub AKTUALISIEREN statt einen zweiten anzulegen.
   const pendingFixTripId = ref<number | null>(null);
   const tripFormLocationError = ref(false);
+  const isFormDirty = ref(false);
 
   function openCreate() {
     editingTrip.value = null;
     pendingFixTripId.value = null;
     tripFormLocationError.value = false;
+    isFormDirty.value = false;
     showForm.value = true;
   }
 
@@ -69,6 +71,7 @@ export function useTripEditor() {
     };
     pendingFixTripId.value = null;
     tripFormLocationError.value = false;
+    isFormDirty.value = false;
     showForm.value = true;
   }
 
@@ -84,6 +87,7 @@ export function useTripEditor() {
     editingTrip.value = null;
     pendingFixTripId.value = null;
     tripFormLocationError.value = false;
+    isFormDirty.value = false;
   }
 
   async function onSubmit(data: TripFormData) {
@@ -139,6 +143,7 @@ export function useTripEditor() {
     editingTrip,
     pendingFixTripId,
     tripFormLocationError,
+    isFormDirty,
     openCreate,
     openEdit,
     closeForm,

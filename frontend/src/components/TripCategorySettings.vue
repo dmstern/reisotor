@@ -83,6 +83,11 @@ function onNavigate() {
   emit('navigate');
 }
 
+const isEditCategoryDirty = computed(() => {
+  const modified = editModifiedFields.value;
+  return Boolean(modified && (modified.name || modified.icon || modified.color));
+});
+
 const beforeCategoryMeta = computed(() => {
   if (!editingCategory.value) {
     return undefined;
@@ -221,6 +226,8 @@ watch([() => filteredCategories.value.length, activeType], () => {
     <Modal
       :model-value="editingCategory !== null"
       title="Kategorie bearbeiten"
+      :confirm-close="isEditCategoryDirty"
+      confirm-close-entity="Kategorie"
       @update:model-value="(v) => !v && cancelEdit()"
     >
       <div class="edit-dialog-content">

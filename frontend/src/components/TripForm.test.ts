@@ -340,4 +340,51 @@ describe('TripForm', () => {
     expect(card?.classList.contains('is-modified')).toBe(true);
     cleanUp();
   });
+
+  it('emits update:dirty when fields are modified and reverted in edit mode', async () => {
+    const dirtyEvents: boolean[] = [];
+    const { container, cleanUp } = mountForm(
+      { initial: sampleInitial, tripId: 1 },
+      {
+        'onUpdate:dirty': (val: boolean) => {
+          dirtyEvents.push(val);
+        },
+      }
+    );
+    await nextTick();
+    expect(dirtyEvents[dirtyEvents.length - 1]).toBe(false);
+
+    const nameInput = container.querySelector('input[type="text"]') as HTMLInputElement;
+    nameInput.value = 'Italien 2027';
+    nameInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(dirtyEvents[dirtyEvents.length - 1]).toBe(true);
+
+    nameInput.value = sampleInitial.name;
+    nameInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(dirtyEvents[dirtyEvents.length - 1]).toBe(false);
+    cleanUp();
+  });
+
+  it('emits update:dirty when user enters data in create mode', async () => {
+    const dirtyEvents: boolean[] = [];
+    const { container, cleanUp } = mountForm(
+      {},
+      {
+        'onUpdate:dirty': (val: boolean) => {
+          dirtyEvents.push(val);
+        },
+      }
+    );
+    await nextTick();
+    expect(dirtyEvents[dirtyEvents.length - 1]).toBe(false);
+
+    const nameInput = container.querySelector('input[type="text"]') as HTMLInputElement;
+    nameInput.value = 'Neuer Trip';
+    nameInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(dirtyEvents[dirtyEvents.length - 1]).toBe(true);
+    cleanUp();
+  });
 });

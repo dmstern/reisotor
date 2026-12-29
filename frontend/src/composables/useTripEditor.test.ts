@@ -67,9 +67,22 @@ describe('useTripEditor', () => {
   it('closeForm resets showForm and editingTrip', () => {
     const editor = useTripEditor();
     editor.openEdit(mockTrip);
+    editor.isFormDirty.value = true;
     editor.closeForm();
     expect(editor.showForm.value).toBe(false);
     expect(editor.editingTrip.value).toBeNull();
+    expect(editor.isFormDirty.value).toBe(false);
+  });
+
+  it('openCreate and openEdit reset isFormDirty to false', () => {
+    const editor = useTripEditor();
+    editor.isFormDirty.value = true;
+    editor.openCreate();
+    expect(editor.isFormDirty.value).toBe(false);
+
+    editor.isFormDirty.value = true;
+    editor.openEdit(mockTrip);
+    expect(editor.isFormDirty.value).toBe(false);
   });
 
   it('onDelete does not delete when confirmation is declined', async () => {

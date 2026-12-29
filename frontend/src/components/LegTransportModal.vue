@@ -263,6 +263,23 @@ const extendedModifiedFields = computed(() => {
   };
 });
 
+const isDirty = computed(() => {
+  if (!initialSnapshot.value) {
+    return false;
+  }
+
+  const ext = extendedModifiedFields.value;
+  const extModified = ext ? Object.values(ext).some(Boolean) : false;
+
+  return (
+    isCategoryModified.value ||
+    isTransitModified.value ||
+    isDepartureModified.value ||
+    isArrivalModified.value ||
+    extModified
+  );
+});
+
 const modalTitle = computed(() => {
   const fromName = props.fromSpot?.title || 'Start';
   const toName = props.toSpot?.title || 'Ziel';
@@ -305,6 +322,8 @@ function onDelete() {
     :title="modalTitle"
     size="md"
     full-height
+    :confirm-close="isDirty"
+    confirm-close-entity="Weg"
     @update:model-value="(val) => emit('update:modelValue', val)"
   >
     <template #title>

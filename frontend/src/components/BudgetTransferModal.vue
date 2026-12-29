@@ -51,29 +51,46 @@ const initialSnapshot = ref<{
   note: string;
 } | null>(null);
 
+const dirtyBaseline = ref<{
+  from_user_id: string;
+  to_user_id: string;
+  amount: string;
+  date: string;
+  note: string;
+} | null>(null);
+
+function snapshotTransferForm() {
+  return {
+    from_user_id: String(transferForm.value.from_user_id),
+    to_user_id: String(transferForm.value.to_user_id),
+    amount: String(transferForm.value.amount),
+    date: transferForm.value.date ?? '',
+    note: transferForm.value.note ?? '',
+  };
+}
+
 watch(
   () => [props.modelValue, props.transfer, props.suggestion] as const,
   ([isOpen, transfer, sugg]) => {
     if (isOpen) {
       if (transfer) {
         initFromTransfer(transfer);
-        initialSnapshot.value = {
-          from_user_id: String(transferForm.value.from_user_id),
-          to_user_id: String(transferForm.value.to_user_id),
-          amount: String(transferForm.value.amount),
-          date: transferForm.value.date ?? '',
-          note: transferForm.value.note ?? '',
-        };
+        const snap = snapshotTransferForm();
+        initialSnapshot.value = snap;
+        dirtyBaseline.value = snap;
       } else if (sugg) {
         useSettlementSuggestion(sugg);
         initialSnapshot.value = null;
+        dirtyBaseline.value = snapshotTransferForm();
       } else {
         closeTransferForm();
         initialSnapshot.value = null;
+        dirtyBaseline.value = snapshotTransferForm();
       }
     } else {
       closeTransferForm();
       initialSnapshot.value = null;
+      dirtyBaseline.value = null;
     }
   },
   { immediate: true }
@@ -102,6 +119,20 @@ const isNoteModified = computed(
   () =>
     initialSnapshot.value !== null && (transferForm.value.note ?? '') !== initialSnapshot.value.note
 );
+
+const isDirty = computed(() => {
+  if (!dirtyBaseline.value) {
+    return false;
+  }
+
+  return (
+    String(transferForm.value.from_user_id) !== dirtyBaseline.value.from_user_id ||
+    String(transferForm.value.to_user_id) !== dirtyBaseline.value.to_user_id ||
+    String(transferForm.value.amount) !== dirtyBaseline.value.amount ||
+    (transferForm.value.date ?? '') !== dirtyBaseline.value.date ||
+    (transferForm.value.note ?? '') !== dirtyBaseline.value.note
+  );
+});
 
 function handleClose() {
   closeTransferForm();
@@ -148,6 +179,9 @@ async function handleDelete() {
   <Modal
     :model-value="modelValue"
     :title="modalTitle"
+    :confirm-close="isDirty"
+    :confirm-close-mode="isEdit ? 'unsaved' : 'draft'"
+    confirm-close-entity="Überweisung"
     @update:model-value="(v) => !v && handleClose()"
   >
     <form class="edit-form add-form" @submit.prevent="handleSubmit">
