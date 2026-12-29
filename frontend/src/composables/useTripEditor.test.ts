@@ -67,9 +67,54 @@ describe('useTripEditor', () => {
   it('closeForm resets showForm and editingTrip', () => {
     const editor = useTripEditor();
     editor.openEdit(mockTrip);
+    editor.isFormDirty.value = true;
     editor.closeForm();
     expect(editor.showForm.value).toBe(false);
     expect(editor.editingTrip.value).toBeNull();
+    expect(editor.isFormDirty.value).toBe(false);
+  });
+
+  it('openCreate and openEdit reset isFormDirty to false', () => {
+    const editor = useTripEditor();
+    editor.isFormDirty.value = true;
+    editor.openCreate();
+    expect(editor.isFormDirty.value).toBe(false);
+
+    editor.isFormDirty.value = true;
+    editor.openEdit(mockTrip);
+    expect(editor.isFormDirty.value).toBe(false);
+  });
+
+  it('editingTripInitial is memoized across dirty changes and resets on create/close', () => {
+    const editor = useTripEditor();
+    expect(editor.editingTripInitial.value).toBeUndefined();
+
+    editor.openEdit(mockTrip);
+    const initialRef = editor.editingTripInitial.value;
+    expect(initialRef).toEqual({
+      name: 'Italien 2026',
+      destination: 'Toskana',
+      start_date: '2026-07-01',
+      end_date: '2026-07-15',
+      maps_link: '',
+      lat: 43.5,
+      lng: 11.2,
+      image_url: '',
+      packing_category_required: true,
+      weather_model: 'ecmwf_ifs025',
+      default_guest_visible: false,
+    });
+
+    editor.isFormDirty.value = true;
+    expect(editor.editingTripInitial.value).toBe(initialRef);
+
+    editor.openCreate();
+    expect(editor.editingTripInitial.value).toBeUndefined();
+
+    editor.openEdit(mockTrip);
+    expect(editor.editingTripInitial.value).toBeDefined();
+    editor.closeForm();
+    expect(editor.editingTripInitial.value).toBeUndefined();
   });
 
   it('onDelete does not delete when confirmation is declined', async () => {

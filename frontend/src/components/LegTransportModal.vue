@@ -169,6 +169,44 @@ function onTransitSelect(val: string) {
   selectTransit(val);
 }
 
+interface LegDirtySnapshot {
+  category: TransportCategory;
+  transitType: string;
+  departure_time: string;
+  arrival_time: string;
+  checkin_info: string;
+  seat: string;
+  luggage: string;
+  ticket_link: string;
+  amount: string;
+  paid_by_user_id: string;
+  note: string;
+  effectiveRouteGeometry: string | null;
+}
+
+function getEffectiveRouteGeometry(): string | null {
+  return isRoutable.value && routeDisplayMode.value === 'exact' && routeGeometry.value
+    ? routeGeometry.value
+    : null;
+}
+
+function captureDirtyBaseline(): LegDirtySnapshot {
+  return {
+    category: transportCategory.value,
+    transitType: selectedTransitType.value,
+    departure_time: form.value.departure_time,
+    arrival_time: form.value.arrival_time,
+    checkin_info: form.value.checkin_info,
+    seat: form.value.seat,
+    luggage: form.value.luggage,
+    ticket_link: form.value.ticket_link,
+    amount: String(form.value.amount),
+    paid_by_user_id: form.value.paid_by_user_id,
+    note: form.value.note,
+    effectiveRouteGeometry: getEffectiveRouteGeometry(),
+  };
+}
+
 const initialSnapshot = ref<{
   category: TransportCategory;
   transitType: string;
@@ -183,11 +221,14 @@ const initialSnapshot = ref<{
   note: string;
 } | null>(null);
 
+const dirtyBaseline = ref<LegDirtySnapshot | null>(null);
+
 watch(
   () => props.modelValue,
   (open) => {
     if (!open) {
       initialSnapshot.value = null;
+      dirtyBaseline.value = null;
       return;
     }
 
@@ -224,6 +265,8 @@ watch(
       setInitialRoute(null, null, null, null);
       initialSnapshot.value = null;
     }
+
+    dirtyBaseline.value = captureDirtyBaseline();
   },
   { immediate: true }
 );
@@ -261,6 +304,29 @@ const extendedModifiedFields = computed(() => {
     paid_by_user_id: form.value.paid_by_user_id !== snap.paid_by_user_id,
     note: form.value.note !== snap.note,
   };
+});
+
+const isDirty = computed(() => {
+  const baseline = dirtyBaseline.value;
+
+  if (!baseline) {
+    return false;
+  }
+
+  return (
+    transportCategory.value !== baseline.category ||
+    selectedTransitType.value !== baseline.transitType ||
+    form.value.departure_time !== baseline.departure_time ||
+    form.value.arrival_time !== baseline.arrival_time ||
+    form.value.checkin_info !== baseline.checkin_info ||
+    form.value.seat !== baseline.seat ||
+    form.value.luggage !== baseline.luggage ||
+    form.value.ticket_link !== baseline.ticket_link ||
+    String(form.value.amount) !== baseline.amount ||
+    form.value.paid_by_user_id !== baseline.paid_by_user_id ||
+    form.value.note !== baseline.note ||
+    getEffectiveRouteGeometry() !== baseline.effectiveRouteGeometry
+  );
 });
 
 const modalTitle = computed(() => {
@@ -305,6 +371,8 @@ function onDelete() {
     :title="modalTitle"
     size="md"
     full-height
+    :confirm-close="isDirty"
+    confirm-close-entity="Weg"
     @update:model-value="(val) => emit('update:modelValue', val)"
   >
     <template #title>

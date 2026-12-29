@@ -46,11 +46,13 @@ export function useTripEditor() {
   // bereits angelegten Urlaub AKTUALISIEREN statt einen zweiten anzulegen.
   const pendingFixTripId = ref<number | null>(null);
   const tripFormLocationError = ref(false);
+  const isFormDirty = ref(false);
 
   function openCreate() {
     editingTrip.value = null;
     pendingFixTripId.value = null;
     tripFormLocationError.value = false;
+    isFormDirty.value = false;
     showForm.value = true;
   }
 
@@ -69,6 +71,7 @@ export function useTripEditor() {
     };
     pendingFixTripId.value = null;
     tripFormLocationError.value = false;
+    isFormDirty.value = false;
     showForm.value = true;
   }
 
@@ -84,6 +87,7 @@ export function useTripEditor() {
     editingTrip.value = null;
     pendingFixTripId.value = null;
     tripFormLocationError.value = false;
+    isFormDirty.value = false;
   }
 
   async function onSubmit(data: TripFormData) {
@@ -134,11 +138,35 @@ export function useTripEditor() {
     await tripStore.deleteTrip(target.id);
   }
 
+  const editingTripInitial = computed<TripFormData | undefined>(() => {
+    const trip = editingTrip.value;
+
+    if (!trip) {
+      return undefined;
+    }
+
+    return {
+      name: trip.name,
+      destination: trip.destination ?? '',
+      start_date: trip.start_date,
+      end_date: trip.end_date,
+      maps_link: trip.maps_link ?? '',
+      lat: trip.lat ?? undefined,
+      lng: trip.lng ?? undefined,
+      image_url: trip.image_url ?? '',
+      packing_category_required: trip.packing_category_required !== 0,
+      weather_model: trip.weather_model ?? 'ecmwf_ifs025',
+      default_guest_visible: Boolean(trip.default_guest_visible),
+    };
+  });
+
   return {
     showForm,
     editingTrip,
+    editingTripInitial,
     pendingFixTripId,
     tripFormLocationError,
+    isFormDirty,
     openCreate,
     openEdit,
     closeForm,

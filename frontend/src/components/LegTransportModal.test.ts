@@ -1195,4 +1195,72 @@ describe('LegTransportModal', () => {
 
     cleanUp();
   });
+
+  it('shows confirm-close dialog when editing with leg: null', async () => {
+    const spotWithCoordsA = { ...mockFromSpot, lat: 38.71, lng: -9.14 };
+    const spotWithCoordsB = { ...mockToSpot, lat: 38.8, lng: -9.38 };
+
+    const { cleanUp } = mountTestApp(LegTransportModal, {
+      modelValue: true,
+      fromSpot: spotWithCoordsA,
+      toSpot: spotWithCoordsB,
+      leg: null,
+      users: mockUsers,
+    });
+    await nextTick();
+
+    const depInput = document.querySelector('.departure-time-wrapper input') as HTMLInputElement;
+    depInput.value = '09:30';
+    depInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    const closeBtn = document.querySelector('.close-btn') as HTMLButtonElement;
+    closeBtn.click();
+    await nextTick();
+
+    const confirmDialog = document.querySelector('.confirm-close-dialog');
+    expect(confirmDialog).not.toBeNull();
+    expect(confirmDialog?.textContent).toContain('diesem Weg');
+
+    cleanUp();
+  });
+
+  it('shows confirm-close dialog when switching an exact route to direct line', async () => {
+    const spotWithCoordsA = { ...mockFromSpot, lat: 38.71, lng: -9.14 };
+    const spotWithCoordsB = { ...mockToSpot, lat: 38.8, lng: -9.38 };
+    const carLeg: ExcursionLeg = {
+      ...mockLeg,
+      transport_type: 'Auto',
+      route_geometry: '[[38.71,-9.14],[38.8,-9.38]]',
+      distance_meters: 10000,
+      duration_seconds: 720,
+      routing_profile: 'driving-car',
+    };
+
+    const { cleanUp } = mountTestApp(LegTransportModal, {
+      modelValue: true,
+      fromSpot: spotWithCoordsA,
+      toSpot: spotWithCoordsB,
+      leg: carLeg,
+      users: mockUsers,
+    });
+    await nextTick();
+
+    const directBtn = Array.from(document.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('Luftlinie')
+    ) as HTMLButtonElement | undefined;
+    expect(directBtn).toBeDefined();
+    directBtn?.click();
+    await nextTick();
+
+    const closeBtn = document.querySelector('.close-btn') as HTMLButtonElement;
+    closeBtn.click();
+    await nextTick();
+
+    const confirmDialog = document.querySelector('.confirm-close-dialog');
+    expect(confirmDialog).not.toBeNull();
+    expect(confirmDialog?.textContent).toContain('diesem Weg');
+
+    cleanUp();
+  });
 });

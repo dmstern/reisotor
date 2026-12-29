@@ -135,6 +135,21 @@ const isTargetAmountModified = computed(
     initialSnapshot.value !== null &&
     String(form.value.target_amount) !== String(initialSnapshot.value.target_amount)
 );
+const isDirty = computed(() => {
+  if (deleteConfirmMode.value) {
+    return false;
+  }
+
+  if (isEdit.value) {
+    return isNameModified.value || isKindModified.value || isTargetAmountModified.value;
+  }
+
+  return (
+    form.value.name.trim() !== '' ||
+    form.value.kind !== 'shared' ||
+    String(form.value.target_amount ?? '').trim() !== ''
+  );
+});
 
 function getErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) {
@@ -311,6 +326,9 @@ async function confirmDelete() {
   <Modal
     :model-value="modelValue"
     :title="modalTitle"
+    :confirm-close="isDirty"
+    :confirm-close-mode="isEdit ? 'unsaved' : 'draft'"
+    confirm-close-entity="Budget"
     @update:model-value="(isOpen) => !isOpen && handleClose()"
   >
     <form

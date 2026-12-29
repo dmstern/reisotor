@@ -416,6 +416,40 @@ describe('Modal', () => {
     cleanUp();
   });
 
+  it.each([
+    ['Urlaub', 'unsaved', 'diesem Urlaub'],
+    ['Urlaub', 'draft', 'diesen Urlaub'],
+    ['Gegenstand', 'unsaved', 'diesem Gegenstand'],
+    ['Gutschrift', 'unsaved', 'dieser Gutschrift'],
+    ['Budget', 'unsaved', 'diesem Budget'],
+    ['Überweisung', 'unsaved', 'dieser Überweisung'],
+    ['Aufzeichnung', 'unsaved', 'dieser Aufzeichnung'],
+    ['Weg', 'unsaved', 'diesem Weg'],
+    ['Kategorie', 'unsaved', 'dieser Kategorie'],
+  ] as const)(
+    'uses correct German article for %s in %s mode',
+    async (entity, mode, expectedPhrase) => {
+      const { cleanUp } = mountTestApp(Modal, {
+        modelValue: true,
+        title: 'Test',
+        confirmClose: true,
+        confirmCloseMode: mode,
+        confirmCloseEntity: entity,
+      });
+      await nextTick();
+
+      const closeBtn = document.querySelector('.close-btn') as HTMLButtonElement;
+      closeBtn.click();
+      await nextTick();
+
+      const messageEl = document.querySelector('.confirm-close-message');
+      expect(messageEl?.textContent?.trim()).toContain(expectedPhrase);
+      expect(messageEl?.textContent?.trim()).not.toContain('dieser/diesem');
+      expect(messageEl?.textContent?.trim()).not.toContain('diese(n)');
+      cleanUp();
+    }
+  );
+
   it('traps Tab focus correctly between confirmation dialog buttons', async () => {
     const { cleanUp } = mountTestApp(Modal, {
       modelValue: true,

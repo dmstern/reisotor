@@ -42,6 +42,7 @@ const emit = defineEmits<{
   (e: 'delete'): void;
   (e: 'cancel'): void;
   (e: 'navigate'): void;
+  (e: 'update:dirty', dirty: boolean): void;
 }>();
 
 const TABS: TabBarItem[] = [
@@ -191,9 +192,88 @@ const isDefaultGuestVisibleModified = computed(() => {
   return Boolean(form.value.default_guest_visible) !== Boolean(props.initial.default_guest_visible);
 });
 
+const isDirty = computed(() => {
+  if (props.initial) {
+    return (
+      isNameModified.value ||
+      isStartDateModified.value ||
+      isEndDateModified.value ||
+      isImageModified.value ||
+      isWeatherModelModified.value ||
+      isLocationModified.value ||
+      isPackingCategoryRequiredModified.value ||
+      isDefaultGuestVisibleModified.value
+    );
+  }
+
+  const defaults = blankForm();
+  return (
+    (form.value.name || '').trim() !== '' ||
+    (form.value.destination || '').trim() !== '' ||
+    (form.value.start_date || '') !== '' ||
+    (form.value.end_date || '') !== '' ||
+    (form.value.maps_link || '').trim() !== '' ||
+    (form.value.image_url || '').trim() !== '' ||
+    manualPin.value !== null ||
+    Boolean(form.value.packing_category_required) !== Boolean(defaults.packing_category_required) ||
+    (form.value.weather_model || 'ecmwf_ifs025') !== defaults.weather_model ||
+    Boolean(form.value.default_guest_visible) !== Boolean(defaults.default_guest_visible) ||
+    Boolean(form.value.create_default_entries) !== Boolean(defaults.create_default_entries)
+  );
+});
+
+watch(
+  isDirty,
+  (dirty) => {
+    emit('update:dirty', dirty);
+  },
+  { immediate: true }
+);
+
+function areTripInitialValuesEqual(a?: TripFormData, b?: TripFormData): boolean {
+  if (a === b) {
+    return true;
+  }
+
+  if (!a || !b) {
+    return false;
+  }
+
+  const coordsA = a.lat != null && a.lng != null ? { lat: a.lat, lng: a.lng } : null;
+  const coordsB = b.lat != null && b.lng != null ? { lat: b.lat, lng: b.lng } : null;
+
+  if (!areCoordsEqual(coordsA, coordsB)) {
+    return false;
+  }
+
+  const stringKeys = [
+    'name',
+    'destination',
+    'start_date',
+    'end_date',
+    'maps_link',
+    'image_url',
+    'weather_model',
+  ] as const;
+
+  if (stringKeys.some((key) => (a[key] ?? '') !== (b[key] ?? ''))) {
+    return false;
+  }
+
+  return (
+    Boolean(a.packing_category_required) === Boolean(b.packing_category_required) &&
+    Boolean(a.default_guest_visible) === Boolean(b.default_guest_visible) &&
+    Boolean(a.create_default_entries) === Boolean(b.create_default_entries)
+  );
+}
+
 watch(
   () => props.initial,
-  (initial) => {
+  (initial, prevInitial) => {
+    if (areTripInitialValuesEqual(initial, prevInitial)) {
+      return;
+    }
+
     form.value = initial ? { ...initial } : blankForm();
     manualPin.value =
       initial?.lat != null && initial?.lng != null ? { lat: initial.lat, lng: initial.lng } : null;

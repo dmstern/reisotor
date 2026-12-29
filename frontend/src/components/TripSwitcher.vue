@@ -39,7 +39,9 @@ const dropdownStyle = ref<{ top: string; left: string }>({ top: '0px', left: '0p
 const {
   showForm,
   editingTrip,
+  editingTripInitial,
   tripFormLocationError,
+  isFormDirty,
   openCreate,
   openEdit,
   closeForm,
@@ -227,6 +229,9 @@ function selectAndClose(id: number) {
       :model-value="showForm"
       :title="editingTrip ? 'Urlaub bearbeiten' : 'Neuen Urlaub anlegen'"
       full-height
+      :confirm-close="isFormDirty"
+      :confirm-close-mode="editingTrip ? 'unsaved' : 'draft'"
+      confirm-close-entity="Urlaub"
       @update:model-value="(v) => !v && closeForm()"
     >
       <TripForm
@@ -234,23 +239,8 @@ function selectAndClose(id: number) {
         :location-error="tripFormLocationError"
         :initial-tab="tripStore.editTripInitialTab"
         :initial-category-type="tripStore.editTripInitialCategoryType"
-        :initial="
-          editingTrip
-            ? {
-                name: editingTrip.name,
-                destination: editingTrip.destination ?? '',
-                start_date: editingTrip.start_date,
-                end_date: editingTrip.end_date,
-                maps_link: editingTrip.maps_link ?? '',
-                lat: editingTrip.lat ?? undefined,
-                lng: editingTrip.lng ?? undefined,
-                image_url: editingTrip.image_url ?? '',
-                packing_category_required: editingTrip.packing_category_required !== 0,
-                weather_model: editingTrip.weather_model ?? 'ecmwf_ifs025',
-                default_guest_visible: Boolean(editingTrip.default_guest_visible),
-              }
-            : undefined
-        "
+        :initial="editingTripInitial"
+        @update:dirty="isFormDirty = $event"
         @submit="onSubmit"
         @delete="onDelete"
         @cancel="closeForm()"

@@ -128,6 +128,14 @@ const isEditTrackTourModified = computed(() => {
   return editTrackExcursionId.value !== (props.track.excursion_id ?? null);
 });
 
+const isDirty = computed(
+  () =>
+    isEditTrackTitleModified.value ||
+    isEditTrackStartedAtModified.value ||
+    isEditTrackVisibilityModified.value ||
+    isEditTrackTourModified.value
+);
+
 const trackTourAssignments = computed(() => {
   return excursionsStore.excursions.map((e) => ({
     id: e.id,
@@ -245,6 +253,8 @@ async function deleteEditingTrack() {
   <Modal
     :model-value="track !== null"
     title="Aufzeichnung bearbeiten"
+    :confirm-close="isDirty"
+    confirm-close-entity="Aufzeichnung"
     @update:model-value="(v) => !v && handleClose()"
   >
     <form class="edit-form track-edit-form" @submit.prevent="submitEditTrack">
