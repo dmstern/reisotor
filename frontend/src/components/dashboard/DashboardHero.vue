@@ -5,6 +5,7 @@ import type { Trip } from '../../api/types';
 import type { DepartureCountdown, VacationPhase } from '../../utils/departureCountdown';
 import { formatTripDateRange } from '../../utils/dateFormat';
 import { ACTION_ICONS } from '../../utils/actionIcons';
+import { FORM_FIELD_ICONS } from '../../utils/formFieldIcons';
 import { isTripAdmin } from '../../utils/tripRoles';
 import AppIcon from '../AppIcon.vue';
 import Badge from '../primitives/Badge.vue';
@@ -108,7 +109,7 @@ const heroStyle = computed(() => {
       </div>
     </div>
     <p v-if="trip?.destination" class="hero-location">
-      <AppIcon :icon="ACTION_ICONS.myLocation" :size="14" group="actions" />
+      <AppIcon :icon="FORM_FIELD_ICONS.location" :size="14" group="formFields" />
       {{ trip.destination }}
     </p>
     <p v-if="trip">{{ formatTripDateRange(trip.start_date, trip.end_date) }}</p>

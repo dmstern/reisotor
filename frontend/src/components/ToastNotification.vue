@@ -4,8 +4,12 @@ import { getActivePinia } from 'pinia';
 import { useToast, type ToastItem } from '../composables/useToast';
 import { useErrorNotifier } from '../composables/useErrorNotifier';
 import { useTripStore } from '../stores/trip';
+import AppIcon from './AppIcon.vue';
+import Card from './primitives/Card.vue';
 import IconButton from './primitives/IconButton.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
+
+const TOAST_LINK_ICON_SIZE = 14;
 
 const { toasts, removeToast } = useToast();
 
@@ -28,6 +32,7 @@ const trashRoute = computed(() => {
 interface MessageSegment {
   text: string;
   isTrashLink: boolean;
+  trailingPunctuation?: string;
 }
 
 function parseMessageSegments(message: string): MessageSegment[] {
@@ -35,13 +40,37 @@ function parseMessageSegments(message: string): MessageSegment[] {
     return [{ text: message, isTrashLink: false }];
   }
 
-  const parts = message.split(/(Papierkorb)/g);
-  return parts
-    .filter((part) => part.length > 0)
-    .map((part) => ({
-      text: part,
-      isTrashLink: part === 'Papierkorb',
-    }));
+  const segments: MessageSegment[] = [];
+  const regex = /(Papierkorb)([.,!?;:]*)/g;
+  let lastIndex = 0;
+
+  for (const match of message.matchAll(regex)) {
+    const matchIndex = match.index ?? 0;
+
+    if (matchIndex > lastIndex) {
+      segments.push({
+        text: message.slice(lastIndex, matchIndex),
+        isTrashLink: false,
+      });
+    }
+
+    segments.push({
+      text: match[1] ?? 'Papierkorb',
+      isTrashLink: true,
+      trailingPunctuation: match[2] || undefined,
+    });
+
+    lastIndex = matchIndex + match[0].length;
+  }
+
+  if (lastIndex < message.length) {
+    segments.push({
+      text: message.slice(lastIndex),
+      isTrashLink: false,
+    });
+  }
+
+  return segments;
 }
 
 function handleErrorDetailsClick(toast: ToastItem) {
@@ -67,9 +96,10 @@ async function handleActionClick(toast: ToastItem) {
   <Teleport to="body">
     <div class="toast-container" aria-live="polite" aria-atomic="true">
       <TransitionGroup name="toast-list">
-        <div
+        <Card
           v-for="toast in toasts"
           :key="toast.id"
+          variant="elevated"
           class="toast-item"
           :class="`toast-${toast.type}`"
           :role="toast.type === 'error' ? 'alert' : 'status'"
@@ -77,14 +107,20 @@ async function handleActionClick(toast: ToastItem) {
           <div class="toast-content">
             <span class="toast-message">
               <template v-for="(seg, idx) in parseMessageSegments(toast.message)" :key="idx">
-                <RouterLink
-                  v-if="seg.isTrashLink"
-                  :to="trashRoute"
-                  class="toast-inline-link"
-                  @click="removeToast(toast.id)"
+                <span v-if="seg.isTrashLink" class="toast-inline-link-group"
+                  ><RouterLink
+                    :to="trashRoute"
+                    class="toast-inline-link"
+                    @click="removeToast(toast.id)"
+                  >
+                    <AppIcon
+                      :icon="ACTION_ICONS.delete"
+                      :size="TOAST_LINK_ICON_SIZE"
+                      group="actions"
+                    />
+                    <span class="toast-link-label">{{ seg.text }}</span></RouterLink
+                  >{{ seg.trailingPunctuation }}</span
                 >
-                  {{ seg.text }}
-                </RouterLink>
                 <template v-else>{{ seg.text }}</template>
               </template>
             </span>
@@ -94,7 +130,13 @@ async function handleActionClick(toast: ToastItem) {
               class="toast-action"
               @click="handleActionClick(toast)"
             >
-              {{ toast.action.label }}
+              <AppIcon
+                v-if="toast.action.icon"
+                :icon="ACTION_ICONS[toast.action.icon]"
+                :size="TOAST_LINK_ICON_SIZE"
+                group="actions"
+              />
+              <span class="toast-link-label">{{ toast.action.label }}</span>
             </RouterLink>
             <button
               v-else-if="toast.action"
@@ -102,7 +144,13 @@ async function handleActionClick(toast: ToastItem) {
               class="toast-action toast-action-btn"
               @click="handleActionClick(toast)"
             >
-              {{ toast.action.label }}
+              <AppIcon
+                v-if="toast.action.icon"
+                :icon="ACTION_ICONS[toast.action.icon]"
+                :size="TOAST_LINK_ICON_SIZE"
+                group="actions"
+              />
+              <span class="toast-link-label">{{ toast.action.label }}</span>
             </button>
             <button
               v-else-if="toast.type === 'error'"
@@ -110,7 +158,7 @@ async function handleActionClick(toast: ToastItem) {
               class="toast-action toast-action-btn"
               @click="handleErrorDetailsClick(toast)"
             >
-              Details anzeigen
+              <span class="toast-link-label">Details anzeigen</span>
             </button>
           </div>
           <IconButton
@@ -122,7 +170,7 @@ async function handleActionClick(toast: ToastItem) {
             title="Schließen"
             @click="removeToast(toast.id)"
           />
-        </div>
+        </Card>
       </TransitionGroup>
     </div>
   </Teleport>
@@ -143,27 +191,16 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-item {
-  --toast-inset: var(--space-md);
+  --card-radius: var(--radius-lg);
+  --card-padding: var(--space-md);
 
   pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-  padding: var(--toast-inset) var(--toast-inset) var(--toast-inset) var(--space-lg);
-  background-color: var(--color-surface, #ffffff);
+  padding: var(--card-padding) var(--card-padding) var(--card-padding) var(--space-lg);
   color: var(--color-text, #1e293b);
-  border: var(--border-width) solid var(--color-border);
-  @include concentric-parent(
-    $radius: var(--radius-lg),
-    $inset: var(--toast-inset),
-    $border: var(--border-width)
-  );
-  box-shadow: var(
-    --shadow-md,
-    0 4px 6px -1px rgba(0, 0, 0, 0.1),
-    0 2px 4px -1px rgba(0, 0, 0, 0.06)
-  );
   font-size: var(--font-size-sm);
   line-height: var(--line-height-snug);
 }
@@ -173,15 +210,15 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-item.toast-success {
-  border-left: 4px solid #10b981;
+  border-left: 4px solid var(--color-success, #10b981);
 }
 
 .toast-item.toast-warning {
-  border-left: 4px solid #f59e0b;
+  border-left: 4px solid var(--color-warning, #f59e0b);
 }
 
 .toast-item.toast-error {
-  border-left: 4px solid #ef4444;
+  border-left: 4px solid var(--color-danger, #ef4444);
 }
 
 .toast-content {
@@ -193,15 +230,27 @@ async function handleActionClick(toast: ToastItem) {
   gap: var(--space-1);
 }
 
+.toast-inline-link-group {
+  white-space: nowrap;
+}
+
 .toast-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  vertical-align: -0.15em;
   font-weight: 600;
   color: var(--color-primary, #9141ac);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.toast-inline-link:hover {
+.toast-link-label {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.toast-inline-link:hover .toast-link-label {
   text-decoration: none;
 }
 
@@ -212,10 +261,12 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
   font-weight: 600;
   color: var(--color-primary, #9141ac);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
   align-self: flex-start;
   margin-top: var(--space-2xs);
   cursor: pointer;
@@ -233,8 +284,11 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-action:hover {
-  text-decoration: none;
   opacity: 0.85;
+}
+
+.toast-action:hover .toast-link-label {
+  text-decoration: none;
 }
 
 .toast-action:focus-visible {
@@ -244,7 +298,7 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-item.toast-error .toast-action {
-  color: #ef4444;
+  color: var(--color-danger, #ef4444);
 }
 
 .toast-close {

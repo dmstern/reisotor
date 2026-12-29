@@ -452,10 +452,6 @@ onMounted(() => {
   line-height: var(--line-height-snug);
 }
 
-.weather-section-label :deep(.app-icon) {
-  color: var(--color-primary-dark);
-}
-
 .region-details {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

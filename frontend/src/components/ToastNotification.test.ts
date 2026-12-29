@@ -55,6 +55,8 @@ describe('ToastNotification', () => {
 
     const toastItem = document.querySelector('.toast-item');
     expect(toastItem).not.toBeNull();
+    expect(toastItem?.classList.contains('card')).toBe(true);
+    expect(toastItem?.classList.contains('card--elevated')).toBe(true);
     expect(toastItem?.textContent).toContain('Änderungen gespeichert!');
     const link = toastItem?.querySelector('a.toast-inline-link');
     expect(link).toBeNull();
@@ -77,7 +79,12 @@ describe('ToastNotification', () => {
     const link = toastItem?.querySelector('a.toast-inline-link') as HTMLAnchorElement;
     expect(link).not.toBeNull();
     expect(link.textContent?.trim()).toBe('Papierkorb');
+    expect(link.querySelector('svg.app-icon-tabler')).not.toBeNull();
     expect(link.getAttribute('href')).toBe('/trip/42/trash');
+
+    const linkGroup = toastItem?.querySelector('.toast-inline-link-group');
+    expect(linkGroup).not.toBeNull();
+    expect(linkGroup?.textContent).toBe('Papierkorb.');
   });
 
   it('renders Papierkorb as RouterLink to /trash when currentTripId is null', async () => {
@@ -168,6 +175,7 @@ describe('ToastNotification', () => {
     const actionBtn = document.querySelector('button.toast-action-btn') as HTMLButtonElement;
     expect(actionBtn).not.toBeNull();
     expect(actionBtn.textContent?.trim()).toBe('Wiederherstellen');
+    expect(actionBtn.querySelector('svg.app-icon-tabler')).not.toBeNull();
 
     actionBtn.click();
     await nextTick();

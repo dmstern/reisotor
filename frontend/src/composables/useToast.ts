@@ -1,14 +1,17 @@
 import { ref, readonly } from 'vue';
 import { useUiSettingsStore } from '../stores/uiSettings';
+import type { ActionIconKey } from '../utils/actionIcons';
 
 export type ToastAction =
   | {
       label: string;
       to: string | object;
+      icon?: ActionIconKey;
       onClick?: () => void | Promise<void>;
     }
   | {
       label: string;
+      icon?: ActionIconKey;
       onClick: () => void | Promise<void>;
       to?: undefined;
     };
@@ -51,6 +54,7 @@ export function useToast() {
       (opts.onRestore
         ? {
             label: 'Wiederherstellen',
+            icon: 'restore',
             onClick: opts.onRestore,
           }
         : undefined);
