@@ -464,7 +464,7 @@ defineExpose({
           activeExcursionForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
         "
         :modified="isEditTourGuestVisibleModified"
-        :aria-describedby="activeExcursionForm.role ? 'tour-guest-privacy-note' : undefined"
+        aria-describedby="tour-guest-privacy-note"
         label="Auch für Gäste sichtbar"
         :description="
           activeExcursionForm.guest_visible
@@ -472,9 +472,8 @@ defineExpose({
             : 'Nur Reisegruppe – für Gäste ausgeblendet.'
         "
       >
-        <p v-if="activeExcursionForm.role" id="tour-guest-privacy-note" class="guest-privacy-note">
-          Kosten, Buchungs-/Kontaktdaten und Datei-Anhänge von An-, Ab- und Weiterreisen bleiben für
-          Gäste automatisch ausgeblendet.
+        <p id="tour-guest-privacy-note" class="guest-privacy-note">
+          Kosten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet.
         </p>
       </ToggleSwitchCard>
       <DraftStatusBar

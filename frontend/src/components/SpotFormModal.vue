@@ -944,7 +944,7 @@ function handleOpenScheduledDate(date: string) {
         class="guest-visibility-card"
         :icon="activeSpotForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
         :modified="isEditSpotGuestVisibleModified"
-        :aria-describedby="isAccommodation ? 'spot-guest-privacy-note' : undefined"
+        aria-describedby="spot-guest-privacy-note"
         label="Auch für Gäste sichtbar"
         :description="
           activeSpotForm.guest_visible
@@ -952,9 +952,12 @@ function handleOpenScheduledDate(date: string) {
             : 'Nur Reisegruppe – für Gäste ausgeblendet.'
         "
       >
-        <p v-if="isAccommodation" id="spot-guest-privacy-note" class="guest-privacy-note">
-          Kosten, Kontaktdaten und Datei-Anhänge von Unterkünften bleiben für Gäste automatisch
-          ausgeblendet.
+        <p id="spot-guest-privacy-note" class="guest-privacy-note">
+          {{
+            isAccommodation
+              ? 'Kosten, Kontaktdaten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet.'
+              : 'Kosten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet.'
+          }}
         </p>
       </ToggleSwitchCard>
 
