@@ -53,6 +53,7 @@ import {
   matchesGuestVisibilityFilter,
   type GuestVisibilityFilter,
 } from '../utils/guestVisibility';
+import { isFilterNone, matchesMultiFilter, stripFilterNone } from '../utils/multiSelectFilter';
 
 export type SpotsGroupItem = { kind: 'spot'; spot: Spot };
 
@@ -316,14 +317,29 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   }
 
   function removeCategoryFilter(cat: string) {
+    if (isFilterNone(categoryFilter.value)) {
+      categoryFilter.value = [];
+      return;
+    }
+
     categoryFilter.value = categoryFilter.value.filter((category) => category !== cat);
   }
 
   function removeStatusFilter(status: 'planned' | 'unplanned' | 'done') {
+    if (isFilterNone(statusFilter.value)) {
+      statusFilter.value = [];
+      return;
+    }
+
     statusFilter.value = statusFilter.value.filter((st) => st !== status);
   }
 
   function removeTourRoleFilter(role: TourRoleFilterOption) {
+    if (isFilterNone(tourRoleFilter.value)) {
+      tourRoleFilter.value = [];
+      return;
+    }
+
     tourRoleFilter.value = tourRoleFilter.value.filter((tourRole) => tourRole !== role);
   }
 
@@ -336,6 +352,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   }
 
   let isSyncingQuery = false;
+  let pendingRouteReplaces = 0;
 
   function applyRouteQuery() {
     isSyncingQuery = true;
@@ -410,20 +427,26 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       delete newQuery.group;
     }
 
-    if (tourRoleFilter.value.length) {
-      newQuery.tourRole = tourRoleFilter.value.join(',');
+    const cleanTourRoles = stripFilterNone(tourRoleFilter.value);
+
+    if (cleanTourRoles.length) {
+      newQuery.tourRole = cleanTourRoles.join(',');
     } else {
       delete newQuery.tourRole;
     }
 
-    if (categoryFilter.value.length) {
-      newQuery.category = categoryFilter.value.join(',');
+    const cleanCategories = stripFilterNone(categoryFilter.value);
+
+    if (cleanCategories.length) {
+      newQuery.category = cleanCategories.join(',');
     } else {
       delete newQuery.category;
     }
 
-    if (statusFilter.value.length) {
-      newQuery.status = statusFilter.value.join(',');
+    const cleanStatuses = stripFilterNone(statusFilter.value);
+
+    if (cleanStatuses.length) {
+      newQuery.status = cleanStatuses.join(',');
     } else {
       delete newQuery.status;
     }
@@ -435,7 +458,12 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       newEntries.some(([k, v]) => route.query[k] !== v);
 
     if (isDiff) {
-      router.replace({ query: newQuery, hash: route.hash });
+      pendingRouteReplaces += 1;
+      Promise.resolve(router.replace({ query: newQuery, hash: route.hash })).finally(() => {
+        nextTick(() => {
+          pendingRouteReplaces = Math.max(0, pendingRouteReplaces - 1);
+        });
+      });
     }
   }
 
@@ -446,6 +474,10 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   watch(
     () => route.query,
     () => {
+      if (pendingRouteReplaces > 0) {
+        return;
+      }
+
       applyRouteQuery();
     }
   );
@@ -455,9 +487,9 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       spots_view_mode: spotViewMode.value,
       spots_group_by: spotGroupBy.value,
       spots_sort_mode: sortMode.value,
-      spots_category_filter: [...categoryFilter.value],
-      spots_status_filter: [...statusFilter.value],
-      spots_tour_role_filter: [...tourRoleFilter.value],
+      spots_category_filter: stripFilterNone(categoryFilter.value),
+      spots_status_filter: stripFilterNone(statusFilter.value),
+      spots_tour_role_filter: stripFilterNone(tourRoleFilter.value),
     };
   }
 
@@ -632,22 +664,26 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
 
   const filteredSpotItems = computed(() =>
     allSpotItems.value.filter((item) => {
-      if (categoryFilter.value.length && !categoryFilter.value.includes(itemCategory(item))) {
+      if (!matchesMultiFilter(categoryFilter.value, itemCategory(item))) {
         return false;
       }
 
-      if (statusFilter.value.length && !statusFilter.value.includes(itemPrimaryStatus(item))) {
+      if (!matchesMultiFilter(statusFilter.value, itemPrimaryStatus(item))) {
         return false;
       }
 
       if (tourRoleFilter.value.length) {
+        if (isFilterNone(tourRoleFilter.value)) {
+          return false;
+        }
+
         const spotTours = excursionsStore.excursions.filter((e) =>
           e.spot_ids.includes(item.spot.id)
         );
         const matchesTourRole = spotTours.some((tour) =>
           tour.role
-            ? tourRoleFilter.value.includes(tour.role)
-            : tourRoleFilter.value.includes('excursion')
+            ? matchesMultiFilter(tourRoleFilter.value, tour.role)
+            : matchesMultiFilter(tourRoleFilter.value, 'excursion')
         );
 
         if (!matchesTourRole) {
@@ -737,21 +773,13 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
 
     if (groupMode.value === 'tours') {
       const isTourRoleMatch = (role: IdeaRole | null | undefined) => {
-        if (!tourRoleFilter.value.length) {
-          return true;
-        }
-
         return role
-          ? tourRoleFilter.value.includes(role)
-          : tourRoleFilter.value.includes('excursion');
+          ? matchesMultiFilter(tourRoleFilter.value, role)
+          : matchesMultiFilter(tourRoleFilter.value, 'excursion');
       };
 
       const isTourStatusMatch = (excursion: Excursion) => {
-        if (!statusFilter.value.length) {
-          return true;
-        }
-
-        return statusFilter.value.includes(resolveExcursionStatus(excursion));
+        return matchesMultiFilter(statusFilter.value, resolveExcursionStatus(excursion));
       };
 
       const spotItemById = new Map<number, SpotsGroupItem>();

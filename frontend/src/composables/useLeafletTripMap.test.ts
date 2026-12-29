@@ -584,4 +584,85 @@ describe('useLeafletTripMap', () => {
     leafletTripMap.destroyMap();
     mapEl.remove();
   });
+
+  it('fitToSpotIds respects filteredPoints when areaFilter is active and no-ops when none remain', () => {
+    const mapEl = document.createElement('div');
+    document.body.appendChild(mapEl);
+
+    const vacationPoint: MapPoint = {
+      key: 'spot-1',
+      origin: 'spot',
+      title: 'Urlaubs-Spot',
+      category: 'Strand',
+      lat: 38.7,
+      lng: -9.1,
+      icon: TRACK_START_ICON,
+      color: '#9141ac',
+      homeSide: false,
+    };
+    const homePoint: MapPoint = {
+      key: 'spot-2',
+      origin: 'spot',
+      title: 'Heimat-Spot',
+      category: 'Transport',
+      lat: 52.5,
+      lng: 13.4,
+      icon: TRACK_START_ICON,
+      color: '#9141ac',
+      homeSide: true,
+    };
+
+    const areaFilter = ref<('vacation' | 'home')[]>(['vacation']);
+    const leafletTripMap = useLeafletTripMap({
+      travelItems: computed(() => []),
+      points: computed(() => [vacationPoint, homePoint]),
+      filteredPoints: computed(() =>
+        areaFilter.value.includes('vacation') ? [vacationPoint] : []
+      ),
+      vacationPoints: computed(() => [vacationPoint]),
+      homePoints: computed(() => [homePoint]),
+      visiblePoints: computed(() => [vacationPoint]),
+      accommodationPoints: computed(() => []),
+      focusedExcursion: computed(() => null),
+      focusedTrack: computed(() => null),
+      focusedTrackPoints: computed(() => []),
+      focusedExcursionTracks: computed(() => []),
+      activePlaybackTrack: computed(() => null),
+      activePlaybackTrackPoints: computed(() => []),
+      focusedDateStations: computed(() => []),
+      excursionPhotoPoints: ref([]),
+      allTripPhotoPoints: ref([]),
+      ownPosition: ref(null),
+      ownHeading: ref(null),
+      currentBearing: ref(0),
+      users: ref([]),
+      trackPlaybackProgress: ref(0),
+      areaFilter,
+      onPointClick: vi.fn(),
+    });
+
+    const setViewSpy = vi.spyOn(leaflet.Map.prototype, 'setView');
+    const fitBoundsSpy = vi.spyOn(leaflet.Map.prototype, 'fitBounds');
+    leafletTripMap.initMap(mapEl);
+    setViewSpy.mockClear();
+    fitBoundsSpy.mockClear();
+
+    // Only vacationPoint matches filteredPoints; homePoint must be ignored
+    leafletTripMap.fitToSpotIds([1, 2]);
+    expect(fitBoundsSpy).not.toHaveBeenCalled();
+    expect(setViewSpy).toHaveBeenCalledTimes(1);
+    const [center] = setViewSpy.mock.calls[0] as [[number, number], number];
+    expect(center).toEqual([38.7, -9.1]);
+
+    // When areaFilter hides all requested spots, fitToSpotIds must no-op
+    setViewSpy.mockClear();
+    leafletTripMap.fitToSpotIds([2]);
+    expect(setViewSpy).not.toHaveBeenCalled();
+    expect(fitBoundsSpy).not.toHaveBeenCalled();
+
+    setViewSpy.mockRestore();
+    fitBoundsSpy.mockRestore();
+    leafletTripMap.destroyMap();
+    mapEl.remove();
+  });
 });

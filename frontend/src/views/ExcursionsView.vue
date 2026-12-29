@@ -46,6 +46,9 @@ import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { canManageGuestVisibility, isGuestVisible } from '../utils/guestVisibility';
+import { getExcludedCount, isFilterNone } from '../utils/multiSelectFilter';
+import { usePersistedRef } from '../composables/usePersistedRef';
+import { TOUR_ROLE_OPTIONS } from '../utils/travelRole';
 import GuestVisibilityBadge from '../components/GuestVisibilityBadge.vue';
 import SpotVeganBadge from '../components/SpotVeganBadge.vue';
 import SpotWheelchairBadge from '../components/SpotWheelchairBadge.vue';
@@ -188,9 +191,117 @@ const {
   applyRouteQuery,
   loadPreferences,
   spotGroups,
+  filteredSpotItems,
   filterCategoryOptions,
   excursionForGroupTitle,
 } = filter;
+
+const STATUS_FILTER_OPTIONS = ['planned', 'unplanned', 'done'] as const;
+const MAP_LIST_SYNC_DEBOUNCE_MS = 250;
+
+const mapListSync = usePersistedRef<boolean>('reisotor-map-list-sync', false);
+
+const visibleListSpotIds = computed<number[]>(() => {
+  if (groupMode.value === 'category') {
+    return filteredSpotItems.value
+      .filter((item) => item.spot.lat != null && item.spot.lng != null)
+      .map((item) => item.spot.id);
+  }
+
+  if (groupMode.value === 'tours') {
+    const ids = new Set<number>();
+
+    for (const grp of spotGroups.value) {
+      for (const item of grp.items) {
+        if (item.spot.lat != null && item.spot.lng != null) {
+          ids.add(item.spot.id);
+        }
+      }
+    }
+
+    return [...ids];
+  }
+
+  return [];
+});
+
+const visibleListSpotIdsKey = computed(() => visibleListSpotIds.value.join(','));
+let mapListSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function hasExplicitMapFocus(): boolean {
+  return Boolean(
+    drawers.mapFocusExcursionId != null ||
+    drawers.mapFocusDate ||
+    drawers.mapFocusTrackId != null ||
+    drawers.mapFocusLocation ||
+    drawers.mapFocusAllPhotos
+  );
+}
+
+watch(mapListSync, (enabled) => {
+  if (!enabled) {
+    if (mapListSyncTimer) {
+      clearTimeout(mapListSyncTimer);
+      mapListSyncTimer = null;
+    }
+
+    return;
+  }
+
+  if (isDetailOpen.value) {
+    syncOpenDetailToMap();
+    return;
+  }
+
+  if (groupMode.value === 'tracks') {
+    return;
+  }
+
+  if (visibleListSpotIds.value.length > 0) {
+    tripMapRef.value?.fitToSpotIds(visibleListSpotIds.value);
+  }
+});
+
+watch(visibleListSpotIdsKey, () => {
+  if (
+    !mapListSync.value ||
+    isDetailOpen.value ||
+    groupMode.value === 'tracks' ||
+    hasExplicitMapFocus()
+  ) {
+    if (mapListSyncTimer) {
+      clearTimeout(mapListSyncTimer);
+      mapListSyncTimer = null;
+    }
+
+    return;
+  }
+
+  if (mapListSyncTimer) {
+    clearTimeout(mapListSyncTimer);
+  }
+
+  mapListSyncTimer = setTimeout(() => {
+    mapListSyncTimer = null;
+
+    if (
+      mapListSync.value &&
+      !isDetailOpen.value &&
+      groupMode.value !== 'tracks' &&
+      !hasExplicitMapFocus() &&
+      visibleListSpotIds.value.length > 0
+    ) {
+      tripMapRef.value?.fitToSpotIds(visibleListSpotIds.value);
+    }
+  }, MAP_LIST_SYNC_DEBOUNCE_MS);
+});
+
+onUnmounted(() => {
+  if (mapListSyncTimer) {
+    clearTimeout(mapListSyncTimer);
+    mapListSyncTimer = null;
+  }
+});
 
 const isGuestView = computed(() => tripStore.isGuestView);
 const canManageGuests = computed(
@@ -283,6 +394,70 @@ const isTourDetailOpen = computed(
 );
 
 const isDetailOpen = computed(() => isSpotDetailOpen.value || isTourDetailOpen.value);
+
+function excursionHasMapContent(excursion: Excursion): boolean {
+  const hasMappedSpot = excursion.spot_ids.some((spotId) => {
+    const spot = spotsStore.spots.find((spotItem) => spotItem.id === spotId);
+    return spot != null && spot.lat != null && spot.lng != null;
+  });
+
+  if (hasMappedSpot) {
+    return true;
+  }
+
+  return tracksStore.tracks.some((track) => track.excursion_id === excursion.id);
+}
+
+function syncOpenDetailToMap() {
+  if (!mapListSync.value) {
+    return;
+  }
+
+  const spot = selectedSpot.value;
+
+  if (spot) {
+    if (spot.lat != null && spot.lng != null && drawers.mapFocusKey !== `spot-${spot.id}`) {
+      drawers.openMapAt(`spot-${spot.id}`);
+    }
+
+    return;
+  }
+
+  const excursion = selectedExcursion.value;
+
+  if (
+    excursion &&
+    excursionHasMapContent(excursion) &&
+    drawers.mapFocusExcursionId !== excursion.id
+  ) {
+    drawers.openMapForExcursion(excursion.id);
+  }
+}
+
+watch(
+  () => [selectedSpot.value?.id ?? null, selectedExcursion.value?.id ?? null] as const,
+  ([spotId, excursionId], [prevSpotId, prevExcursionId]) => {
+    if (!mapListSync.value) {
+      return;
+    }
+
+    if (spotId != null || excursionId != null) {
+      syncOpenDetailToMap();
+      return;
+    }
+
+    const wasDetailOpen = prevSpotId != null || prevExcursionId != null;
+
+    if (
+      wasDetailOpen &&
+      groupMode.value !== 'tracks' &&
+      !hasExplicitMapFocus() &&
+      visibleListSpotIds.value.length > 0
+    ) {
+      tripMapRef.value?.fitToSpotIds(visibleListSpotIds.value);
+    }
+  }
+);
 
 const detailBackLabel = computed(() => {
   if (isSpotDetailOpen.value) {
@@ -449,9 +624,9 @@ const activeSearchAndFilterCount = computed(() => {
     availableSortModes.value.includes(sortMode.value) && sortMode.value !== 'date';
 
   return (
-    (isSpotsMode ? categoryFilter.value.length : 0) +
-    statusFilter.value.length +
-    tourRoleFilter.value.length +
+    (isSpotsMode ? getExcludedCount(categoryFilter.value, filterCategoryOptions.value) : 0) +
+    getExcludedCount(statusFilter.value, STATUS_FILTER_OPTIONS) +
+    getExcludedCount(tourRoleFilter.value, TOUR_ROLE_OPTIONS) +
     nearbyAttrCount +
     (isSortActive ? 1 : 0) +
     (isSpotsMode && spotGroupBy.value !== 'none' ? 1 : 0) +
@@ -812,12 +987,17 @@ const isTravelFilterActive = computed(() => {
   return (
     groupMode.value === 'tours' &&
     tourRoleFilter.value.length > 0 &&
+    !isFilterNone(tourRoleFilter.value) &&
     !tourRoleFilter.value.includes('excursion')
   );
 });
 
 const defaultTravelRole = computed<IdeaRole>(() => {
-  if (tourRoleFilter.value.length === 1 && tourRoleFilter.value[0] !== 'excursion') {
+  if (
+    tourRoleFilter.value.length === 1 &&
+    !isFilterNone(tourRoleFilter.value) &&
+    tourRoleFilter.value[0] !== 'excursion'
+  ) {
     return tourRoleFilter.value[0] as IdeaRole;
   }
 
@@ -1691,6 +1871,10 @@ function onTourViewAfterEnter() {
 }
 
 async function openTourDetail(excursionId: number) {
+  if (selectedExcursionId.value === excursionId && selectedSpotId.value == null) {
+    return;
+  }
+
   clearDetailHighlightIfOther('ideas', excursionId);
 
   if (drawers.mapFocusExcursionId && drawers.mapFocusExcursionId !== excursionId) {
@@ -2530,11 +2714,13 @@ onUnmounted(() => {
               v-model:status-filter="statusFilter"
               v-model:tour-role-filter="tourRoleFilter"
               v-model:guest-visibility-filter="guestVisibilityFilter"
+              v-model:map-sync-enabled="mapListSync"
               :sort-options="availableSortModes"
               :show-spot-display-options="groupMode === 'category'"
               :show-place-attribute-filters="groupMode === 'category'"
               :show-category-filter="groupMode === 'category'"
               :show-guest-visibility-filter="canManageGuests"
+              :show-map-sync-toggle="groupMode !== 'tracks'"
               :vegan-filter="nearbyVeganFilter"
               :wheelchair-filter="nearbyWheelchairFilter"
               :category-options="filterCategoryOptions"
@@ -2547,21 +2733,49 @@ onUnmounted(() => {
 
             <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
               <AnimatedList tag="div" class="filter-chips">
+                <template v-if="groupMode === 'category'">
+                  <Badge
+                    v-if="isFilterNone(categoryFilter)"
+                    key="cat-none"
+                    variant="primary"
+                    size="sm"
+                    closable
+                    close-aria-label="Filter entfernen"
+                    close-title="Filter entfernen"
+                    class="filter-chip"
+                    @close="categoryFilter = []"
+                  >
+                    Keine Kategorien
+                  </Badge>
+                  <Badge
+                    v-for="cat in isFilterNone(categoryFilter) ? [] : categoryFilter"
+                    :key="`cat-${cat}`"
+                    variant="primary"
+                    size="sm"
+                    closable
+                    close-aria-label="Filter entfernen"
+                    close-title="Filter entfernen"
+                    class="filter-chip"
+                    @close="removeCategoryFilter(cat)"
+                  >
+                    <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
+                  </Badge>
+                </template>
                 <Badge
-                  v-for="cat in groupMode === 'category' ? categoryFilter : []"
-                  :key="`cat-${cat}`"
+                  v-if="isFilterNone(statusFilter)"
+                  key="status-none"
                   variant="primary"
                   size="sm"
                   closable
                   close-aria-label="Filter entfernen"
                   close-title="Filter entfernen"
                   class="filter-chip"
-                  @close="removeCategoryFilter(cat)"
+                  @close="statusFilter = []"
                 >
-                  <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
+                  Kein Status
                 </Badge>
                 <Badge
-                  v-for="status in statusFilter"
+                  v-for="status in isFilterNone(statusFilter) ? [] : statusFilter"
                   :key="`status-${status}`"
                   variant="primary"
                   size="sm"
@@ -2575,7 +2789,20 @@ onUnmounted(() => {
                   {{ STATUS_FILTER_LABEL[status] }}
                 </Badge>
                 <Badge
-                  v-for="role in tourRoleFilter"
+                  v-if="isFilterNone(tourRoleFilter)"
+                  key="role-none"
+                  variant="primary"
+                  size="sm"
+                  closable
+                  close-title="Filter entfernen"
+                  close-aria-label="Filter entfernen"
+                  class="filter-chip"
+                  @close="tourRoleFilter = []"
+                >
+                  Keine Tour-Typen
+                </Badge>
+                <Badge
+                  v-for="role in isFilterNone(tourRoleFilter) ? [] : tourRoleFilter"
                   :key="`role-${role}`"
                   variant="primary"
                   size="sm"

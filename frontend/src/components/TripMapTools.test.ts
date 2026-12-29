@@ -16,7 +16,6 @@ describe('TripMapTools', () => {
     const app = createApp({
       render: () =>
         h(TripMapTools, {
-          filteredPointsCount: 5,
           vacationPointsCount: 1,
           homePointsCount: 1,
           accommodationPointsCount: 1,
@@ -53,11 +52,13 @@ describe('TripMapTools', () => {
     unmount();
   });
 
-  it('opens filter menu, displays active badge count, toggles filters, and closes focus menu', async () => {
+  it('opens filter menu, displays excluded badge count, toggles filters including photos and section-all, and closes focus menu', async () => {
+    const onTogglePhotosFilter = vi.fn();
     const onToggleStatusFilter = vi.fn();
     const onToggleAreaFilter = vi.fn();
     const onToggleCategoryFilter = vi.fn();
     const onToggleTourRoleFilter = vi.fn();
+    const onToggleSectionAll = vi.fn();
     const onResetMapFilters = vi.fn();
     const { container, unmount } = mountComponent(
       {
@@ -66,10 +67,12 @@ describe('TripMapTools', () => {
         categoryOptions: ['Restaurant', 'Aktivität'],
       },
       {
+        onTogglePhotosFilter,
         onToggleStatusFilter,
         onToggleAreaFilter,
         onToggleCategoryFilter,
         onToggleTourRoleFilter,
+        onToggleSectionAll,
         onResetMapFilters,
       }
     );
@@ -77,7 +80,8 @@ describe('TripMapTools', () => {
 
     const filterBtn = container.querySelector<HTMLButtonElement>('.map-filter-btn');
     const focusBtn = container.querySelector<HTMLButtonElement>('.focus-btn');
-    expect(filterBtn?.textContent).toContain('2');
+    // Excluded count: status excludes 2 (planned, unplanned) + area excludes 1 (home) = 3
+    expect(filterBtn?.textContent).toContain('3');
 
     // Öffne zuerst Fokus-Menü und prüfe, dass der Filter-Button es schließt
     focusBtn?.click();
@@ -93,6 +97,8 @@ describe('TripMapTools', () => {
     const filterMenu = document.body.querySelector('.map-filter-popover-menu');
     expect(filterMenu).not.toBeNull();
     const menuText = filterMenu?.textContent ?? '';
+    expect(menuText).toContain('Fotos');
+    expect(menuText).toContain('Orte mit Bildern');
     expect(menuText).toContain('Status');
     expect(menuText).toContain('Gemacht');
     expect(menuText).toContain('Geplant');
@@ -100,6 +106,16 @@ describe('TripMapTools', () => {
     expect(menuText).toContain('Bereich');
     expect(menuText).toContain('Urlaubsort');
     expect(menuText).toContain('Heimat');
+
+    const photosLabel = Array.from(
+      filterMenu?.querySelectorAll<HTMLLabelElement>('label.dropdown-item--multiselect') ?? []
+    ).find((item) => item.textContent?.includes('Orte mit Bildern'));
+    const photosCheckbox = photosLabel?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(photosCheckbox?.checked).toBe(true);
+    photosCheckbox!.checked = false;
+    photosCheckbox!.dispatchEvent(new Event('change', { bubbles: true }));
+    await nextTick();
+    expect(onTogglePhotosFilter).toHaveBeenCalledTimes(1);
 
     const plannedLabel = Array.from(
       filterMenu?.querySelectorAll<HTMLLabelElement>('label.dropdown-item--multiselect') ?? []
@@ -120,6 +136,11 @@ describe('TripMapTools', () => {
     homeCheckbox!.dispatchEvent(new Event('change', { bubbles: true }));
     await nextTick();
     expect(onToggleAreaFilter).toHaveBeenCalledWith('home');
+
+    const toggleAllBtn = filterMenu?.querySelector<HTMLButtonElement>('.section-toggle-all-btn');
+    toggleAllBtn?.click();
+    await nextTick();
+    expect(onToggleSectionAll).toHaveBeenCalledWith('status');
 
     const resetBtn = Array.from(
       filterMenu?.querySelectorAll<HTMLButtonElement>('button') ?? []
@@ -170,9 +191,10 @@ describe('TripMapTools', () => {
     unfilteredMount.unmount();
   });
 
-  it('keeps focus button enabled even when no filtered points exist so location and orientation remain accessible', async () => {
+  it('keeps focus button enabled even when no vacation/home points exist so location and orientation remain accessible', async () => {
     const { container, unmount } = mountComponent({
-      filteredPointsCount: 0,
+      vacationPointsCount: 0,
+      homePointsCount: 0,
     });
     await nextTick();
 
@@ -182,15 +204,15 @@ describe('TripMapTools', () => {
     unmount();
   });
 
-  it('opens focus menu and emits fit-all and fit-home when selecting corresponding items', async () => {
-    const onFitAll = vi.fn();
+  it('removes "Alle angezeigten Orte" and emits fit-home and focus-all-photos from the focus menu', async () => {
     const onFitHome = vi.fn();
+    const onFocusAllPhotos = vi.fn();
     const onOpenFocusMenu = vi.fn();
     const { container, unmount } = mountComponent(
       {},
       {
-        onFitAll,
         onFitHome,
+        onFocusAllPhotos,
         onOpenFocusMenu,
       }
     );
@@ -205,14 +227,7 @@ describe('TripMapTools', () => {
     const fitAllItem = document.body.querySelector<HTMLButtonElement>(
       '.picker-menu [title="Auf alle angezeigten Orte auf der Karte fokussieren"]'
     );
-    expect(fitAllItem).not.toBeNull();
-    fitAllItem?.click();
-    await nextTick();
-
-    expect(onFitAll).toHaveBeenCalledTimes(1);
-
-    focusBtn?.click();
-    await nextTick();
+    expect(fitAllItem).toBeNull();
 
     const fitHomeItem = document.body.querySelector<HTMLButtonElement>(
       '.picker-menu [title="Auf die Heimatorte fokussieren"]'
@@ -222,6 +237,18 @@ describe('TripMapTools', () => {
     await nextTick();
 
     expect(onFitHome).toHaveBeenCalledTimes(1);
+
+    focusBtn?.click();
+    await nextTick();
+
+    const photosItem = document.body.querySelector<HTMLButtonElement>(
+      '.picker-menu [title="Auf 3 Fotos mit Standort fokussieren"]'
+    );
+    expect(photosItem).not.toBeNull();
+    photosItem?.click();
+    await nextTick();
+
+    expect(onFocusAllPhotos).toHaveBeenCalledTimes(1);
 
     unmount();
   });

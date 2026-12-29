@@ -7,9 +7,16 @@ import Input from './primitives/Input.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { MAP_TOOL_ICONS } from '../utils/mapToolIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { TOUR_ROLE_META, TOUR_ROLE_OPTIONS, type TourRoleFilterOption } from '../utils/travelRole';
+import {
+  getExcludedCount,
+  isMultiOptionChecked,
+  toggleAllMultiOptions,
+  toggleMultiOption,
+} from '../utils/multiSelectFilter';
 import type { SpotGroupBy, SpotSortMode, SpotStatusFilter, SpotViewMode } from '../api/types';
 import type { PlaceVeganFilter, PlaceWheelchairFilter } from '../composables/usePlaceSearch';
 import {
@@ -27,6 +34,8 @@ export type FilterSectionKey =
   'group' | 'sort' | 'spots' | 'status' | 'vegan' | 'wheelchair' | 'tours' | 'guestVisibility';
 
 const IME_PROCESS_KEY_CODE = 229;
+
+const STATUS_FILTER_OPTIONS: readonly SpotStatusFilter[] = ['planned', 'unplanned', 'done'];
 
 const ALL_SORT_OPTIONS: readonly { value: SpotSortMode; label: string }[] = [
   { value: 'date', label: 'Nach Datum' },
@@ -78,6 +87,8 @@ const props = withDefaults(
     showPlaceAttributeFilters?: boolean;
     showCategoryFilter?: boolean;
     showGuestVisibilityFilter?: boolean;
+    showMapSyncToggle?: boolean;
+    mapSyncEnabled?: boolean;
     veganFilter?: PlaceVeganFilter;
     wheelchairFilter?: PlaceWheelchairFilter;
     guestVisibilityFilter?: GuestVisibilityFilter;
@@ -98,6 +109,8 @@ const props = withDefaults(
     showPlaceAttributeFilters: false,
     showCategoryFilter: true,
     showGuestVisibilityFilter: false,
+    showMapSyncToggle: false,
+    mapSyncEnabled: false,
     veganFilter: 'all',
     wheelchairFilter: 'all',
     guestVisibilityFilter: 'all',
@@ -119,6 +132,7 @@ const emit = defineEmits<{
   (e: 'update:veganFilter', value: PlaceVeganFilter): void;
   (e: 'update:wheelchairFilter', value: PlaceWheelchairFilter): void;
   (e: 'update:guestVisibilityFilter', value: GuestVisibilityFilter): void;
+  (e: 'update:mapSyncEnabled', value: boolean): void;
   (e: 'submit-search'): void;
 }>();
 
@@ -182,9 +196,9 @@ const isGuestVisibilityActive = computed(() =>
 
 const activeFilterCount = computed(() => {
   return (
-    (props.showCategoryFilter ? props.categoryFilter?.length || 0 : 0) +
-    (props.statusFilter?.length || 0) +
-    (props.tourRoleFilter?.length || 0) +
+    (props.showCategoryFilter ? getExcludedCount(props.categoryFilter, props.categoryOptions) : 0) +
+    getExcludedCount(props.statusFilter, STATUS_FILTER_OPTIONS) +
+    getExcludedCount(props.tourRoleFilter, TOUR_ROLE_OPTIONS) +
     (isVeganActive.value ? 1 : 0) +
     (isWheelchairActive.value ? 1 : 0) +
     (isGuestVisibilityActive.value ? 1 : 0)
@@ -271,13 +285,14 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
       title: 'Kategorie',
       icon: ACTION_ICONS.filter,
       mode: 'multi',
-      activeCount: props.categoryFilter.length,
+      allowToggleAll: true,
+      activeCount: getExcludedCount(props.categoryFilter, props.categoryOptions),
       options: props.categoryOptions.map((cat) => ({
         value: cat,
         label: cat,
         icon: groupIconDef(cat),
         iconGroup: 'categories',
-        selected: props.categoryFilter.includes(cat),
+        selected: isMultiOptionChecked(props.categoryFilter, cat),
         itemClass: 'category-option',
       })),
     });
@@ -288,27 +303,28 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
     title: 'Status',
     icon: ACTION_ICONS.done,
     mode: 'multi',
-    activeCount: props.statusFilter.length,
+    allowToggleAll: true,
+    activeCount: getExcludedCount(props.statusFilter, STATUS_FILTER_OPTIONS),
     options: [
       {
         value: 'planned',
         label: 'Geplant',
         icon: FORM_FIELD_ICONS.date,
         iconGroup: 'formFields',
-        selected: props.statusFilter.includes('planned'),
+        selected: isMultiOptionChecked(props.statusFilter, 'planned'),
       },
       {
         value: 'unplanned',
         label: 'Ungeplant',
         icon: FORM_FIELD_ICONS.note,
         iconGroup: 'formFields',
-        selected: props.statusFilter.includes('unplanned'),
+        selected: isMultiOptionChecked(props.statusFilter, 'unplanned'),
       },
       {
         value: 'done',
         label: 'Gemacht',
         icon: ACTION_ICONS.done,
-        selected: props.statusFilter.includes('done'),
+        selected: isMultiOptionChecked(props.statusFilter, 'done'),
       },
     ],
   });
@@ -376,13 +392,14 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
     icon: SECTION_ICON_DEFS.excursions,
     iconGroup: 'navigation',
     mode: 'multi',
-    activeCount: props.tourRoleFilter.length,
+    allowToggleAll: true,
+    activeCount: getExcludedCount(props.tourRoleFilter, TOUR_ROLE_OPTIONS),
     options: TOUR_ROLE_OPTIONS.map((role) => ({
       value: role,
       label: TOUR_ROLE_META[role].label,
       icon: TOUR_ROLE_META[role].tabler,
       iconGroup: 'categories',
-      selected: props.tourRoleFilter.includes(role),
+      selected: isMultiOptionChecked(props.tourRoleFilter, role),
     })),
   });
 
@@ -423,42 +440,31 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
 });
 
 function toggleCategory(cat: string) {
-  const current = [...(props.categoryFilter || [])];
-  const idx = current.indexOf(cat);
-
-  if (idx >= 0) {
-    current.splice(idx, 1);
-  } else {
-    current.push(cat);
-  }
-
-  emit('update:categoryFilter', current);
+  emit(
+    'update:categoryFilter',
+    toggleMultiOption(props.categoryFilter, cat, props.categoryOptions)
+  );
 }
 
 function toggleStatus(st: 'planned' | 'unplanned' | 'done') {
-  const current = [...(props.statusFilter || [])];
-  const idx = current.indexOf(st);
-
-  if (idx >= 0) {
-    current.splice(idx, 1);
-  } else {
-    current.push(st);
-  }
-
-  emit('update:statusFilter', current);
+  emit('update:statusFilter', toggleMultiOption(props.statusFilter, st, STATUS_FILTER_OPTIONS));
 }
 
 function toggleTourRole(role: TourRoleFilterOption) {
-  const current = [...(props.tourRoleFilter || [])];
-  const idx = current.indexOf(role);
+  emit('update:tourRoleFilter', toggleMultiOption(props.tourRoleFilter, role, TOUR_ROLE_OPTIONS));
+}
 
-  if (idx >= 0) {
-    current.splice(idx, 1);
-  } else {
-    current.push(role);
+function onToggleSectionAll(sectionKey: string) {
+  if (sectionKey === 'spots') {
+    emit(
+      'update:categoryFilter',
+      toggleAllMultiOptions(props.categoryFilter, props.categoryOptions)
+    );
+  } else if (sectionKey === 'status') {
+    emit('update:statusFilter', toggleAllMultiOptions(props.statusFilter, STATUS_FILTER_OPTIONS));
+  } else if (sectionKey === 'tours') {
+    emit('update:tourRoleFilter', toggleAllMultiOptions(props.tourRoleFilter, TOUR_ROLE_OPTIONS));
   }
-
-  emit('update:tourRoleFilter', current);
 }
 
 function onFilterSelect(payload: { sectionKey: string; value: string }) {
@@ -556,6 +562,7 @@ function clearFilters() {
       label="Filtern & Sortieren"
       reset-label="Filter & Sortierung zurücksetzen"
       @select="onFilterSelect"
+      @toggle-section-all="onToggleSectionAll"
       @reset="clearFilters"
     >
       <template v-if="showSpotDisplayOptions" #header>
@@ -571,6 +578,23 @@ function clearFilters() {
         </div>
       </template>
     </FilterDropdownMenu>
+
+    <!-- Toggle zum automatischen Synchronisieren des Kartenausschnitts mit der Liste -->
+    <IconButton
+      v-if="showMapSyncToggle"
+      variant="ghost"
+      class="bar-icon-btn map-sync-btn"
+      :active="mapSyncEnabled"
+      :aria-pressed="mapSyncEnabled"
+      :icon="MAP_TOOL_ICONS.focusGroup"
+      :title="
+        mapSyncEnabled
+          ? 'Mit Karte synchronisieren (aktiv) – Karte folgt automatisch Liste und geöffneten Details'
+          : 'Mit Karte synchronisieren – Karte automatisch an Liste und geöffnete Details anpassen'
+      "
+      aria-label="Mit Karte synchronisieren"
+      @click="emit('update:mapSyncEnabled', !mapSyncEnabled)"
+    />
   </div>
 </template>
 
@@ -609,6 +633,10 @@ function clearFilters() {
   padding: 0 36px 0 38px;
   font-size: var(--font-size-sm);
   text-overflow: ellipsis;
+}
+
+.map-sync-btn {
+  @include touch-target($expand: true);
 }
 
 .search-clear-btn {

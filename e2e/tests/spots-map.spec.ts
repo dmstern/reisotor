@@ -58,13 +58,14 @@ test.describe('Spots-Liste: "Gemacht"-Status-Filter', () => {
     await page.waitForSelector('.search-filter-bar');
     await page.getByRole('button', { name: 'Filtern & Sortieren' }).click();
     await page.locator('.popover-section-toggle', { hasText: 'Status' }).click();
+    // Standardmäßig sind alle Haken an: Klick auf „Gemacht“ blendet erledigte Spots aus.
     const gemachtOption = page.locator('.dropdown-item', { hasText: 'Gemacht' });
     await gemachtOption.evaluate((el: HTMLElement) => el.click());
     await page.locator('.picker-backdrop').click({ position: { x: 10, y: 10 } });
     await expect(page.locator('.picker-backdrop')).toBeHidden();
 
-    await expect(page.locator('.spot-card', { hasText: doneTitle })).toBeVisible();
-    await expect(page.locator('.spot-card', { hasText: openTitle })).toHaveCount(0);
+    await expect(page.locator('.spot-card', { hasText: doneTitle })).toHaveCount(0);
+    await expect(page.locator('.spot-card', { hasText: openTitle })).toBeVisible();
 
     // Aufräumen: Filter zurücksetzen, damit er nicht in andere Tests dieser Suite durchsickert.
     await page.getByRole('button', { name: 'Filtern & Sortieren' }).click();

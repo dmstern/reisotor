@@ -29,6 +29,7 @@ import {
   resolveItemStatus,
 } from '../utils/spotStatus';
 import { isGuestVisible } from '../utils/guestVisibility';
+import { isFilterNone, matchesMultiFilter } from '../utils/multiSelectFilter';
 
 export type MapOrigin = 'travel' | 'spot' | 'location';
 
@@ -65,6 +66,7 @@ export interface UseMapPointsOptions {
   statusFilter?: Ref<SpotStatusFilter[] | undefined>;
   areaFilter?: Ref<MapAreaFilter[] | undefined>;
   tourRoleFilter?: Ref<string[] | undefined>;
+  showPhotos?: Ref<boolean>;
 }
 
 export function useMapPoints(options: UseMapPointsOptions) {
@@ -227,14 +229,22 @@ export function useMapPoints(options: UseMapPointsOptions) {
       });
     }
 
-    if (focusedExcursion.value && options.excursionPhotoPoints.value.length) {
+    const photosVisible = options.showPhotos?.value ?? true;
+
+    if (photosVisible && focusedExcursion.value && options.excursionPhotoPoints.value.length) {
       for (const pt of options.excursionPhotoPoints.value) {
         result.push(pt);
       }
     }
 
-    if (drawers.mapFocusAllPhotos && options.allTripPhotoPoints.value.length) {
+    if (photosVisible && !focusedExcursion.value && options.allTripPhotoPoints.value.length) {
+      const focusedImageUrl = drawers.mapFocusLocation?.imageUrl;
+
       for (const pt of options.allTripPhotoPoints.value) {
+        if (focusedImageUrl && pt.imageUrl === focusedImageUrl) {
+          continue;
+        }
+
         result.push(pt);
       }
     }
@@ -267,12 +277,15 @@ export function useMapPoints(options: UseMapPointsOptions) {
       if (areaFilterActive) {
         const pointArea: MapAreaFilter = point.homeSide ? 'home' : 'vacation';
 
-        if (!options.areaFilter!.value!.includes(pointArea)) {
+        if (!matchesMultiFilter(options.areaFilter!.value, pointArea)) {
           return false;
         }
       }
 
-      if (categoryFilterActive && !options.categoryFilter!.value!.includes(point.category)) {
+      if (
+        categoryFilterActive &&
+        !matchesMultiFilter(options.categoryFilter!.value, point.category)
+      ) {
         return false;
       }
 
@@ -281,21 +294,25 @@ export function useMapPoints(options: UseMapPointsOptions) {
           const spotId = Number(point.key.slice('spot-'.length));
           const primaryStatus = spotStatusMap.value.get(spotId)?.primaryStatus ?? 'unplanned';
 
-          if (!options.statusFilter!.value!.includes(primaryStatus)) {
+          if (!matchesMultiFilter(options.statusFilter!.value, primaryStatus)) {
             return false;
           }
         } else if (point.origin === 'travel') {
-          if (!options.statusFilter!.value!.includes(point.status ?? 'unplanned')) {
+          if (!matchesMultiFilter(options.statusFilter!.value, point.status ?? 'unplanned')) {
             return false;
           }
         }
       }
 
       if (tourRoleFilterActive) {
+        if (isFilterNone(options.tourRoleFilter!.value)) {
+          return false;
+        }
+
         if (point.origin === 'travel') {
           const matchesTravel = options.travelItems.value.some((travelItem) => {
             const tRole = travelItem.role ?? 'arrival';
-            return options.tourRoleFilter!.value!.includes(tRole);
+            return matchesMultiFilter(options.tourRoleFilter!.value, tRole);
           });
 
           if (!matchesTravel) {
@@ -306,8 +323,8 @@ export function useMapPoints(options: UseMapPointsOptions) {
           const spotTours = excursionsStore.excursions.filter((e) => e.spot_ids.includes(spotId));
           const matchesTourRole = spotTours.some((tour) =>
             tour.role
-              ? options.tourRoleFilter!.value!.includes(tour.role)
-              : options.tourRoleFilter!.value!.includes('excursion')
+              ? matchesMultiFilter(options.tourRoleFilter!.value, tour.role)
+              : matchesMultiFilter(options.tourRoleFilter!.value, 'excursion')
           );
 
           if (!matchesTourRole) {
@@ -320,14 +337,14 @@ export function useMapPoints(options: UseMapPointsOptions) {
     });
   });
 
-  const vacationPoints = computed(() => filteredPoints.value.filter((point) => !point.homeSide));
-  const homePoints = computed(() => filteredPoints.value.filter((point) => !!point.homeSide));
+  const vacationPoints = computed(() =>
+    filteredPoints.value.filter((point) => point.origin !== 'location' && !point.homeSide)
+  );
+  const homePoints = computed(() =>
+    filteredPoints.value.filter((point) => point.origin !== 'location' && !!point.homeSide)
+  );
 
   const visiblePoints = computed(() => {
-    if (drawers.mapFocusAllPhotos) {
-      return options.allTripPhotoPoints.value;
-    }
-
     const excursion = focusedExcursion.value;
 
     if (excursion) {

@@ -1,14 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { nextTick, ref, effectScope } from 'vue';
+import { nextTick, reactive, ref, effectScope } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 import { useExcursionsFilter } from './useExcursionsFilter';
+import { FILTER_NONE } from '../utils/multiSelectFilter';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
 import { useScheduleStore } from '../stores/schedule';
 import { useLiveSyncStore } from '../stores/liveSync';
 import { api } from '../api/client';
-import type { Excursion, ScheduleItem, Spot } from '../api/types';
+import type { Excursion, ScheduleItem, Spot, SpotStatusFilter } from '../api/types';
 
 function createMockSpot(partial: Partial<Spot>): Spot {
   return partial as unknown as Spot;
@@ -893,5 +894,43 @@ describe('useExcursionsFilter', () => {
     expect(filter.statusFilter.value).toEqual([]);
     expect(filter.tourRoleFilter.value).toEqual([]);
     expect(filter.categoryFilter.value).toEqual(['Natur']);
+  });
+
+  it('setzt FILTER_NONE beim Bereinigen der Route-Query nicht durch self-triggered applyRouteQuery zurück', async () => {
+    const reactiveRoute = reactive({
+      path: '/trip/1/excursions',
+      query: { status: 'planned' } as Record<string, string>,
+      hash: '',
+    });
+
+    const reactiveRouter = {
+      replace: vi.fn((to: { query: Record<string, string>; hash?: string }) => {
+        reactiveRoute.query = { ...to.query };
+        return Promise.resolve();
+      }),
+    } as unknown as Router;
+
+    const filter = useExcursionsFilter({
+      route: reactiveRoute as unknown as RouteLocationNormalizedLoaded,
+      router: reactiveRouter,
+    });
+
+    filter.applyRouteQuery();
+    await nextTick();
+    expect(filter.statusFilter.value).toEqual(['planned']);
+
+    filter.statusFilter.value = [FILTER_NONE as SpotStatusFilter];
+    await nextTick();
+    await nextTick();
+    await Promise.resolve();
+    await nextTick();
+
+    expect(reactiveRoute.query.status).toBeUndefined();
+    expect(filter.statusFilter.value).toEqual([FILTER_NONE]);
+
+    // Externe Query-Änderung wird danach weiterhin übernommen
+    reactiveRoute.query = { status: 'done' };
+    await nextTick();
+    expect(filter.statusFilter.value).toEqual(['done']);
   });
 });

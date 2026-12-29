@@ -13,6 +13,7 @@ import type {
   User,
 } from '../api/types';
 import { resolveItemStatus } from '../utils/spotStatus';
+import { isFilterNone, matchesMultiFilter } from '../utils/multiSelectFilter';
 import type { ExcursionStation } from '../utils/excursionStations';
 import { excursionStationKeys, resolveStations } from '../utils/excursionStations';
 import { interpolateTrackPosition } from '../utils/trackGeometry';
@@ -112,6 +113,10 @@ function isTravelItemAllowedByArea(
   spotsById: ReadonlyMap<number, Spot>,
   allowedAreas: readonly MapAreaFilter[]
 ): boolean {
+  if (isFilterNone(allowedAreas)) {
+    return false;
+  }
+
   const fromSpot =
     travelItem.from_place_id != null ? spotsById.get(travelItem.from_place_id) : undefined;
   const toSpot = travelItem.to_place_id != null ? spotsById.get(travelItem.to_place_id) : undefined;
@@ -120,7 +125,7 @@ function isTravelItemAllowedByArea(
   const toArea: MapAreaFilter =
     travelItem.role === 'departure' || toSpot?.is_home ? 'home' : 'vacation';
 
-  return allowedAreas.includes(fromArea) && allowedAreas.includes(toArea);
+  return matchesMultiFilter(allowedAreas, fromArea) && matchesMultiFilter(allowedAreas, toArea);
 }
 
 function isStationAllowedByArea(
@@ -128,6 +133,10 @@ function isStationAllowedByArea(
   spotsById: ReadonlyMap<number, Spot>,
   allowedAreas: readonly MapAreaFilter[]
 ): boolean {
+  if (isFilterNone(allowedAreas)) {
+    return false;
+  }
+
   if (!stationKey.startsWith('spot-')) {
     return true;
   }
@@ -140,7 +149,7 @@ function isStationAllowedByArea(
   }
 
   const area: MapAreaFilter = spot.is_home ? 'home' : 'vacation';
-  return allowedAreas.includes(area);
+  return matchesMultiFilter(allowedAreas, area);
 }
 
 export interface UseLeafletTripMapOptions {
@@ -507,6 +516,33 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     }
   }
 
+  function fitToSpotIds(spotIds: readonly number[]) {
+    if (!map || !spotIds.length) {
+      return;
+    }
+
+    const idSet = new Set(spotIds.map((id) => `spot-${id}`));
+    const filteredMatches = options.filteredPoints.value.filter((point) => idSet.has(point.key));
+    const hasAreaFilter = Boolean(options.areaFilter?.value && options.areaFilter.value.length > 0);
+    const matches =
+      filteredMatches.length > 0 || hasAreaFilter
+        ? filteredMatches
+        : options.points.value.filter((point) => idSet.has(point.key));
+    const latLngs = matches.map((point): leaflet.LatLngExpression => [point.lat, point.lng]);
+
+    if (latLngs.length === 0) {
+      return;
+    }
+
+    clearFocusState();
+
+    if (latLngs.length > 1) {
+      fitBoundsWithCoveredBottom(leaflet.latLngBounds(latLngs));
+    } else {
+      centerOnPoint(latLngs[0], OVERVIEW_SINGLE_POINT_ZOOM);
+    }
+  }
+
   function fitVacation() {
     if (!map) {
       return;
@@ -732,14 +768,14 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
       if (tourRoleFilterActive) {
         const itemRole = travelItem.role ?? 'arrival';
 
-        if (!options.tourRoleFilter!.value!.includes(itemRole)) {
+        if (!matchesMultiFilter(options.tourRoleFilter!.value, itemRole)) {
           continue;
         }
       }
 
       if (
         statusFilterActive &&
-        !options.statusFilter!.value!.includes(resolveItemStatus(travelItem))
+        !matchesMultiFilter(options.statusFilter!.value, resolveItemStatus(travelItem))
       ) {
         continue;
       }
@@ -810,11 +846,17 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
           return false;
         }
 
-        if (tourRoleFilterActive && !options.tourRoleFilter!.value!.includes('excursion')) {
+        if (
+          tourRoleFilterActive &&
+          !matchesMultiFilter(options.tourRoleFilter!.value, 'excursion')
+        ) {
           return false;
         }
 
-        if (statusFilterActive && !options.statusFilter!.value!.includes(resolveItemStatus(e))) {
+        if (
+          statusFilterActive &&
+          !matchesMultiFilter(options.statusFilter!.value, resolveItemStatus(e))
+        ) {
           return false;
         }
 
@@ -1375,9 +1417,11 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     getVisibleSearchBounds,
     centerOnPoint,
     fitBoundsWithCoveredBottom,
+    clearFocusState,
     checkFocusOutOfBounds,
     focusCategory,
     fitAll,
+    fitToSpotIds,
     fitVacation,
     fitHome,
     fitAccommodations,
