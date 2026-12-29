@@ -636,7 +636,7 @@ function handleOpenScheduledDate(date: string) {
       >
         <SegmentedToggle
           id="spotVeganToggle"
-          size="sm"
+          size="md"
           auto-width
           role="group"
           aria-label="Veganes Angebot"
@@ -655,7 +655,7 @@ function handleOpenScheduledDate(date: string) {
       >
         <SegmentedToggle
           id="spotWheelchairToggle"
-          size="sm"
+          size="md"
           auto-width
           role="group"
           aria-label="Barrierefreiheit"
