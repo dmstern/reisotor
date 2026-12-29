@@ -56,6 +56,7 @@ const TYPE_ICON: Record<string, IconDef> = {
   shopping_item: SECTION_ICON_DEFS.shopping,
   note: SECTION_ICON_DEFS.notes,
   diary_entry: SECTION_ICON_DEFS.diary,
+  trip_photo: SECTION_ICON_DEFS.photos,
   location_track: SECTION_ICON_DEFS.map,
   trip_category: FORM_FIELD_ICONS.category,
 };
@@ -88,6 +89,12 @@ function titleFor(entry: TrashEntry): string {
       return (itemData.label as string) || '(ohne Titel)';
     case 'trip_category':
       return (itemData.name as string) || '(ohne Name)';
+    case 'trip_photo':
+      return (
+        (itemData.caption as string | null)?.trim() ||
+        (itemData.original_name as string | null)?.trim() ||
+        'Foto'
+      );
     case 'budget_transfer':
       return `${(itemData.amount as number).toFixed(2)}\u00A0€ · ${userLabel(itemData.from_user_id)} → ${userLabel(itemData.to_user_id)}`;
     case 'note':

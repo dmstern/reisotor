@@ -21,6 +21,10 @@ export const WIDGET_COLORS = assignCategoryColors([
 // bewusst außerhalb von assignCategoryColors(), damit bestehende Kachelfarben stabil bleiben.
 export const EXCURSIONS_TILE_COLOR = '#008300';
 
+// Eigene feste Farbe für das Foto-Album (bewusst außerhalb von assignCategoryColors(), damit
+// bestehende Kachelfarben nicht alphabetisch neu verschoben werden).
+export const PHOTOS_TILE_COLOR = '#0891b2';
+
 // Eigene feste Farbe statt Teil der WIDGET_COLORS-Zuweisung oben: der Sicherheits-Check ist ein
 // reines Spaß-Gimmick, kein echtes Inhalts-Widget – über die kategoriale Palette laufen zu lassen
 // würde bei jeder künftigen Erweiterung dieser Liste die Farben der ECHTEN Widgets mitverschieben
@@ -53,6 +57,7 @@ export const NAV_LINK_COLORS = new Map<string, string>([
   ['accommodation', WIDGET_COLORS.get('accommodation')!],
   ['budget', WIDGET_COLORS.get('budget')!],
   ['diary', WIDGET_COLORS.get('diary')!],
+  ['photos', PHOTOS_TILE_COLOR],
   ['notes', WIDGET_COLORS.get('notes')!],
   ['trash', TRASH_TILE_COLOR],
 ]);

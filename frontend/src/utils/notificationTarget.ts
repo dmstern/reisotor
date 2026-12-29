@@ -30,6 +30,8 @@ export function notificationTarget(item: NotificationItem): string | null {
       return `${prefix}/budget`;
     case 'diary':
       return `${prefix}/diary`;
+    case 'photos':
+      return id != null ? `${prefix}/photos#photo-${id}` : `${prefix}/photos`;
     case 'notes':
       return `${prefix}/notes`;
     default:

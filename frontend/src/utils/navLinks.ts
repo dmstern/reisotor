@@ -62,6 +62,13 @@ export const NAV_LINKS: NavLinkDef[] = [
   },
   { key: 'diary', to: '/diary', label: 'Tagebuch', icon: SECTION_ICON_DEFS.diary, domain: 'diary' },
   {
+    key: 'photos',
+    to: '/photos',
+    label: 'Fotos',
+    icon: SECTION_ICON_DEFS.photos,
+    domain: 'photos',
+  },
+  {
     key: 'notes',
     to: '/notes',
     label: 'Notizen',

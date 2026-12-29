@@ -180,12 +180,12 @@ test('guest invite join, "Urlaube von anderen", zero 403s on allowed flows & rel
     await expect(guestTripCard).not.toContainText('gepackt');
     await expect(guestPage.locator('.page > .trip-grid', { hasText: tripName })).toHaveCount(0);
 
-    // Dashboard inkl. Reload: Gast-Hero, 3-Punkt-NavBar, farbige „Karte & Touren“-Kachel
+    // Dashboard inkl. Reload: Gast-Hero, 4-Punkt-NavBar, farbige „Karte & Touren“-Kachel
     await guestPage.goto(`/trip/${tripId}`);
     await guestPage.reload();
     await expect(guestPage.getByText('Gast · kann zuschauen')).toBeVisible();
     await expect(guestPage.getByRole('button', { name: 'Urlaub verlassen' })).toBeVisible();
-    await expect(guestPage.locator('nav a.link')).toHaveCount(3);
+    await expect(guestPage.locator('nav a.link')).toHaveCount(4);
 
     const mapTile = guestPage.locator('.grid.cards .tile', { hasText: 'Karte & Touren' });
     await expect(mapTile).toBeVisible();

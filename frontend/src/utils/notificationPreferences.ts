@@ -10,6 +10,7 @@ export const NOTIFICATION_DOMAINS = [
   'ideas',
   'spots',
   'diary',
+  'photos',
   'notes',
   'packing',
   'shopping',
@@ -40,6 +41,7 @@ export const NOTIFICATION_DOMAIN_META: Record<NotificationDomain, DomainMeta> = 
   ideas: { label: 'Touren', icon: SECTION_ICONS.excursions },
   spots: { label: 'Spots', icon: '📍' },
   diary: { label: 'Tagebuch', icon: SECTION_ICONS.diary },
+  photos: { label: 'Fotos', icon: SECTION_ICONS.photos },
   notes: { label: 'Notizen', icon: SECTION_ICONS.notes },
   packing: { label: 'Packliste', icon: SECTION_ICONS.packing },
   shopping: { label: 'Einkaufsliste', icon: SECTION_ICONS.shopping },
@@ -51,7 +53,7 @@ export const NOTIFICATION_DOMAIN_META: Record<NotificationDomain, DomainMeta> = 
 // Domänen. "chatty" sind die Listen, deren Einträge oft einzeln angehakt werden (Hauptquelle vieler
 // Pushes) - die bleiben bei "Ausgewogen" bewusst aus, aber einzeln zuschaltbar.
 const ESSENTIAL: NotificationDomain[] = ['schedule', 'members', 'version'];
-const NORMAL: NotificationDomain[] = ['budget', 'ideas', 'spots', 'diary', 'notes'];
+const NORMAL: NotificationDomain[] = ['budget', 'ideas', 'spots', 'diary', 'photos', 'notes'];
 const _CHATTY: NotificationDomain[] = ['packing', 'shopping', 'todos'];
 
 export type NotificationLevel = 'essential' | 'balanced' | 'all';

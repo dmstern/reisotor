@@ -923,3 +923,77 @@ export interface TripUserPreferences {
   spots_status_filter: SpotStatusFilter[];
   spots_tour_role_filter: SpotTourRoleFilter[];
 }
+
+export type PhotoLinkDomain = 'diary' | 'spots' | 'schedule' | 'notes' | 'ideas';
+export type PhotoDateSource = 'manual' | 'exif' | 'linked' | 'upload';
+export type PhotoSourceType = 'album' | PhotoLinkDomain;
+
+export interface PhotoLink {
+  id: number;
+  domain: PhotoLinkDomain;
+  entity_id: number;
+  title: string | null;
+  date: string | null;
+  category: string | null;
+}
+
+export interface TripPhoto {
+  id: number;
+  trip_id: number;
+  filename: string;
+  thumb_filename: string | null;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string | null;
+  original_sha256: string | null;
+  width: number | null;
+  height: number | null;
+  caption: string | null;
+  taken_at: string | null;
+  taken_at_manual: number;
+  lat: number | null;
+  lng: number | null;
+  altitude: number | null;
+  location_name: string | null;
+  location_resolved_at: string | null;
+  source_type: PhotoSourceType;
+  guest_visible: number;
+  uploaded_by: number | null;
+  created_at: string;
+  updated_at: string | null;
+  deleted_at: string | null;
+  uploader_username?: string | null;
+  uploader_avatar?: string | null;
+  url: string;
+  thumb_url: string;
+  has_thumb: boolean;
+  downloaded: boolean;
+  downloaded_at: string | null;
+  like_count: number;
+  liked: boolean;
+  comment_count: number;
+  links: PhotoLink[];
+  effective_date: string;
+  effective_timestamp: string;
+  date_source: PhotoDateSource;
+}
+
+export interface UploadPhotoPayload {
+  trip_id: number;
+  data: string;
+  thumbnail_data?: string;
+  filename?: string;
+  original_sha256?: string;
+  taken_at?: string;
+  lat?: number;
+  lng?: number;
+  altitude?: number;
+  width?: number;
+  height?: number;
+  caption?: string;
+}
+
+export interface UploadPhotoResponse extends TripPhoto {
+  duplicate: boolean;
+}

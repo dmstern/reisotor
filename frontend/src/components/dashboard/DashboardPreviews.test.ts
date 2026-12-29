@@ -7,6 +7,7 @@ import DashboardNotesPreview from './DashboardNotesPreview.vue';
 import DashboardTrashPreview from './DashboardTrashPreview.vue';
 import DashboardAccommodationPreview from './DashboardAccommodationPreview.vue';
 import DashboardDiaryPreview from './DashboardDiaryPreview.vue';
+import DashboardPhotosPreview from './DashboardPhotosPreview.vue';
 import DashboardSuitcasePreview from './DashboardSuitcasePreview.vue';
 import DashboardShoppingPreview from './DashboardShoppingPreview.vue';
 import DashboardTodoPreview from './DashboardTodoPreview.vue';
@@ -243,6 +244,64 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('Erster Reisetag am Strand');
       expect(html).not.toContain('<p>');
       expect(html).not.toContain('&lt;p&gt;');
+    });
+  });
+
+  describe('DashboardPhotosPreview', () => {
+    it('renders collage cards when photos exist', async () => {
+      const app = createTestApp(DashboardPhotosPreview, {
+        photos: [
+          {
+            id: 1,
+            trip_id: 1,
+            filename: 'a.jpg',
+            thumb_filename: 'a-thumb.jpg',
+            original_name: 'a.jpg',
+            mime_type: 'image/jpeg',
+            size_bytes: 1000,
+            sha256: null,
+            original_sha256: null,
+            width: 800,
+            height: 600,
+            caption: null,
+            taken_at: null,
+            taken_at_manual: 0,
+            lat: null,
+            lng: null,
+            altitude: null,
+            location_name: null,
+            location_resolved_at: null,
+            source_type: 'album',
+            guest_visible: 0,
+            uploaded_by: 1,
+            created_at: '2026-07-15T12:00:00.000Z',
+            updated_at: null,
+            deleted_at: null,
+            url: '/api/uploads/a.jpg',
+            thumb_url: '/api/uploads/a-thumb.jpg',
+            has_thumb: true,
+            downloaded: false,
+            downloaded_at: null,
+            like_count: 0,
+            liked: false,
+            comment_count: 0,
+            links: [],
+            effective_date: '2026-07-15',
+            effective_timestamp: '2026-07-15T12:00:00.000Z',
+            date_source: 'upload',
+          },
+        ],
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('collage-stack');
+      expect(html).toContain('src="/api/uploads/a-thumb.jpg"');
+    });
+
+    it('renders empty state when no photos exist', async () => {
+      const app = createTestApp(DashboardPhotosPreview, { photos: [] });
+      const html = await renderToString(app);
+      expect(html).toContain('collage-empty');
+      expect(html).toContain('Foto-Album');
     });
   });
 

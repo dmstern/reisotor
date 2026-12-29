@@ -215,7 +215,7 @@ const DASHBOARD_LINK: NavLinkDef = {
   icon: SECTION_ICON_DEFS.dashboard,
 };
 
-const GUEST_NAV_LINK_KEYS = ['excursions', 'diary'] as const;
+const GUEST_NAV_LINK_KEYS = ['excursions', 'diary', 'photos'] as const;
 
 // Sichtbare Einträge in der vom Nutzer konfigurierten Reihenfolge (siehe stores/navConfig.ts,
 // SettingsView.vue) - ausgeblendete Einträge werden hier bereits rausgefiltert, nicht erst im

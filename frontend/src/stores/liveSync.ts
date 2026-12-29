@@ -17,6 +17,7 @@ export const LIVE_DOMAINS = [
   'ideas',
   'budget',
   'diary',
+  'photos',
   'notes',
 ] as const;
 export type LiveDomain = (typeof LIVE_DOMAINS)[number];

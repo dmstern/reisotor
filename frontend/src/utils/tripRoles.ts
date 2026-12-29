@@ -29,7 +29,7 @@ export const TRIP_ROLE_META: Record<TripRole, TripRoleMeta> = {
     role: 'guest',
     label: 'Gast',
     shortDescription:
-      'Lesender Zugriff auf freigegebene Highlights des Urlaubs (Tagebuch, Karte & Touren).',
+      'Lesender Zugriff auf freigegebene Highlights des Urlaubs (Tagebuch, Fotos, Karte & Touren).',
     badgeVariant: 'default',
     sortOrder: 2,
   },

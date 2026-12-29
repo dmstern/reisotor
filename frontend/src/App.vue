@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 import { useTripStore } from './stores/trip';
 import { useBudgetStore } from './stores/budget';
+import { usePhotosStore } from './stores/photos';
 import { useModalStore } from './stores/modal';
 import { useDrawersStore } from './stores/drawers';
 import { useLiveSyncStore } from './stores/liveSync';
@@ -34,6 +35,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const tripStore = useTripStore();
 const budgetStore = useBudgetStore();
+const photosStore = usePhotosStore();
 const drawers = useDrawersStore();
 const isDesktop = useIsDesktop();
 const headerNavFits = useHeaderNavFits();
@@ -105,6 +107,7 @@ watch(
     if (userId !== prevUserId) {
       tripStore.reset();
       budgetStore.reset();
+      photosStore.reset();
     }
 
     if (userId) {
