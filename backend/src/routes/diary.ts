@@ -15,6 +15,13 @@ import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
 import { isUserRestricted } from '../registrationConfig.js';
 import { registerUpload, associateUploadWithTrip } from '../uploadRegistry.js';
+import {
+  extractUploadFilenameFromUrl,
+  getSoftDeletedPhotoFilenames,
+  hasActiveLinksForDraftEntity,
+  syncDiaryEntryPhotos,
+  syncDiaryGuestVisibilityToPhotos,
+} from '../services/photoSync.js';
 
 interface EntryRow {
   id: number;
@@ -311,10 +318,17 @@ interface SerializeEntryOptions {
   spotIds?: number[];
   editorIds?: number[];
   guestOnly?: boolean;
+  deletedFilenames?: Set<string>;
 }
 
 function serializeEntry(row: EntryRow, options: SerializeEntryOptions) {
-  const { excursionIds, spotIds = [], editorIds = [], guestOnly = false } = options;
+  const {
+    excursionIds,
+    spotIds = [],
+    editorIds = [],
+    guestOnly = false,
+    deletedFilenames,
+  } = options;
   let images: DiaryImageInput[] = [];
 
   if (row.images) {
@@ -327,6 +341,14 @@ function serializeEntry(row: EntryRow, options: SerializeEntryOptions) {
     } catch {
       images = [];
     }
+  }
+
+  if (deletedFilenames && deletedFilenames.size > 0) {
+    images = images.filter((img) => {
+      const url = typeof img === 'string' ? img : img?.url;
+      const filename = extractUploadFilenameFromUrl(url);
+      return !filename || !deletedFilenames.has(filename);
+    });
   }
 
   if (guestOnly) {
@@ -372,12 +394,14 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
     const excursionIds = excursionIdsFor(entryIds, guestOnly);
     const spotIds = spotIdsFor(entryIds, guestOnly);
     const editorIds = editorIdsFor(entryIds);
+    const deletedFilenames = getSoftDeletedPhotoFilenames(Number(req.query.trip_id));
     return rows.map((row) =>
       serializeEntry(row, {
         excursionIds: excursionIds.get(row.id) ?? [],
         spotIds: spotIds.get(row.id) ?? [],
         editorIds: editorIds.get(row.id) ?? [],
         guestOnly,
+        deletedFilenames,
       })
     );
   });
@@ -528,6 +552,14 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       }
     }
 
+    syncDiaryEntryPhotos({
+      entryId,
+      tripId: trip_id,
+      authorId: req.session.userId ?? null,
+      isDraft: Boolean(req.body.is_draft),
+      guestVisible: guestVisible === 1,
+      images: sanitizedImages,
+    });
     syncDiaryExcursions(entryId, excursion_ids ?? []);
     syncDiarySpots(entryId, spot_ids ?? []);
     recordActivity(trip_id, 'diary', entryId, 'created', req.session.userId!);
@@ -573,6 +605,33 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
     const guestVisible = resolveBooleanFlag(req.body.guest_visible, entry.guest_visible);
     const sanitizedImages = normalizeDiaryImages(images);
+    const deletedFilenames = getSoftDeletedPhotoFilenames(entry.trip_id);
+
+    // Im Papierkorb liegende Fotos im JSON bewahren, damit Wiederherstellen sie zurückbringt
+    if (entry.images && deletedFilenames.size > 0) {
+      try {
+        const prevParsed = JSON.parse(entry.images);
+
+        if (Array.isArray(prevParsed)) {
+          const presentUrls = new Set(
+            sanitizedImages.map((img) => (typeof img === 'string' ? img : img?.url))
+          );
+
+          for (const prevItem of prevParsed) {
+            const prevUrl = typeof prevItem === 'string' ? prevItem : prevItem?.url;
+            const prevFilename = extractUploadFilenameFromUrl(prevUrl);
+
+            if (prevFilename && deletedFilenames.has(prevFilename) && !presentUrls.has(prevUrl)) {
+              sanitizedImages.push(prevItem);
+              presentUrls.add(prevUrl);
+            }
+          }
+        }
+      } catch {
+        // Ungültiges JSON ignorieren
+      }
+    }
+
     db.prepare(
       'UPDATE diary_entries SET title = ?, content = ?, content_format = ?, images = ?, date = ?, updated_at = ?, is_draft = ?, guest_visible = ? WHERE id = ?'
     ).run(
@@ -599,11 +658,27 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       }
     }
 
+    syncDiaryEntryPhotos({
+      entryId: Number(req.params.id),
+      tripId: entry.trip_id,
+      authorId: entry.author_id,
+      isDraft: Boolean(isDraft),
+      guestVisible: guestVisible === 1,
+      images: sanitizedImages,
+    });
     syncDiaryExcursions(Number(req.params.id), excursion_ids ?? []);
     syncDiarySpots(Number(req.params.id), spot_ids ?? []);
 
     if (req.session.userId !== entry.author_id) {
       recordEditor(Number(req.params.id), req.session.userId!);
+    }
+
+    if (
+      entry.is_draft === 1 &&
+      isDraft === 0 &&
+      hasActiveLinksForDraftEntity('diary', Number(req.params.id))
+    ) {
+      recordActivity(entry.trip_id, 'photos', null, 'updated', req.session.userId!);
     }
 
     recordActivity(entry.trip_id, 'diary', Number(req.params.id), 'updated', req.session.userId!);
@@ -613,6 +688,7 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
       excursionIds: excursion_ids ?? [],
       spotIds: spot_ids ?? [],
       editorIds,
+      deletedFilenames,
     });
   });
 
@@ -637,6 +713,12 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
 
       const nextGuestVisible = req.body?.guest_visible ? 1 : 0;
       updateDiaryGuestVisibilityStmt.run(nextGuestVisible, entry.id);
+      syncDiaryGuestVisibilityToPhotos(
+        entry.id,
+        entry.trip_id,
+        Boolean(entry.is_draft),
+        nextGuestVisible === 1
+      );
       recordActivity(entry.trip_id, 'diary', entry.id, 'updated', req.session.userId!);
       return { id: entry.id, guest_visible: nextGuestVisible === 1 };
     }

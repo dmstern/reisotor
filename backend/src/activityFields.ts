@@ -23,6 +23,7 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   attributes: 'Eigenschaften',
   attachments: 'Anhänge',
   comments: 'Kommentare',
+  caption: 'Bildunterschrift',
 };
 
 const GUEST_HIDDEN_ACTIVITY_FIELDS = new Set(['costs', 'contact', 'attachments']);

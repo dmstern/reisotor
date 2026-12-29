@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { uploadsDir } from '../uploads.js';
+import { computeSha256, extractImageDimensions, extractJpegExif } from '../utils/exif.js';
 import { findStandardCategory, STANDARD_CATEGORIES_BY_TYPE } from '../utils/standardCategories.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -887,15 +888,30 @@ export function purgeAttachmentsForEntities(domain: string, entityIds: number[])
     ...entityIds
   );
 
-  if (hasTable('uploads')) {
-    const deleteUploadStmt = db.prepare('DELETE FROM uploads WHERE filename = ?');
-
-    for (const row of rows) {
-      deleteUploadStmt.run(row.filename);
-    }
+  if (
+    hasTable('trip_photo_links') &&
+    (domain === 'spots' || domain === 'schedule' || domain === 'notes' || domain === 'ideas')
+  ) {
+    db.prepare(
+      `DELETE FROM trip_photo_links WHERE domain = ? AND entity_id IN (${placeholders})`
+    ).run(domain, ...entityIds);
   }
 
+  const hasTripPhotos = hasTable('trip_photos');
+  const isReferencedByTripPhotoStmt = hasTripPhotos
+    ? db.prepare('SELECT 1 FROM trip_photos WHERE filename = ? OR thumb_filename = ? LIMIT 1')
+    : null;
+  const deleteUploadStmt = hasTable('uploads')
+    ? db.prepare('DELETE FROM uploads WHERE filename = ?')
+    : null;
+
   for (const row of rows) {
+    if (isReferencedByTripPhotoStmt?.get(row.filename, row.filename)) {
+      continue;
+    }
+
+    deleteUploadStmt?.run(row.filename);
+
     try {
       fs.unlinkSync(path.join(uploadsDir, row.filename));
     } catch {
@@ -903,6 +919,97 @@ export function purgeAttachmentsForEntities(domain: string, entityIds: number[])
     }
   }
 }
+
+// Foto-Album (Issue #1054): zentrale Single-Source-of-Truth für Urlaubsfotos inkl. Verknüpfungen
+// zu Tagebuch, Spots, Terminen, Notizen und Touren sowie Downloads, Likes, Kommentaren und
+// Reverse-Geocoding-Cache. Muss VOR TRASH_TABLES angelegt werden, da purgeOldTrash() darüber läuft.
+const hadTripPhotosTable = hasTable('trip_photos');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS trip_photos (
+    id INTEGER PRIMARY KEY,
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    thumb_filename TEXT,
+    original_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    sha256 TEXT,
+    original_sha256 TEXT,
+    width INTEGER,
+    height INTEGER,
+    caption TEXT,
+    taken_at TEXT,
+    taken_at_manual INTEGER NOT NULL DEFAULT 0,
+    lat REAL,
+    lng REAL,
+    altitude REAL,
+    location_name TEXT,
+    location_resolved_at TEXT,
+    source_type TEXT NOT NULL DEFAULT 'album',
+    guest_visible INTEGER NOT NULL DEFAULT 0,
+    uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT,
+    deleted_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_trip_photos_trip_deleted ON trip_photos (trip_id, deleted_at);
+  CREATE INDEX IF NOT EXISTS idx_trip_photos_trip_filename ON trip_photos (trip_id, filename);
+  CREATE INDEX IF NOT EXISTS idx_trip_photos_trip_sha256 ON trip_photos (trip_id, sha256);
+  CREATE INDEX IF NOT EXISTS idx_trip_photos_trip_orig_sha256 ON trip_photos (trip_id, original_sha256);
+  CREATE INDEX IF NOT EXISTS idx_trip_photos_thumb_filename ON trip_photos (thumb_filename);
+
+  CREATE TABLE IF NOT EXISTS trip_photo_links (
+    id INTEGER PRIMARY KEY,
+    photo_id INTEGER NOT NULL REFERENCES trip_photos(id) ON DELETE CASCADE,
+    domain TEXT NOT NULL CHECK (domain IN ('diary', 'spots', 'schedule', 'notes', 'ideas')),
+    entity_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(photo_id, domain, entity_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_trip_photo_links_photo ON trip_photo_links (photo_id);
+  CREATE INDEX IF NOT EXISTS idx_trip_photo_links_domain_entity ON trip_photo_links (domain, entity_id);
+
+  CREATE TABLE IF NOT EXISTS trip_photo_downloads (
+    photo_id INTEGER NOT NULL REFERENCES trip_photos(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    downloaded_at TEXT NOT NULL,
+    PRIMARY KEY (photo_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_trip_photo_downloads_user ON trip_photo_downloads (user_id, photo_id);
+
+  CREATE TABLE IF NOT EXISTS trip_photo_likes (
+    id INTEGER PRIMARY KEY,
+    photo_id INTEGER NOT NULL REFERENCES trip_photos(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    UNIQUE(photo_id, user_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS trip_photo_comments (
+    id INTEGER PRIMARY KEY,
+    photo_id INTEGER NOT NULL REFERENCES trip_photos(id) ON DELETE CASCADE,
+    author_id INTEGER NOT NULL REFERENCES users(id),
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_trip_photo_comments_photo ON trip_photo_comments (photo_id, created_at);
+
+  CREATE TABLE IF NOT EXISTS trip_photo_comment_likes (
+    id INTEGER PRIMARY KEY,
+    comment_id INTEGER NOT NULL REFERENCES trip_photo_comments(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    UNIQUE(comment_id, user_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS photo_geocode_cache (
+    grid_key TEXT PRIMARY KEY,
+    location_name TEXT,
+    resolved_at TEXT NOT NULL
+  );
+`);
 
 // Weicher Löschvorgang (Papierkorb, routes/trash.ts): Löschen setzt nur noch deleted_at statt die
 // Zeile per DELETE zu entfernen, damit sie sich wiederherstellen lässt. Gilt für alle Objekttypen,
@@ -920,6 +1027,7 @@ export const TRASH_TABLES = [
   'notes',
   'diary_entries',
   'trip_categories',
+  'trip_photos',
 ] as const;
 
 for (const table of TRASH_TABLES) {
@@ -1316,8 +1424,152 @@ const ATTACHMENT_DOMAIN_BY_TABLE: Partial<Record<(typeof TRASH_TABLES)[number], 
   budget_items: 'budget',
 };
 
+function removeUploadUrlFromDiaryEntries(tripId: number, filename: string) {
+  const uploadUrl = `/api/uploads/${filename}`;
+  const diaryRows = db
+    .prepare('SELECT id, images FROM diary_entries WHERE trip_id = ? AND images LIKE ?')
+    .all(tripId, `%${filename}%`) as { id: number; images: string | null }[];
+  const updateDiaryStmt = db.prepare('UPDATE diary_entries SET images = ? WHERE id = ?');
+
+  for (const diaryRow of diaryRows) {
+    if (!diaryRow.images) {
+      continue;
+    }
+
+    try {
+      const parsed = JSON.parse(diaryRow.images) as unknown;
+
+      if (!Array.isArray(parsed)) {
+        continue;
+      }
+
+      const filtered = parsed.filter((item) => {
+        if (typeof item === 'string') {
+          return item !== uploadUrl;
+        }
+
+        if (typeof item === 'object' && item !== null) {
+          return (item as { url?: unknown }).url !== uploadUrl;
+        }
+
+        return true;
+      });
+
+      if (filtered.length !== parsed.length) {
+        updateDiaryStmt.run(JSON.stringify(filtered), diaryRow.id);
+      }
+    } catch {
+      // Ungültiges JSON ignorieren
+    }
+  }
+}
+
+function isFilenameStillReferenced(filename: string): boolean {
+  if (
+    hasTable('trip_photos') &&
+    db
+      .prepare('SELECT 1 FROM trip_photos WHERE filename = ? OR thumb_filename = ? LIMIT 1')
+      .get(filename, filename)
+  ) {
+    return true;
+  }
+
+  if (
+    hasTable('attachments') &&
+    db.prepare('SELECT 1 FROM attachments WHERE filename = ? LIMIT 1').get(filename)
+  ) {
+    return true;
+  }
+
+  const uploadUrl = `/api/uploads/${filename}`;
+
+  if (
+    hasColumn('trips', 'image_url') &&
+    db.prepare('SELECT 1 FROM trips WHERE image_url = ? LIMIT 1').get(uploadUrl)
+  ) {
+    return true;
+  }
+
+  if (
+    hasColumn('spots', 'image_url') &&
+    db.prepare('SELECT 1 FROM spots WHERE image_url = ? LIMIT 1').get(uploadUrl)
+  ) {
+    return true;
+  }
+
+  if (
+    hasColumn('ideas', 'image_url') &&
+    db.prepare('SELECT 1 FROM ideas WHERE image_url = ? LIMIT 1').get(uploadUrl)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function hardDeleteTripPhotos(ids: number[]) {
+  const placeholders = ids.map(() => '?').join(',');
+  const photoRows = db
+    .prepare(
+      `SELECT id, trip_id, filename, thumb_filename FROM trip_photos WHERE id IN (${placeholders}) AND deleted_at IS NOT NULL`
+    )
+    .all(...ids) as {
+    id: number;
+    trip_id: number;
+    filename: string;
+    thumb_filename: string | null;
+  }[];
+
+  if (!photoRows.length) {
+    return;
+  }
+
+  const deleteAttachmentStmt = db.prepare(
+    'DELETE FROM attachments WHERE trip_id = ? AND filename = ?'
+  );
+
+  const filesToCheck = new Set<string>();
+
+  for (const photo of photoRows) {
+    deleteAttachmentStmt.run(photo.trip_id, photo.filename);
+    removeUploadUrlFromDiaryEntries(photo.trip_id, photo.filename);
+    filesToCheck.add(photo.filename);
+
+    if (photo.thumb_filename) {
+      filesToCheck.add(photo.thumb_filename);
+    }
+  }
+
+  db.prepare(
+    `DELETE FROM trip_photos WHERE id IN (${placeholders}) AND deleted_at IS NOT NULL`
+  ).run(...ids);
+
+  const deleteUploadStmt = hasTable('uploads')
+    ? db.prepare('DELETE FROM uploads WHERE filename = ?')
+    : null;
+
+  for (const filename of filesToCheck) {
+    if (isFilenameStillReferenced(filename)) {
+      continue;
+    }
+
+    deleteUploadStmt?.run(filename);
+
+    try {
+      fs.unlinkSync(path.join(uploadsDir, filename));
+    } catch {
+      // Datei bereits gelöscht oder nicht vorhanden – kein Fehlerfall.
+    }
+  }
+}
+
 export function hardDeleteTrashItems(table: (typeof TRASH_TABLES)[number], ids: number[]) {
   if (!ids.length) {
+    return;
+  }
+
+  if (table === 'trip_photos') {
+    hardDeleteTripPhotos(ids);
     return;
   }
 
@@ -1339,6 +1591,13 @@ export function hardDeleteTrashItems(table: (typeof TRASH_TABLES)[number], ids: 
         );
       }
     }
+  }
+
+  if (table === 'diary_entries' && hasTable('trip_photo_links')) {
+    const placeholders = ids.map(() => '?').join(',');
+    db.prepare(
+      `DELETE FROM trip_photo_links WHERE domain = 'diary' AND entity_id IN (${placeholders})`
+    ).run(...ids);
   }
 
   const placeholders = ids.map(() => '?').join(',');
@@ -2789,6 +3048,303 @@ export function purgeOldReminders(maxAgeDays = 30) {
 }
 
 purgeOldReminders();
+
+// Einmaliger Backfill für das Foto-Album (Issue #1054):
+// Übernimmt bestehende Tagebuch-Bilder (diary_entries.images) und Bild-Anhänge aus
+// Spots, Terminen, Notizen und Touren in trip_photos + trip_photo_links.
+// PDFs, Budget-Belege, excursion_legs, gelöschte Objekte und image_url-Cover werden bewusst ausgeschlossen.
+const PHOTO_BACKFILL_MIME_BY_EXT: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
+
+function sanitizeBackfillFilename(raw: string): string | null {
+  if (
+    !raw ||
+    raw.includes('/') ||
+    raw.includes('\\') ||
+    raw.includes('..') ||
+    raw.startsWith('.')
+  ) {
+    return null;
+  }
+
+  const base = path.basename(raw);
+  return base === raw ? base : null;
+}
+
+function readPhotoFileMetaForBackfill(filename: string, mimeType: string) {
+  const fullPath = path.join(uploadsDir, filename);
+
+  if (!fs.existsSync(fullPath)) {
+    return {
+      sizeBytes: 0,
+      sha256: null as string | null,
+      width: null as number | null,
+      height: null as number | null,
+      takenAt: null as string | null,
+      lat: null as number | null,
+      lng: null as number | null,
+      altitude: null as number | null,
+    };
+  }
+
+  try {
+    const buffer = fs.readFileSync(fullPath);
+    const dims = extractImageDimensions(buffer, mimeType);
+    const exif = mimeType === 'image/jpeg' ? extractJpegExif(buffer) : {};
+
+    return {
+      sizeBytes: buffer.byteLength,
+      sha256: computeSha256(buffer),
+      width: dims?.width ?? exif.width ?? null,
+      height: dims?.height ?? exif.height ?? null,
+      takenAt: exif.takenAt ?? null,
+      lat: exif.lat ?? null,
+      lng: exif.lng ?? null,
+      altitude: exif.altitude ?? null,
+    };
+  } catch {
+    return {
+      sizeBytes: 0,
+      sha256: null as string | null,
+      width: null as number | null,
+      height: null as number | null,
+      takenAt: null as string | null,
+      lat: null as number | null,
+      lng: null as number | null,
+      altitude: null as number | null,
+    };
+  }
+}
+
+if (!hadTripPhotosTable) {
+  try {
+    const backfillTripPhotos = db.transaction(() => {
+      const now = new Date().toISOString();
+      const findPhotoStmt = db.prepare(
+        'SELECT id, guest_visible FROM trip_photos WHERE trip_id = ? AND filename = ? LIMIT 1'
+      );
+      const insertPhotoStmt = db.prepare(
+        `INSERT INTO trip_photos (
+          trip_id, filename, original_name, mime_type, size_bytes, sha256,
+          width, height, taken_at, taken_at_manual, lat, lng, altitude,
+          source_type, guest_visible, uploaded_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      const makeGuestVisibleStmt = db.prepare(
+        'UPDATE trip_photos SET guest_visible = 1 WHERE id = ? AND guest_visible = 0'
+      );
+      const insertLinkStmt = db.prepare(
+        'INSERT OR IGNORE INTO trip_photo_links (photo_id, domain, entity_id, created_at) VALUES (?, ?, ?, ?)'
+      );
+      const insertUploadStmt = db.prepare(
+        'INSERT OR IGNORE INTO uploads (filename, trip_id, uploaded_by, created_at) VALUES (?, ?, ?, ?)'
+      );
+      const userExistsStmt = db.prepare('SELECT 1 FROM users WHERE id = ?');
+
+      const validUserId = (id: number | null | undefined): number | null => {
+        if (id == null) {
+          return null;
+        }
+
+        return userExistsStmt.get(id) ? id : null;
+      };
+
+      // A. Tagebuch-Bilder (diary_entries.images)
+      const diaryRows = db
+        .prepare(
+          `SELECT d.id, d.trip_id, d.author_id, d.images, d.created_at, d.is_draft, d.guest_visible
+           FROM diary_entries d
+           JOIN trips t ON d.trip_id = t.id
+           WHERE d.deleted_at IS NULL AND d.images IS NOT NULL AND d.images != ''`
+        )
+        .all() as {
+        id: number;
+        trip_id: number;
+        author_id: number | null;
+        images: string;
+        created_at: string | null;
+        is_draft: number;
+        guest_visible: number;
+      }[];
+
+      for (const entry of diaryRows) {
+        let parsed: unknown;
+
+        try {
+          parsed = JSON.parse(entry.images);
+        } catch {
+          continue;
+        }
+
+        if (!Array.isArray(parsed)) {
+          continue;
+        }
+
+        for (const item of parsed) {
+          const url =
+            typeof item === 'string'
+              ? item
+              : typeof item === 'object' && item !== null
+                ? (item as { url?: unknown }).url
+                : null;
+
+          if (typeof url !== 'string' || !url.startsWith('/api/uploads/')) {
+            continue;
+          }
+
+          const filename = sanitizeBackfillFilename(url.slice('/api/uploads/'.length));
+
+          if (!filename) {
+            continue;
+          }
+
+          const ext = path.extname(filename).toLowerCase();
+          const mimeType = PHOTO_BACKFILL_MIME_BY_EXT[ext];
+
+          if (!mimeType) {
+            continue;
+          }
+
+          const itemGuestAllowed =
+            typeof item === 'string' ||
+            (typeof item === 'object' &&
+              item !== null &&
+              (item as { guest_visible?: unknown }).guest_visible !== false);
+          const shouldBeGuestVisible =
+            entry.guest_visible === 1 && !entry.is_draft && itemGuestAllowed ? 1 : 0;
+          const originalName =
+            typeof item === 'object' &&
+            item !== null &&
+            typeof (item as { original_name?: unknown }).original_name === 'string' &&
+            (item as { original_name: string }).original_name.trim()
+              ? (item as { original_name: string }).original_name.trim()
+              : filename;
+          const uploadedBy = validUserId(entry.author_id);
+          const createdAt = entry.created_at || now;
+
+          let existing = findPhotoStmt.get(entry.trip_id, filename) as
+            { id: number; guest_visible: number } | undefined;
+
+          if (!existing) {
+            const meta = readPhotoFileMetaForBackfill(filename, mimeType);
+            const result = insertPhotoStmt.run(
+              entry.trip_id,
+              filename,
+              originalName,
+              mimeType,
+              meta.sizeBytes,
+              meta.sha256,
+              meta.width,
+              meta.height,
+              meta.takenAt,
+              meta.lat,
+              meta.lng,
+              meta.altitude,
+              'diary',
+              shouldBeGuestVisible,
+              uploadedBy,
+              createdAt
+            );
+            existing = { id: Number(result.lastInsertRowid), guest_visible: shouldBeGuestVisible };
+            insertUploadStmt.run(filename, entry.trip_id, uploadedBy, createdAt);
+          } else if (shouldBeGuestVisible && existing.guest_visible === 0) {
+            makeGuestVisibleStmt.run(existing.id);
+          }
+
+          insertLinkStmt.run(existing.id, 'diary', entry.id, createdAt);
+        }
+      }
+
+      // B. Bild-Anhänge aus Spots, Terminen, Notizen und Touren
+      const attachmentTableByDomain: Record<string, string> = {
+        spots: 'spots',
+        schedule: 'schedule_items',
+        notes: 'notes',
+        ideas: 'ideas',
+      };
+
+      const attachmentRows = db
+        .prepare(
+          `SELECT a.id, a.trip_id, a.domain, a.entity_id, a.filename, a.original_name,
+                  a.mime_type, a.size_bytes, a.uploaded_by, a.created_at
+           FROM attachments a
+           JOIN trips t ON a.trip_id = t.id
+           WHERE a.domain IN ('spots', 'schedule', 'notes', 'ideas')
+             AND a.mime_type LIKE 'image/%'`
+        )
+        .all() as {
+        id: number;
+        trip_id: number;
+        domain: string;
+        entity_id: number;
+        filename: string;
+        original_name: string;
+        mime_type: string;
+        size_bytes: number;
+        uploaded_by: number | null;
+        created_at: string | null;
+      }[];
+
+      const parentExistsStmts = Object.fromEntries(
+        Object.entries(attachmentTableByDomain).map(([domain, table]) => [
+          domain,
+          db.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND deleted_at IS NULL LIMIT 1`),
+        ])
+      );
+
+      for (const att of attachmentRows) {
+        if (!parentExistsStmts[att.domain]?.get(att.entity_id)) {
+          continue;
+        }
+
+        const filename = sanitizeBackfillFilename(att.filename);
+
+        if (!filename) {
+          continue;
+        }
+
+        const uploadedBy = validUserId(att.uploaded_by);
+        const createdAt = att.created_at || now;
+        let existing = findPhotoStmt.get(att.trip_id, filename) as
+          { id: number; guest_visible: number } | undefined;
+
+        if (!existing) {
+          const meta = readPhotoFileMetaForBackfill(filename, att.mime_type);
+          const result = insertPhotoStmt.run(
+            att.trip_id,
+            filename,
+            att.original_name || filename,
+            att.mime_type,
+            meta.sizeBytes || att.size_bytes || 0,
+            meta.sha256,
+            meta.width,
+            meta.height,
+            meta.takenAt,
+            meta.lat,
+            meta.lng,
+            meta.altitude,
+            att.domain,
+            0,
+            uploadedBy,
+            createdAt
+          );
+          existing = { id: Number(result.lastInsertRowid), guest_visible: 0 };
+          insertUploadStmt.run(filename, att.trip_id, uploadedBy, createdAt);
+        }
+
+        insertLinkStmt.run(existing.id, att.domain, att.entity_id, createdAt);
+      }
+    });
+
+    backfillTripPhotos();
+  } catch {
+    // Fehler beim einmaligen Backfill auf sehr alten Teil-Schemas tolerieren
+  }
+}
 
 /**
  * Leert alle Anwendungs-Tabellen in der Datenbank und setzt Auto-Inkrement-Sequenzen zurück.

@@ -3,6 +3,7 @@ import { db } from '../db/index.js';
 import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { sanitizeHtml } from '../utils/sanitizeHtml.js';
+import { hasActiveLinksForDraftEntity } from '../services/photoSync.js';
 
 interface NoteBody {
   trip_id: number;
@@ -244,6 +245,14 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
 
     if (result.changes === 0) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
+    }
+
+    if (
+      existingNote.is_draft === 1 &&
+      isDraft === 0 &&
+      hasActiveLinksForDraftEntity('notes', Number(req.params.id))
+    ) {
+      recordActivity(existingNote.trip_id, 'photos', null, 'updated', req.session.userId!);
     }
 
     recordActivity(

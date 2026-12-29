@@ -5,6 +5,11 @@ import { db } from '../db/index.js';
 import { uploadsDir } from '../uploads.js';
 import { getUploads } from '../uploadRegistry.js';
 import { getTripRole } from '../tripAccess.js';
+import {
+  getPhotoGuestUploadAccess,
+  isPhotoFilenameDraftHiddenForUser,
+  isPhotoSoftDeletedForFilename,
+} from '../services/photoSync.js';
 
 const stmtIsAttachmentFilename = db.prepare('SELECT 1 FROM attachments WHERE filename = ? LIMIT 1');
 const stmtHasTripCover = db.prepare('SELECT 1 FROM trips WHERE id = ? AND image_url = ? LIMIT 1');
@@ -48,16 +53,44 @@ function hasGuestVisibleDiaryPhoto(rawImages: string | null, uploadUrl: string):
   }
 }
 
-/** Prüft, ob eine Upload-Datei für eine `guest`-Session eines Urlaubs freigegeben ist (#1027):
- *  - Dateien aus `attachments` (Tickets, Buchungen, PDFs) sind für Gäste immer gesperrt.
- *  - Erlaubt sind ausschließlich Trip-Titelbild, Cover freigegebener Spots/Touren sowie nicht
- *    ausgeblendete Fotos (`guest_visible !== false`) freigegebener, veröffentlichter Tagebucheinträge. */
+/** Prüft, ob eine Upload-Datei für eine `guest`-Session eines Urlaubs freigegeben ist (#1027 / #1054):
+ *  - Soft-gelöschte Fotos sind für Gäste immer gesperrt.
+ *  - In `trip_photos` getrackte Fotos (inkl. Thumbnails und explizit freigegebener Bild-Anhänge)
+ *    entscheiden primär über ihre eigene Freigabe (`guest_visible = 1` & kein Entwurf).
+ *  - Nicht-getrackte Dateien aus `attachments` (Tickets, Buchungen, PDFs) sind für Gäste gesperrt.
+ *  - Cover-Bilder freigegebener Trips/Spots/Touren sowie nicht ausgeblendete Fotos
+ *    veröffentlichter, freigegebener Tagebucheinträge bleiben erlaubt. */
 function isUploadAccessibleForGuest(filename: string, tripId: number): boolean {
-  if (stmtIsAttachmentFilename.get(filename)) {
+  const uploadUrl = `/api/uploads/${filename}`;
+  const photoAccess = getPhotoGuestUploadAccess(filename, tripId);
+
+  if (photoAccess === 'allow') {
+    return true;
+  }
+
+  if (photoAccess === 'deny') {
+    if (isPhotoSoftDeletedForFilename(filename, tripId)) {
+      return false;
+    }
+
+    if (stmtHasTripCover.get(tripId, uploadUrl)) {
+      return true;
+    }
+
+    if (stmtHasGuestSpotCover.get(tripId, uploadUrl)) {
+      return true;
+    }
+
+    if (stmtHasGuestIdeaCover.get(tripId, uploadUrl)) {
+      return true;
+    }
+
     return false;
   }
 
-  const uploadUrl = `/api/uploads/${filename}`;
+  if (stmtIsAttachmentFilename.get(filename)) {
+    return false;
+  }
 
   if (stmtHasTripCover.get(tripId, uploadUrl)) {
     return true;
@@ -105,7 +138,7 @@ export const uploadsRoutes: FastifyPluginAsync = async (app) => {
         const role = getTripRole(record.trip_id, userId);
 
         if (role === 'admin' || role === 'member') {
-          return true;
+          return !isPhotoFilenameDraftHiddenForUser(filename, record.trip_id, userId);
         }
 
         if (role === 'guest') {

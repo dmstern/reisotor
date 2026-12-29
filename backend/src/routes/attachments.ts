@@ -8,6 +8,11 @@ import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { isUserRestricted } from '../registrationConfig.js';
 import { registerUpload, deleteUpload } from '../uploadRegistry.js';
+import {
+  isPhotoLinkDomain,
+  syncAttachmentToPhoto,
+  unlinkAttachmentFromPhoto,
+} from '../services/photoSync.js';
 
 export type AttachmentDomain =
   'ideas' | 'spots' | 'notes' | 'schedule' | 'budget' | 'excursion_legs';
@@ -109,7 +114,17 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
         }
 
         return db
-          .prepare('SELECT * FROM attachments WHERE trip_id = ? ORDER BY created_at ASC')
+          .prepare(
+            `SELECT * FROM attachments
+             WHERE trip_id = ?
+               AND NOT EXISTS (
+                 SELECT 1 FROM trip_photos tp
+                 WHERE tp.trip_id = attachments.trip_id
+                   AND tp.filename = attachments.filename
+                   AND tp.deleted_at IS NOT NULL
+               )
+             ORDER BY created_at ASC`
+          )
           .all(tripId)
           .map((row) => serialize(row as AttachmentRow));
       }
@@ -130,7 +145,15 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
 
       return db
         .prepare(
-          'SELECT * FROM attachments WHERE domain = ? AND entity_id = ? ORDER BY created_at ASC'
+          `SELECT * FROM attachments
+           WHERE domain = ? AND entity_id = ?
+             AND NOT EXISTS (
+               SELECT 1 FROM trip_photos tp
+               WHERE tp.trip_id = attachments.trip_id
+                 AND tp.filename = attachments.filename
+                 AND tp.deleted_at IS NOT NULL
+             )
+           ORDER BY created_at ASC`
         )
         .all(domain, Number(entity_id))
         .map((row) => serialize(row as AttachmentRow));
@@ -197,6 +220,21 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
         new Date().toISOString()
       );
     registerUpload(storedFilename, tripId, req.session.userId!);
+
+    if (isPhotoLinkDomain(domain) && mimeType.startsWith('image/')) {
+      syncAttachmentToPhoto({
+        tripId,
+        domain,
+        entityId: entity_id,
+        filename: storedFilename,
+        originalName: filename || storedFilename,
+        mimeType,
+        sizeBytes: buffer.byteLength,
+        uploadedBy: req.session.userId!,
+        buffer,
+      });
+    }
+
     recordActivity(tripId, domain, entity_id, 'attachment_added', req.session.userId!);
     reply.code(201);
     const row = db
@@ -242,8 +280,18 @@ export const attachmentsRoutes: FastifyPluginAsync = async (app) => {
     }
 
     db.prepare('DELETE FROM attachments WHERE id = ?').run(req.params.id);
-    deleteUpload(existing.filename);
-    await unlink(path.join(uploadsDir, existing.filename)).catch(() => {});
+    const keepFile = unlinkAttachmentFromPhoto({
+      tripId: existing.trip_id,
+      domain: existing.domain,
+      entityId: existing.entity_id,
+      filename: existing.filename,
+    });
+
+    if (!keepFile) {
+      deleteUpload(existing.filename);
+      await unlink(path.join(uploadsDir, existing.filename)).catch(() => {});
+    }
+
     recordActivity(
       existing.trip_id,
       existing.domain,

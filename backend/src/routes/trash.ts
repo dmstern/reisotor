@@ -7,6 +7,7 @@ import {
 } from '../db/index.js';
 import { requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
+import { isPhotoVisibleInTrash } from '../services/photoSync.js';
 
 // Zuordnung des Papierkorb-Typs (TRASH_CONFIG unten) zur Nav-Item-Domäne für Echtzeit-Sync/
 // Nav-Badges (stores/liveSync.ts im Frontend) – Wiederherstellen soll dieselbe Domäne "aufleuchten"
@@ -24,6 +25,7 @@ const DOMAIN_BY_TYPE: Record<string, string> = {
   diary_entry: 'diary',
   location_track: 'ideas',
   trip_category: 'trip',
+  trip_photo: 'photos',
 };
 
 // Konfiguration für den Papierkorb (weicher Löschvorgang, siehe db/index.ts's TRASH_TABLES):
@@ -149,6 +151,18 @@ const TRASH_CONFIG: TrashConfig[] = [
     type: 'trip_category',
     table: 'trip_categories',
     label: 'Kategorie',
+  },
+  {
+    type: 'trip_photo',
+    table: 'trip_photos',
+    label: 'Foto',
+    listQuery: (tripId, userId) => {
+      const rows = db
+        .prepare('SELECT * FROM trip_photos WHERE trip_id = ? AND deleted_at IS NOT NULL')
+        .all(tripId) as Record<string, unknown>[];
+      return rows.filter((row) => isPhotoVisibleInTrash(row.id as number, userId));
+    },
+    checkVisible: (id, userId) => isPhotoVisibleInTrash(Number(id), userId),
   },
 ];
 
