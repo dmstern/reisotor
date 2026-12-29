@@ -1,5 +1,4 @@
 import {
-  IconSearch,
   IconBeach,
   IconHome,
   IconHomeFilled,
@@ -27,7 +26,6 @@ import type { IconDef } from './icon';
 // überall sonst). 'accommodation' bewusst mit denselben Tabler-Komponenten wie spotCategory.ts's
 // "Unterkunft"-Kategorie (IconBed/IconBedFilled) - dasselbe Konzept, siehe DESIGN.md "Konsistenz".
 export type MapToolIconKey =
-  | 'fitAll'
   | 'vacation'
   | 'home'
   | 'accommodation'
@@ -41,7 +39,6 @@ export type MapToolIconKey =
   | 'focusGroup';
 
 export const MAP_TOOL_ICONS: Record<MapToolIconKey, IconDef> = {
-  fitAll: { id: 'search', emoji: '🔍', outline: IconSearch },
   vacation: { id: 'beach', emoji: '🏖️', outline: IconBeach },
   home: { id: 'home', emoji: '🏠', outline: IconHome, filled: IconHomeFilled },
   accommodation: { id: 'bed', emoji: '🛏️', outline: IconBed, filled: IconBedFilled },
