@@ -112,6 +112,42 @@ const locationHint = computed(() => {
   );
 });
 
+function locationOptionIcon(kind: PhotoLocationOption['kind']) {
+  if (kind === 'idea') {
+    return SECTION_ICON_DEFS.excursions;
+  }
+
+  if (kind === 'spot') {
+    return SECTION_ICON_DEFS.map;
+  }
+
+  return FORM_FIELD_ICONS.location;
+}
+
+const downloadHint = computed(() => {
+  if (props.downloadFilter === 'all') {
+    return 'Alle';
+  }
+
+  if (props.downloadFilter === 'downloaded') {
+    return 'Geladen';
+  }
+
+  return 'Neu';
+});
+
+const likesHint = computed(() => {
+  if (props.likesFilter === 'all') {
+    return 'Alle';
+  }
+
+  if (props.likesFilter === 'liked_by_me') {
+    return 'Geliked';
+  }
+
+  return 'Mit Likes';
+});
+
 const filterSections = computed<FilterDropdownSection[]>(() => {
   const sections: FilterDropdownSection[] = [
     {
@@ -156,12 +192,7 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
         ...props.locationOptions.map((opt) => ({
           value: opt.value,
           label: opt.label,
-          icon:
-            opt.kind === 'idea'
-              ? SECTION_ICON_DEFS.excursions
-              : opt.kind === 'spot'
-                ? SECTION_ICON_DEFS.map
-                : FORM_FIELD_ICONS.location,
+          icon: locationOptionIcon(opt.kind),
           iconGroup: (opt.kind === 'exif' ? 'formFields' : 'navigation') as
             'formFields' | 'navigation',
           selected: props.locationFilter === opt.value,
@@ -177,12 +208,7 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
       title: 'Download-Status',
       icon: ACTION_ICONS.download,
       mode: 'single',
-      hint:
-        props.downloadFilter === 'all'
-          ? 'Alle'
-          : props.downloadFilter === 'downloaded'
-            ? 'Geladen'
-            : 'Neu',
+      hint: downloadHint.value,
       hintActive: props.downloadFilter !== 'all',
       activeCount: props.downloadFilter !== 'all' ? 1 : 0,
       options: [
@@ -254,12 +280,7 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
     title: 'Likes / Favoriten',
     icon: ACTION_ICONS.liked,
     mode: 'single',
-    hint:
-      props.likesFilter === 'all'
-        ? 'Alle'
-        : props.likesFilter === 'liked_by_me'
-          ? 'Geliked'
-          : 'Mit Likes',
+    hint: likesHint.value,
     hintActive: props.likesFilter !== 'all',
     activeCount: props.likesFilter !== 'all' ? 1 : 0,
     options: [

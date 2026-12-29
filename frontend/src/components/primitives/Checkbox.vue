@@ -161,8 +161,8 @@ function onChange(event: Event) {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   background-color: var(--color-primary-contrast, #ffffff);
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 8h9'/%3E%3C/svg%3E");
   mask-repeat: no-repeat;
@@ -193,6 +193,16 @@ function onChange(event: Event) {
 }
 
 .checkbox--lg:checked::after {
+  width: 18px;
+  height: 18px;
+}
+
+.checkbox--sm:indeterminate::after {
+  width: 14px;
+  height: 14px;
+}
+
+.checkbox--lg:indeterminate::after {
   width: 18px;
   height: 18px;
 }

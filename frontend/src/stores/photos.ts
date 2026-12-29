@@ -59,8 +59,10 @@ export const usePhotosStore = defineStore('photos', () => {
   const photos = shallowRef<TripPhoto[]>([]);
   const loaded = ref(false);
   const loading = ref(false);
+  let loadSeq = 0;
 
   async function load(tripIdOverride?: number) {
+    const seq = ++loadSeq;
     const tripId = tripIdOverride ?? tripStore.currentTripId;
 
     if (tripId == null) {
@@ -73,16 +75,24 @@ export const usePhotosStore = defineStore('photos', () => {
 
     try {
       const res = await api.get<TripPhoto[]>(`/photos?trip_id=${tripId}`);
+
+      if (seq !== loadSeq) {
+        return;
+      }
+
       photos.value = sortPhotosDesc(Array.isArray(res) ? res : []);
       loaded.value = true;
     } catch {
       // Offline und (noch) kein Cache-Eintrag
     } finally {
-      loading.value = false;
+      if (seq === loadSeq) {
+        loading.value = false;
+      }
     }
   }
 
   function reset() {
+    loadSeq += 1;
     photos.value = [];
     loaded.value = false;
     loading.value = false;

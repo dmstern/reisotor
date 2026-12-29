@@ -123,7 +123,7 @@ let uploadAbortController: AbortController | null = null;
 
 const dragDepth = ref(0);
 const isDragActive = computed(
-  () => dragDepth.value > 0 && !isGuestView.value && !uploadRestricted.value
+  () => dragDepth.value > 0 && !isGuestView.value && !uploadRestricted.value && !uploading.value
 );
 
 function triggerFilePicker() {
@@ -146,6 +146,14 @@ function abortUpload() {
 
 async function handleFiles(fileList: FileList | File[] | null) {
   if (isGuestView.value || uploadRestricted.value || !fileList) {
+    return;
+  }
+
+  if (uploading.value) {
+    showToast({
+      message: 'Es läuft bereits ein Upload. Bitte warte, bis er abgeschlossen ist.',
+      type: 'warning',
+    });
     return;
   }
 
@@ -233,9 +241,19 @@ async function handleFiles(fileList: FileList | File[] | null) {
       }
 
       if (parts.length > 0) {
+        let toastType: 'warning' | 'success' | 'info';
+
+        if (errorCount > 0) {
+          toastType = 'warning';
+        } else if (uploadedCount > 0) {
+          toastType = 'success';
+        } else {
+          toastType = 'info';
+        }
+
         showToast({
           message: parts.join(' · '),
-          type: errorCount > 0 ? 'warning' : uploadedCount > 0 ? 'success' : 'info',
+          type: toastType,
         });
       }
     }
@@ -256,7 +274,7 @@ function hasFilesTransfer(event: DragEvent): boolean {
 }
 
 function onDragEnter(event: DragEvent) {
-  if (!hasFilesTransfer(event) || isGuestView.value || uploadRestricted.value) {
+  if (!hasFilesTransfer(event) || isGuestView.value || uploadRestricted.value || uploading.value) {
     return;
   }
 
@@ -264,7 +282,7 @@ function onDragEnter(event: DragEvent) {
 }
 
 function onDragOver(event: DragEvent) {
-  if (!hasFilesTransfer(event) || isGuestView.value || uploadRestricted.value) {
+  if (!hasFilesTransfer(event) || isGuestView.value || uploadRestricted.value || uploading.value) {
     return;
   }
 
@@ -561,16 +579,20 @@ async function executeDeleteSelected() {
 // Interim-Vorschau (volle Social-Lightbox folgt in Phase 3)
 const previewOpen = ref(false);
 const previewIndex = ref(0);
+const previewPhotoIds = ref<number[]>([]);
 const visibilitySaveQueue = createLatestWinsSaveQueue<{ id: number; guest_visible: boolean }>();
 
 const previewItems = computed<AttachmentPreviewItem[]>(() =>
-  filteredPhotos.value.map((photo) => ({
-    url: photo.url,
-    original_name: photo.caption?.trim() || photo.original_name,
-    mime_type: photo.mime_type,
-    size_bytes: photo.size_bytes,
-    guest_visible: Boolean(photo.guest_visible),
-  }))
+  previewPhotoIds.value
+    .map((id) => photosStore.photos.find((photo) => photo.id === id))
+    .filter((photo): photo is TripPhoto => photo != null)
+    .map((photo) => ({
+      url: photo.url,
+      original_name: photo.caption?.trim() || photo.original_name,
+      mime_type: photo.mime_type,
+      size_bytes: photo.size_bytes,
+      guest_visible: Boolean(photo.guest_visible),
+    }))
 );
 
 function openPhotoPreview(photo: TripPhoto) {
@@ -580,12 +602,14 @@ function openPhotoPreview(photo: TripPhoto) {
     return;
   }
 
+  previewPhotoIds.value = filteredPhotos.value.map((item) => item.id);
   previewIndex.value = idx;
   previewOpen.value = true;
 }
 
 async function handlePreviewToggleGuestVisibility(index: number) {
-  const photo = filteredPhotos.value[index];
+  const id = previewPhotoIds.value[index];
+  const photo = id != null ? photosStore.photos.find((item) => item.id === id) : undefined;
 
   if (!photo || isGuestView.value) {
     return;
@@ -670,6 +694,8 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <!-- Drag&Drop ist progressive Enhancement; Hochladen per Tastatur erfolgt über den Hochladen-Button. -->
+  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
   <div
     v-if="!loading"
     class="page photos-page"
