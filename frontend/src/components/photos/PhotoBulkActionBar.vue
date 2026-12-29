@@ -7,6 +7,7 @@ import IconButton from '../primitives/IconButton.vue';
 const MIN_SIZE_DELTA_PX = 1;
 const SIZE_TRANSITION_DURATION_MS = 340;
 const SIZE_TRANSITION_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const CENTER_DIVISOR = 2;
 
 const props = defineProps<{
   selectedCount: number;
@@ -31,8 +32,11 @@ const emit = defineEmits<{
 }>();
 
 const barRef = ref<HTMLElement | null>(null);
+const contentRef = ref<HTMLElement | null>(null);
 let pendingPrevRect: DOMRect | null = null;
-let activeAnim: Animation | null = null;
+let pendingChildRects = new Map<string, DOMRect>();
+let activeAnims: Animation[] = [];
+let animToken = 0;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -42,34 +46,121 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function cancelSizeAnimation() {
-  if (activeAnim) {
-    const anim = activeAnim;
-    activeAnim = null;
-    anim.cancel();
-  }
-
+function resetLockedStyles() {
   if (barRef.value) {
     barRef.value.style.overflow = '';
   }
+
+  if (contentRef.value) {
+    contentRef.value.style.width = '';
+    contentRef.value.style.flexShrink = '';
+  }
+}
+
+function cancelSizeAnimation() {
+  animToken += 1;
+
+  if (activeAnims.length > 0) {
+    const anims = activeAnims;
+    activeAnims = [];
+
+    for (const anim of anims) {
+      anim.cancel();
+    }
+  }
+
+  resetLockedStyles();
+}
+
+function collectFlipRects(root: HTMLElement): Map<string, DOMRect> {
+  const map = new Map<string, DOMRect>();
+
+  for (const node of root.querySelectorAll<HTMLElement>('[data-flip-key]')) {
+    const key = node.dataset.flipKey;
+
+    if (key) {
+      map.set(key, node.getBoundingClientRect());
+    }
+  }
+
+  return map;
+}
+
+function animateFlipChildren(
+  root: HTMLElement,
+  prevRects: Map<string, DOMRect>,
+  nextRects: Map<string, DOMRect>,
+  options: KeyframeAnimationOptions
+): Animation[] {
+  const created: Animation[] = [];
+
+  for (const node of root.querySelectorAll<HTMLElement>('[data-flip-key]')) {
+    const key = node.dataset.flipKey;
+
+    if (!key) {
+      continue;
+    }
+
+    const next = nextRects.get(key);
+
+    if (!next) {
+      continue;
+    }
+
+    const prev = prevRects.get(key);
+
+    if (!prev) {
+      created.push(
+        node.animate(
+          [
+            { opacity: 0, transform: 'scale(0.92)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          options
+        )
+      );
+      continue;
+    }
+
+    const dx = prev.left + prev.width / CENTER_DIVISOR - (next.left + next.width / CENTER_DIVISOR);
+    const dy = prev.top + prev.height / CENTER_DIVISOR - (next.top + next.height / CENTER_DIVISOR);
+
+    if (Math.abs(dx) < MIN_SIZE_DELTA_PX && Math.abs(dy) < MIN_SIZE_DELTA_PX) {
+      continue;
+    }
+
+    created.push(
+      node.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+        options
+      )
+    );
+  }
+
+  return created;
 }
 
 onBeforeUpdate(() => {
   if (props.selectedCount <= 0 || !barRef.value || prefersReducedMotion()) {
     pendingPrevRect = null;
+    pendingChildRects.clear();
     return;
   }
 
   pendingPrevRect = barRef.value.getBoundingClientRect();
+  pendingChildRects = collectFlipRects(barRef.value);
 });
 
 onUpdated(() => {
   const prevRect = pendingPrevRect;
+  const prevChildRects = pendingChildRects;
   pendingPrevRect = null;
+  pendingChildRects = new Map();
 
   const el = barRef.value;
+  const contentEl = contentRef.value;
 
-  if (!el || props.selectedCount <= 0) {
+  if (!el || !contentEl || props.selectedCount <= 0) {
     cancelSizeAnimation();
     return;
   }
@@ -80,44 +171,57 @@ onUpdated(() => {
 
   cancelSizeAnimation();
   const nextRect = el.getBoundingClientRect();
+  const nextContentWidth = contentEl.getBoundingClientRect().width;
+  const nextChildRects = collectFlipRects(el);
   const widthDelta = Math.abs(nextRect.width - prevRect.width);
   const heightDelta = Math.abs(nextRect.height - prevRect.height);
+  const sizeChanged = widthDelta >= MIN_SIZE_DELTA_PX || heightDelta >= MIN_SIZE_DELTA_PX;
+  const animOptions: KeyframeAnimationOptions = {
+    duration: SIZE_TRANSITION_DURATION_MS,
+    easing: SIZE_TRANSITION_EASING,
+  };
+  const created: Animation[] = [];
+  let barAnim: Animation | null = null;
 
-  if (widthDelta < MIN_SIZE_DELTA_PX && heightDelta < MIN_SIZE_DELTA_PX) {
+  if (sizeChanged) {
+    contentEl.style.width = `${nextContentWidth}px`;
+    contentEl.style.flexShrink = '0';
+    el.style.overflow = 'hidden';
+    barAnim = el.animate(
+      [
+        { width: `${prevRect.width}px`, height: `${prevRect.height}px` },
+        { width: `${nextRect.width}px`, height: `${nextRect.height}px` },
+      ],
+      animOptions
+    );
+    created.push(barAnim);
+  }
+
+  created.push(...animateFlipChildren(el, prevChildRects, nextChildRects, animOptions));
+
+  if (created.length === 0) {
     return;
   }
 
-  el.style.overflow = 'hidden';
-  const anim = el.animate(
-    [
-      { width: `${prevRect.width}px`, height: `${prevRect.height}px` },
-      { width: `${nextRect.width}px`, height: `${nextRect.height}px` },
-    ],
-    {
-      duration: SIZE_TRANSITION_DURATION_MS,
-      easing: SIZE_TRANSITION_EASING,
-    }
-  );
-  activeAnim = anim;
+  const token = animToken;
+  activeAnims = created;
+  const trackedAnim = barAnim ?? created[created.length - 1];
 
   const cleanup = () => {
-    if (activeAnim !== anim) {
+    if (token !== animToken) {
       return;
     }
 
-    activeAnim = null;
-
-    if (barRef.value) {
-      barRef.value.style.overflow = '';
-    }
+    activeAnims = [];
+    resetLockedStyles();
   };
 
-  anim.onfinish = cleanup;
-  anim.oncancel = cleanup;
+  trackedAnim.onfinish = cleanup;
 });
 
 onBeforeUnmount(() => {
   pendingPrevRect = null;
+  pendingChildRects.clear();
   cancelSizeAnimation();
 });
 </script>
@@ -132,97 +236,108 @@ onBeforeUnmount(() => {
         role="region"
         aria-label="Aktionen für ausgewählte Fotos"
       >
-        <div class="bulk-info">
-          <IconButton
-            variant="ghost"
-            size="md"
-            :icon="ACTION_ICONS.close"
-            title="Auswahl aufheben"
-            aria-label="Auswahl aufheben"
-            @click="emit('clear')"
-          />
-          <span class="bulk-count">{{ selectedCount }} ausgewählt</span>
-          <Button
-            v-if="!allFilteredSelected && filteredCount > selectedCount"
-            variant="ghost"
-            size="md"
-            class="select-all-btn"
-            @click="emit('select-all-filtered')"
-          >
-            Alle {{ filteredCount }} auswählen
-          </Button>
-        </div>
+        <div ref="contentRef" class="bulk-content">
+          <div class="bulk-info">
+            <div class="bulk-info-lead" data-flip-key="info-lead">
+              <IconButton
+                variant="ghost"
+                size="md"
+                :icon="ACTION_ICONS.close"
+                title="Auswahl aufheben"
+                aria-label="Auswahl aufheben"
+                @click="emit('clear')"
+              />
+              <span class="bulk-count">{{ selectedCount }} ausgewählt</span>
+            </div>
+            <Button
+              v-if="!allFilteredSelected && filteredCount > selectedCount"
+              variant="ghost"
+              size="md"
+              class="select-all-btn"
+              data-flip-key="select-all"
+              @click="emit('select-all-filtered')"
+            >
+              Alle {{ filteredCount }} auswählen
+            </Button>
+          </div>
 
-        <div class="bulk-actions">
-          <Button
-            variant="primary"
-            size="md"
-            :icon="ACTION_ICONS.download"
-            :loading="downloadingZip"
-            :disabled="busy || downloadingZip"
-            @click="emit('download-zip')"
-          >
-            ZIP laden
-          </Button>
+          <div class="bulk-actions">
+            <Button
+              variant="primary"
+              size="md"
+              :icon="ACTION_ICONS.download"
+              :loading="downloadingZip"
+              :disabled="busy || downloadingZip"
+              data-flip-key="zip"
+              @click="emit('download-zip')"
+            >
+              ZIP laden
+            </Button>
 
-          <Button
-            v-if="hasAnyNotDownloaded"
-            variant="secondary"
-            size="md"
-            :icon="ACTION_ICONS.done"
-            :disabled="busy"
-            title="Als heruntergeladen markieren"
-            @click="emit('mark-downloaded', true)"
-          >
-            Als geladen
-          </Button>
-          <Button
-            v-if="hasAnyDownloaded"
-            variant="secondary"
-            size="md"
-            :icon="ACTION_ICONS.refresh"
-            :disabled="busy"
-            title="Download-Status zurücksetzen"
-            @click="emit('mark-downloaded', false)"
-          >
-            Nicht geladen
-          </Button>
+            <Button
+              v-if="hasAnyNotDownloaded"
+              variant="secondary"
+              size="md"
+              :icon="ACTION_ICONS.done"
+              :disabled="busy"
+              title="Als heruntergeladen markieren"
+              data-flip-key="mark-downloaded"
+              @click="emit('mark-downloaded', true)"
+            >
+              Als geladen
+            </Button>
+            <Button
+              v-if="hasAnyDownloaded"
+              variant="secondary"
+              size="md"
+              :icon="ACTION_ICONS.refresh"
+              :disabled="busy"
+              title="Download-Status zurücksetzen"
+              data-flip-key="mark-not-downloaded"
+              @click="emit('mark-downloaded', false)"
+            >
+              Nicht geladen
+            </Button>
 
-          <Button
-            v-if="hasAnyHiddenFromGuests"
-            variant="tonal"
-            size="md"
-            :icon="ACTION_ICONS.guestVisible"
-            :disabled="busy"
-            @click="emit('set-guest-visible', true)"
-          >
-            Für Gäste freigeben
-          </Button>
-          <Button
-            v-if="hasAnyVisibleToGuests"
-            variant="secondary"
-            size="md"
-            :icon="ACTION_ICONS.guestHidden"
-            :disabled="busy"
-            @click="emit('set-guest-visible', false)"
-          >
-            Für Gäste ausblenden
-          </Button>
+            <Button
+              v-if="hasAnyHiddenFromGuests"
+              variant="tonal"
+              size="md"
+              :icon="ACTION_ICONS.guestVisible"
+              :disabled="busy"
+              data-flip-key="guest-show"
+              @click="emit('set-guest-visible', true)"
+            >
+              Für Gäste freigeben
+            </Button>
+            <Button
+              v-if="hasAnyVisibleToGuests"
+              variant="secondary"
+              size="md"
+              :icon="ACTION_ICONS.guestHidden"
+              :disabled="busy"
+              data-flip-key="guest-hide"
+              @click="emit('set-guest-visible', false)"
+            >
+              Für Gäste ausblenden
+            </Button>
 
-          <Button
-            variant="danger"
-            size="md"
-            :icon="ACTION_ICONS.delete"
-            :disabled="busy || !canDeleteSelected"
-            :title="
-              canDeleteSelected
-                ? 'Ausgewählte Fotos in den Papierkorb verschieben'
-                : 'Nur eigene Fotos oder als Trip-Admin löschbar'
-            "
-            @click="emit('delete-selected')"
-          >
-            Löschen
-          </Button>
+            <Button
+              variant="danger"
+              size="md"
+              :icon="ACTION_ICONS.delete"
+              :disabled="busy || !canDeleteSelected"
+              :title="
+                canDeleteSelected
+                  ? 'Ausgewählte Fotos in den Papierkorb verschieben'
+                  : 'Nur eigene Fotos oder als Trip-Admin löschbar'
+              "
+              data-flip-key="delete"
+              @click="emit('delete-selected')"
+            >
+              Löschen
+            </Button>
+          </div>
         </div>
       </div>
     </Transition>
@@ -240,11 +355,8 @@ onBeforeUnmount(() => {
   width: fit-content;
   max-width: min(var(--page-max-width, 1400px), calc(100vw - var(--space-4)));
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  align-content: flex-start;
-  justify-content: space-between;
-  gap: var(--space-md);
+  justify-content: center;
+  align-items: flex-end;
   padding: var(--space-lg);
   background: var(--color-surface-glass);
   backdrop-filter: var(--backdrop-blur-md);
@@ -257,6 +369,16 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-floating-island);
 }
 
+.bulk-content {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
 .bulk-info {
   flex: 1 0 auto;
   display: flex;
@@ -264,6 +386,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
+}
+
+.bulk-info-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
 }
 
 .select-all-btn {
