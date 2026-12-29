@@ -392,7 +392,7 @@ async function remove(id: number) {
             {{ group.label }}
             <span class="note-group-count">({{ group.notes.length }})</span>
           </h2>
-          <div class="notes-masonry-grid">
+          <div :key="`${group.key}-grid-${columnCount}`" class="notes-masonry-grid">
             <AnimatedList
               v-for="(column, colIndex) in group.columns"
               :key="`${group.key}-col-${colIndex}`"
