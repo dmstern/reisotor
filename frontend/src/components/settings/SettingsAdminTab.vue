@@ -1274,10 +1274,10 @@ async function handleGenerateVapid() {
           <Button
             v-if="canResetFeedbackDefaults"
             variant="ghost"
-            size="sm"
+            size="md"
             @click="resetFeedbackToDefaults"
           >
-            <AppIcon :icon="ACTION_ICONS.refresh" :size="14" group="actions" /> Auf Standard
+            <AppIcon :icon="ACTION_ICONS.refresh" :size="16" group="actions" /> Auf Standard
             zurücksetzen
           </Button>
           <span v-if="saveSuccess['feedback']" class="save-success-msg">

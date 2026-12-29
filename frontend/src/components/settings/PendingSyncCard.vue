@@ -391,13 +391,13 @@ function handleMigrateData() {
       <Button
         v-if="outboxEntries.length > 0"
         variant="primary"
-        size="sm"
+        size="md"
         :disabled="connectivity.syncing || singleSyncingId !== null"
         @click="connectivity.syncNow()"
       >
         <AppIcon
           :icon="ACTION_ICONS.syncPending"
-          :size="14"
+          :size="16"
           group="actions"
           :class="{ 'is-spinning': connectivity.syncing }"
         />
@@ -406,23 +406,23 @@ function handleMigrateData() {
 
       <Button
         variant="secondary"
-        size="sm"
+        size="md"
         :disabled="migrating"
         @click="handleMigrateData"
         title="Prüft und aktualisiert veraltete lokale Datenformate auf die aktuelle Backend-Version"
       >
-        <AppIcon :icon="ACTION_ICONS.refresh" :size="14" group="actions" />
+        <AppIcon :icon="ACTION_ICONS.refresh" :size="16" group="actions" />
         {{ migrating ? 'Migriere…' : 'Daten prüfen & reparieren' }}
       </Button>
 
       <Button
         v-if="outboxEntries.length > 0"
         variant="secondary"
-        size="sm"
+        size="md"
         class="discard-all-btn"
         @click="discardAll"
       >
-        <AppIcon :icon="ACTION_ICONS.delete" :size="14" group="actions" />
+        <AppIcon :icon="ACTION_ICONS.delete" :size="16" group="actions" />
         Alle verwerfen
       </Button>
     </div>
