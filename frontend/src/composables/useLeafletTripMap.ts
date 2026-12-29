@@ -522,9 +522,13 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     }
 
     const idSet = new Set(spotIds.map((id) => `spot-${id}`));
-    const latLngs = options.points.value
-      .filter((point) => idSet.has(point.key))
-      .map((point): leaflet.LatLngExpression => [point.lat, point.lng]);
+    const filteredMatches = options.filteredPoints.value.filter((point) => idSet.has(point.key));
+    const hasAreaFilter = Boolean(options.areaFilter?.value && options.areaFilter.value.length > 0);
+    const matches =
+      filteredMatches.length > 0 || hasAreaFilter
+        ? filteredMatches
+        : options.points.value.filter((point) => idSet.has(point.key));
+    const latLngs = matches.map((point): leaflet.LatLngExpression => [point.lat, point.lng]);
 
     if (latLngs.length === 0) {
       return;
@@ -1413,6 +1417,7 @@ export function useLeafletTripMap(options: UseLeafletTripMapOptions) {
     getVisibleSearchBounds,
     centerOnPoint,
     fitBoundsWithCoveredBottom,
+    clearFocusState,
     checkFocusOutOfBounds,
     focusCategory,
     fitAll,

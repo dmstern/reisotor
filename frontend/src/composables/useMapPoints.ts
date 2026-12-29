@@ -337,8 +337,12 @@ export function useMapPoints(options: UseMapPointsOptions) {
     });
   });
 
-  const vacationPoints = computed(() => filteredPoints.value.filter((point) => !point.homeSide));
-  const homePoints = computed(() => filteredPoints.value.filter((point) => !!point.homeSide));
+  const vacationPoints = computed(() =>
+    filteredPoints.value.filter((point) => point.origin !== 'location' && !point.homeSide)
+  );
+  const homePoints = computed(() =>
+    filteredPoints.value.filter((point) => point.origin !== 'location' && !!point.homeSide)
+  );
 
   const visiblePoints = computed(() => {
     const excursion = focusedExcursion.value;

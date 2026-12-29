@@ -352,6 +352,7 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   }
 
   let isSyncingQuery = false;
+  let pendingRouteReplaces = 0;
 
   function applyRouteQuery() {
     isSyncingQuery = true;
@@ -457,7 +458,12 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
       newEntries.some(([k, v]) => route.query[k] !== v);
 
     if (isDiff) {
-      router.replace({ query: newQuery, hash: route.hash });
+      pendingRouteReplaces += 1;
+      Promise.resolve(router.replace({ query: newQuery, hash: route.hash })).finally(() => {
+        nextTick(() => {
+          pendingRouteReplaces = Math.max(0, pendingRouteReplaces - 1);
+        });
+      });
     }
   }
 
@@ -468,6 +474,10 @@ export function useExcursionsFilter(options: UseExcursionsFilterOptions) {
   watch(
     () => route.query,
     () => {
+      if (pendingRouteReplaces > 0) {
+        return;
+      }
+
       applyRouteQuery();
     }
   );

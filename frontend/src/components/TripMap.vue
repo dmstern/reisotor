@@ -481,7 +481,7 @@ async function focusAllPhotos() {
     await loadAllTripPhotos();
   }
 
-  clearFocus();
+  leafletTripMap.clearFocusState();
   await nextTick();
   leafletTripMap.renderMarkers();
   leafletTripMap.renderRoutes();
@@ -687,6 +687,21 @@ watch(
     await nextTick();
     leafletTripMap.renderMarkers();
     leafletTripMap.renderRoutes();
+
+    if (isFilterNone(areaFilter.value)) {
+      return;
+    }
+
+    if (areaFilter.value.length === 1 && areaFilter.value[0] === 'home') {
+      leafletTripMap.fitHome();
+      return;
+    }
+
+    if (areaFilter.value.length === 1 && areaFilter.value[0] === 'vacation') {
+      leafletTripMap.fitVacation();
+      return;
+    }
+
     leafletTripMap.fitAll();
   },
   { deep: true }

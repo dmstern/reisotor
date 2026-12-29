@@ -465,4 +465,63 @@ describe('useMapPoints', () => {
     ]);
     expect(accommodationPoints.value.map((point) => point.title)).toEqual(['Zuhause']);
   });
+
+  it('includes allTripPhotoPoints in filteredPoints when showPhotos is true, but excludes location points from vacationPoints and homePoints', () => {
+    const spotsStore = useSpotsStore();
+    spotsStore.spots = [
+      {
+        id: 1,
+        trip_id: 1,
+        title: 'Strand',
+        category: 'Strand',
+        lat: 38.7,
+        lng: -9.1,
+        done: 0,
+        is_home: 0,
+      },
+      {
+        id: 2,
+        trip_id: 1,
+        title: 'Heimatbahnhof',
+        category: 'Transport',
+        lat: 50.0,
+        lng: 8.5,
+        done: 0,
+        is_home: 1,
+      },
+    ] as unknown as Spot[];
+
+    const showPhotos = ref(true);
+    const allTripPhotoPoints = ref([
+      {
+        key: 'all-photo-1',
+        origin: 'location' as const,
+        lat: 38.72,
+        lng: -9.14,
+        title: 'Urlaubsfoto',
+        category: 'Foto',
+        icon: { id: 'photo', emoji: '📸', outline: {} as never },
+        color: '#9141ac',
+      },
+    ]);
+
+    const { filteredPoints, vacationPoints, homePoints } = useMapPoints({
+      travelItems: computed<TravelItem[]>(() => []),
+      scheduleItems: ref<ScheduleItem[]>([]),
+      excursionPhotoPoints: ref([]),
+      allTripPhotoPoints,
+      showPhotos,
+    });
+
+    expect(filteredPoints.value.map((point) => point.key)).toEqual([
+      'spot-1',
+      'spot-2',
+      'all-photo-1',
+    ]);
+    expect(vacationPoints.value.map((point) => point.key)).toEqual(['spot-1']);
+    expect(homePoints.value.map((point) => point.key)).toEqual(['spot-2']);
+
+    showPhotos.value = false;
+    expect(filteredPoints.value.map((point) => point.key)).toEqual(['spot-1', 'spot-2']);
+  });
 });

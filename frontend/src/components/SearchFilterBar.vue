@@ -635,6 +635,10 @@ function clearFilters() {
   text-overflow: ellipsis;
 }
 
+.map-sync-btn {
+  @include touch-target($expand: true);
+}
+
 .search-clear-btn {
   position: absolute;
   right: 8px;
