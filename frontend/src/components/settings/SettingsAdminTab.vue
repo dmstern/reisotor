@@ -496,11 +496,11 @@ async function handleGenerateVapid() {
         <div class="section-actions">
           <Button
             variant="primary"
-            size="sm"
+            size="md"
             :loading="savingSection === 'registration'"
             @click="saveRegistration"
           >
-            <AppIcon :icon="ACTION_ICONS.save" :size="14" group="actions" /> Speichern
+            <AppIcon :icon="ACTION_ICONS.save" :size="16" group="actions" /> Speichern
           </Button>
           <span v-if="saveSuccess['registration']" class="save-success-msg">
             <AppIcon :icon="ACTION_ICONS.done" :size="14" group="actions" /> Gespeichert
@@ -598,11 +598,11 @@ async function handleGenerateVapid() {
         <div class="section-actions">
           <Button
             variant="primary"
-            size="sm"
+            size="md"
             :loading="savingSection === 'legal'"
             @click="saveLegal"
           >
-            <AppIcon :icon="ACTION_ICONS.save" :size="14" group="actions" /> Speichern
+            <AppIcon :icon="ACTION_ICONS.save" :size="16" group="actions" /> Speichern
           </Button>
           <span v-if="saveSuccess['legal']" class="save-success-msg">
             <AppIcon :icon="ACTION_ICONS.done" :size="14" group="actions" /> Gespeichert
@@ -714,7 +714,7 @@ async function handleGenerateVapid() {
               <Button
                 v-if="isOrsConfigured && !geoForm.clearOrsApiKey"
                 variant="secondary"
-                size="sm"
+                size="md"
                 @click="geoForm.clearOrsApiKey = true"
               >
                 Key entfernen
@@ -764,8 +764,8 @@ async function handleGenerateVapid() {
         </div>
 
         <div class="section-actions">
-          <Button variant="primary" size="sm" :loading="savingSection === 'geo'" @click="saveGeo">
-            <AppIcon :icon="ACTION_ICONS.save" :size="14" group="actions" /> Speichern
+          <Button variant="primary" size="md" :loading="savingSection === 'geo'" @click="saveGeo">
+            <AppIcon :icon="ACTION_ICONS.save" :size="16" group="actions" /> Speichern
           </Button>
           <span v-if="saveSuccess['geo']" class="save-success-msg">
             <AppIcon :icon="ACTION_ICONS.done" :size="14" group="actions" /> Gespeichert
@@ -902,7 +902,7 @@ async function handleGenerateVapid() {
               <Button
                 v-if="isSmtpPassConfigured && !emailForm.clearSmtpPass"
                 variant="secondary"
-                size="sm"
+                size="md"
                 @click="emailForm.clearSmtpPass = true"
               >
                 Passwort entfernen
@@ -953,11 +953,11 @@ async function handleGenerateVapid() {
         <div class="section-actions">
           <Button
             variant="primary"
-            size="sm"
+            size="md"
             :loading="savingSection === 'email'"
             @click="saveEmail"
           >
-            <AppIcon :icon="ACTION_ICONS.save" :size="14" group="actions" /> Speichern
+            <AppIcon :icon="ACTION_ICONS.save" :size="16" group="actions" /> Speichern
           </Button>
           <span v-if="saveSuccess['email']" class="save-success-msg">
             <AppIcon :icon="ACTION_ICONS.done" :size="14" group="actions" /> Gespeichert
@@ -975,12 +975,12 @@ async function handleGenerateVapid() {
           />
           <Button
             variant="secondary"
-            size="sm"
+            size="md"
             :loading="testingEmail"
             :disabled="testingEmail"
             @click="sendTestEmail"
           >
-            <AppIcon :icon="ACTION_ICONS.send" :size="14" group="actions" /> Test-E-Mail senden
+            <AppIcon :icon="ACTION_ICONS.send" :size="16" group="actions" /> Test-E-Mail senden
           </Button>
         </div>
         <Alert
@@ -1133,7 +1133,7 @@ async function handleGenerateVapid() {
               <Button
                 v-if="isGithubTokenConfigured && !feedbackForm.clearGithubToken"
                 variant="secondary"
-                size="sm"
+                size="md"
                 @click="feedbackForm.clearGithubToken = true"
               >
                 Token entfernen
@@ -1265,11 +1265,11 @@ async function handleGenerateVapid() {
         <div class="section-actions">
           <Button
             variant="primary"
-            size="sm"
+            size="md"
             :loading="savingSection === 'feedback'"
             @click="saveFeedback"
           >
-            <AppIcon :icon="ACTION_ICONS.save" :size="14" group="actions" /> Speichern
+            <AppIcon :icon="ACTION_ICONS.save" :size="16" group="actions" /> Speichern
           </Button>
           <Button
             v-if="canResetFeedbackDefaults"
@@ -1386,7 +1386,7 @@ async function handleGenerateVapid() {
               <Button
                 v-if="isVapidPrivateKeyConfigured && !pushForm.clearVapidKeys"
                 variant="secondary"
-                size="sm"
+                size="md"
                 @click="pushForm.clearVapidKeys = true"
               >
                 Schlüsselpaar löschen
@@ -1421,16 +1421,16 @@ async function handleGenerateVapid() {
         </div>
 
         <div class="section-actions">
-          <Button variant="primary" size="sm" :loading="savingSection === 'push'" @click="savePush">
-            <AppIcon :icon="ACTION_ICONS.save" :size="14" group="actions" /> Speichern
+          <Button variant="primary" size="md" :loading="savingSection === 'push'" @click="savePush">
+            <AppIcon :icon="ACTION_ICONS.save" :size="16" group="actions" /> Speichern
           </Button>
           <Button
             variant="secondary"
-            size="sm"
+            size="md"
             :loading="generatingVapid"
             @click="handleGenerateVapid"
           >
-            <AppIcon :icon="KEY_ICON" :size="14" group="actions" />
+            <AppIcon :icon="KEY_ICON" :size="16" group="actions" />
             Neue VAPID-Schlüssel generieren
           </Button>
           <span v-if="saveSuccess['push']" class="save-success-msg">

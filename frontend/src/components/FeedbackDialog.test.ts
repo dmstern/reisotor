@@ -322,7 +322,7 @@ describe('FeedbackDialog', () => {
     ) as HTMLButtonElement | undefined;
     expect(uploadBtn).toBeDefined();
     expect(uploadBtn?.classList.contains('btn--secondary')).toBe(true);
-    expect(uploadBtn?.classList.contains('btn--sm')).toBe(true);
+    expect(uploadBtn?.classList.contains('btn--sm')).toBe(false);
 
     const fileInput = document.body.querySelector(
       'input[type="file"][aria-label="Screenshot auswählen"]'

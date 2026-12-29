@@ -503,7 +503,7 @@ async function regenerateInviteLink(role: InviteLinkRole) {
       <Button
         type="button"
         variant="secondary"
-        size="sm"
+        size="md"
         :icon="ACTION_ICONS.show"
         @click="startGuestPreview"
       >
@@ -705,7 +705,7 @@ async function regenerateInviteLink(role: InviteLinkRole) {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               :icon="ACTION_ICONS.refresh"
               :loading="inviteLinkBusyRole === slot.role"
               :disabled="inviteLinkBusyRole === slot.role"

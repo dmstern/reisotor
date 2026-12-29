@@ -2975,13 +2975,13 @@ onUnmounted(() => {
                         !statusFilter.length
                       "
                       variant="primary"
-                      size="sm"
+                      size="md"
                       class="empty-cta-btn"
                       @click="openSpotForm('Unterkunft')"
                     >
                       <AppIcon
                         :icon="spotCategoryMeta('Unterkunft').tabler"
-                        :size="15"
+                        :size="18"
                         group="categories"
                       />
                       <span>Unterkunft eintragen</span>
@@ -2995,22 +2995,22 @@ onUnmounted(() => {
                         !statusFilter.length
                       "
                       variant="primary"
-                      size="sm"
+                      size="md"
                       class="empty-cta-btn"
                       @click="openExcursionForm(defaultTravelRole, defaultTravelTitle)"
                     >
-                      <AppIcon :icon="SECTION_ICON_DEFS.travel" :size="15" group="actions" />
+                      <AppIcon :icon="SECTION_ICON_DEFS.travel" :size="18" group="actions" />
                       <span>{{ emptyTravelCtaLabel }}</span>
                     </Button>
 
                     <Button
                       v-if="hasActiveFilters"
                       variant="secondary"
-                      size="sm"
+                      size="md"
                       class="clear-filters-btn"
                       @click="resetAllFiltersAndSearch"
                     >
-                      <AppIcon :icon="ACTION_ICONS.close" :size="13" group="actions" />
+                      <AppIcon :icon="ACTION_ICONS.close" :size="16" group="actions" />
                       <span>Filter zurücksetzen</span>
                     </Button>
                   </div>

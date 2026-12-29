@@ -206,7 +206,7 @@ defineExpose({
         v-else
         type="button"
         variant="secondary"
-        size="sm"
+        size="md"
         :icon="FORM_FIELD_ICONS.image"
         @click="handleUploadClick"
       >

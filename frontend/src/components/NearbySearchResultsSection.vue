@@ -432,7 +432,7 @@ const displayRows = computed(() =>
     <div v-if="hasMore && !isOffline && !searchError" class="nearby-load-more-wrap">
       <Button
         variant="secondary"
-        size="sm"
+        size="md"
         class="nearby-load-more-btn"
         :disabled="isLoadingMore"
         data-testid="nearby-load-more-btn"

@@ -350,7 +350,7 @@ function handleUploadClick() {
         <Button
           v-else
           variant="secondary"
-          size="sm"
+          size="md"
           :icon="ACTION_ICONS.filePlus"
           type="button"
           @click="handleUploadClick"

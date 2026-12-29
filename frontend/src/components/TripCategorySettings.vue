@@ -136,7 +136,7 @@ watch([() => filteredCategories.value.length, activeType], () => {
         v-if="!showCreateForm"
         type="button"
         variant="primary"
-        size="sm"
+        size="md"
         :icon="ACTION_ICONS.categoryPlus"
         @click="showCreateForm = true"
       >
@@ -170,13 +170,13 @@ watch([() => filteredCategories.value.length, activeType], () => {
       />
 
       <div class="form-actions">
-        <Button type="button" variant="ghost" size="sm" @click="showCreateForm = false">
+        <Button type="button" variant="ghost" size="md" @click="showCreateForm = false">
           Abbrechen
         </Button>
         <Button
           type="button"
           variant="primary"
-          size="sm"
+          size="md"
           :disabled="!createForm.name.trim()"
           @click="handleCreate"
         >

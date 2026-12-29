@@ -19,7 +19,8 @@ export interface TourItem {
 const DEFAULT_MENU_WIDTH = 240;
 const DEFAULT_MENU_HEIGHT = 220;
 const MENU_OFFSET = 4;
-const TRIGGER_ICON_SIZE = 15;
+const TRIGGER_ICON_SIZE = 18;
+const TRIGGER_ICON_SIZE_COMPACT = 15;
 
 // Schnelle Zuordnung von Spots oder Tracks zu Touren über ein Popover-Menü
 // (SpotFormModal.vue, TrackEditModal.vue).
@@ -146,7 +147,7 @@ onUnmounted(() => {
     <Button
       ref="buttonRef"
       variant="secondary"
-      size="sm"
+      :size="compact ? 'sm' : 'md'"
       :active="open"
       :modified="modified"
       :icon-only="compact"
@@ -157,7 +158,11 @@ onUnmounted(() => {
       aria-label="Tour zuordnen"
       @click="toggle($event)"
     >
-      <AppIcon :icon="SECTION_ICON_DEFS.excursions" :size="TRIGGER_ICON_SIZE" group="navigation" />
+      <AppIcon
+        :icon="SECTION_ICON_DEFS.excursions"
+        :size="compact ? TRIGGER_ICON_SIZE_COMPACT : TRIGGER_ICON_SIZE"
+        group="navigation"
+      />
       <span v-if="!compact" class="tour-assign-label">Tour zuordnen</span>
     </Button>
     <Teleport to="body">

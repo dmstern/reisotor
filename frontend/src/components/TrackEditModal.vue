@@ -283,7 +283,7 @@ async function deleteEditingTrack() {
           <Button
             type="button"
             variant="danger"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.recordStop"
             @click="stopEditingTrack"
           >

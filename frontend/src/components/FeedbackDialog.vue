@@ -279,7 +279,7 @@ function close() {
           <Button
             type="button"
             variant="secondary"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.photoPlus"
             @click="handleScreenshotUploadClick"
           >
@@ -290,7 +290,7 @@ function close() {
           <div class="screenshot-preview">
             <img :src="screenshot" alt="" />
             <span class="screenshot-name">{{ screenshotName }}</span>
-            <Button variant="secondary" size="sm" @click="removeScreenshot">Entfernen</Button>
+            <Button variant="secondary" size="md" @click="removeScreenshot">Entfernen</Button>
           </div>
           <p class="screenshot-github-note">
             Tipp: Bei „Auf GitHub öffnen“ kannst du Screenshots dort direkt per Copy &amp; Paste
@@ -306,10 +306,10 @@ function close() {
             target="_blank"
             rel="noopener"
             variant="secondary"
-            size="sm"
+            size="md"
             class="github-fallback-btn"
           >
-            <AppIcon :icon="ACTION_ICONS.share" :size="14" group="actions" />
+            <AppIcon :icon="ACTION_ICONS.share" :size="16" group="actions" />
             Als Issue auf GitHub öffnen
           </Button>
         </div>
