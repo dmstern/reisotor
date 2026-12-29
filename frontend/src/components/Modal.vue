@@ -651,11 +651,18 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
     inset 0 1px 0 var(--shadow-control-highlight),
     var(--shadow-md);
   transition:
+    max-width var(--duration-base) var(--ease-out),
     height 0.35s cubic-bezier(0.34, 1.2, 0.64, 1),
     max-height 0.35s ease;
 
   &:focus:not(:focus-visible) {
     outline: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal {
+    transition: none;
   }
 }
 
