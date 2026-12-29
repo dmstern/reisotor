@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import Modal from './Modal.vue';
 import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
 import Input from './primitives/Input.vue';
 import FormField from './FormField.vue';
 import AppIcon from './AppIcon.vue';
@@ -145,13 +146,13 @@ async function copyToClipboard(text?: string | null, type?: 'password' | 'link')
 
       <p v-if="error" class="error-msg">{{ error }}</p>
 
-      <div class="actions-row">
+      <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button variant="secondary" :disabled="loading" @click="close">Abbrechen</Button>
         <Button variant="primary" :loading="loading" :disabled="loading" @click="handleReset">
           <AppIcon :icon="ACTION_ICONS.key" :size="14" group="actions" />
           Passwort jetzt zurücksetzen
         </Button>
-      </div>
+      </ButtonGroup>
     </div>
 
     <div v-else class="result-body">

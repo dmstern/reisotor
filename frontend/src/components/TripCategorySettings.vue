@@ -6,6 +6,7 @@ import { useTripCategoriesStore } from '../stores/tripCategories';
 import { useScrollFade } from '../composables/useScrollFade';
 import { getCategoryIconDef } from '../utils/categoryIcons';
 import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
 import Input from './primitives/Input.vue';
 import Card from './primitives/Card.vue';
 import Alert from './primitives/Alert.vue';
@@ -365,15 +366,14 @@ watch([() => filteredCategories.value.length, activeType], () => {
           @navigate="onNavigate"
         />
 
-        <div class="actions-row">
-          <div class="spacer" />
+        <ButtonGroup no-margin align="stretch" class="actions-row">
           <Button type="button" variant="secondary" class="btn-cancel" @click="cancelDelete">
             Abbrechen
           </Button>
           <Button type="button" variant="danger" :icon="ACTION_ICONS.delete" @click="executeDelete">
             Kategorie löschen
           </Button>
-        </div>
+        </ButtonGroup>
       </div>
     </Modal>
 
@@ -419,8 +419,7 @@ watch([() => filteredCategories.value.length, activeType], () => {
           @navigate="onNavigate"
         />
 
-        <div class="actions-row">
-          <div class="spacer" />
+        <ButtonGroup no-margin align="stretch" class="actions-row">
           <Button type="button" variant="secondary" class="btn-cancel" @click="cancelReset">
             Abbrechen
           </Button>
@@ -432,7 +431,7 @@ watch([() => filteredCategories.value.length, activeType], () => {
           >
             Auf Standard zurücksetzen
           </Button>
-        </div>
+        </ButtonGroup>
       </div>
     </Modal>
   </div>

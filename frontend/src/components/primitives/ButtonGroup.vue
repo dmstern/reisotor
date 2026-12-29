@@ -52,10 +52,14 @@ withDefaults(
 
 .button-group--align-stretch {
   justify-content: stretch;
+  align-items: stretch;
+  width: 100%;
 }
 
 .button-group--align-stretch :deep(button),
 .button-group--align-stretch :deep(.btn) {
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
+  justify-content: center;
 }
 </style>

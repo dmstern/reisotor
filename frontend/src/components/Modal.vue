@@ -576,7 +576,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
                 <p class="confirm-close-message">
                   {{ resolvedConfirmMessage }}
                 </p>
-                <ButtonGroup class="confirm-close-actions">
+                <ButtonGroup align="stretch" class="confirm-close-actions">
                   <Button type="button" variant="secondary" @click="cancelConfirmClose">
                     {{ confirmCloseCancelLabel || 'Weiter bearbeiten' }}
                   </Button>
@@ -798,6 +798,13 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
   flex: 1;
 }
 
+.modal-body-content :slotted(form) .actions-row.button-group--align-stretch,
+.modal-body-content :slotted(*) .actions-row.button-group--align-stretch,
+.modal-body-content :slotted(.actions-row.button-group--align-stretch) {
+  justify-content: stretch;
+  align-items: stretch;
+}
+
 @include container-down('modal', 'mobile-sm') {
   .modal-body-content :slotted(form) .actions-row,
   .modal-body-content :slotted(*) .actions-row,
@@ -866,15 +873,19 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
 .confirm-close-actions {
   display: flex;
   flex-direction: row;
-  justify-content: flex-end;
+  align-items: stretch;
   flex-wrap: nowrap;
   gap: var(--space-2);
+  width: 100%;
   margin-top: var(--space-2);
 }
 
 .confirm-close-actions :deep(.btn),
 .confirm-close-actions :deep(button) {
-  white-space: nowrap;
+  flex: 1 1 0%;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
 }
 
 @include media-down('tablet-sm') {
@@ -890,6 +901,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
 
   .confirm-close-actions :deep(.btn),
   .confirm-close-actions :deep(button) {
+    flex: initial;
     width: 100%;
     justify-content: center;
   }

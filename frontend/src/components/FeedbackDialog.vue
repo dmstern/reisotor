@@ -362,7 +362,7 @@ function close() {
         </template>
         <template v-else>Deine E-Mail-Adresse wird nicht mitgesendet.</template>
       </p>
-      <ButtonGroup>
+      <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button type="button" variant="secondary" class="btn-cancel" @click="cancelPublishConfirm">
           Zurück &amp; prüfen
         </Button>

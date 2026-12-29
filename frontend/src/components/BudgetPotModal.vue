@@ -459,7 +459,7 @@ async function confirmDelete() {
         Beim Löschen werden dieses Budget und alle enthaltenen Buchungen unwiderruflich entfernt.
       </p>
 
-      <ButtonGroup no-margin class="actions-row delete-actions-row">
+      <ButtonGroup no-margin align="stretch" class="actions-row delete-actions-row">
         <Button
           ref="cancelConfirmButton"
           type="button"
@@ -518,9 +518,5 @@ async function confirmDelete() {
 
 .target-budget-field {
   margin-left: var(--space-md);
-}
-
-.delete-actions-row {
-  justify-content: flex-end;
 }
 </style>
