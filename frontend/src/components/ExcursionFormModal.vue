@@ -459,23 +459,19 @@ defineExpose({
       <ToggleSwitchCard
         id="tour-guest-visible"
         v-model="activeExcursionForm.guest_visible"
-        class="guest-visibility-card"
+        no-margin
         :icon="
           activeExcursionForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
         "
         :modified="isEditTourGuestVisibleModified"
-        aria-describedby="tour-guest-privacy-note"
         label="Auch für Gäste sichtbar"
         :description="
           activeExcursionForm.guest_visible
             ? 'Gäste im Lesemodus können diese Tour sehen.'
             : 'Nur Reisegruppe – für Gäste ausgeblendet.'
         "
-      >
-        <p id="tour-guest-privacy-note" class="guest-privacy-note">
-          Kosten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet.
-        </p>
-      </ToggleSwitchCard>
+        note="Kosten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet."
+      />
       <DraftStatusBar
         :status="
           editingExcursion !== null
@@ -571,17 +567,5 @@ defineExpose({
   color: var(--color-text-muted);
   display: block;
   margin: 0;
-}
-
-.guest-visibility-card {
-  margin: 0;
-}
-
-.guest-privacy-note {
-  margin: var(--space-2xs) 0 0;
-  font-size: var(--font-size-xs);
-  font-weight: normal;
-  line-height: var(--line-height-snug);
-  color: var(--color-text-muted);
 }
 </style>

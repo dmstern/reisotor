@@ -941,25 +941,21 @@ function handleOpenScheduledDate(date: string) {
       <ToggleSwitchCard
         id="spot-guest-visible"
         v-model="activeSpotForm.guest_visible"
-        class="guest-visibility-card"
+        no-margin
         :icon="activeSpotForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
         :modified="isEditSpotGuestVisibleModified"
-        aria-describedby="spot-guest-privacy-note"
         label="Auch für Gäste sichtbar"
         :description="
           activeSpotForm.guest_visible
             ? 'Gäste im Lesemodus können diesen Spot sehen.'
             : 'Nur Reisegruppe – für Gäste ausgeblendet.'
         "
-      >
-        <p id="spot-guest-privacy-note" class="guest-privacy-note">
-          {{
-            isAccommodation
-              ? 'Kosten, Kontaktdaten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet.'
-              : 'Kosten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet.'
-          }}
-        </p>
-      </ToggleSwitchCard>
+        :note="
+          isAccommodation
+            ? 'Kosten, Kontaktdaten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet.'
+            : 'Kosten und Datei-Anhänge bleiben für Gäste automatisch ausgeblendet.'
+        "
+      />
 
       <DraftStatusBar
         :status="editingSpot !== null ? editSpotDraft.status.value : newSpotDraft.status.value"
@@ -1286,18 +1282,6 @@ button.assign-chip-action:focus-visible {
   height: 6px;
   border-radius: var(--radius-pill);
   background-color: var(--color-success);
-}
-
-.guest-visibility-card {
-  margin: 0;
-}
-
-.guest-privacy-note {
-  margin: var(--space-2xs) 0 0;
-  font-size: var(--font-size-xs);
-  font-weight: normal;
-  line-height: var(--line-height-snug);
-  color: var(--color-text-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -160,18 +160,23 @@ describe('ToggleSwitchCard primitive', () => {
     expect(htmlField).not.toContain('modified-dot');
   });
 
-  it('links description to inner switch via aria-describedby', async () => {
+  it('links description, note and external hint to inner switch in reading order via aria-describedby', async () => {
     const app = createApp({
       render: () =>
         h(ToggleSwitchCard, {
           id: 'desc-switch',
           label: 'Mit Erklärung',
           description: 'Hilfetext für den Schalter',
+          note: 'Zusätzlicher Datenschutzhinweis',
           ariaDescribedby: 'external-hint',
+          noMargin: true,
         }),
     });
     const html = await renderToString(app);
+    expect(html).toContain('toggle-switch-card--no-margin');
     expect(html).toContain('id="desc-switch-desc"');
-    expect(html).toContain('aria-describedby="external-hint desc-switch-desc"');
+    expect(html).toContain('id="desc-switch-note"');
+    expect(html).toContain('Zusätzlicher Datenschutzhinweis');
+    expect(html).toContain('aria-describedby="desc-switch-desc desc-switch-note external-hint"');
   });
 });

@@ -21,6 +21,8 @@ const props = withDefaults(
     label?: string;
     /** Optionale Detailbeschreibung oder Hilfstext */
     description?: string;
+    /** Optionaler sekundärer Hinweis unterhalb der Beschreibung (z. B. Datenschutzhinweis) */
+    note?: string;
     /** Optionales monochromes Icon vor dem Label */
     icon?: IconDef;
     /** Icon-Gruppe für AppIcon (Standard: 'actions') */
@@ -34,6 +36,8 @@ const props = withDefaults(
     variant?: 'field' | 'card' | 'row';
     /** Größe des inneren ToggleSwitch */
     size?: 'sm' | 'md' | 'lg';
+    /** Entfernt den äußeren vertikalen Abstand (z. B. in Flex-Gap-Formularen) */
+    noMargin?: boolean;
   }>(),
   {
     modelValue: false,
@@ -45,10 +49,12 @@ const props = withDefaults(
     ariaDescribedby: undefined,
     label: '',
     description: '',
+    note: '',
     icon: undefined,
     iconGroup: 'actions',
     variant: 'card',
     size: 'md',
+    noMargin: false,
   }
 );
 
@@ -62,16 +68,22 @@ const autoId = useId();
 const switchId = computed(() => props.id || autoId);
 const hasDescription = computed(() => Boolean(props.description || slots.description));
 const descriptionId = computed(() => `${switchId.value}-desc`);
+const hasNote = computed(() => Boolean(props.note || slots.note));
+const noteId = computed(() => `${switchId.value}-note`);
 
 const resolvedAriaDescribedby = computed(() => {
   const parts: string[] = [];
 
-  if (props.ariaDescribedby) {
-    parts.push(props.ariaDescribedby);
-  }
-
   if (hasDescription.value) {
     parts.push(descriptionId.value);
+  }
+
+  if (hasNote.value) {
+    parts.push(noteId.value);
+  }
+
+  if (props.ariaDescribedby) {
+    parts.push(props.ariaDescribedby);
   }
 
   return parts.length > 0 ? parts.join(' ') : undefined;
@@ -94,6 +106,7 @@ function onChange(val: boolean) {
     :class="[
       `toggle-switch-card--${variant}`,
       {
+        'toggle-switch-card--no-margin': noMargin,
         'is-active': modelValue,
         'is-disabled': disabled,
         'is-modified': modified,
@@ -121,6 +134,9 @@ function onChange(val: boolean) {
       </div>
       <p v-if="hasDescription" :id="descriptionId" class="toggle-switch-card__description">
         <slot name="description">{{ description }}</slot>
+      </p>
+      <p v-if="hasNote" :id="noteId" class="toggle-switch-card__note">
+        <slot name="note">{{ note }}</slot>
       </p>
       <slot />
     </div>
@@ -266,6 +282,10 @@ function onChange(val: boolean) {
   margin-bottom: 0;
 }
 
+.toggle-switch-card--no-margin {
+  margin: 0;
+}
+
 .toggle-switch-card__body {
   flex: 1;
   min-width: 0;
@@ -294,7 +314,8 @@ function onChange(val: boolean) {
   transition: color 0.15s ease;
 }
 
-.toggle-switch-card__description {
+.toggle-switch-card__description,
+.toggle-switch-card__note {
   margin: var(--space-2xs) 0 0;
   font-size: var(--font-size-xs);
   font-weight: normal;
