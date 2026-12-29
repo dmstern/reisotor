@@ -448,6 +448,7 @@ export const SCREENSHOT_NOTES: Note[] = [
     trip_id: 1,
     title: 'WLAN & Notfallkontakte',
     content: 'Hotel-WLAN: siehe Zimmerkarte. Notfallnummer Portugal: 112.',
+    tags: [],
     content_format: 'plain',
     created_by: 1,
     created_at: '2026-08-05T11:35:00.000Z',

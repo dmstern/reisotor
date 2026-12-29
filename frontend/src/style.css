@@ -272,6 +272,18 @@
   --color-accent-secondary: #485acf;
   --color-accent-secondary-bg: #eef0fd;
 
+  /* Badge-Hintergrundfarben (Single Source of Truth für Badge.vue in Light & Dark Mode) */
+  --color-badge-default-bg: var(--color-hover);
+  --color-badge-default-text: var(--color-text-muted);
+  --color-badge-default-translucent-bg: var(--color-control-hover-bg);
+  --color-badge-primary-bg: var(--color-primary-tint);
+  --color-badge-success-bg: var(--color-success-tint);
+  --color-badge-info-bg: var(--color-info-tint);
+  --color-badge-danger-bg: var(--color-danger-tint);
+  --color-badge-accent-bg: var(--color-highlight);
+  --color-badge-warning-bg: var(--color-warning-tint);
+  --color-badge-accent-secondary-bg: var(--color-accent-secondary-bg);
+
   /* Tour-/Ausflugs-Farben (Single Source of Truth für Tour-Kacheln, Kalender-Einträge
      und Tour-Chips bei den Spot-Daten – Konsistenz mit utils/scheduleCategory.ts):
      Orange für Touren/Ausflüge (#eb6834 in Light, #f08254 in Dark) */
@@ -769,6 +781,22 @@
     --color-highlight-border: #5c4a2c;
     --color-accent-secondary: #8b98f0;
     --color-accent-secondary-bg: #23253d;
+    /* Badge-Hintergrundfarben im Dark Mode: über --color-surface aufgehellt (analog CategoryBadge),
+       damit Badges auf dunklen Cards ohne Rahmen klar abgesetzt bleiben. */
+    --color-badge-default-bg: color-mix(in srgb, var(--color-text) 13%, var(--color-surface));
+    --color-badge-default-text: color-mix(in srgb, var(--color-text) 45%, var(--color-text-muted));
+    --color-badge-default-translucent-bg: color-mix(in srgb, var(--color-text) 13%, transparent);
+    --color-badge-primary-bg: color-mix(in srgb, var(--color-primary) 20%, var(--color-surface));
+    --color-badge-success-bg: color-mix(in srgb, var(--color-success) 20%, var(--color-surface));
+    --color-badge-info-bg: color-mix(in srgb, var(--color-info) 20%, var(--color-surface));
+    --color-badge-danger-bg: color-mix(in srgb, var(--color-danger) 20%, var(--color-surface));
+    --color-badge-accent-bg: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface));
+    --color-badge-warning-bg: color-mix(in srgb, var(--color-warning) 20%, var(--color-surface));
+    --color-badge-accent-secondary-bg: color-mix(
+      in srgb,
+      var(--color-accent-secondary) 20%,
+      var(--color-surface)
+    );
     --color-tour: #f08254;
     --color-tour-dark: #eb6834;
     --color-tour-tint: rgba(240, 130, 84, 0.16);
@@ -975,6 +1003,22 @@
   --color-highlight-border: #5c4a2c;
   --color-accent-secondary: #8b98f0;
   --color-accent-secondary-bg: #23253d;
+  /* Badge-Hintergrundfarben im Dark Mode: über --color-surface aufgehellt (analog CategoryBadge),
+     damit Badges auf dunklen Cards ohne Rahmen klar abgesetzt bleiben. */
+  --color-badge-default-bg: color-mix(in srgb, var(--color-text) 13%, var(--color-surface));
+  --color-badge-default-text: color-mix(in srgb, var(--color-text) 45%, var(--color-text-muted));
+  --color-badge-default-translucent-bg: color-mix(in srgb, var(--color-text) 13%, transparent);
+  --color-badge-primary-bg: color-mix(in srgb, var(--color-primary) 20%, var(--color-surface));
+  --color-badge-success-bg: color-mix(in srgb, var(--color-success) 20%, var(--color-surface));
+  --color-badge-info-bg: color-mix(in srgb, var(--color-info) 20%, var(--color-surface));
+  --color-badge-danger-bg: color-mix(in srgb, var(--color-danger) 20%, var(--color-surface));
+  --color-badge-accent-bg: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface));
+  --color-badge-warning-bg: color-mix(in srgb, var(--color-warning) 20%, var(--color-surface));
+  --color-badge-accent-secondary-bg: color-mix(
+    in srgb,
+    var(--color-accent-secondary) 20%,
+    var(--color-surface)
+  );
   --color-scheduled: #52b8ea;
   --color-scheduled-dark: #7acaf2;
   --color-scheduled-tint: rgba(82, 184, 234, 0.14);
@@ -1175,6 +1219,17 @@
   --color-highlight-border: #f0d3ac;
   --color-accent-secondary: #485acf;
   --color-accent-secondary-bg: #eef0fd;
+  /* Badge-Hintergrundfarben (Single Source of Truth für Badge.vue in Light & Dark Mode) */
+  --color-badge-default-bg: var(--color-hover);
+  --color-badge-default-text: var(--color-text-muted);
+  --color-badge-default-translucent-bg: var(--color-control-hover-bg);
+  --color-badge-primary-bg: var(--color-primary-tint);
+  --color-badge-success-bg: var(--color-success-tint);
+  --color-badge-info-bg: var(--color-info-tint);
+  --color-badge-danger-bg: var(--color-danger-tint);
+  --color-badge-accent-bg: var(--color-highlight);
+  --color-badge-warning-bg: var(--color-warning-tint);
+  --color-badge-accent-secondary-bg: var(--color-accent-secondary-bg);
   --color-tour: #eb6834;
   --color-tour-dark: #d95826;
   --color-tour-tint: rgba(235, 104, 52, 0.1);

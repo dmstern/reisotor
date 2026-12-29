@@ -1609,6 +1609,14 @@ ensureColumn('trips', 'budget_mode', "TEXT NOT NULL DEFAULT 'shared'");
 // Backfill nötig (reiner Default, keine Bedeutungsverschiebung bestehender Werte).
 ensureColumn('notes', 'content_format', "TEXT NOT NULL DEFAULT 'legacy'");
 ensureColumn('diary_entries', 'content_format', "TEXT NOT NULL DEFAULT 'legacy'");
+
+// Freitext-Tags pro Notiz (#1056) - JSON-Array mit kurzen Tag-Namen, z. B.
+// '["Ausrüstung","Wetter"]'. Bewusst JSON-Spalte statt m:n-Tabelle: Notizen werden immer
+// komplett clientseitig geladen (keine Pagination), Tag-Filter/-Gruppierung entstehen aus den
+// geladenen Daten im Frontend - ein JOIN über eine Zuordnungstabelle würde nichts Vereinfachen.
+// Rein additiv mit leerem Array als Default, kein Backfill nötig (alle bestehenden Notizen sind
+// einfach ungetaggt).
+ensureColumn('notes', 'tags', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('ideas', 'note_format', "TEXT NOT NULL DEFAULT 'legacy'");
 ensureColumn('spots', 'note_format', "TEXT NOT NULL DEFAULT 'legacy'");
 

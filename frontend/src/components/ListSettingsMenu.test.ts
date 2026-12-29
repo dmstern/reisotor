@@ -228,4 +228,98 @@ describe('ListSettingsMenu', () => {
 
     cleanUp();
   });
+
+  it('renders the filter section with tag options and counts them in the badge (#1056)', () => {
+    const { container, cleanUp } = mountMenu({
+      groupBy: 'none',
+      defaultGroupBy: 'none',
+      filterOptions: [
+        { value: 'Packen', label: 'Packen' },
+        { value: 'Wetter', label: 'Wetter' },
+      ],
+      filterValue: ['Packen'],
+    });
+
+    const badge = container.querySelector('.active-badge');
+    expect(badge?.textContent?.trim()).toBe('1');
+    cleanUp();
+  });
+
+  it('emits update:filter with the toggled tag list when a filter option is clicked', async () => {
+    const onUpdateFilter = vi.fn();
+    const { container, cleanUp } = mountMenu(
+      {
+        groupBy: 'none',
+        defaultGroupBy: 'none',
+        filterOptions: [
+          { value: 'Packen', label: 'Packen' },
+          { value: 'Wetter', label: 'Wetter' },
+        ],
+        filterValue: ['Packen'],
+      },
+      {
+        'onUpdate:filter': onUpdateFilter,
+      }
+    );
+
+    const trigger = container.querySelector('.list-settings-trigger') as HTMLButtonElement;
+    trigger.click();
+    await nextTick();
+
+    const menu = document.body.querySelector('.list-settings-popover-menu');
+    expect(menu?.textContent).toContain('Filtern nach');
+
+    const optionLabels = Array.from(
+      document.body.querySelectorAll('.list-settings-popover-menu .dropdown-item--multiselect')
+    );
+    const packenCheckbox = optionLabels
+      .find((label) => label.textContent?.includes('Packen'))
+      ?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const wetterCheckbox = optionLabels
+      .find((label) => label.textContent?.includes('Wetter'))
+      ?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    expect(packenCheckbox).toBeTruthy();
+    expect(wetterCheckbox).toBeTruthy();
+
+    // Bereits gewählten Tag abwählen ...
+    packenCheckbox.click();
+    expect(onUpdateFilter).toHaveBeenCalledWith([]);
+
+    // ... und einen neuen hinzuschalten.
+    wetterCheckbox.click();
+    expect(onUpdateFilter).toHaveBeenCalledWith(['Packen', 'Wetter']);
+
+    expect(menu?.textContent).not.toContain('Sortieren nach');
+    cleanUp();
+  });
+
+  it('clears the filter in resetDefaults when filter options exist', async () => {
+    const onUpdateFilter = vi.fn();
+    const onReset = vi.fn();
+    const { container, cleanUp } = mountMenu(
+      {
+        groupBy: 'none',
+        defaultGroupBy: 'none',
+        filterOptions: [{ value: 'Packen', label: 'Packen' }],
+        filterValue: ['Packen'],
+      },
+      {
+        'onUpdate:filter': onUpdateFilter,
+        onReset: onReset,
+      }
+    );
+
+    const trigger = container.querySelector('.list-settings-trigger') as HTMLButtonElement;
+    trigger.click();
+    await nextTick();
+
+    const resetBtn = document.body.querySelector('.reset-settings-btn') as HTMLButtonElement;
+    expect(resetBtn).toBeTruthy();
+    resetBtn.click();
+
+    expect(onUpdateFilter).toHaveBeenCalledWith([]);
+    expect(onReset).toHaveBeenCalled();
+    cleanUp();
+  });
 });

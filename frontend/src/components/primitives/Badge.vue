@@ -98,8 +98,8 @@ const hasCount = computed(
   border-radius: var(--radius-pill);
   line-height: var(--line-height-tight);
   white-space: nowrap;
-  background: var(--color-hover);
-  color: var(--color-text-muted);
+  background: var(--color-badge-default-bg, var(--color-hover));
+  color: var(--color-badge-default-text, var(--color-text-muted));
   border: none;
   margin: 0;
   max-width: 100%;
@@ -133,47 +133,47 @@ const hasCount = computed(
 }
 
 .badge--primary {
-  background: var(--color-primary-tint);
+  background: var(--color-badge-primary-bg, var(--color-primary-tint));
   color: var(--color-primary-dark);
 }
 
 .badge--success {
-  background: var(--color-success-tint);
+  background: var(--color-badge-success-bg, var(--color-success-tint));
   color: var(--color-success-dark, var(--color-success));
 }
 
 .badge--info {
-  background: var(--color-info-tint);
+  background: var(--color-badge-info-bg, var(--color-info-tint));
   color: var(--color-info-dark, var(--color-info));
 }
 
 .badge--danger {
-  background: var(--color-danger-tint);
+  background: var(--color-badge-danger-bg, var(--color-danger-tint));
   color: var(--color-danger-dark, var(--color-danger));
 }
 
 .badge--accent {
-  background: var(--color-highlight);
+  background: var(--color-badge-accent-bg, var(--color-highlight));
   color: var(--color-accent-dark, var(--color-accent));
 }
 
 .badge--warning {
-  background: var(--color-warning-tint);
+  background: var(--color-badge-warning-bg, var(--color-warning-tint));
   color: var(--color-warning-dark);
 }
 
 .badge--accent-secondary {
-  background: var(--color-accent-secondary-bg);
+  background: var(--color-badge-accent-secondary-bg, var(--color-accent-secondary-bg));
   color: var(--color-accent-secondary);
 }
 
 .badge--custom {
-  background: var(--badge-bg, var(--color-hover));
+  background: var(--badge-bg, var(--color-badge-default-bg, var(--color-hover)));
   color: var(--badge-color, var(--color-text));
 }
 
 .badge--default.badge--translucent {
-  background: var(--color-control-hover-bg);
+  background: var(--color-badge-default-translucent-bg, var(--color-control-hover-bg));
 }
 
 .badge--primary.badge--translucent {

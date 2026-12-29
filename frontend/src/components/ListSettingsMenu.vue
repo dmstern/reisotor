@@ -43,6 +43,13 @@ const props = withDefaults(
     /** Label für den Ausblenden-Toggle (z. B. "Erledigte ausblenden", "Gepackte ausblenden") */
     hideCompletedLabel?: string;
 
+    /** Aktuell aktive Filter-Werte (Multiselect, #1056) */
+    filterValue?: string[];
+    /** Verfügbare Filter-Optionen - leer/undefined blendet die Filter-Sektion aus */
+    filterOptions?: ListOption[];
+    /** Titel der Filter-Sektion (z. B. "Nach Tags filtern") */
+    filterLabel?: string;
+
     /** Titel/Tooltip des Menü-Buttons */
     title?: string;
     /** ARIA-Label des Menü-Buttons */
@@ -59,6 +66,9 @@ const props = withDefaults(
     defaultSortBy: undefined,
     hideCompleted: undefined,
     hideCompletedLabel: 'Erledigte ausblenden',
+    filterValue: undefined,
+    filterOptions: () => [],
+    filterLabel: 'Filtern nach',
     title: 'Ansichts- und Filtereinstellungen',
     ariaLabel: 'Ansichts- und Filtereinstellungen anpassen',
     icon: () => ACTION_ICONS.filterSettings,
@@ -69,6 +79,7 @@ const emit = defineEmits<{
   (e: 'update:groupBy', value: string): void;
   (e: 'update:sortBy', value: string): void;
   (e: 'update:hideCompleted', value: boolean): void;
+  (e: 'update:filter', value: string[]): void;
   (e: 'reset'): void;
 }>();
 
@@ -83,6 +94,9 @@ const menuStyle = ref<PopoverPositionResult>({
 let stopObserveSettingsMenu: (() => void) | null = null;
 
 const isHideCompletedActive = computed(() => props.hideCompleted === true);
+const activeFilterCount = computed(() =>
+  props.filterOptions.length > 0 ? (props.filterValue?.length ?? 0) : 0
+);
 const isGroupByActive = computed(
   () =>
     props.defaultGroupBy !== undefined &&
@@ -101,6 +115,10 @@ const activeCount = computed(() => {
 
   if (isHideCompletedActive.value) {
     count += 1;
+  }
+
+  if (activeFilterCount.value > 0) {
+    count += activeFilterCount.value;
   }
 
   if (isGroupByActive.value) {
@@ -181,6 +199,19 @@ function onToggleHideCompleted(val: boolean) {
   emit('update:hideCompleted', val);
 }
 
+function toggleFilter(value: string) {
+  const current = [...(props.filterValue ?? [])];
+  const index = current.indexOf(value);
+
+  if (index >= 0) {
+    current.splice(index, 1);
+  } else {
+    current.push(value);
+  }
+
+  emit('update:filter', current);
+}
+
 function resetDefaults() {
   if (props.defaultGroupBy !== undefined) {
     emit('update:groupBy', props.defaultGroupBy);
@@ -192,6 +223,10 @@ function resetDefaults() {
 
   if (props.hideCompleted !== undefined) {
     emit('update:hideCompleted', false);
+  }
+
+  if (props.filterOptions.length > 0) {
+    emit('update:filter', []);
   }
 
   emit('reset');
@@ -233,6 +268,24 @@ function resetDefaults() {
               :label="hideCompletedLabel"
               :checked="hideCompleted"
               @update:checked="onToggleHideCompleted"
+            />
+          </div>
+        </template>
+
+        <!-- Filtern (Multiselect, #1056) -->
+        <template v-if="filterOptions && filterOptions.length > 0">
+          <div class="popover-section-header">
+            <AppIcon :icon="ACTION_ICONS.tag" group="actions" :size="12" class="section-icon" />
+            <span>{{ filterLabel }}</span>
+          </div>
+          <div class="popover-options-list">
+            <DropdownMenuItem
+              v-for="opt in filterOptions"
+              :key="opt.value"
+              multiselect
+              :label="opt.label"
+              :checked="(filterValue ?? []).includes(opt.value)"
+              @update:checked="toggleFilter(opt.value)"
             />
           </div>
         </template>

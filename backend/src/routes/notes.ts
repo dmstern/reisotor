@@ -10,24 +10,85 @@ interface NoteBody {
   content: string;
   content_format?: 'html' | 'legacy';
   is_draft?: boolean;
+  /** Freitext-Tags (#1056) - wird via normalizeNoteTags() validiert. */
+  tags?: unknown;
 }
 
 interface CommentBody {
   content: string;
 }
 
+// Obergrenzen für Notiz-Tags (#1056): genug Raum für sinnvolle Vernetzung, aber keine
+// uneingeschränkten Datenmengen pro Notiz (siehe normalizeNoteTags()).
+const MAX_TAGS_PER_NOTE = 20;
+const MAX_TAG_LENGTH = 40;
+
+/**
+ * Validiert eine eingehende Tag-Liste (#1056): nur Strings, getrimmt, ohne Leereinträge und
+ * Duplikate, auf Obergrenzen begrenzt. Alles, was kein string[]-artiger Wert ist, wird zu []
+ * normalisiert - ungültige Requests werden also nie mit 400 abgewiesen, sondern defensively
+ * gekürzt (Tags sind reine Anreicherung, kein pflichtiges Feld).
+ */
+function normalizeNoteTags(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  // Komma ist das Trennzeichen der Deep-Link-URL (tags=A,B) und darf deshalb nicht in einem
+  // Tag vorkommen - kommahaltige Einträge werden wie mehrere Tags behandelt.
+  const parts = value.flatMap((entry) => (typeof entry === 'string' ? entry.split(',') : []));
+  const seen = new Set<string>();
+  const tags: string[] = [];
+
+  for (const part of parts) {
+    const tag = part.trim();
+
+    if (!tag || tag.length > MAX_TAG_LENGTH || tags.length >= MAX_TAGS_PER_NOTE) {
+      continue;
+    }
+
+    if (!seen.has(tag)) {
+      seen.add(tag);
+      tags.push(tag);
+    }
+  }
+
+  return tags;
+}
+
+/** Serialisiert eine Notiz-Zeile für die API: tags kommt als echtes Array statt als JSON-String. */
+function toNoteDto(row: Record<string, unknown> | undefined) {
+  if (!row) {
+    return row;
+  }
+
+  let tags: string[] = [];
+
+  try {
+    const parsed = JSON.parse(String(row.tags ?? '[]'));
+
+    if (Array.isArray(parsed)) {
+      tags = parsed.filter((tag): tag is string => typeof tag === 'string');
+    }
+  } catch {
+    tags = [];
+  }
+
+  return { ...row, tags };
+}
+
 const selectNotesByTripStmt = db.prepare(
   'SELECT * FROM notes WHERE trip_id = ? AND deleted_at IS NULL AND (is_draft = 0 OR created_by = ?) ORDER BY created_at DESC, id DESC'
 );
 const insertNoteStmt = db.prepare(
-  'INSERT INTO notes (trip_id, title, content, content_format, created_by, created_at, is_draft) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  'INSERT INTO notes (trip_id, title, content, content_format, created_by, created_at, is_draft, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
 );
 const selectNoteByIdStmt = db.prepare('SELECT * FROM notes WHERE id = ?');
 const selectNoteForAuthStmt = db.prepare(
-  'SELECT trip_id, created_by, is_draft FROM notes WHERE id = ?'
+  'SELECT trip_id, created_by, is_draft, tags FROM notes WHERE id = ?'
 );
 const updateNoteStmt = db.prepare(
-  'UPDATE notes SET title = ?, content = ?, content_format = ?, updated_at = ?, is_draft = ? WHERE id = ?'
+  'UPDATE notes SET title = ?, content = ?, content_format = ?, updated_at = ?, is_draft = ?, tags = ? WHERE id = ?'
 );
 const softDeleteNoteStmt = db.prepare(
   'UPDATE notes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL'
@@ -99,7 +160,9 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
 
     // Entwürfe (is_draft) sind rein persönlich (#89) - nur für die eigene created_by sichtbar, damit
     // sie nicht schon vor dem Veröffentlichen für andere Trip-Mitglieder in der Liste auftauchen.
-    return selectNotesByTripStmt.all(req.query.trip_id, req.session.userId);
+    return (
+      selectNotesByTripStmt.all(req.query.trip_id, req.session.userId) as Record<string, unknown>[]
+    ).map(toNoteDto);
   });
 
   app.post<{ Body: NoteBody }>('/notes', async (req, reply) => {
@@ -118,7 +181,8 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       isHtml ? 'html' : 'legacy',
       req.session.userId,
       now,
-      req.body.is_draft ? 1 : 0
+      req.body.is_draft ? 1 : 0,
+      JSON.stringify(normalizeNoteTags(req.body.tags))
     );
     recordActivity(
       trip_id,
@@ -128,12 +192,12 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       req.session.userId!
     );
     reply.code(201);
-    return selectNoteByIdStmt.get(result.lastInsertRowid);
+    return toNoteDto(selectNoteByIdStmt.get(result.lastInsertRowid) as Record<string, unknown>);
   });
 
   app.put<{ Params: { id: string }; Body: NoteBody }>('/notes/:id', async (req, reply) => {
     const existingNote = selectNoteForAuthStmt.get(req.params.id) as
-      { trip_id: number; created_by: number | null; is_draft: number } | undefined;
+      { trip_id: number; created_by: number | null; is_draft: number; tags: string } | undefined;
 
     if (!existingNote) {
       return reply.code(404).send({ error: 'Nicht gefunden' });
@@ -160,12 +224,21 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       isDraft = req.body.is_draft ? 1 : 0;
     }
 
+    // Tags nur überschreiben, wenn der Client sie explizit mitschickt - ältere/cached Clients,
+    // die das Feld noch nicht kennen (z. B. der Checklisten-Speicherpfad aus NotesView.vue),
+    // sollen vorhandene Tags nicht ausräumen (#1056).
+    const tags =
+      req.body.tags === undefined
+        ? String(existingNote.tags ?? '[]')
+        : JSON.stringify(normalizeNoteTags(req.body.tags));
+
     const result = updateNoteStmt.run(
       title ?? null,
       isHtml ? sanitizeHtml(content) : content,
       isHtml ? 'html' : 'legacy',
       now,
       isDraft,
+      tags,
       req.params.id
     );
 
@@ -180,14 +253,14 @@ export const notesRoutes: FastifyPluginAsync = async (app) => {
       'updated',
       req.session.userId!
     );
-    return selectNoteByIdStmt.get(req.params.id);
+    return toNoteDto(selectNoteByIdStmt.get(req.params.id) as Record<string, unknown>);
   });
 
   // Weicher Löschvorgang (Papierkorb, routes/trash.ts): setzt nur deleted_at statt die Zeile
   // wirklich zu entfernen.
   app.delete<{ Params: { id: string } }>('/notes/:id', async (req, reply) => {
     const existingNote = selectNoteForAuthStmt.get(req.params.id) as
-      { trip_id: number; created_by: number | null; is_draft: number } | undefined;
+      { trip_id: number; created_by: number | null; is_draft: number; tags: string } | undefined;
 
     if (!existingNote) {
       return reply.code(404).send({ error: 'Nicht gefunden' });

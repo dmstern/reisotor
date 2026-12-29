@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { api, ApiError } from '../api/client';
 import type { Note, NoteComment, NoteLike, User, Attachment } from '../api/types';
 import { useAuthStore } from '../stores/auth';
@@ -26,11 +27,15 @@ import { restoreTrashItem } from '../api/trash';
 import { useDraftAutosave } from '../composables/useDraftAutosave';
 import AppIcon from '../components/AppIcon.vue';
 import Accordion from '../components/primitives/Accordion.vue';
+import Badge from '../components/primitives/Badge.vue';
 import Button from '../components/primitives/Button.vue';
 import ButtonGroup from '../components/primitives/ButtonGroup.vue';
 import Card from '../components/primitives/Card.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
 import Input from '../components/primitives/Input.vue';
+import ListSettingsMenu from '../components/ListSettingsMenu.vue';
+import TagInput from '../components/TagInput.vue';
+import { useNotesFilter } from '../composables/useNotesFilter';
 import { ACTION_ICONS } from '../utils/actionIcons';
 
 const auth = useAuthStore();
@@ -47,7 +52,39 @@ const error = ref('');
 const openComments = ref<Set<number>>(new Set());
 const highlightedIds = ref<Set<number>>(new Set());
 
-const emptyForm = () => ({ title: '', content: '' });
+const emptyForm = () => ({ title: '', content: '', tags: [] as string[] });
+
+// Tag-Gruppierung/-Filter der Notiz-Liste (#1056) - Zustand deeplink-bar über URL-Parameter
+// (group/tags), siehe composables/useNotesFilter.ts.
+const {
+  groupMode,
+  tagFilter,
+  allTags,
+  filteredNotes,
+  groupedNotes,
+  hasActiveTagFilter,
+  isTagFiltered,
+  toggleTagFilter,
+} = useNotesFilter({ route: useRoute(), router: useRouter(), notes });
+
+// Gruppierungs-Ansicht: bei groupMode 'tags' eine Sektion pro Tag, sonst eine einzelne
+// pseudo-Gruppe ohne Überschrift - damit die Karten-Markup nur einmal existiert.
+const displayGroups = computed(() => {
+  if (groupMode.value === 'tags') {
+    return groupedNotes.value;
+  }
+
+  return [{ key: '__all__', label: '', notes: filteredNotes.value }];
+});
+
+const noteGroupByOptions = [
+  { value: 'none', label: 'Keine' },
+  { value: 'tags', label: 'Tags' },
+];
+
+function onGroupByChange(value: string) {
+  groupMode.value = value === 'tags' ? 'tags' : 'none';
+}
 
 const editingNote = ref<Note | null>(null);
 const isNoteUploadingAttachments = ref(false);
@@ -107,8 +144,10 @@ const myDraft = computed(
   () => notes.value.find((note) => note.is_draft && note.created_by === auth.user?.id) ?? null
 );
 
-function hasFormContent(form: { title: string; content: string }) {
-  return form.title.trim().length > 0 || !isEmptyRichText(form.content);
+// Tags gelten als Inhalt: ein Entwurf nur mit Tags wird beim Schließen nicht automatisch gelöscht
+// (sonst würde die Eingabe stillschweigend verloren gehen) und darf nicht als "leer" gelten.
+function hasFormContent(form: { title: string; content: string; tags: string[] }) {
+  return form.title.trim().length > 0 || !isEmptyRichText(form.content) || form.tags.length > 0;
 }
 
 async function load() {
@@ -319,7 +358,7 @@ async function openNew() {
 
 function startEdit(note: Note) {
   noteContentTouched.value = false;
-  editForm.value = { title: note.title ?? '', content: note.content };
+  editForm.value = { title: note.title ?? '', content: note.content, tags: [...(note.tags ?? [])] };
   editingNote.value = note;
 }
 
@@ -334,6 +373,12 @@ const isNoteContentModified = computed(
     editingNote.value !== null &&
     !editingNote.value.is_draft &&
     editForm.value.content !== editingNote.value.content
+);
+const isNoteTagsModified = computed(
+  () =>
+    editingNote.value !== null &&
+    !editingNote.value.is_draft &&
+    editForm.value.tags.join('\u0000') !== (editingNote.value.tags ?? []).join('\u0000')
 );
 
 // Explizites "Speichern"/"Veröffentlichen" macht aus einem Entwurf immer eine veröffentlichte Notiz
@@ -354,6 +399,7 @@ async function submitEdit() {
     content: editForm.value.content,
     content_format: 'html',
     is_draft: false,
+    tags: editForm.value.tags,
   });
   const idx = notes.value.findIndex((note) => note.id === updated.id);
 
@@ -378,6 +424,7 @@ async function closeEditForm() {
         content: editForm.value.content,
         content_format: 'html',
         is_draft: true,
+        tags: editForm.value.tags,
       });
       const idx = notes.value.findIndex((note) => note.id === updated.id);
 
@@ -454,65 +501,105 @@ async function remove(id: number) {
   <div class="page" v-if="!loading">
     <div class="header">
       <h1>Notizen</h1>
-      <Button @click="openNew"
-        ><AppIcon :icon="ACTION_ICONS.filePlus" :size="14" group="actions" /> Neue Notiz</Button
-      >
+      <div class="header-actions">
+        <ListSettingsMenu
+          v-if="allTags.length > 0"
+          :group-by="groupMode"
+          :group-by-options="noteGroupByOptions"
+          default-group-by="none"
+          :filter-options="allTags.map((tag) => ({ value: tag, label: tag }))"
+          :filter-value="tagFilter"
+          filter-label="Nach Tags filtern"
+          @update:group-by="onGroupByChange"
+          @update:filter="tagFilter = $event"
+        />
+        <Button @click="openNew"
+          ><AppIcon :icon="ACTION_ICONS.filePlus" :size="14" group="actions" /> Neue Notiz</Button
+        >
+      </div>
     </div>
 
     <p v-if="error" class="error">{{ error }}</p>
 
-    <AnimatedList tag="div" class="masonry cards" :pin-leaving="false" :animate-height="false">
-      <Card
-        v-for="(note, index) in notes"
-        :key="note.id"
-        class="note-card animate-cascade"
-        :style="{ '--stagger-delay': `${index * 60}ms` }"
-        :highlight="highlightedIds.has(note.id)"
-      >
-        <div class="note-body">
-          <div class="note-head">
-            <h3 v-if="note.title">{{ note.title }}</h3>
-            <DraftBadge v-if="note.is_draft" />
-            <PendingSyncBadge v-if="note._pending" />
-            <div class="note-actions">
-              <EditButton size="md" shape="squircle" variant="ghost" @click="startEdit(note)" />
+    <section v-for="group in displayGroups" :key="group.key" class="note-group">
+      <h2 v-if="groupMode === 'tags'" class="note-group-title">
+        {{ group.label }}
+        <span class="note-group-count">({{ group.notes.length }})</span>
+      </h2>
+      <AnimatedList tag="div" class="masonry cards" :pin-leaving="false" :animate-height="false">
+        <Card
+          v-for="(note, index) in group.notes"
+          :key="note.id"
+          class="note-card animate-cascade"
+          :style="{ '--stagger-delay': `${index * 60}ms` }"
+          :highlight="highlightedIds.has(note.id)"
+        >
+          <div class="note-body">
+            <div class="note-head">
+              <h3 v-if="note.title">{{ note.title }}</h3>
+              <DraftBadge v-if="note.is_draft" />
+              <PendingSyncBadge v-if="note._pending" />
+              <div class="note-actions">
+                <EditButton size="md" shape="squircle" variant="ghost" @click="startEdit(note)" />
+              </div>
+            </div>
+            <RichTextDisplay
+              class="content"
+              :content="note.content"
+              :format="note.content_format"
+              interactive
+              @update:content="(html) => updateNoteContent(note, html)"
+            />
+            <FileAttachments domain="notes" :entity-id="note.id" :editable="false" />
+            <div class="note-bottom">
+              <div v-if="note.tags?.length" class="note-tags">
+                <Badge
+                  v-for="tag in note.tags"
+                  :key="tag"
+                  as="button"
+                  :variant="isTagFiltered(tag) ? 'primary' : 'default'"
+                  :aria-pressed="isTagFiltered(tag)"
+                  :title="
+                    isTagFiltered(tag)
+                      ? `Filter nach „${tag}“ aufheben`
+                      : `Notizen mit dem Tag „${tag}“ zeigen`
+                  "
+                  @click="toggleTagFilter(tag)"
+                >
+                  {{ tag }}
+                </Badge>
+              </div>
+              <div class="note-footer">
+                <p class="meta">
+                  {{ authorLabel(note.created_by) }} ·
+                  {{ formatDate(note.updated_at ?? note.created_at) }}
+                </p>
+                <SocialRow
+                  :like-count="likesFor(note.id).length"
+                  :liked="likedByMe(note.id)"
+                  :comment-count="commentsFor(note.id).length"
+                  :comments-open="openComments.has(note.id)"
+                  @toggle-like="toggleLike(note.id)"
+                  @toggle-comments="toggleComments(note.id)"
+                />
+              </div>
             </div>
           </div>
-          <RichTextDisplay
-            class="content"
-            :content="note.content"
-            :format="note.content_format"
-            interactive
-            @update:content="(html) => updateNoteContent(note, html)"
-          />
-          <FileAttachments domain="notes" :entity-id="note.id" :editable="false" />
-          <div class="note-footer">
-            <p class="meta">
-              {{ authorLabel(note.created_by) }} ·
-              {{ formatDate(note.updated_at ?? note.created_at) }}
-            </p>
-            <SocialRow
-              :like-count="likesFor(note.id).length"
-              :liked="likedByMe(note.id)"
-              :comment-count="commentsFor(note.id).length"
-              :comments-open="openComments.has(note.id)"
-              @toggle-like="toggleLike(note.id)"
-              @toggle-comments="toggleComments(note.id)"
+          <Accordion :expanded="openComments.has(note.id)">
+            <Comments
+              :comments="commentItemsFor(note.id)"
+              @submit="(content) => submitComment(note.id, content)"
+              @remove="removeComment"
+              @update="updateComment"
+              @toggle-like="toggleCommentLike"
             />
-          </div>
-        </div>
-        <Accordion :expanded="openComments.has(note.id)">
-          <Comments
-            :comments="commentItemsFor(note.id)"
-            @submit="(content) => submitComment(note.id, content)"
-            @remove="removeComment"
-            @update="updateComment"
-            @toggle-like="toggleCommentLike"
-          />
-        </Accordion>
-      </Card>
-    </AnimatedList>
-    <EmptyState v-if="!notes.length">Noch keine Notizen.</EmptyState>
+          </Accordion>
+        </Card>
+      </AnimatedList>
+    </section>
+    <EmptyState v-if="!filteredNotes.length">
+      {{ hasActiveTagFilter ? 'Keine Notizen mit den gewählten Tags.' : 'Noch keine Notizen.' }}
+    </EmptyState>
 
     <Modal
       :model-value="editingNote !== null"
@@ -536,6 +623,9 @@ async function remove(id: number) {
             placeholder="Titel"
             :modified="modified"
           />
+        </FormField>
+        <FormField icon="category" label="Tags" :modified="isNoteTagsModified">
+          <TagInput v-model="editForm.tags" :suggestions="allTags" />
         </FormField>
         <FormField
           icon="note"
@@ -607,6 +697,12 @@ async function remove(id: number) {
   margin: 0;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 @include container-app-main-down('mobile') {
   .header {
     flex-direction: column;
@@ -616,6 +712,15 @@ async function remove(id: number) {
   .header :deep(.btn) {
     width: 100%;
     justify-content: center;
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+
+  /* "Neue Notiz" füllt die Restbreite, der Einstellungs-Trigger daneben bleibt icon-groß. */
+  .header-actions :deep(.btn) {
+    flex: 1;
   }
 }
 
@@ -627,6 +732,40 @@ async function remove(id: number) {
 
 .cards {
   column-width: 280px;
+}
+
+.note-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Abstands-Regel: sichtbarer --space-*-Gap zwischen den Tag-Gruppen statt unsichtbarem Anliegen. */
+.note-group + .note-group {
+  margin-top: var(--space-xl);
+}
+
+.note-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-md);
+  color: var(--color-primary-dark);
+}
+
+.note-group-count {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* Tag-Filter (#1056): Die klickbaren Pills sind das Badge-Primitiv (as="button"), hier nur
+   der umbrechende Container. */
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
 }
 
 .note-card {
@@ -641,13 +780,19 @@ async function remove(id: number) {
   flex: 1;
 }
 
+.note-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: auto;
+}
+
 .note-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  margin-top: auto;
 }
 
 .note-head {

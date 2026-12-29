@@ -160,6 +160,8 @@ import {
   IconLeafFilled,
   IconAccessible,
   IconAccessibleFilled,
+  IconTag,
+  IconTagFilled,
 } from '@tabler/icons-vue';
 import type { IconDef } from './icon';
 
@@ -238,6 +240,7 @@ export type ActionIconKey =
   | 'comment'
   | 'commentFilled'
   | 'restore'
+  | 'tag'
   | 'googleCalendar'
   | 'android'
   | 'priorityDot'
@@ -316,6 +319,7 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
   refresh: { id: 'refresh', emoji: '🔄', outline: IconRefresh },
   onward: { id: 'repeat', emoji: '🔄', outline: IconRepeat },
   search: { id: 'search', emoji: '🔍', outline: IconSearch },
+  tag: { id: 'tag', emoji: '🏷️', outline: IconTag, filled: IconTagFilled },
   filterSettings: {
     id: 'adjustments',
     emoji: '⚙️',
