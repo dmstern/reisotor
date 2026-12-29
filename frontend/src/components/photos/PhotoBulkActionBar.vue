@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { onBeforeUnmount, onBeforeUpdate, onUpdated, ref } from 'vue';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import Button from '../primitives/Button.vue';
 import IconButton from '../primitives/IconButton.vue';
 
 const MIN_SIZE_DELTA_PX = 1;
-const SIZE_TRANSITION_FALLBACK_MS = 420;
+const SIZE_TRANSITION_DURATION_MS = 340;
+const SIZE_TRANSITION_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 const props = defineProps<{
   selectedCount: number;
@@ -30,8 +31,8 @@ const emit = defineEmits<{
 }>();
 
 const barRef = ref<HTMLElement | null>(null);
-let animSeq = 0;
-let cleanupSizeAnim: (() => void) | null = null;
+let pendingPrevRect: DOMRect | null = null;
+let activeAnim: Animation | null = null;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -41,114 +42,83 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function clearSizeAnimation(resetInlineStyles = false) {
-  cleanupSizeAnim?.();
-  cleanupSizeAnim = null;
+function cancelSizeAnimation() {
+  if (activeAnim) {
+    const anim = activeAnim;
+    activeAnim = null;
+    anim.cancel();
+  }
 
-  if (!resetInlineStyles || !barRef.value) {
+  if (barRef.value) {
+    barRef.value.style.overflow = '';
+  }
+}
+
+onBeforeUpdate(() => {
+  if (props.selectedCount <= 0 || !barRef.value || prefersReducedMotion()) {
+    pendingPrevRect = null;
     return;
   }
 
-  barRef.value.style.width = '';
-  barRef.value.style.height = '';
-  barRef.value.style.overflow = '';
-  barRef.value.style.transition = '';
-}
+  pendingPrevRect = barRef.value.getBoundingClientRect();
+});
 
-watch(
-  () =>
-    [
-      props.selectedCount,
-      props.filteredCount,
-      props.allFilteredSelected,
-      props.hasAnyHiddenFromGuests,
-      props.hasAnyVisibleToGuests,
-      props.hasAnyNotDownloaded,
-      props.hasAnyDownloaded,
-    ] as const,
-  async ([newCount], [oldCount]) => {
-    if (newCount === 0) {
-      animSeq += 1;
-      clearSizeAnimation(false);
-      return;
-    }
+onUpdated(() => {
+  const prevRect = pendingPrevRect;
+  pendingPrevRect = null;
 
-    if (!oldCount || oldCount <= 0 || prefersReducedMotion()) {
-      return;
-    }
+  const el = barRef.value;
 
-    const el = barRef.value;
-
-    if (!el) {
-      return;
-    }
-
-    const seq = ++animSeq;
-    const prevRect = el.getBoundingClientRect();
-    clearSizeAnimation(false);
-
-    await nextTick();
-
-    if (seq !== animSeq || !barRef.value) {
-      return;
-    }
-
-    const targetEl = barRef.value;
-    targetEl.style.transition = 'none';
-    targetEl.style.width = '';
-    targetEl.style.height = '';
-    targetEl.style.overflow = '';
-
-    const nextRect = targetEl.getBoundingClientRect();
-    const widthDelta = Math.abs(nextRect.width - prevRect.width);
-    const heightDelta = Math.abs(nextRect.height - prevRect.height);
-
-    if (widthDelta < MIN_SIZE_DELTA_PX && heightDelta < MIN_SIZE_DELTA_PX) {
-      targetEl.style.transition = '';
-      return;
-    }
-
-    targetEl.style.width = `${prevRect.width}px`;
-    targetEl.style.height = `${prevRect.height}px`;
-    targetEl.style.overflow = 'hidden';
-
-    // Reflow erzwingen, damit der Browser vom Startwert aus interpoliert
-    void targetEl.offsetWidth;
-
-    targetEl.style.transition = '';
-    targetEl.style.width = `${nextRect.width}px`;
-    targetEl.style.height = `${nextRect.height}px`;
-
-    const finish = () => {
-      if (seq !== animSeq) {
-        return;
-      }
-
-      clearSizeAnimation(true);
-    };
-
-    const onTransitionEnd = (event: TransitionEvent) => {
-      if (
-        event.target === targetEl &&
-        (event.propertyName === 'width' || event.propertyName === 'height')
-      ) {
-        finish();
-      }
-    };
-
-    const fallbackTimer = window.setTimeout(finish, SIZE_TRANSITION_FALLBACK_MS);
-    targetEl.addEventListener('transitionend', onTransitionEnd);
-
-    cleanupSizeAnim = () => {
-      window.clearTimeout(fallbackTimer);
-      targetEl.removeEventListener('transitionend', onTransitionEnd);
-    };
+  if (!el || props.selectedCount <= 0) {
+    cancelSizeAnimation();
+    return;
   }
-);
+
+  if (!prevRect || prefersReducedMotion() || typeof el.animate !== 'function') {
+    return;
+  }
+
+  cancelSizeAnimation();
+  const nextRect = el.getBoundingClientRect();
+  const widthDelta = Math.abs(nextRect.width - prevRect.width);
+  const heightDelta = Math.abs(nextRect.height - prevRect.height);
+
+  if (widthDelta < MIN_SIZE_DELTA_PX && heightDelta < MIN_SIZE_DELTA_PX) {
+    return;
+  }
+
+  el.style.overflow = 'hidden';
+  const anim = el.animate(
+    [
+      { width: `${prevRect.width}px`, height: `${prevRect.height}px` },
+      { width: `${nextRect.width}px`, height: `${nextRect.height}px` },
+    ],
+    {
+      duration: SIZE_TRANSITION_DURATION_MS,
+      easing: SIZE_TRANSITION_EASING,
+    }
+  );
+  activeAnim = anim;
+
+  const cleanup = () => {
+    if (activeAnim !== anim) {
+      return;
+    }
+
+    activeAnim = null;
+
+    if (barRef.value) {
+      barRef.value.style.overflow = '';
+    }
+  };
+
+  anim.onfinish = cleanup;
+  anim.oncancel = cleanup;
+});
 
 onBeforeUnmount(() => {
-  animSeq += 1;
-  clearSizeAnimation(false);
+  pendingPrevRect = null;
+  cancelSizeAnimation();
 });
 </script>
 
@@ -272,6 +242,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: flex-start;
   justify-content: space-between;
   gap: var(--space-md);
   padding: var(--space-lg);
@@ -284,9 +255,6 @@ onBeforeUnmount(() => {
     $border: var(--border-width)
   );
   box-shadow: var(--shadow-floating-island);
-  transition:
-    width var(--duration-base) var(--ease-out-expo),
-    height var(--duration-base) var(--ease-out-expo);
 }
 
 .bulk-info {
@@ -348,7 +316,6 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .photo-bulk-bar,
   .bulk-bar-slide-enter-active,
   .bulk-bar-slide-leave-active {
     transition: none;
