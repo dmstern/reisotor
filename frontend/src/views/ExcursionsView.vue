@@ -59,6 +59,7 @@ import Badge from '../components/primitives/Badge.vue';
 import Accordion from '../components/primitives/Accordion.vue';
 import AnimatedList from '../components/primitives/AnimatedList.vue';
 import CollapseTransition from '../components/primitives/CollapseTransition.vue';
+import BottomSheet from '../components/primitives/BottomSheet.vue';
 
 // Subkomponenten (Phase 2: UI-Dekomposition & Deduplizierung, #446)
 import TabBar, { type TabBarItem } from '../components/TabBar.vue';
@@ -126,20 +127,16 @@ const {
   onColResizeStart,
   sheetState,
   sheetDragging,
-  isSheetMoving,
   sheetEl,
   sheetHeightPx,
-  onSheetDragStart,
-  onSheetBodyPointerDown,
-  stepSheet,
-  canExpandSheet,
-  canCollapseSheet,
   spotsColRightPx,
   isSheetOverlayMode,
   isSpotsColCompact,
   mapCoveredBottomPx,
   mapCoveredLeftPx,
 } = layout;
+
+const bottomSheetRef = ref<InstanceType<typeof BottomSheet> | null>(null);
 
 // 2. Filtering, Searching, Sorting & Grouping
 // spotScheduledDates vorab aus Spot-Besuchstagen, Kalender-Terminen & Touren ableiten für useAccommodationDistances
@@ -691,6 +688,14 @@ const {
   getSpotElement,
   cancelProgrammaticScroll,
 } = navSpy;
+
+watch(
+  () => bottomSheetRef.value?.bodyEl ?? null,
+  (el) => {
+    spotsColBodyEl.value = el;
+  },
+  { immediate: true }
+);
 
 const categoryTabItems = computed<TabBarItem[]>(() =>
   spotGroups.value.map((grp) => ({
@@ -2174,19 +2179,21 @@ onUnmounted(() => {
         '--spots-col-right-px': `${spotsColRightPx}px`,
       }"
     >
-      <div
-        ref="sheetEl"
+      <BottomSheet
+        ref="bottomSheetRef"
         class="spots-col"
-        :class="[
-          isSheetOverlayMode ? sheetState : null,
-          {
-            dragging: sheetDragging,
-            'is-sheet-moving': isSheetMoving,
-            'is-compact': isSpotsColCompact,
-          },
-        ]"
+        :class="{ 'is-compact': isSpotsColCompact }"
+        :controller="layout.sheet"
+        :overlay="isSheetOverlayMode"
+        position="absolute"
+        body-class="spots-col-body"
+        expand-label="Spots-Liste weiter hochschieben"
+        collapse-label="Spots-Liste weiter runterschieben"
+        @body-touchstart="onCancelProgrammaticScroll"
+        @body-wheel="onCancelProgrammaticScroll"
+        @body-touchmove="onCancelProgrammaticScroll"
       >
-        <div class="sheet-handle-row" @pointerdown="onSheetDragStart">
+        <template #header-lead>
           <div
             class="sheet-title-group"
             :class="{ 'is-collapsed-search': isCollapsedSearchVisible }"
@@ -2325,33 +2332,120 @@ onUnmounted(() => {
               </InfoPopover>
             </template>
           </div>
-          <div class="sheet-handle-actions">
-            <IconButton
-              v-if="
-                sheetState !== 'collapsed' &&
-                sheetState !== 'full' &&
-                canShowSearch &&
-                isDrawerSearchCollapsed
-              "
-              variant="ghost"
-              size="md"
-              :active="activeSearchAndFilterCount > 0"
-              :icon="ACTION_ICONS.search"
-              :badge="activeSearchAndFilterCount > 0 ? activeSearchAndFilterCount : undefined"
+        </template>
+        <template #header-actions>
+          <IconButton
+            v-if="
+              sheetState !== 'collapsed' &&
+              sheetState !== 'full' &&
+              canShowSearch &&
+              isDrawerSearchCollapsed
+            "
+            variant="ghost"
+            size="md"
+            :active="activeSearchAndFilterCount > 0"
+            :icon="ACTION_ICONS.search"
+            :badge="activeSearchAndFilterCount > 0 ? activeSearchAndFilterCount : undefined"
+            :title="
+              activeSearchAndFilterCount > 0
+                ? `Suche & Filter öffnen (${activeSearchAndFilterCount} aktiv)`
+                : 'Suche & Filter öffnen'
+            "
+            :aria-label="
+              activeSearchAndFilterCount > 0
+                ? `Suche und Filter öffnen (${activeSearchAndFilterCount} aktiv)`
+                : 'Suche und Filter öffnen'
+            "
+            @click="expandAndFocusSearch"
+          />
+          <Button
+            v-if="!isGuestView && sheetState !== 'collapsed' && !isDetailOpen"
+            size="md"
+            class="add-button"
+            :class="{ recording: groupMode === 'tracks' && hasActiveRecording }"
+            :variant="groupMode === 'tracks' && hasActiveRecording ? 'danger' : 'primary'"
+            :aria-label="currentAddButtonAriaLabel"
+            @click="onAddButtonClick"
+          >
+            <AppIcon :icon="currentAddButtonIcon" :size="16" :group="currentAddButtonIconGroup" />
+            <span class="add-button__label">
+              <AnimatedText
+                :text="currentAddButtonText"
+                :options="animatedTextOptions"
+                :direction="groupMode === 'tours' ? 'up' : 'down'"
+              />
+            </span>
+          </Button>
+        </template>
+        <!-- Sprungziel für TripMap.vue's Tag-/Ausflug-Stationen-Liste: mobil (siehe TripMap.vue's
+           Teleport) landet sie hier statt als Overlay über der Karte zu schweben (verdeckte dort
+           Kartenausschnitt und teils die Zoom-Steuerung). Auf Desktop bleibt sie unverändert Teil
+           der Karte-Spalte (Teleport dort deaktiviert), dieser Anker bleibt also leer. -->
+        <div id="map-focus-dock" class="map-focus-dock"></div>
+        <div v-if="!isSheetOverlayMode && !isDetailOpen" class="header">
+          <h2>
+            <AnimatedText
+              :text="groupMode === 'tours' ? 'Touren' : groupMode === 'tracks' ? 'Tracks' : 'Spots'"
+              :direction="groupMode === 'tours' ? 'up' : 'down'"
+            />
+            <!-- Der frühere, immer sichtbare Erklärtext nahm spürbar Platz weg, v. a. auf mobile
+               (Nutzer-Feedback) - jetzt hinter einem Info-Button versteckt, gleiches
+               Popover-Muster (Backdrop + .picker-menu) wie die Kategorie-/Status-Filter unten statt
+               eines neuen Tooltip-Mechanismus. -->
+            <InfoPopover
+              class="header-info-popover"
+              size="sm"
               :title="
-                activeSearchAndFilterCount > 0
-                  ? `Suche & Filter öffnen (${activeSearchAndFilterCount} aktiv)`
-                  : 'Suche & Filter öffnen'
+                groupMode === 'tours'
+                  ? 'Was sind Touren?'
+                  : groupMode === 'tracks'
+                    ? 'Was sind Tracks?'
+                    : 'Was sind Spots?'
               "
               :aria-label="
-                activeSearchAndFilterCount > 0
-                  ? `Suche und Filter öffnen (${activeSearchAndFilterCount} aktiv)`
-                  : 'Suche und Filter öffnen'
+                groupMode === 'tours'
+                  ? 'Was sind Touren?'
+                  : groupMode === 'tracks'
+                    ? 'Was sind Tracks?'
+                    : 'Was sind Spots?'
               "
-              @click="expandAndFocusSearch"
-            />
+              :menu-width="300"
+            >
+              <template v-if="groupMode === 'tours'">
+                <p>
+                  <strong>Touren</strong> fassen mehrere Spots zu einer gemeinsamen Route oder einem
+                  Tagesausflug zusammen. Eignet sich bspw. auch, um An- oder Abreise auf der Karte
+                  zu visualisieren.
+                </p>
+                <p v-if="!isGuestView" class="popover-tip">
+                  <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route und Wege auf
+                  der Karte anzuzeigen.
+                </p>
+              </template>
+              <template v-else-if="groupMode === 'tracks'">
+                <p>
+                  <strong>Tracks</strong> zeichnen deine zurückgelegten Wege per GPS auf. Du kannst
+                  sie auf der Karte nachverfolgen, mit Mitreisenden teilen oder Touren zuordnen.
+                </p>
+                <p v-if="!isGuestView" class="popover-tip">
+                  <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“ oder
+                  direkt über den Button auf der Karte.
+                </p>
+              </template>
+              <template v-else>
+                <p>
+                  <strong>Spots</strong> sind einzelne Orte (Restaurants, Sehenswürdigkeiten,
+                  Strände, …) – als Ideensammlung oder zur Reiseplanung.
+                </p>
+                <p v-if="!isGuestView" class="popover-tip">
+                  <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag oder
+                  eine Tour, um sie einzutakten.
+                </p>
+              </template>
+            </InfoPopover>
+          </h2>
+          <div v-if="!isGuestView" class="header-actions">
             <Button
-              v-if="!isGuestView && sheetState !== 'collapsed' && !isDetailOpen"
               size="md"
               class="add-button"
               :class="{ recording: groupMode === 'tracks' && hasActiveRecording }"
@@ -2368,718 +2462,586 @@ onUnmounted(() => {
                 />
               </span>
             </Button>
-            <div class="sheet-stepper">
-              <IconButton
-                variant="ghost"
-                size="md"
-                class="sheet-step-btn"
-                :disabled="!canCollapseSheet"
-                :icon="ACTION_ICONS.foldDown"
-                aria-label="Spots-Liste weiter runterschieben"
-                title="Runterschieben"
-                @click="stepSheet(-1)"
-              />
-              <IconButton
-                variant="ghost"
-                size="md"
-                class="sheet-step-btn"
-                :disabled="!canExpandSheet"
-                :icon="ACTION_ICONS.foldUp"
-                aria-label="Spots-Liste weiter hochschieben"
-                title="Hochschieben"
-                @click="stepSheet(1)"
-              />
-            </div>
           </div>
         </div>
-        <div
-          class="spots-col-body"
-          ref="spotsColBodyEl"
-          :inert="isSheetOverlayMode && sheetState === 'collapsed'"
-          @pointerdown="onSheetBodyPointerDown"
-          @touchstart.passive="onCancelProgrammaticScroll"
-          @wheel.passive="onCancelProgrammaticScroll"
-          @touchmove.passive="onCancelProgrammaticScroll"
-        >
-          <!-- Sprungziel für TripMap.vue's Tag-/Ausflug-Stationen-Liste: mobil (siehe TripMap.vue's
-           Teleport) landet sie hier statt als Overlay über der Karte zu schweben (verdeckte dort
-           Kartenausschnitt und teils die Zoom-Steuerung). Auf Desktop bleibt sie unverändert Teil
-           der Karte-Spalte (Teleport dort deaktiviert), dieser Anker bleibt also leer. -->
-          <div id="map-focus-dock" class="map-focus-dock"></div>
-          <div v-if="!isSheetOverlayMode && !isDetailOpen" class="header">
-            <h2>
-              <AnimatedText
-                :text="
-                  groupMode === 'tours' ? 'Touren' : groupMode === 'tracks' ? 'Tracks' : 'Spots'
-                "
-                :direction="groupMode === 'tours' ? 'up' : 'down'"
-              />
-              <!-- Der frühere, immer sichtbare Erklärtext nahm spürbar Platz weg, v. a. auf mobile
-               (Nutzer-Feedback) - jetzt hinter einem Info-Button versteckt, gleiches
-               Popover-Muster (Backdrop + .picker-menu) wie die Kategorie-/Status-Filter unten statt
-               eines neuen Tooltip-Mechanismus. -->
-              <InfoPopover
-                class="header-info-popover"
-                size="sm"
-                :title="
-                  groupMode === 'tours'
-                    ? 'Was sind Touren?'
-                    : groupMode === 'tracks'
-                      ? 'Was sind Tracks?'
-                      : 'Was sind Spots?'
-                "
-                :aria-label="
-                  groupMode === 'tours'
-                    ? 'Was sind Touren?'
-                    : groupMode === 'tracks'
-                      ? 'Was sind Tracks?'
-                      : 'Was sind Spots?'
-                "
-                :menu-width="300"
-              >
-                <template v-if="groupMode === 'tours'">
-                  <p>
-                    <strong>Touren</strong> fassen mehrere Spots zu einer gemeinsamen Route oder
-                    einem Tagesausflug zusammen. Eignet sich bspw. auch, um An- oder Abreise auf der
-                    Karte zu visualisieren.
-                  </p>
-                  <p v-if="!isGuestView" class="popover-tip">
-                    <strong>Tipp:</strong> Klicke auf eine Tour-Kachel, um deren Route und Wege auf
-                    der Karte anzuzeigen.
-                  </p>
-                </template>
-                <template v-else-if="groupMode === 'tracks'">
-                  <p>
-                    <strong>Tracks</strong> zeichnen deine zurückgelegten Wege per GPS auf. Du
-                    kannst sie auf der Karte nachverfolgen, mit Mitreisenden teilen oder Touren
-                    zuordnen.
-                  </p>
-                  <p v-if="!isGuestView" class="popover-tip">
-                    <strong>Tipp:</strong> Starte eine Aufzeichnung per Klick auf „Aufzeichnen“ oder
-                    direkt über den Button auf der Karte.
-                  </p>
-                </template>
-                <template v-else>
-                  <p>
-                    <strong>Spots</strong> sind einzelne Orte (Restaurants, Sehenswürdigkeiten,
-                    Strände, …) – als Ideensammlung oder zur Reiseplanung.
-                  </p>
-                  <p v-if="!isGuestView" class="popover-tip">
-                    <strong>Tipp:</strong> Ziehe eine Spot-Karte direkt auf einen Kalendertag oder
-                    eine Tour, um sie einzutakten.
-                  </p>
-                </template>
-              </InfoPopover>
-            </h2>
-            <div v-if="!isGuestView" class="header-actions">
-              <Button
-                size="md"
-                class="add-button"
-                :class="{ recording: groupMode === 'tracks' && hasActiveRecording }"
-                :variant="groupMode === 'tracks' && hasActiveRecording ? 'danger' : 'primary'"
-                :aria-label="currentAddButtonAriaLabel"
-                @click="onAddButtonClick"
-              >
-                <AppIcon
-                  :icon="currentAddButtonIcon"
-                  :size="16"
-                  :group="currentAddButtonIconGroup"
-                />
-                <span class="add-button__label">
-                  <AnimatedText
-                    :text="currentAddButtonText"
-                    :options="animatedTextOptions"
-                    :direction="groupMode === 'tours' ? 'up' : 'down'"
-                  />
-                </span>
-              </Button>
-            </div>
-          </div>
-          <!-- #515: Der 3-teilige SegmentedToggle (Spots / Touren / Tracks) bekommt eine eigene Zeile
+        <!-- #515: Der 3-teilige SegmentedToggle (Spots / Touren / Tracks) bekommt eine eigene Zeile
            in voller Breite, damit die größeren 40px-Buttons auch auf 320px ohne Quetschen sitzen. -->
-          <SegmentedToggle
-            v-if="!isDetailOpen"
-            v-model="groupMode"
-            class="header-mode-toggle"
-            :options="[
-              {
-                value: 'category',
-                label: 'Spots',
-                icon: FORM_FIELD_ICONS.category,
-                iconGroup: 'formFields',
-                dot: liveSync.hasUnseen('spots'),
-              },
-              {
-                value: 'tours',
-                label: 'Touren',
-                icon: SECTION_ICON_DEFS.excursions,
-                iconGroup: 'navigation',
-                dot: liveSync.hasUnseen('ideas'),
-              },
-              {
-                value: 'tracks',
-                label: 'Tracks',
-                icon: ACTION_ICONS.history,
-                iconGroup: 'actions',
-              },
-            ]"
-          />
-          <div class="subheader" v-if="!isGuestView && hasActiveRecording">
-            <div class="active-recording-banner">
-              <span class="recording-pulse-dot" aria-hidden="true"></span>
-              <span class="recording-banner-text">Standortaufzeichnung aktiv</span>
-            </div>
+        <SegmentedToggle
+          v-if="!isDetailOpen"
+          v-model="groupMode"
+          class="header-mode-toggle"
+          :options="[
+            {
+              value: 'category',
+              label: 'Spots',
+              icon: FORM_FIELD_ICONS.category,
+              iconGroup: 'formFields',
+              dot: liveSync.hasUnseen('spots'),
+            },
+            {
+              value: 'tours',
+              label: 'Touren',
+              icon: SECTION_ICON_DEFS.excursions,
+              iconGroup: 'navigation',
+              dot: liveSync.hasUnseen('ideas'),
+            },
+            {
+              value: 'tracks',
+              label: 'Tracks',
+              icon: ACTION_ICONS.history,
+              iconGroup: 'actions',
+            },
+          ]"
+        />
+        <div class="subheader" v-if="!isGuestView && hasActiveRecording">
+          <div class="active-recording-banner">
+            <span class="recording-pulse-dot" aria-hidden="true"></span>
+            <span class="recording-banner-text">Standortaufzeichnung aktiv</span>
           </div>
+        </div>
 
-          <!-- Touren-Formular: Modale Komponente mit useTourForm (#446) -->
-          <ExcursionFormModal
-            v-if="!isGuestView"
-            ref="excursionFormModalRef"
-            v-model:show="showExcursionModal"
-            v-model:excursion="editingExcursion"
-            :default-role="activeExcursionRole"
-            :default-title="activeExcursionTitle"
-            :users="users"
-            :excursion-for-group-title="excursionForGroupTitle"
-            @create-spot="onCreateSpotFromExcursionModal"
-          />
+        <!-- Touren-Formular: Modale Komponente mit useTourForm (#446) -->
+        <ExcursionFormModal
+          v-if="!isGuestView"
+          ref="excursionFormModalRef"
+          v-model:show="showExcursionModal"
+          v-model:excursion="editingExcursion"
+          :default-role="activeExcursionRole"
+          :default-title="activeExcursionTitle"
+          :users="users"
+          :excursion-for-group-title="excursionForGroupTitle"
+          @create-spot="onCreateSpotFromExcursionModal"
+        />
 
-          <Accordion
-            v-if="canShowSearch"
-            :expanded="!isDrawerSearchCollapsed"
-            class="drawer-search-accordion"
-            inner-class="drawer-search-accordion-inner"
-          >
-            <div class="filter-bar">
-              <SearchFilterBar
-                ref="searchFilterBarRef"
-                v-model:search-query="searchQuery"
-                v-model:spot-view-mode="spotViewMode"
-                v-model:spot-group-by="spotGroupBy"
-                v-model:sort-mode="sortMode"
-                v-model:category-filter="categoryFilter"
-                v-model:status-filter="statusFilter"
-                v-model:tour-role-filter="tourRoleFilter"
-                v-model:guest-visibility-filter="guestVisibilityFilter"
-                :sort-options="availableSortModes"
-                :show-spot-display-options="groupMode === 'category'"
-                :show-place-attribute-filters="groupMode === 'category'"
-                :show-category-filter="groupMode === 'category'"
-                :show-guest-visibility-filter="canManageGuests"
-                :vegan-filter="nearbyVeganFilter"
-                :wheelchair-filter="nearbyWheelchairFilter"
-                :category-options="filterCategoryOptions"
-                :search-placeholder="searchPlaceholder"
-                :placeholder-phrases="searchPlaceholderPhrases"
-                @update:vegan-filter="nearbySearch.setVeganFilter"
-                @update:wheelchair-filter="nearbySearch.setWheelchairFilter"
-                @submit-search="onSearchSubmit"
-              />
+        <Accordion
+          v-if="canShowSearch"
+          :expanded="!isDrawerSearchCollapsed"
+          class="drawer-search-accordion"
+          inner-class="drawer-search-accordion-inner"
+        >
+          <div class="filter-bar">
+            <SearchFilterBar
+              ref="searchFilterBarRef"
+              v-model:search-query="searchQuery"
+              v-model:spot-view-mode="spotViewMode"
+              v-model:spot-group-by="spotGroupBy"
+              v-model:sort-mode="sortMode"
+              v-model:category-filter="categoryFilter"
+              v-model:status-filter="statusFilter"
+              v-model:tour-role-filter="tourRoleFilter"
+              v-model:guest-visibility-filter="guestVisibilityFilter"
+              :sort-options="availableSortModes"
+              :show-spot-display-options="groupMode === 'category'"
+              :show-place-attribute-filters="groupMode === 'category'"
+              :show-category-filter="groupMode === 'category'"
+              :show-guest-visibility-filter="canManageGuests"
+              :vegan-filter="nearbyVeganFilter"
+              :wheelchair-filter="nearbyWheelchairFilter"
+              :category-options="filterCategoryOptions"
+              :search-placeholder="searchPlaceholder"
+              :placeholder-phrases="searchPlaceholderPhrases"
+              @update:vegan-filter="nearbySearch.setVeganFilter"
+              @update:wheelchair-filter="nearbySearch.setWheelchairFilter"
+              @submit-search="onSearchSubmit"
+            />
 
-              <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
-                <AnimatedList tag="div" class="filter-chips">
-                  <Badge
-                    v-for="cat in groupMode === 'category' ? categoryFilter : []"
-                    :key="`cat-${cat}`"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-aria-label="Filter entfernen"
-                    close-title="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeCategoryFilter(cat)"
-                  >
-                    <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
-                  </Badge>
-                  <Badge
-                    v-for="status in statusFilter"
-                    :key="`status-${status}`"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-aria-label="Filter entfernen"
-                    close-title="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeStatusFilter(status)"
-                  >
-                    <AppIcon :icon="STATUS_FILTER_ICON[status]" :size="13" group="actions" />
-                    {{ STATUS_FILTER_LABEL[status] }}
-                  </Badge>
-                  <Badge
-                    v-for="role in tourRoleFilter"
-                    :key="`role-${role}`"
-                    variant="primary"
-                    size="sm"
-                    closable
-                    close-title="Filter entfernen"
-                    close-aria-label="Filter entfernen"
-                    class="filter-chip"
-                    @close="removeTourRoleFilter(role)"
-                  >
-                    <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
-                    {{ tourRoleLabel(role) }}
-                  </Badge>
-                  <GuestVisibilityBadge
-                    v-if="canManageGuests && guestVisibilityFilter !== 'all'"
-                    key="guest-visibility"
-                    :visible="guestVisibilityFilter === 'guests'"
-                    closable
-                    class="filter-chip"
-                    @close="guestVisibilityFilter = 'all'"
-                  />
-                  <SpotVeganBadge
-                    v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
-                    key="attr-vegan"
-                    :vegan="nearbyVeganFilter === 'only' ? 'only' : 'yes'"
-                    closable
-                    close-title="Vegan-Filter entfernen"
-                    close-aria-label="Vegan-Filter entfernen"
-                    class="filter-chip"
-                    @close="nearbySearch.setVeganFilter('all')"
-                  />
-                  <SpotWheelchairBadge
-                    v-if="groupMode === 'category' && nearbySearch.isWheelchairFilterActive.value"
-                    key="attr-wheelchair"
-                    :wheelchair="nearbyWheelchairFilter === 'yes' ? 'yes' : 'limited'"
-                    closable
-                    close-title="Barrierefreiheit-Filter entfernen"
-                    close-aria-label="Barrierefreiheit-Filter entfernen"
-                    class="filter-chip"
-                    @close="nearbySearch.setWheelchairFilter('all')"
-                  />
-                </AnimatedList>
-              </Accordion>
-            </div>
-          </Accordion>
-
-          <!-- Spot-Formular: Modale Komponente mit useSpotForm (#446) -->
-          <SpotFormModal
-            v-if="!isGuestView"
-            v-model:show="showSpotModal"
-            v-model:spot="editingSpot"
-            :default-category="defaultSpotCategory"
-            :default-tour-title="defaultSpotTourTitle"
-            :initial-place="initialSpotPlace"
-            :trip-id="tripId"
-            :users="users"
-            :spot-scheduled-dates="spotScheduledDates"
-            @created="onSpotCreated"
-          />
-
-          <template v-if="groupMode !== 'tracks'">
-            <Transition
-              :name="tourViewTransitionName || undefined"
-              :css="Boolean(tourViewTransitionName)"
-              :mode="tourViewTransitionName ? 'out-in' : undefined"
-              @enter="onTourViewEnter"
-              @after-enter="onTourViewAfterEnter"
-            >
-              <div
-                v-if="isSpotDetailOpen && selectedSpot"
-                key="spot-detail"
-                ref="spotDetailScreenEl"
-                class="tour-detail-screen spot-detail-screen"
-              >
-                <div v-if="!isSheetOverlayMode" class="tour-detail-back-bar">
-                  <Button
-                    variant="ghost"
-                    size="md"
-                    shape="squircle"
-                    :icon="ACTION_ICONS.arrowLeft"
-                    class="tour-detail-back-btn"
-                    @click="closeSpotDetail"
-                  >
-                    {{ detailBackLabel }}
-                  </Button>
-                </div>
-
-                <SpotDetailView
-                  :key="selectedSpot.id"
-                  :spot="selectedSpot"
-                  :creator-label="creatorLabel(selectedSpot.created_by)"
-                  :payer-label="creatorLabel(selectedSpot.paid_by_user_id)"
-                  :has-multiple-members="users.length > 1"
-                  :like-count="spotsStore.likeCountFor(selectedSpot.id)"
-                  :liked="spotsStore.likedByMe(selectedSpot.id, auth.user?.id)"
-                  :comments="spotCommentItemsFor(selectedSpot.id)"
-                  :scheduled-date="spotScheduledDates.get(selectedSpot.id) ?? null"
-                  :accommodation-distance="spotAccommodationDistances.get(selectedSpot.id) ?? null"
-                  :layover-minutes="selectedSpotLayoverMinutes"
-                  :can-manage-guest-visibility="canManageGuests"
-                  :read-only="isGuestView"
-                  :highlighted-fields="highlightedSpotFields"
-                  @edit="startEditSpot"
-                  @toggle-like="toggleSpotLike(selectedSpot.id)"
-                  @submit-comment="(content) => submitSpotComment(selectedSpot!.id, content)"
-                  @remove-comment="removeSpotComment"
-                  @update-comment="updateSpotComment"
-                  @toggle-comment-like="toggleSpotCommentLike"
-                  @show-on-map="onSpotShowOnMap(selectedSpot)"
-                  @update-note="(html) => spotsStore.updateNote(selectedSpot!.id, html)"
-                  @toggle-guest-visibility="
-                    (spot) => spotsStore.setGuestVisible(spot.id, !spot.guest_visible)
-                  "
-                />
-              </div>
-
-              <div
-                v-else-if="isTourDetailOpen && selectedExcursion"
-                key="tour-detail"
-                ref="tourDetailScreenEl"
-                class="tour-detail-screen"
-              >
-                <div v-if="!isSheetOverlayMode" class="tour-detail-back-bar">
-                  <Button
-                    variant="ghost"
-                    size="md"
-                    shape="squircle"
-                    :icon="ACTION_ICONS.arrowLeft"
-                    class="tour-detail-back-btn"
-                    @click="closeTourDetail"
-                  >
-                    Alle Touren
-                  </Button>
-                </div>
-
-                <TourDetailView
-                  :key="selectedExcursion.id"
-                  :excursion="selectedExcursion"
-                  :creator-label="creatorLabel(selectedExcursion.created_by)"
-                  :like-count="excursionLikesFor(selectedExcursion.id).length"
-                  :liked="excursionLikedByMe(selectedExcursion.id)"
-                  :comments="excursionCommentItemsFor(selectedExcursion.id)"
-                  :stations="spotsStore.spots"
-                  :travel-items="travelItems"
-                  :can-manage-guest-visibility="canManageGuests"
-                  :read-only="isGuestView"
-                  :highlighted-fields="highlightedTourFields"
-                  @edit="startEditExcursion"
-                  @toggle-like="toggleExcursionLike(selectedExcursion.id)"
-                  @submit-comment="
-                    (content) => submitExcursionComment(selectedExcursion!.id, content)
-                  "
-                  @remove-comment="removeExcursionComment"
-                  @update-comment="updateExcursionComment"
-                  @toggle-comment-like="toggleExcursionCommentLike"
-                  @show-on-map="onExcursionShowOnMap(selectedExcursion.id)"
-                  @update-note="(html) => excursionsStore.updateNote(selectedExcursion!.id, html)"
-                  @toggle-guest-visibility="
-                    (exc) => excursionsStore.setGuestVisible(exc.id, !exc.guest_visible)
-                  "
+            <Accordion :expanded="hasActiveFilterChips" class="filter-chips-accordion">
+              <AnimatedList tag="div" class="filter-chips">
+                <Badge
+                  v-for="cat in groupMode === 'category' ? categoryFilter : []"
+                  :key="`cat-${cat}`"
+                  variant="primary"
+                  size="sm"
+                  closable
+                  close-aria-label="Filter entfernen"
+                  close-title="Filter entfernen"
+                  class="filter-chip"
+                  @close="removeCategoryFilter(cat)"
                 >
-                  <template #stations>
-                    <TourSerpentineWrap
-                      v-if="selectedExcursionStationItems.length"
-                      :excursion="selectedExcursion"
-                      :items="selectedExcursionStationItems"
-                      :tour-line="tourLines.get(selectedExcursion.id)"
-                      :cols="getTourCols(selectedExcursion.id)"
-                      :rows="getTourRows(selectedExcursion, selectedExcursionStationItems)"
-                      :highlighted-ids="highlightedSpotIds"
-                      :day-focus-highlighted-ids="dayFocusSpotIds"
-                      :users="users"
-                      :get-tour-layover="getTourLayover"
-                      :set-spot-ref="setSpotRef"
-                      :set-tour-wrap-ref="setTourWrapRef"
-                      :read-only="isGuestView"
-                      @open-leg-modal="
-                        (fromSpot, toSpot) => openCardLegModal(selectedExcursion!, fromSpot, toSpot)
-                      "
-                      @edit-spot="(spot) => startEditSpot(spot.id)"
-                      @open-spot="
-                        (spot) => openSpotDetail(spot.id, { excursionId: selectedExcursion!.id })
-                      "
-                      @add-spot-to-tour="
-                        (spotId) => onAddExistingSpotToTour(selectedExcursion!, spotId)
-                      "
-                      @create-spot-for-tour="onCreateSpotForTourCard(selectedExcursion!)"
-                    />
-                    <div v-else class="empty tour-empty-group">
-                      <p class="tour-empty-text">
-                        {{
-                          isGuestView
-                            ? 'Dieser Tour sind keine freigegebenen Spots zugeordnet.'
-                            : 'Noch keine Spots zugeordnet – füge Stationen hinzu oder bearbeite die Tour-Details.'
-                        }}
-                      </p>
-                      <div v-if="!isGuestView" class="tour-empty-actions">
-                        <TourSpotAssignDropdown
-                          :spots="spotsStore.spots"
-                          :selected-spot-ids="selectedExcursion?.spot_ids ?? []"
-                          @select-spot="
-                            (spotId) => onAddExistingSpotToTour(selectedExcursion!, spotId)
-                          "
-                          @create-spot="onCreateSpotForTourCard(selectedExcursion!)"
-                        />
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          class="tour-empty-action-btn"
-                          @click="startEditExcursion(selectedExcursion)"
-                        >
-                          <AppIcon :icon="ACTION_ICONS.edit" :size="13" group="actions" />
-                          <span>Tour bearbeiten</span>
-                        </Button>
-                      </div>
-                    </div>
-                  </template>
-                </TourDetailView>
+                  <AppIcon :icon="groupIconDef(cat)" :size="13" group="categories" /> {{ cat }}
+                </Badge>
+                <Badge
+                  v-for="status in statusFilter"
+                  :key="`status-${status}`"
+                  variant="primary"
+                  size="sm"
+                  closable
+                  close-aria-label="Filter entfernen"
+                  close-title="Filter entfernen"
+                  class="filter-chip"
+                  @close="removeStatusFilter(status)"
+                >
+                  <AppIcon :icon="STATUS_FILTER_ICON[status]" :size="13" group="actions" />
+                  {{ STATUS_FILTER_LABEL[status] }}
+                </Badge>
+                <Badge
+                  v-for="role in tourRoleFilter"
+                  :key="`role-${role}`"
+                  variant="primary"
+                  size="sm"
+                  closable
+                  close-title="Filter entfernen"
+                  close-aria-label="Filter entfernen"
+                  class="filter-chip"
+                  @close="removeTourRoleFilter(role)"
+                >
+                  <AppIcon :icon="tourRoleIconDef(role)" :size="13" group="categories" />
+                  {{ tourRoleLabel(role) }}
+                </Badge>
+                <GuestVisibilityBadge
+                  v-if="canManageGuests && guestVisibilityFilter !== 'all'"
+                  key="guest-visibility"
+                  :visible="guestVisibilityFilter === 'guests'"
+                  closable
+                  class="filter-chip"
+                  @close="guestVisibilityFilter = 'all'"
+                />
+                <SpotVeganBadge
+                  v-if="groupMode === 'category' && nearbySearch.isVeganFilterActive.value"
+                  key="attr-vegan"
+                  :vegan="nearbyVeganFilter === 'only' ? 'only' : 'yes'"
+                  closable
+                  close-title="Vegan-Filter entfernen"
+                  close-aria-label="Vegan-Filter entfernen"
+                  class="filter-chip"
+                  @close="nearbySearch.setVeganFilter('all')"
+                />
+                <SpotWheelchairBadge
+                  v-if="groupMode === 'category' && nearbySearch.isWheelchairFilterActive.value"
+                  key="attr-wheelchair"
+                  :wheelchair="nearbyWheelchairFilter === 'yes' ? 'yes' : 'limited'"
+                  closable
+                  close-title="Barrierefreiheit-Filter entfernen"
+                  close-aria-label="Barrierefreiheit-Filter entfernen"
+                  class="filter-chip"
+                  @close="nearbySearch.setWheelchairFilter('all')"
+                />
+              </AnimatedList>
+            </Accordion>
+          </div>
+        </Accordion>
+
+        <!-- Spot-Formular: Modale Komponente mit useSpotForm (#446) -->
+        <SpotFormModal
+          v-if="!isGuestView"
+          v-model:show="showSpotModal"
+          v-model:spot="editingSpot"
+          :default-category="defaultSpotCategory"
+          :default-tour-title="defaultSpotTourTitle"
+          :initial-place="initialSpotPlace"
+          :trip-id="tripId"
+          :users="users"
+          :spot-scheduled-dates="spotScheduledDates"
+          @created="onSpotCreated"
+        />
+
+        <template v-if="groupMode !== 'tracks'">
+          <Transition
+            :name="tourViewTransitionName || undefined"
+            :css="Boolean(tourViewTransitionName)"
+            :mode="tourViewTransitionName ? 'out-in' : undefined"
+            @enter="onTourViewEnter"
+            @after-enter="onTourViewAfterEnter"
+          >
+            <div
+              v-if="isSpotDetailOpen && selectedSpot"
+              key="spot-detail"
+              ref="spotDetailScreenEl"
+              class="tour-detail-screen spot-detail-screen"
+            >
+              <div v-if="!isSheetOverlayMode" class="tour-detail-back-bar">
+                <Button
+                  variant="ghost"
+                  size="md"
+                  shape="squircle"
+                  :icon="ACTION_ICONS.arrowLeft"
+                  class="tour-detail-back-btn"
+                  @click="closeSpotDetail"
+                >
+                  {{ detailBackLabel }}
+                </Button>
               </div>
 
-              <div
-                v-else
-                key="list-view"
-                class="tour-list-screen"
-                :class="{ 'is-morph-transfer-active': activeMorphCount > 0 }"
+              <SpotDetailView
+                :key="selectedSpot.id"
+                :spot="selectedSpot"
+                :creator-label="creatorLabel(selectedSpot.created_by)"
+                :payer-label="creatorLabel(selectedSpot.paid_by_user_id)"
+                :has-multiple-members="users.length > 1"
+                :like-count="spotsStore.likeCountFor(selectedSpot.id)"
+                :liked="spotsStore.likedByMe(selectedSpot.id, auth.user?.id)"
+                :comments="spotCommentItemsFor(selectedSpot.id)"
+                :scheduled-date="spotScheduledDates.get(selectedSpot.id) ?? null"
+                :accommodation-distance="spotAccommodationDistances.get(selectedSpot.id) ?? null"
+                :layover-minutes="selectedSpotLayoverMinutes"
+                :can-manage-guest-visibility="canManageGuests"
+                :read-only="isGuestView"
+                :highlighted-fields="highlightedSpotFields"
+                @edit="startEditSpot"
+                @toggle-like="toggleSpotLike(selectedSpot.id)"
+                @submit-comment="(content) => submitSpotComment(selectedSpot!.id, content)"
+                @remove-comment="removeSpotComment"
+                @update-comment="updateSpotComment"
+                @toggle-comment-like="toggleSpotCommentLike"
+                @show-on-map="onSpotShowOnMap(selectedSpot)"
+                @update-note="(html) => spotsStore.updateNote(selectedSpot!.id, html)"
+                @toggle-guest-visibility="
+                  (spot) => spotsStore.setGuestVisible(spot.id, !spot.guest_visible)
+                "
+              />
+            </div>
+
+            <div
+              v-else-if="isTourDetailOpen && selectedExcursion"
+              key="tour-detail"
+              ref="tourDetailScreenEl"
+              class="tour-detail-screen"
+            >
+              <div v-if="!isSheetOverlayMode" class="tour-detail-back-bar">
+                <Button
+                  variant="ghost"
+                  size="md"
+                  shape="squircle"
+                  :icon="ACTION_ICONS.arrowLeft"
+                  class="tour-detail-back-btn"
+                  @click="closeTourDetail"
+                >
+                  Alle Touren
+                </Button>
+              </div>
+
+              <TourDetailView
+                :key="selectedExcursion.id"
+                :excursion="selectedExcursion"
+                :creator-label="creatorLabel(selectedExcursion.created_by)"
+                :like-count="excursionLikesFor(selectedExcursion.id).length"
+                :liked="excursionLikedByMe(selectedExcursion.id)"
+                :comments="excursionCommentItemsFor(selectedExcursion.id)"
+                :stations="spotsStore.spots"
+                :travel-items="travelItems"
+                :can-manage-guest-visibility="canManageGuests"
+                :read-only="isGuestView"
+                :highlighted-fields="highlightedTourFields"
+                @edit="startEditExcursion"
+                @toggle-like="toggleExcursionLike(selectedExcursion.id)"
+                @submit-comment="
+                  (content) => submitExcursionComment(selectedExcursion!.id, content)
+                "
+                @remove-comment="removeExcursionComment"
+                @update-comment="updateExcursionComment"
+                @toggle-comment-like="toggleExcursionCommentLike"
+                @show-on-map="onExcursionShowOnMap(selectedExcursion.id)"
+                @update-note="(html) => excursionsStore.updateNote(selectedExcursion!.id, html)"
+                @toggle-guest-visibility="
+                  (exc) => excursionsStore.setGuestVisible(exc.id, !exc.guest_visible)
+                "
               >
-                <CollapseTransition>
-                  <div
-                    v-if="showCombinedSearchSections && localSpotsMatchedCount > 0"
-                    ref="combinedLocalHeaderRef"
-                    class="combined-local-header-wrap"
-                    data-testid="combined-local-section-header"
-                  >
-                    <div class="combined-local-header">
-                      <h3 class="combined-section-title">
-                        <span>In deiner Reise</span>
-                        <Badge variant="default" size="sm">
-                          {{ localSpotsMatchedCount }}
-                        </Badge>
-                      </h3>
+                <template #stations>
+                  <TourSerpentineWrap
+                    v-if="selectedExcursionStationItems.length"
+                    :excursion="selectedExcursion"
+                    :items="selectedExcursionStationItems"
+                    :tour-line="tourLines.get(selectedExcursion.id)"
+                    :cols="getTourCols(selectedExcursion.id)"
+                    :rows="getTourRows(selectedExcursion, selectedExcursionStationItems)"
+                    :highlighted-ids="highlightedSpotIds"
+                    :day-focus-highlighted-ids="dayFocusSpotIds"
+                    :users="users"
+                    :get-tour-layover="getTourLayover"
+                    :set-spot-ref="setSpotRef"
+                    :set-tour-wrap-ref="setTourWrapRef"
+                    :read-only="isGuestView"
+                    @open-leg-modal="
+                      (fromSpot, toSpot) => openCardLegModal(selectedExcursion!, fromSpot, toSpot)
+                    "
+                    @edit-spot="(spot) => startEditSpot(spot.id)"
+                    @open-spot="
+                      (spot) => openSpotDetail(spot.id, { excursionId: selectedExcursion!.id })
+                    "
+                    @add-spot-to-tour="
+                      (spotId) => onAddExistingSpotToTour(selectedExcursion!, spotId)
+                    "
+                    @create-spot-for-tour="onCreateSpotForTourCard(selectedExcursion!)"
+                  />
+                  <div v-else class="empty tour-empty-group">
+                    <p class="tour-empty-text">
+                      {{
+                        isGuestView
+                          ? 'Dieser Tour sind keine freigegebenen Spots zugeordnet.'
+                          : 'Noch keine Spots zugeordnet – füge Stationen hinzu oder bearbeite die Tour-Details.'
+                      }}
+                    </p>
+                    <div v-if="!isGuestView" class="tour-empty-actions">
+                      <TourSpotAssignDropdown
+                        :spots="spotsStore.spots"
+                        :selected-spot-ids="selectedExcursion?.spot_ids ?? []"
+                        @select-spot="
+                          (spotId) => onAddExistingSpotToTour(selectedExcursion!, spotId)
+                        "
+                        @create-spot="onCreateSpotForTourCard(selectedExcursion!)"
+                      />
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        class="tour-empty-action-btn"
+                        @click="startEditExcursion(selectedExcursion)"
+                      >
+                        <AppIcon :icon="ACTION_ICONS.edit" :size="13" group="actions" />
+                        <span>Tour bearbeiten</span>
+                      </Button>
                     </div>
                   </div>
-                </CollapseTransition>
-                <!-- Klassische Tab-Navigation bei aktiver Spot-Gruppierung -->
-                <div
-                  v-if="groupMode === 'category' && spotGroupBy !== 'none' && spotGroups.length > 1"
-                  class="spots-category-tabs"
-                >
-                  <TabBar
-                    :tabs="categoryTabItems"
-                    :active-key="activeCategory ?? spotGroups[0]?.category ?? ''"
-                    :fade-bg="
-                      isSheetOverlayMode && sheetState !== 'full' ? 'transparent' : 'surface'
-                    "
-                    @select="selectCategoryTab"
-                  />
-                </div>
-                <AnimatedList tag="div" class="tour-groups-list">
-                  <section
-                    class="group category-group"
-                    :class="{
-                      'is-tour-group': !!grp.excursion,
-                    }"
-                    v-for="grp in visibleSpotGroups"
-                    :key="grp.category || 'ungrouped'"
-                  >
-                    <ExcursionCard
-                      v-if="grp.excursion"
-                      :ref="(el) => setTourCardRef(grp.category, grp.excursion!.id, el)"
-                      class="tour-group-card"
-                      :excursion="grp.excursion"
-                      :highlighted="highlightedExcursionIds.has(grp.excursion.id)"
-                      :focused="dayFocusExcursionIds.has(grp.excursion.id)"
-                      :stations="spotsStore.spots"
-                      :travel-items="travelItems"
-                      :can-manage-guest-visibility="canManageGuests"
-                      @open="onExcursionCardOpen(grp.excursion)"
-                    />
-                    <template v-else>
-                      <h3
-                        v-if="
-                          groupMode !== 'category' ||
-                          (spotGroupBy !== 'none' && spotGroups.length <= 1)
-                        "
-                        class="category-heading"
-                        :ref="(el) => setCategoryRef(grp.category, el)"
-                      >
-                        <AppIcon
-                          :icon="grp.iconDef"
-                          :group="grp.iconGroup ?? 'categories'"
-                          :color="groupIconColor(grp)"
-                        />
-                        {{ grp.category }}
-                      </h3>
-                      <!-- Nicht-Touren (Kategorie-Modus): Standard-Grid oder kompakte Liste (#928) -->
-                      <AnimatedList
-                        tag="div"
-                        class="grid cards"
-                        :class="{ 'is-list-mode': spotViewMode === 'list' }"
-                      >
-                        <template v-for="(item, index) in grp.items" :key="`spot-${item.spot.id}`">
-                          <SpotCard
-                            :ref="(el) => setSpotRef(item.spot.id, el, null)"
-                            class="staggered-spot"
-                            :class="{
-                              'is-morph-target-hidden': morphingTargetSpotIds.has(item.spot.id),
-                            }"
-                            :style="[
-                              { '--stagger-idx': index, '--stagger-total': grp.items.length },
-                            ]"
-                            :spot="item.spot"
-                            :layout="spotViewMode"
-                            :highlighted="highlightedSpotIds.has(item.spot.id)"
-                            :focused="dayFocusSpotIds.has(item.spot.id)"
-                            :payer-label="creatorLabel(item.spot.paid_by_user_id)"
-                            :has-multiple-members="users.length > 1"
-                            :accommodation-distance="
-                              spotAccommodationDistances.get(item.spot.id) ?? null
-                            "
-                            :can-manage-guest-visibility="canManageGuests"
-                            :read-only="isGuestView"
-                            @edit="startEditSpot"
-                            @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
-                          />
-                        </template>
-                      </AnimatedList>
-                    </template>
-                  </section>
-                </AnimatedList>
-                <Transition name="fade">
-                  <div
-                    v-if="!spotGroups.length && !showCombinedSearchSections"
-                    class="empty-state-wrap"
-                  >
-                    <EmptyState
-                      v-if="
-                        isAccommodationFilterActive && !searchQuery.trim() && !statusFilter.length
-                      "
-                    >
-                      Noch keine Unterkunft eingetragen. Trage hier dein Hotel, deine Ferienwohnung
-                      oder deinen Campingplatz ein.
-                    </EmptyState>
-                    <EmptyState
-                      v-else-if="
-                        isTravelFilterActive && !searchQuery.trim() && !statusFilter.length
-                      "
-                    >
-                      Noch keine Reise eingetragen. Hinterlege deine Anreise, Flüge oder
-                      Zugverbindungen.
-                    </EmptyState>
-                    <EmptyState v-else>
-                      <template v-if="hasActiveFilters">
-                        Keine {{ groupMode === 'tours' ? 'Touren' : 'Spots' }} für die aktuellen
-                        Filter oder Suchbegriffe gefunden.
-                      </template>
-                      <template v-else-if="groupMode === 'tours'">
-                        Noch keine Touren angelegt.
-                      </template>
-                      <template v-else> Noch keine Spots angelegt. </template>
-                    </EmptyState>
+                </template>
+              </TourDetailView>
+            </div>
 
-                    <Button
+            <div
+              v-else
+              key="list-view"
+              class="tour-list-screen"
+              :class="{ 'is-morph-transfer-active': activeMorphCount > 0 }"
+            >
+              <CollapseTransition>
+                <div
+                  v-if="showCombinedSearchSections && localSpotsMatchedCount > 0"
+                  ref="combinedLocalHeaderRef"
+                  class="combined-local-header-wrap"
+                  data-testid="combined-local-section-header"
+                >
+                  <div class="combined-local-header">
+                    <h3 class="combined-section-title">
+                      <span>In deiner Reise</span>
+                      <Badge variant="default" size="sm">
+                        {{ localSpotsMatchedCount }}
+                      </Badge>
+                    </h3>
+                  </div>
+                </div>
+              </CollapseTransition>
+              <!-- Klassische Tab-Navigation bei aktiver Spot-Gruppierung -->
+              <div
+                v-if="groupMode === 'category' && spotGroupBy !== 'none' && spotGroups.length > 1"
+                class="spots-category-tabs"
+              >
+                <TabBar
+                  :tabs="categoryTabItems"
+                  :active-key="activeCategory ?? spotGroups[0]?.category ?? ''"
+                  :fade-bg="isSheetOverlayMode && sheetState !== 'full' ? 'transparent' : 'surface'"
+                  @select="selectCategoryTab"
+                />
+              </div>
+              <AnimatedList tag="div" class="tour-groups-list">
+                <section
+                  class="group category-group"
+                  :class="{
+                    'is-tour-group': !!grp.excursion,
+                  }"
+                  v-for="grp in visibleSpotGroups"
+                  :key="grp.category || 'ungrouped'"
+                >
+                  <ExcursionCard
+                    v-if="grp.excursion"
+                    :ref="(el) => setTourCardRef(grp.category, grp.excursion!.id, el)"
+                    class="tour-group-card"
+                    :excursion="grp.excursion"
+                    :highlighted="highlightedExcursionIds.has(grp.excursion.id)"
+                    :focused="dayFocusExcursionIds.has(grp.excursion.id)"
+                    :stations="spotsStore.spots"
+                    :travel-items="travelItems"
+                    :can-manage-guest-visibility="canManageGuests"
+                    @open="onExcursionCardOpen(grp.excursion)"
+                  />
+                  <template v-else>
+                    <h3
                       v-if="
-                        !isGuestView &&
-                        isAccommodationFilterActive &&
-                        !searchQuery.trim() &&
-                        !statusFilter.length
+                        groupMode !== 'category' ||
+                        (spotGroupBy !== 'none' && spotGroups.length <= 1)
                       "
-                      variant="primary"
-                      size="md"
-                      class="empty-cta-btn"
-                      @click="openSpotForm('Unterkunft')"
+                      class="category-heading"
+                      :ref="(el) => setCategoryRef(grp.category, el)"
                     >
                       <AppIcon
-                        :icon="spotCategoryMeta('Unterkunft').tabler"
-                        :size="18"
-                        group="categories"
+                        :icon="grp.iconDef"
+                        :group="grp.iconGroup ?? 'categories'"
+                        :color="groupIconColor(grp)"
                       />
-                      <span>Unterkunft eintragen</span>
-                    </Button>
-
-                    <Button
-                      v-else-if="
-                        !isGuestView &&
-                        isTravelFilterActive &&
-                        !searchQuery.trim() &&
-                        !statusFilter.length
-                      "
-                      variant="primary"
-                      size="md"
-                      class="empty-cta-btn"
-                      @click="openExcursionForm(defaultTravelRole, defaultTravelTitle)"
+                      {{ grp.category }}
+                    </h3>
+                    <!-- Nicht-Touren (Kategorie-Modus): Standard-Grid oder kompakte Liste (#928) -->
+                    <AnimatedList
+                      tag="div"
+                      class="grid cards"
+                      :class="{ 'is-list-mode': spotViewMode === 'list' }"
                     >
-                      <AppIcon :icon="SECTION_ICON_DEFS.travel" :size="18" group="actions" />
-                      <span>{{ emptyTravelCtaLabel }}</span>
-                    </Button>
+                      <template v-for="(item, index) in grp.items" :key="`spot-${item.spot.id}`">
+                        <SpotCard
+                          :ref="(el) => setSpotRef(item.spot.id, el, null)"
+                          class="staggered-spot"
+                          :class="{
+                            'is-morph-target-hidden': morphingTargetSpotIds.has(item.spot.id),
+                          }"
+                          :style="[{ '--stagger-idx': index, '--stagger-total': grp.items.length }]"
+                          :spot="item.spot"
+                          :layout="spotViewMode"
+                          :highlighted="highlightedSpotIds.has(item.spot.id)"
+                          :focused="dayFocusSpotIds.has(item.spot.id)"
+                          :payer-label="creatorLabel(item.spot.paid_by_user_id)"
+                          :has-multiple-members="users.length > 1"
+                          :accommodation-distance="
+                            spotAccommodationDistances.get(item.spot.id) ?? null
+                          "
+                          :can-manage-guest-visibility="canManageGuests"
+                          :read-only="isGuestView"
+                          @edit="startEditSpot"
+                          @open="(spot) => openSpotDetail(spot.id, { excursionId: null })"
+                        />
+                      </template>
+                    </AnimatedList>
+                  </template>
+                </section>
+              </AnimatedList>
+              <Transition name="fade">
+                <div
+                  v-if="!spotGroups.length && !showCombinedSearchSections"
+                  class="empty-state-wrap"
+                >
+                  <EmptyState
+                    v-if="
+                      isAccommodationFilterActive && !searchQuery.trim() && !statusFilter.length
+                    "
+                  >
+                    Noch keine Unterkunft eingetragen. Trage hier dein Hotel, deine Ferienwohnung
+                    oder deinen Campingplatz ein.
+                  </EmptyState>
+                  <EmptyState
+                    v-else-if="isTravelFilterActive && !searchQuery.trim() && !statusFilter.length"
+                  >
+                    Noch keine Reise eingetragen. Hinterlege deine Anreise, Flüge oder
+                    Zugverbindungen.
+                  </EmptyState>
+                  <EmptyState v-else>
+                    <template v-if="hasActiveFilters">
+                      Keine {{ groupMode === 'tours' ? 'Touren' : 'Spots' }} für die aktuellen
+                      Filter oder Suchbegriffe gefunden.
+                    </template>
+                    <template v-else-if="groupMode === 'tours'">
+                      Noch keine Touren angelegt.
+                    </template>
+                    <template v-else> Noch keine Spots angelegt. </template>
+                  </EmptyState>
 
-                    <Button
-                      v-if="hasActiveFilters"
-                      variant="secondary"
-                      size="md"
-                      class="clear-filters-btn"
-                      @click="resetAllFiltersAndSearch"
-                    >
-                      <AppIcon :icon="ACTION_ICONS.close" :size="16" group="actions" />
-                      <span>Filter zurücksetzen</span>
-                    </Button>
-                  </div>
-                </Transition>
+                  <Button
+                    v-if="
+                      !isGuestView &&
+                      isAccommodationFilterActive &&
+                      !searchQuery.trim() &&
+                      !statusFilter.length
+                    "
+                    variant="primary"
+                    size="md"
+                    class="empty-cta-btn"
+                    @click="openSpotForm('Unterkunft')"
+                  >
+                    <AppIcon
+                      :icon="spotCategoryMeta('Unterkunft').tabler"
+                      :size="18"
+                      group="categories"
+                    />
+                    <span>Unterkunft eintragen</span>
+                  </Button>
 
-                <NearbySearchResultsSection
-                  v-if="!isGuestView && showCombinedSearchSections"
-                  ref="nearbySearchSectionRef"
-                  :results="nearbySearch.unsavedResults.value"
-                  :has-local-results="localSpotsMatchedCount > 0"
-                  :is-searching="nearbySearch.isSearching.value"
-                  :is-loading-more="nearbySearch.isLoadingMore.value"
-                  :has-more="nearbySearch.hasMore.value"
-                  :has-searched="nearbySearch.hasSearched.value"
-                  :is-offline="nearbySearch.isOfflineError.value"
-                  :search-error="nearbySearch.searchError.value"
-                  :active-place-key="nearbySearch.activePlaceKey.value"
-                  :saving-place-keys="nearbySearch.savingKeys.value"
-                  :morphing-leaving-keys="morphingLeavingKeys"
-                  :preview-photos="nearbySearch.previewPhotoByKey.value"
-                  :loading-photo-keys="nearbySearch.loadingPhotoKeys.value"
-                  :place-distances="nearbyPlaceDistances"
-                  :query="searchQuery"
-                  @select="onSelectNearbyPlace"
-                  @quick-save="onQuickSaveNearbyPlace"
-                  @customize="openSpotFormFromNearbyPlace"
-                  @load-more="nearbySearch.loadMore"
-                  @retry="nearbySearch.retrySearch"
-                  @report-error="nearbySearch.reportSearchError"
-                />
-              </div>
-            </Transition>
-          </template>
+                  <Button
+                    v-else-if="
+                      !isGuestView &&
+                      isTravelFilterActive &&
+                      !searchQuery.trim() &&
+                      !statusFilter.length
+                    "
+                    variant="primary"
+                    size="md"
+                    class="empty-cta-btn"
+                    @click="openExcursionForm(defaultTravelRole, defaultTravelTitle)"
+                  >
+                    <AppIcon :icon="SECTION_ICON_DEFS.travel" :size="18" group="actions" />
+                    <span>{{ emptyTravelCtaLabel }}</span>
+                  </Button>
 
-          <ExcursionTracksList
-            v-else
-            :tracks="visibleTracks"
-            :users="users"
-            :active-track-id="drawers.mapFocusTrackId"
-            :current-user-id="auth.user?.id"
-            :read-only="isGuestView"
-            @show-on-map="onTrackShowOnMap"
-            @stop-track="stopTrackDirect"
-            @edit-track="startEditTrack"
-          />
+                  <Button
+                    v-if="hasActiveFilters"
+                    variant="secondary"
+                    size="md"
+                    class="clear-filters-btn"
+                    @click="resetAllFiltersAndSearch"
+                  >
+                    <AppIcon :icon="ACTION_ICONS.close" :size="16" group="actions" />
+                    <span>Filter zurücksetzen</span>
+                  </Button>
+                </div>
+              </Transition>
 
-          <!-- Hinweis-Modal für Standort-Aufzeichnung (#230) -->
-          <TrackRecordingWarningModal
-            v-if="!isGuestView"
-            v-model="showTrackRecordingWarningModal"
-            @confirm="startRecordingConfirmed"
-          />
+              <NearbySearchResultsSection
+                v-if="!isGuestView && showCombinedSearchSections"
+                ref="nearbySearchSectionRef"
+                :results="nearbySearch.unsavedResults.value"
+                :has-local-results="localSpotsMatchedCount > 0"
+                :is-searching="nearbySearch.isSearching.value"
+                :is-loading-more="nearbySearch.isLoadingMore.value"
+                :has-more="nearbySearch.hasMore.value"
+                :has-searched="nearbySearch.hasSearched.value"
+                :is-offline="nearbySearch.isOfflineError.value"
+                :search-error="nearbySearch.searchError.value"
+                :active-place-key="nearbySearch.activePlaceKey.value"
+                :saving-place-keys="nearbySearch.savingKeys.value"
+                :morphing-leaving-keys="morphingLeavingKeys"
+                :preview-photos="nearbySearch.previewPhotoByKey.value"
+                :loading-photo-keys="nearbySearch.loadingPhotoKeys.value"
+                :place-distances="nearbyPlaceDistances"
+                :query="searchQuery"
+                @select="onSelectNearbyPlace"
+                @quick-save="onQuickSaveNearbyPlace"
+                @customize="openSpotFormFromNearbyPlace"
+                @load-more="nearbySearch.loadMore"
+                @retry="nearbySearch.retrySearch"
+                @report-error="nearbySearch.reportSearchError"
+              />
+            </div>
+          </Transition>
+        </template>
 
-          <!-- Aufzeichnung bearbeiten (Name, Sichtbarkeit) via TrackEditModal (#446) -->
-          <TrackEditModal v-if="!isGuestView" v-model:track="editingTrack" :users="users" />
+        <ExcursionTracksList
+          v-else
+          :tracks="visibleTracks"
+          :users="users"
+          :active-track-id="drawers.mapFocusTrackId"
+          :current-user-id="auth.user?.id"
+          :read-only="isGuestView"
+          @show-on-map="onTrackShowOnMap"
+          @stop-track="stopTrackDirect"
+          @edit-track="startEditTrack"
+        />
 
-          <!-- Schnelles Bearbeiten einer Teilstrecke direkt aus der Leg-Card (#361) -->
-          <LegTransportModal
-            v-if="!isGuestView && editingCardLeg"
-            v-model="showCardLegModal"
-            :from-spot="editingCardLeg.fromSpot"
-            :to-spot="editingCardLeg.toSpot"
-            :leg="editingCardLeg.leg"
-            :users="users"
-            @save="onSaveCardLeg"
-            @delete="onDeleteCardLeg"
-          />
-        </div>
-      </div>
+        <!-- Hinweis-Modal für Standort-Aufzeichnung (#230) -->
+        <TrackRecordingWarningModal
+          v-if="!isGuestView"
+          v-model="showTrackRecordingWarningModal"
+          @confirm="startRecordingConfirmed"
+        />
+
+        <!-- Aufzeichnung bearbeiten (Name, Sichtbarkeit) via TrackEditModal (#446) -->
+        <TrackEditModal v-if="!isGuestView" v-model:track="editingTrack" :users="users" />
+
+        <!-- Schnelles Bearbeiten einer Teilstrecke direkt aus der Leg-Card (#361) -->
+        <LegTransportModal
+          v-if="!isGuestView && editingCardLeg"
+          v-model="showCardLegModal"
+          :from-spot="editingCardLeg.fromSpot"
+          :to-spot="editingCardLeg.toSpot"
+          :leg="editingCardLeg.leg"
+          :users="users"
+          @save="onSaveCardLeg"
+          @delete="onDeleteCardLeg"
+        />
+      </BottomSheet>
 
       <ResizeHandle
         label="Aufteilung zwischen Spots-Liste und Karte anpassen"
@@ -3158,241 +3120,26 @@ onUnmounted(() => {
   pointer-events: auto;
 }
 
-/* Bottom-Sheet mit drei Rasteinungen (siehe sheetState/onSheetDragStart im Script) – Höhe kommt
-   entweder aus der Zustands-Klasse (collapsed/full, Default = "partial" ohne eigene Klasse) oder,
-   während eines aktiven Ziehens, wird sie vom Script direkt aufs Element geschrieben (siehe
-   applySheetHeight() im Script) statt über eine reaktive :style-Bindung, um jeden Vue-Render-Tick
-   zu sparen. .dragging schaltet die Transition ab, damit das Ziehen nicht hinterherhinkt.
-   BEWUSST height statt transform: translateY() (naheliegender für GPU-beschleunigtes Compositing,
-   ohne Reflow/Repaint bei jedem Frame) – ein eigener Versuch damit zeigte ein nicht sauber
-   eingrenzbares Race mit TripMap.vue's ResizeObserver/invalidateSize() (siehe dortiger Kommentar):
-   ein transform auf .spots-col ließ die Karte (.map-col, Geschwisterelement) nach einem
-   Fokus-Klick auf einen Spot in ca. 4 von 5 Läufen an eine falsche Position springen (per E2E
-   reproduziert, Ursache trotz Analyse nicht abschließend gefunden). Nicht erneut versuchen, ohne
-   dieses Race zuerst zuverlässig zu verstehen/zu beheben. */
+/* Container-Query & Excursions-spezifische Overrides auf dem wiederverwendbaren BottomSheet.
+   Die generische Overlay-/Gesten-/Glass-Optik lebt in `components/primitives/BottomSheet.vue`. */
 .spots-col {
-  /* Macht .spots-col selbst zum Container für die Kompakt-Zeile-Entscheidung in SpotCard.vue/
-     .cards weiter unten (@container-Abfragen dort) – reagiert dadurch auf
-     die TATSÄCHLICHE Breite dieser Spalte (auch beim Verschieben des Anfassers auf Desktop),
-     unabhängig von Viewport/anderer-Container-Breite. Gilt unverändert in beiden Modi (Mobil
-     fixed/Desktop sticky), da hier nicht zurückgesetzt. Benannt (statt anonym) und die Kompakt-
-     Zeilen-Abfragen unten explizit "spots-col" statt unbenannt: sonst würden auch die unbenannten
-     @container(min-width:720px)-Abfragen für Nachfahren wie .sheet-handle/.spots-col-body
-     versehentlich gegen DIESEN (statt gegen .app-main, App.vue) ausgewertet – .spots-col ist selbst
-     nie ≥720px breit, das "Desktop"-Zurücksetzen von .sheet-handle etc. hätte dadurch nie gegriffen. */
   container: spots-col / inline-size;
-  /* Deckelt alle drei Höhen-Zustände (unten) auf .page's eigene Höhe (siehe .page weiter oben, die
-     rechnet Kopfzeile/NavBar bereits ein) – reine vh-Werte kennen weder NavBar- noch Titel-Höhe und
-     wuchsen sonst über den verfügbaren Platz hinaus. 100% statt einer eigenen vh-Rechnung, da
-     .spots-col jetzt position:absolute innerhalb des bereits korrekt bemessenen .page ist (dessen
-     Höhe ist die "Containing Block"-Höhe, gegen die % hier auflöst) – einfacher und automatisch
-     konsistent mit .page, statt dieselbe Formel ein zweites Mal zu duplizieren. Reine CSS-Rechnung,
-     nicht die JS-Berechnung in sheetHeightPx() – die greift nur während eines aktiven Ziehens/beim
-     Einrasten, nicht für diesen ruhenden Grundzustand. */
   --sheet-max-height: calc(100% - var(--app-header-height, 56px) - 8px);
-  --sheet-collapsed-height: 64px;
-  position: absolute;
-  /* Links und rechts auf var(--space-4) ausgerichtet (Fluchtlinie passend zum Standard-Seitenabstand). */
-  left: var(--space-4);
-  right: var(--space-4);
-  /* Wie bei Apple: solange nicht ganz hochgezogen (collapsed/partial, .full überschreibt unten auf
-     0) schwebt das Sheet mit einem sauberen Abstand (--space-3) über der unteren NavBar
-     (--navbar-bottom-offset). Dadurch kleben Drawer und NavBar nicht aneinander und der Drawer wird
-     nie von ihr verdeckt (#303). */
-  bottom: calc(var(--space-3) + var(--navbar-bottom-offset, 0px));
   z-index: 5;
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  background: transparent;
-  @include concentric-parent(
-    $radius: var(--radius-lg),
-    $inset: var(--space-lg),
-    $border: var(--border-width)
-  );
-  /* Feiner Rand wie bei Apples schwebendem Sheet (siehe PR-Referenzscreenshot) - ohne ihn verlor
-     sich die Kante der Karte gegen eine bunte Karte im Hintergrund, der box-shadow allein reicht
-     dafür nicht. Gleiches --color-border-Muster wie z. B. Drawer.vue's/.picker-menu's Buttons. */
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-md);
-  height: min(46vh, var(--sheet-max-height));
-  transition:
-    height 0.3s cubic-bezier(0.32, 0.72, 0, 1),
-    bottom 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-  overflow: hidden;
-  /* Bekannter iOS-Safari-Bug: ein fixed/absolute positioniertes Element mit border-radius+box-shadow
-     malt seinen Hintergrund beim allerersten Paint mitunter nicht korrekt (bleibt transparent, bis
-     irgendeine Interaktion – z. B. das Ziehen am Griff – einen Repaint erzwingt). Zudem dient ::before
-     im Liquid-Glass-Modus (.collapsed / .partial) als eigenständige Hintergrund-/Blur-Ebene unter
-     den Kindern, damit .spots-col selbst keinen Backdrop-Root bildet und sticky Kinder wie
-     .category-nav-wrap ihren eigenen backdrop-filter auf gescrollte Karten anwenden können. */
-}
-
-.spots-col::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  corner-shape: inherit;
-  background: var(--color-surface);
-  backdrop-filter: none;
-  transform: translateZ(0);
-  transition: background-color var(--duration-fast) var(--ease-out);
-}
-
-/* Obere Glanzkante als eigenes Overlay-Layer über .spots-col-body und sticky .category-nav-wrap,
-   damit der opake Hintergrund der fixierten Tab-Leiste beim Scrollen die Kante nicht überdeckt. */
-.spots-col::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  pointer-events: none;
-  border-radius: inherit;
-  corner-shape: inherit;
-  box-shadow: inset 0 1px 0 var(--shadow-control-highlight);
-}
-
-/* Wie bei Apple Karten: im eingeklappten ("klein") und angeschnittenen ("halb") Zustand schwebt
-   das Sheet mit Liquid-Glass-Effekt über der Karte; erst ganz hochgezogen (.full) wird es
-   undurchsichtig. */
-.spots-col.collapsed,
-.spots-col.partial {
-  --color-divider-groove: var(--color-divider-groove-glass);
-  --color-divider-highlight: var(--color-divider-highlight-glass);
-  border-color: var(--color-surface-glass-border);
-  box-shadow: var(--shadow-floating-island);
-}
-
-.spots-col.collapsed::before,
-.spots-col.partial::before {
-  background: var(--color-surface-glass);
-  backdrop-filter: var(--backdrop-blur-md);
 }
 
 .spots-category-tabs {
   margin-bottom: var(--space-lg);
 }
 
-/* Wie bei Apples eingeklapptem Suchleisten-Zustand: eine reine Pille (nur die Anfasser-Zeile ist
-   groß genug, um sichtbar zu bleiben) statt einer 96px hohen Karte, in die vorher noch eine Zeile
-   Inhalt hineinragte. .spots-col-body braucht dafür kein eigenes display:none - flex:1 auf einem
-   Elternelement, dessen Höhe exakt auf die Anfasser-Zeile passt, lässt ihm ohnehin keinen Platz
-   mehr; schrumpft dadurch während der height-Transition weich zusammen statt beim Klassenwechsel
-   hart zu verschwinden. border-radius nutzt bewusst exakt calc(var(--sheet-collapsed-height) / 2)
-   (= 32px) statt var(--radius-pill) (9999px) + corner-shape:round: bei 64px Ruhezustand entsteht
-   dieselbe echte Kreisbogen-Pille, aber beim Hochziehen (solange .collapsed noch aktiv ist) klemmt
-   CSS 9999px sonst auf min(Breite/2, Höhe/2) und bläht die Karte zu einem Riesenkreis auf. 64px
-   ergibt sich aus der Anfasser-Zeile selbst (~33px Inhalt + 16px Polster oben + 16px unten, siehe
-   .sheet-handle-row unten) - kein willkürlicher Wert. */
-.spots-col.collapsed {
-  height: min(var(--sheet-collapsed-height), var(--sheet-max-height));
-  border-radius: calc(var(--sheet-collapsed-height) / 2);
-  corner-shape: round;
-}
-
-/* Ganz hochgezogen: wie bei Apple erst jetzt randlos volle Breite UND -höhe (kein Abstand mehr nach
-   unten, sonst wie collapsed/partial), nur noch oben gerundete Ecken (statt der rundum gerundeten
-   "schwebenden Karte" oben) - Übergang läuft über dieselben bottom/left/right/border-radius-
-   Transitions wie an .spots-col selbst. Reicht unten bis var(--navbar-bottom-offset, 0px) hoch,
-   damit die Navbar nicht überfahren wird. */
-.spots-col.full {
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-left: 0;
-  border-right: 0;
-  border-radius: var(--radius-lg-squircle) var(--radius-lg-squircle) 0 0;
-  corner-shape: squircle;
-  height: min(100vh, var(--sheet-max-height));
-  height: min(100dvh, var(--sheet-max-height));
-
-  .spots-col-body {
-    padding-bottom: calc(var(--navbar-bottom-offset, 0px) + var(--spots-col-pad));
-  }
-}
-
-.spots-col.dragging,
-.spots-col.dragging::before {
-  transition: none;
-}
-
-/* Während Ziehen und Einrast-Animation auf Mobilgeräten (#1047):
-   1. Vollflächen-Backdrop-Blur über der Leaflet-Karte pausieren und auf dichtere
-      halbtransparente Glas-Füllung ausweichen; beim Einrasten blendet background-color
-      weich auf --color-surface-glass über den wieder aktiven Blur zurück.
-   2. Standard-RRect (corner-shape: round) statt Squircle-SkPath für Skias GPU-Fast-Path
-      auf Android Chrome.
-   3. Innere Listen-Box auf fester Höhe + eigene Compositing-Ebene + contain isolieren,
-      sodass height-Änderungen an .spots-col weder Reflow noch Repaint der Spot-Karten
-      auslösen. Im Ruhezustand werden contain/transform wieder entfernt, damit
-      position:fixed-Overlays (z. B. PickerMenu) nicht in .spots-col gefangen werden. */
-.spots-col.is-sheet-moving {
-  contain: layout style;
-}
-
-.spots-col.is-sheet-moving.partial {
-  border-radius: var(--radius-lg);
-  corner-shape: round;
-}
-
-.spots-col.is-sheet-moving.full {
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  corner-shape: round;
-}
-
-.spots-col.is-sheet-moving.collapsed::before,
-.spots-col.is-sheet-moving.partial::before {
-  background: var(--color-surface-glass-dense);
-  backdrop-filter: none;
-  transition: none;
-}
-
-.spots-col.is-sheet-moving .spots-col-body {
-  flex: 0 0 auto;
-  height: var(--sheet-body-frozen-height, calc(100dvh - var(--app-header-height, 56px) - 72px));
-  overflow-y: hidden;
-  contain: layout style paint;
-  transform: translateZ(0);
-  will-change: transform;
+.spots-col.full :deep(.spots-col-body) {
+  padding-bottom: calc(var(--navbar-bottom-offset, 0px) + var(--spots-col-pad));
 }
 
 .spots-col.is-sheet-moving .drawer-search-accordion,
 .spots-col.is-sheet-moving .drawer-search-accordion :deep(.drawer-search-accordion-inner) {
   transition: none;
   animation: none;
-}
-
-.sheet-handle-row {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  /* Seitliches/oberes Polster deutlich großzügiger als die alten 8px/4px - bei der jetzt sichtbar
-     gerundeten Sheet-Ecke (--radius-lg-squircle, siehe .spots-col oben) saßen die Stufen-Buttons
-     sonst fast in der Rundung selbst statt sichtbar davor (genau der von Apples "X"-Button
-     abweichende Effekt aus dem PR-Review-Screenshot). */
-  padding: var(--space-lg) var(--space-lg) var(--space-md);
-  /* Gilt für die ganze Zeile (nicht nur .sheet-handle): ein Zug, der knapp neben dem eigentlichen
-     Anfasser beginnt (z. B. noch über den Stufen-Buttons), soll trotzdem nicht als Seiten-Scroll/
-     Pull-to-Refresh interpretiert werden. */
-  touch-action: none;
-}
-
-/* Im collapsed-Zustand ist die Anfasser-Zeile der komplette sichtbare Inhalt der Pille (siehe
-   .spots-col.collapsed oben) - feste Höhe calc(var(--sheet-collapsed-height) - 2 * var(--border-width, 1px))
-   (= 62px innerhalb der 1px-Rahmen oben/unten) statt 100%, damit sie beim Hochziehen aus .collapsed
-   sauber oben verankert bleibt statt mitzuwachsen und den Titel mittig zu zentrieren. Zentriertes
-   Flex-Layout und seitliches Polster von 12px innerhalb des 1px-Rahmens (= 13px zur Außenkante),
-   damit sowohl das 38px hohe Suchfeld links als auch die 38x38px-Stufenbuttons rechts oben, unten
-   und seitlich exakt denselben konzentrischen Abstand zur 64px-Pille (Radius 32px) einhalten. */
-.spots-col.collapsed .sheet-handle-row {
-  height: calc(var(--sheet-collapsed-height) - 2 * var(--border-width, 1px));
-  box-sizing: border-box;
-  align-items: center;
-  padding: 0 var(--space-md);
 }
 
 .sheet-title-group {
@@ -3543,49 +3290,7 @@ onUnmounted(() => {
   border-width: 0;
 }
 
-.sheet-handle-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-  touch-action: none;
-
-  :deep(button),
-  :deep(.btn) {
-    touch-action: none;
-  }
-}
-
-.sheet-stepper {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-left: var(--space-2);
-}
-
-.sheet-stepper:first-child {
-  margin-left: 0;
-}
-
-/* Alternative zum Ziehen am Anfasser (weniger präzise auf kleinen Touch-Zielen): schaltet jeweils
-   einen Rasterschritt weiter, disabled am jeweiligen Ende (siehe canExpandSheet/canCollapseSheet
-   im Script). */
-.sheet-step-btn {
-  flex-shrink: 0;
-  position: relative;
-}
-
-.sheet-step-btn::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
-
-.spots-col-body {
+.spots-col :deep(.spots-col-body) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -3600,21 +3305,6 @@ onUnmounted(() => {
   --spots-col-pad: var(--space-lg);
   padding: 0 var(--spots-col-pad) var(--spots-col-pad);
   --category-nav-clearance: 0px;
-}
-
-/* Wie bei Apple Maps: nur im "voll"-Zustand ist die Liste selbst scrollbar. In "angeschnitten"/
-   eingeklappt übernimmt stattdessen ein Zug irgendwo auf der Liste das Verschieben der ganzen
-   Schublade (siehe onSheetBodyPointerDown() im Script) statt sie zu scrollen. touch-action:none
-   verhindert, dass der Browser hier von sich aus zu scrollen anfängt, bevor unser eigener
-   Pointer-Handler die Zugbewegung übernehmen kann. */
-.spots-col.collapsed .spots-col-body,
-.spots-col.partial .spots-col-body {
-  overflow-y: hidden;
-  touch-action: none;
-
-  :deep(*) {
-    touch-action: none;
-  }
 }
 
 /* Leer (kein Fokus aktiv bzw. Desktop, siehe TripMap.vue), wenn nichts hineingeteleportet wurde –
@@ -3781,14 +3471,14 @@ onUnmounted(() => {
       transition: none;
     }
 
-    .sheet-handle-row {
+    .spots-col :deep(.sheet-handle-row) {
       display: none;
     }
 
-    .spots-col-body,
-    .spots-col.collapsed .spots-col-body,
-    .spots-col.partial .spots-col-body,
-    .spots-col.full .spots-col-body {
+    .spots-col :deep(.spots-col-body),
+    .spots-col.collapsed :deep(.spots-col-body),
+    .spots-col.partial :deep(.spots-col-body),
+    .spots-col.full :deep(.spots-col-body) {
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
@@ -3868,26 +3558,26 @@ onUnmounted(() => {
 }
 
 @include container-spots-col-down('mobile') {
-  .sheet-handle-actions {
+  .spots-col :deep(.sheet-handle-actions) {
     gap: var(--space-1);
   }
 
-  .sheet-handle-actions .add-button {
+  .add-button {
     width: var(--control-height-md, 46px);
     min-width: var(--control-height-md, 46px);
     padding: 0;
   }
 
-  .sheet-handle-actions .add-button__label {
+  .add-button__label {
     display: none;
   }
 
-  .sheet-stepper {
+  .spots-col :deep(.sheet-stepper) {
     gap: 0;
     margin-left: 0;
   }
 
-  .sheet-step-btn.btn.btn--icon-only.btn--md {
+  .spots-col :deep(.sheet-step-btn.btn.btn--icon-only.btn--md) {
     width: var(--control-height-xs, 30px);
     min-width: var(--control-height-xs, 30px);
   }

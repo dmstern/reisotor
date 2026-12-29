@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onBeforeUpdate, onUpdated, ref } from 'vue';
+import { onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, watch } from 'vue';
 import { ACTION_ICONS } from '../../utils/actionIcons';
+import { MEDIA_QUERIES } from '../../tokens/breakpoints';
+import type { SheetState } from '../../composables/useBottomSheet';
+import BottomSheet from '../primitives/BottomSheet.vue';
 import Button from '../primitives/Button.vue';
 import IconButton from '../primitives/IconButton.vue';
 
@@ -8,6 +11,7 @@ const MIN_SIZE_DELTA_PX = 1;
 const SIZE_TRANSITION_DURATION_MS = 340;
 const SIZE_TRANSITION_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
 const CENTER_DIVISOR = 2;
+const MOBILE_SHEET_STATES: readonly SheetState[] = ['collapsed', 'partial'];
 
 const props = defineProps<{
   selectedCount: number;
@@ -30,6 +34,37 @@ const emit = defineEmits<{
   (e: 'set-guest-visible', value: boolean): void;
   (e: 'delete-selected'): void;
 }>();
+
+const isMobileDrawer = ref(
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(MEDIA_QUERIES.tabletSm).matches
+    : false
+);
+const mobileSheetState = ref<SheetState>('collapsed');
+let mobileMediaQuery: MediaQueryList | null = null;
+
+function onMobileQueryChange(event: MediaQueryListEvent) {
+  isMobileDrawer.value = event.matches;
+}
+
+watch(
+  () => props.selectedCount,
+  (count, prev) => {
+    if (count <= 0 || (prev ?? 0) <= 0) {
+      mobileSheetState.value = 'collapsed';
+    }
+  }
+);
+
+onMounted(() => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return;
+  }
+
+  mobileMediaQuery = window.matchMedia(MEDIA_QUERIES.tabletSm);
+  isMobileDrawer.value = mobileMediaQuery.matches;
+  mobileMediaQuery.addEventListener('change', onMobileQueryChange);
+});
 
 const barRef = ref<HTMLElement | null>(null);
 const contentRef = ref<HTMLElement | null>(null);
@@ -141,7 +176,7 @@ function animateFlipChildren(
 }
 
 onBeforeUpdate(() => {
-  if (props.selectedCount <= 0 || !barRef.value || prefersReducedMotion()) {
+  if (isMobileDrawer.value || props.selectedCount <= 0 || !barRef.value || prefersReducedMotion()) {
     pendingPrevRect = null;
     pendingChildRects.clear();
     return;
@@ -160,7 +195,7 @@ onUpdated(() => {
   const el = barRef.value;
   const contentEl = contentRef.value;
 
-  if (!el || !contentEl || props.selectedCount <= 0) {
+  if (isMobileDrawer.value || !el || !contentEl || props.selectedCount <= 0) {
     cancelSizeAnimation();
     return;
   }
@@ -220,6 +255,8 @@ onUpdated(() => {
 });
 
 onBeforeUnmount(() => {
+  mobileMediaQuery?.removeEventListener('change', onMobileQueryChange);
+  mobileMediaQuery = null;
   pendingPrevRect = null;
   pendingChildRects.clear();
   cancelSizeAnimation();
@@ -230,7 +267,7 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <Transition name="bulk-bar-slide">
       <div
-        v-if="selectedCount > 0"
+        v-if="selectedCount > 0 && !isMobileDrawer"
         ref="barRef"
         class="photo-bulk-bar"
         role="region"
@@ -341,6 +378,124 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </Transition>
+
+    <Transition name="bulk-sheet-slide">
+      <BottomSheet
+        v-if="selectedCount > 0 && isMobileDrawer"
+        v-model:state="mobileSheetState"
+        :states="MOBILE_SHEET_STATES"
+        :fit-content="true"
+        :overlay="true"
+        position="fixed"
+        class="photo-bulk-sheet"
+        role="region"
+        aria-label="Aktionen für ausgewählte Fotos"
+        expand-label="Foto-Aktionen einblenden"
+        collapse-label="Foto-Aktionen ausblenden"
+      >
+        <template #header-lead>
+          <div class="bulk-mobile-header-lead">
+            <IconButton
+              variant="ghost"
+              size="md"
+              :icon="ACTION_ICONS.close"
+              title="Auswahl aufheben"
+              aria-label="Auswahl aufheben"
+              @click="emit('clear')"
+            />
+            <div
+              class="sheet-handle bulk-mobile-handle"
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Foto-Aktionen ein-/ausklappen"
+            >
+              <span class="bulk-count">{{ selectedCount }} ausgewählt</span>
+            </div>
+          </div>
+        </template>
+
+        <div class="bulk-actions-mobile">
+          <Button
+            v-if="!allFilteredSelected && filteredCount > selectedCount"
+            variant="secondary"
+            size="md"
+            @click="emit('select-all-filtered')"
+          >
+            Alle {{ filteredCount }} auswählen
+          </Button>
+
+          <Button
+            variant="primary"
+            size="md"
+            :icon="ACTION_ICONS.download"
+            :loading="downloadingZip"
+            :disabled="busy || downloadingZip"
+            @click="emit('download-zip')"
+          >
+            ZIP laden
+          </Button>
+
+          <Button
+            v-if="hasAnyNotDownloaded"
+            variant="secondary"
+            size="md"
+            :icon="ACTION_ICONS.done"
+            :disabled="busy"
+            title="Als heruntergeladen markieren"
+            @click="emit('mark-downloaded', true)"
+          >
+            Als geladen
+          </Button>
+          <Button
+            v-if="hasAnyDownloaded"
+            variant="secondary"
+            size="md"
+            :icon="ACTION_ICONS.refresh"
+            :disabled="busy"
+            title="Download-Status zurücksetzen"
+            @click="emit('mark-downloaded', false)"
+          >
+            Nicht geladen
+          </Button>
+
+          <Button
+            v-if="hasAnyHiddenFromGuests"
+            variant="tonal"
+            size="md"
+            :icon="ACTION_ICONS.guestVisible"
+            :disabled="busy"
+            @click="emit('set-guest-visible', true)"
+          >
+            Für Gäste freigeben
+          </Button>
+          <Button
+            v-if="hasAnyVisibleToGuests"
+            variant="secondary"
+            size="md"
+            :icon="ACTION_ICONS.guestHidden"
+            :disabled="busy"
+            @click="emit('set-guest-visible', false)"
+          >
+            Für Gäste ausblenden
+          </Button>
+
+          <Button
+            variant="danger"
+            size="md"
+            :icon="ACTION_ICONS.delete"
+            :disabled="busy || !canDeleteSelected"
+            :title="
+              canDeleteSelected
+                ? 'Ausgewählte Fotos in den Papierkorb verschieben'
+                : 'Nur eigene Fotos oder als Trip-Admin löschbar'
+            "
+            @click="emit('delete-selected')"
+          >
+            Löschen
+          </Button>
+        </div>
+      </BottomSheet>
+    </Transition>
   </Teleport>
 </template>
 
@@ -418,16 +573,37 @@ onBeforeUnmount(() => {
   flex: 1 0 auto;
 }
 
-@include media-down('mobile') {
-  .photo-bulk-bar {
-    width: calc(100vw - var(--space-4));
-    padding: var(--space-md);
-    @include concentric-parent(
-      $radius: var(--radius-lg),
-      $inset: var(--space-md),
-      $border: var(--border-width)
-    );
-  }
+.photo-bulk-sheet {
+  z-index: calc(var(--z-nav, 100) + 10);
+}
+
+.bulk-mobile-header-lead {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.bulk-mobile-handle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.bulk-actions-mobile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.bulk-actions-mobile :deep(.btn) {
+  width: 100%;
 }
 
 .bulk-bar-slide-enter-active,
@@ -443,9 +619,24 @@ onBeforeUnmount(() => {
   transform: translate(-50%, 12px);
 }
 
+.bulk-sheet-slide-enter-active,
+.bulk-sheet-slide-leave-active {
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.bulk-sheet-slide-enter-from,
+.bulk-sheet-slide-leave-to {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bulk-bar-slide-enter-active,
-  .bulk-bar-slide-leave-active {
+  .bulk-bar-slide-leave-active,
+  .bulk-sheet-slide-enter-active,
+  .bulk-sheet-slide-leave-active {
     transition: none;
   }
 }
