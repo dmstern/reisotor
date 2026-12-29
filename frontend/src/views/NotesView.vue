@@ -386,42 +386,44 @@ async function remove(id: number) {
     <p v-if="error" class="error">{{ error }}</p>
 
     <div ref="groupsContainerRef" class="notes-groups">
-      <section v-for="group in displayGroups" :key="group.key" class="note-group">
-        <h2 v-if="groupMode === 'tags'" class="note-group-title">
-          {{ group.label }}
-          <span class="note-group-count">({{ group.notes.length }})</span>
-        </h2>
-        <div class="notes-masonry-grid">
-          <AnimatedList
-            v-for="(column, colIndex) in group.columns"
-            :key="`${group.key}-col-${colIndex}`"
-            tag="div"
-            class="notes-masonry-column"
-            :pin-leaving="false"
-            :animate-height="false"
-          >
-            <NoteCard
-              v-for="entry in column"
-              :key="entry.item.id"
-              :note="entry.item"
-              :author-label="authorLabel(entry.item.created_by)"
-              :date-label="formatDate(entry.item.updated_at ?? entry.item.created_at)"
-              :like-count="likesFor(entry.item.id).length"
-              :liked="likedByMe(entry.item.id)"
-              :comment-count="commentsFor(entry.item.id).length"
-              :highlight="highlightedIds.has(entry.item.id)"
-              :stagger-delay="entry.originalIndex * STAGGER_DELAY_MS"
-              :is-tag-filtered="isTagFiltered"
-              @open-view="openNoteView"
-              @open-comments="(note) => openNoteView(note, { focusComments: true })"
-              @edit="openNoteEdit"
-              @toggle-like="toggleLike"
-              @toggle-tag="toggleTagFilter"
-              @update:content="updateNoteContent"
-            />
-          </AnimatedList>
-        </div>
-      </section>
+      <template v-if="filteredNotes.length">
+        <section v-for="group in displayGroups" :key="group.key" class="note-group">
+          <h2 v-if="groupMode === 'tags'" class="note-group-title">
+            {{ group.label }}
+            <span class="note-group-count">({{ group.notes.length }})</span>
+          </h2>
+          <div class="notes-masonry-grid">
+            <AnimatedList
+              v-for="(column, colIndex) in group.columns"
+              :key="`${group.key}-col-${colIndex}`"
+              tag="div"
+              class="notes-masonry-column"
+              :pin-leaving="false"
+              :animate-height="false"
+            >
+              <NoteCard
+                v-for="entry in column"
+                :key="entry.item.id"
+                :note="entry.item"
+                :author-label="authorLabel(entry.item.created_by)"
+                :date-label="formatDate(entry.item.updated_at ?? entry.item.created_at)"
+                :like-count="likesFor(entry.item.id).length"
+                :liked="likedByMe(entry.item.id)"
+                :comment-count="commentsFor(entry.item.id).length"
+                :highlight="highlightedIds.has(entry.item.id)"
+                :stagger-delay="entry.originalIndex * STAGGER_DELAY_MS"
+                :is-tag-filtered="isTagFiltered"
+                @open-view="openNoteView"
+                @open-comments="(note) => openNoteView(note, { focusComments: true })"
+                @edit="openNoteEdit"
+                @toggle-like="toggleLike"
+                @toggle-tag="toggleTagFilter"
+                @update:content="updateNoteContent"
+              />
+            </AnimatedList>
+          </div>
+        </section>
+      </template>
     </div>
 
     <EmptyState v-if="!filteredNotes.length">

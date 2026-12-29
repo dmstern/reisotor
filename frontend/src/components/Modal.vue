@@ -651,7 +651,7 @@ const currentZIndex = computed(() => modalStore.getZIndex(modalId));
     inset 0 1px 0 var(--shadow-control-highlight),
     var(--shadow-md);
   transition:
-    max-width 0.3s var(--ease-out, ease),
+    max-width var(--duration-base) var(--ease-out),
     height 0.35s cubic-bezier(0.34, 1.2, 0.64, 1),
     max-height 0.35s ease;
 

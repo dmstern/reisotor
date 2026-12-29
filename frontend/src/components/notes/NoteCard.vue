@@ -151,7 +151,13 @@ onUnmounted(() => {
         />
       </div>
 
-      <FileAttachments domain="notes" :entity-id="note.id" :editable="false" collapsed />
+      <FileAttachments
+        domain="notes"
+        :entity-id="note.id"
+        :editable="false"
+        collapsed
+        class="note-attachments"
+      />
 
       <div class="note-bottom">
         <div v-if="note.tags?.length" class="note-tags">
@@ -159,6 +165,7 @@ onUnmounted(() => {
             v-for="tag in note.tags"
             :key="tag"
             as="button"
+            class="note-tag"
             :variant="isTagFiltered(tag) ? 'primary' : 'default'"
             :aria-pressed="isTagFiltered(tag)"
             :title="
@@ -174,6 +181,7 @@ onUnmounted(() => {
         <div class="note-footer">
           <p class="meta">{{ authorLabel }} · {{ dateLabel }}</p>
           <SocialRow
+            class="note-social"
             :like-count="likeCount"
             :liked="liked"
             :comment-count="commentCount"
@@ -193,15 +201,10 @@ onUnmounted(() => {
   flex-direction: column;
 }
 
-@include can-hover {
-  .note-card:hover {
-    border-color: var(--color-primary-border, var(--color-border-strong, var(--color-primary)));
-  }
-}
-
 .note-card:has(.note-card-trigger:focus-visible) {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
+  outline-offset: var(--focus-ring-offset, 2px);
+  box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
 }
 
 .note-body {
@@ -261,7 +264,15 @@ onUnmounted(() => {
 }
 
 /* Eigenständige interaktive Controls über dem gestreckten Karten-Trigger halten. */
-.note-card :deep(:is(a, button:not(.note-card-trigger), input, label, li[data-type='taskItem'])) {
+.note-actions,
+.note-tag,
+.note-social {
+  position: relative;
+  z-index: 1;
+}
+
+.note-attachments {
+  align-self: flex-start;
   position: relative;
   z-index: 1;
 }
@@ -291,6 +302,13 @@ onUnmounted(() => {
 .note-content-preview {
   max-block-size: 296px;
   overflow: clip;
+  pointer-events: none;
+}
+
+.note-content-preview :deep(:is(a, input, label, li[data-type='taskItem'])) {
+  pointer-events: auto;
+  position: relative;
+  z-index: 1;
 }
 
 .note-content-preview.is-truncated {

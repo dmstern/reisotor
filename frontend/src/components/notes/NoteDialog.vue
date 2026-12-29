@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import type { Attachment, Note } from '../../api/types';
 import Modal from '../Modal.vue';
 import FormField from '../FormField.vue';
@@ -62,9 +62,12 @@ const emptyForm = () => ({ title: '', content: '', tags: [] as string[] });
 
 const editForm = ref(emptyForm());
 const editorRef = ref<InstanceType<typeof RichTextEditor> | null>(null);
+const editFormRef = ref<HTMLFormElement | null>(null);
+const headerEditActionRef = ref<HTMLElement | null>(null);
 const commentsSectionRef = ref<HTMLElement | null>(null);
 const noteContentTouched = ref(false);
 const isNoteUploadingAttachments = ref(false);
+const saving = ref(false);
 const showDiscardToViewConfirm = ref(false);
 
 const editDraft = useDraftAutosave(
@@ -94,6 +97,20 @@ watch(
 
     if (mode !== 'edit') {
       showDiscardToViewConfirm.value = false;
+    }
+
+    if (id != null && id === prevId && prevMode != null && prevMode !== mode) {
+      if (mode === 'edit') {
+        nextTick(() => {
+          editFormRef.value?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+        });
+      } else {
+        nextTick(() => {
+          headerEditActionRef.value
+            ?.querySelector<HTMLElement>('button')
+            ?.focus({ preventScroll: true });
+        });
+      }
     }
   },
   { immediate: true }
@@ -134,7 +151,9 @@ const isNewEmptyDraft = computed(
   () => Boolean(props.note?.is_draft) && !hasFormContent(editForm.value)
 );
 
-const canSaveNote = computed(() => !isContentEmpty.value && !isNoteUploadingAttachments.value);
+const canSaveNote = computed(
+  () => !isContentEmpty.value && !isNoteUploadingAttachments.value && !saving.value
+);
 
 const noteSaveTooltip = computed(() => {
   if (isNoteUploadingAttachments.value) {
@@ -214,20 +233,31 @@ async function submitEdit() {
     return;
   }
 
-  if (!props.note || isNoteUploadingAttachments.value) {
+  if (!props.note || isNoteUploadingAttachments.value || saving.value) {
     return;
   }
 
-  const updated = await api.put<Note>(`/notes/${props.note.id}`, {
-    title: editForm.value.title || undefined,
-    content: editForm.value.content,
-    content_format: 'html',
-    is_draft: false,
-    tags: editForm.value.tags,
-  });
+  saving.value = true;
 
-  editDraft.clear();
-  emit('saved', updated, props.openedInMode === 'view');
+  try {
+    const updated = await api.put<Note>(`/notes/${props.note.id}`, {
+      title: editForm.value.title || undefined,
+      content: editForm.value.content,
+      content_format: 'html',
+      is_draft: false,
+      tags: editForm.value.tags,
+    });
+
+    editDraft.clear();
+    emit('saved', updated, props.openedInMode === 'view');
+  } catch (err) {
+    showToast({
+      message: err instanceof ApiError ? err.message : 'Notiz konnte nicht gespeichert werden.',
+      type: 'error',
+    });
+  } finally {
+    saving.value = false;
+  }
 }
 
 async function handleCancelEdit() {
@@ -254,14 +284,22 @@ function confirmDiscardToView() {
 async function handleModalClose() {
   if (props.mode === 'edit' && props.note?.is_draft) {
     if (hasFormContent(editForm.value)) {
-      const updated = await api.put<Note>(`/notes/${props.note.id}`, {
-        title: editForm.value.title || undefined,
-        content: editForm.value.content,
-        content_format: 'html',
-        is_draft: true,
-        tags: editForm.value.tags,
-      });
-      emit('draft-saved', updated);
+      try {
+        const updated = await api.put<Note>(`/notes/${props.note.id}`, {
+          title: editForm.value.title || undefined,
+          content: editForm.value.content,
+          content_format: 'html',
+          is_draft: true,
+          tags: editForm.value.tags,
+        });
+        emit('draft-saved', updated);
+      } catch (err) {
+        showToast({
+          message:
+            err instanceof ApiError ? err.message : 'Entwurf konnte nicht gespeichert werden.',
+          type: 'error',
+        });
+      }
     } else {
       try {
         const attachments = await api.get<Attachment[]>(
@@ -316,20 +354,23 @@ function deleteEditingNote() {
     :title="dialogTitle"
     :size="mode === 'view' ? 'lg' : 'xl'"
     :full-height="mode === 'edit'"
-    :confirm-close="mode === 'edit' && !note?.is_draft && editDraft.isDirty.value"
+    :confirm-close="
+      mode === 'edit' && !note?.is_draft && (editDraft.isDirty.value || isAnyFieldModified)
+    "
     confirm-close-entity="Notiz"
     @update:model-value="(visible) => !visible && handleModalClose()"
   >
     <template #header-actions>
-      <EditButton
-        v-if="mode === 'view' && note"
-        size="md"
-        shape="squircle"
-        variant="ghost"
-        title="Bearbeiten"
-        aria-label="Bearbeiten"
-        @click="enterEditMode"
-      />
+      <span v-if="mode === 'view' && note" ref="headerEditActionRef" class="note-header-edit-wrap">
+        <EditButton
+          size="md"
+          shape="squircle"
+          variant="ghost"
+          title="Bearbeiten"
+          aria-label="Bearbeiten"
+          @click="enterEditMode"
+        />
+      </span>
     </template>
 
     <div v-if="mode === 'view' && note" class="note-view">
@@ -394,7 +435,12 @@ function deleteEditingNote() {
       </div>
     </div>
 
-    <form v-else-if="mode === 'edit' && note" class="add-form" @submit.prevent="submitEdit">
+    <form
+      v-else-if="mode === 'edit' && note"
+      ref="editFormRef"
+      class="add-form"
+      @submit.prevent="submitEdit"
+    >
       <FormField
         icon="title"
         label="Titel"
@@ -464,19 +510,21 @@ function deleteEditingNote() {
     </form>
   </Modal>
 
-  <Modal v-model="showDiscardToViewConfirm" size="sm" title="Ungespeicherte Änderungen verwerfen?">
-    <p class="confirm-discard-message">
-      Du hast ungespeicherte Änderungen an dieser Notiz vorgenommen. Möchtest du sie verwerfen oder
-      weiter bearbeiten?
-    </p>
-    <ButtonGroup align="stretch" class="confirm-discard-actions">
-      <Button type="button" variant="secondary" @click="showDiscardToViewConfirm = false">
-        Weiter bearbeiten
-      </Button>
-      <Button type="button" variant="danger" @click="confirmDiscardToView">
-        Änderungen verwerfen
-      </Button>
-    </ButtonGroup>
+  <Modal v-model="showDiscardToViewConfirm" title="Ungespeicherte Änderungen verwerfen?">
+    <div class="confirm-discard-modal">
+      <p class="confirm-discard-message">
+        Du hast ungespeicherte Änderungen an dieser Notiz vorgenommen. Möchtest du sie verwerfen
+        oder weiter bearbeiten?
+      </p>
+      <ButtonGroup no-margin align="stretch" class="actions-row">
+        <Button type="button" variant="secondary" @click="showDiscardToViewConfirm = false">
+          Weiter bearbeiten
+        </Button>
+        <Button type="button" variant="danger" @click="confirmDiscardToView">
+          Änderungen verwerfen
+        </Button>
+      </ButtonGroup>
+    </div>
   </Modal>
 </template>
 
@@ -553,41 +601,20 @@ function deleteEditingNote() {
   gap: var(--space-lg);
 }
 
+.note-header-edit-wrap {
+  display: inline-flex;
+}
+
+.confirm-discard-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
 .confirm-discard-message {
   margin: 0;
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
   color: var(--color-text-secondary);
-}
-
-.confirm-discard-actions {
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  flex-wrap: nowrap;
-  gap: var(--space-2);
-  width: 100%;
-  margin-top: var(--space-3);
-}
-
-.confirm-discard-actions :deep(.btn),
-.confirm-discard-actions :deep(button) {
-  flex: 1 1 0%;
-  min-width: 0;
-  justify-content: center;
-  text-align: center;
-}
-
-@include media-down('tablet-sm') {
-  .confirm-discard-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .confirm-discard-actions :deep(.btn),
-  .confirm-discard-actions :deep(button) {
-    flex: initial;
-    width: 100%;
-  }
 }
 </style>
