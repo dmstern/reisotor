@@ -55,6 +55,8 @@ describe('ToastNotification', () => {
 
     const toastItem = document.querySelector('.toast-item');
     expect(toastItem).not.toBeNull();
+    expect(toastItem?.classList.contains('card')).toBe(true);
+    expect(toastItem?.classList.contains('card--elevated')).toBe(true);
     expect(toastItem?.textContent).toContain('Änderungen gespeichert!');
     const link = toastItem?.querySelector('a.toast-inline-link');
     expect(link).toBeNull();

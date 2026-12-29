@@ -5,6 +5,7 @@ import { useToast, type ToastItem } from '../composables/useToast';
 import { useErrorNotifier } from '../composables/useErrorNotifier';
 import { useTripStore } from '../stores/trip';
 import AppIcon from './AppIcon.vue';
+import Card from './primitives/Card.vue';
 import IconButton from './primitives/IconButton.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 
@@ -70,9 +71,10 @@ async function handleActionClick(toast: ToastItem) {
   <Teleport to="body">
     <div class="toast-container" aria-live="polite" aria-atomic="true">
       <TransitionGroup name="toast-list">
-        <div
+        <Card
           v-for="toast in toasts"
           :key="toast.id"
+          variant="elevated"
           class="toast-item"
           :class="`toast-${toast.type}`"
           :role="toast.type === 'error' ? 'alert' : 'status'"
@@ -142,7 +144,7 @@ async function handleActionClick(toast: ToastItem) {
             title="Schließen"
             @click="removeToast(toast.id)"
           />
-        </div>
+        </Card>
       </TransitionGroup>
     </div>
   </Teleport>
@@ -163,27 +165,16 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-item {
-  --toast-inset: var(--space-md);
+  --card-radius: var(--radius-lg);
+  --card-padding: var(--space-md);
 
   pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-  padding: var(--toast-inset) var(--toast-inset) var(--toast-inset) var(--space-lg);
-  background-color: var(--color-surface, #ffffff);
+  padding: var(--card-padding) var(--card-padding) var(--card-padding) var(--space-lg);
   color: var(--color-text, #1e293b);
-  border: var(--border-width) solid var(--color-border);
-  @include concentric-parent(
-    $radius: var(--radius-lg),
-    $inset: var(--toast-inset),
-    $border: var(--border-width)
-  );
-  box-shadow: var(
-    --shadow-md,
-    0 4px 6px -1px rgba(0, 0, 0, 0.1),
-    0 2px 4px -1px rgba(0, 0, 0, 0.06)
-  );
   font-size: var(--font-size-sm);
   line-height: var(--line-height-snug);
 }
