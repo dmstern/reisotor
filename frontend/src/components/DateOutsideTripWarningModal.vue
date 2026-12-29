@@ -35,8 +35,8 @@ const introText = computed(() => {
 
 const questionText = computed(() =>
   isSingleDate.value
-    ? 'Möchtest du das Datum trotzdem speichern? Es kann auch noch einmal geändert werden.'
-    : 'Möchtest du die Daten trotzdem speichern? Sie können auch noch einmal geändert werden.'
+    ? 'Möchtest du das Datum trotzdem speichern? Du kannst es auch später noch ändern.'
+    : 'Möchtest du die Daten trotzdem speichern? Du kannst sie später auch noch ändern.'
 );
 
 function handleDecline() {
