@@ -468,6 +468,69 @@ export function syncDiaryEntryPhotos(params: SyncDiaryEntryPhotosParams): void {
   }
 }
 
+function extractHiddenDiaryFilenames(rawImages: string | null): Set<string> {
+  const hiddenFilenames = new Set<string>();
+
+  if (!rawImages) {
+    return hiddenFilenames;
+  }
+
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(rawImages);
+  } catch {
+    return hiddenFilenames;
+  }
+
+  if (!Array.isArray(parsed)) {
+    return hiddenFilenames;
+  }
+
+  for (const item of parsed) {
+    if (
+      typeof item !== 'object' ||
+      item === null ||
+      (item as { guest_visible?: unknown }).guest_visible !== false
+    ) {
+      continue;
+    }
+
+    const fname = extractUploadFilenameFromUrl((item as { url?: string }).url);
+
+    if (fname) {
+      hiddenFilenames.add(fname);
+    }
+  }
+
+  return hiddenFilenames;
+}
+
+function removeUploadUrlFromDiaryJson(rawImages: string | null, uploadUrl: string): string | null {
+  if (!rawImages) {
+    return null;
+  }
+
+  let raw: unknown;
+
+  try {
+    raw = JSON.parse(rawImages);
+  } catch {
+    return null;
+  }
+
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+
+  const next = raw.filter((item) => {
+    const url = typeof item === 'string' ? item : item?.url;
+    return url !== uploadUrl;
+  });
+
+  return next.length !== raw.length ? JSON.stringify(next) : null;
+}
+
 export function syncDiaryGuestVisibilityToPhotos(
   entryId: number,
   tripId: number,
@@ -478,31 +541,7 @@ export function syncDiaryGuestVisibilityToPhotos(
     .prepare('SELECT images FROM diary_entries WHERE id = ? AND trip_id = ?')
     .get(entryId, tripId) as { images: string | null } | undefined;
 
-  const hiddenFilenames = new Set<string>();
-
-  if (entryRow?.images) {
-    try {
-      const parsed = JSON.parse(entryRow.images) as unknown;
-
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (
-            typeof item === 'object' &&
-            item !== null &&
-            (item as { guest_visible?: unknown }).guest_visible === false
-          ) {
-            const fname = extractUploadFilenameFromUrl((item as { url?: string }).url);
-
-            if (fname) {
-              hiddenFilenames.add(fname);
-            }
-          }
-        }
-      }
-    } catch {
-      // Ungültiges JSON ignorieren
-    }
-  }
+  const hiddenFilenames = extractHiddenDiaryFilenames(entryRow?.images ?? null);
 
   const linkedPhotos = stmtFindDiaryPhotos.all(entryId, tripId) as {
     id: number;
@@ -804,30 +843,18 @@ export function unlinkPhotoFromEntity(params: {
   }
 
   if (domain === 'diary') {
-    const entry = db.prepare('SELECT images FROM diary_entries WHERE id = ?').get(entityId) as
-      { images: string | null } | undefined;
+    const entry = db
+      .prepare('SELECT images FROM diary_entries WHERE id = ? AND trip_id = ?')
+      .get(entityId, tripId) as { images: string | null } | undefined;
     const uploadUrl = `${UPLOAD_URL_PREFIX}${photo.filename}`;
+    const updatedImages = removeUploadUrlFromDiaryJson(entry?.images ?? null, uploadUrl);
 
-    if (entry?.images) {
-      try {
-        const raw = JSON.parse(entry.images);
-
-        if (Array.isArray(raw)) {
-          const next = raw.filter((item) => {
-            const url = typeof item === 'string' ? item : item?.url;
-            return url !== uploadUrl;
-          });
-
-          if (next.length !== raw.length) {
-            db.prepare('UPDATE diary_entries SET images = ? WHERE id = ?').run(
-              JSON.stringify(next),
-              entityId
-            );
-          }
-        }
-      } catch {
-        // Ungültiges JSON ignorieren
-      }
+    if (updatedImages !== null) {
+      db.prepare('UPDATE diary_entries SET images = ? WHERE id = ? AND trip_id = ?').run(
+        updatedImages,
+        entityId,
+        tripId
+      );
     }
   } else {
     db.prepare(

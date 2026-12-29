@@ -5,7 +5,7 @@ import {
   hardDeleteTrashItems,
   resolveDefaultBudgetForExpense,
 } from '../db/index.js';
-import { requireTripParticipant } from '../tripAccess.js';
+import { isTripAdmin, requireTripParticipant } from '../tripAccess.js';
 import { recordActivity } from '../activity.js';
 import { isPhotoVisibleInTrash } from '../services/photoSync.js';
 
@@ -44,6 +44,8 @@ interface TrashConfig {
   listQuery?: (tripId: string, userId: number | undefined) => Record<string, unknown>[];
   // Zusätzlicher Sichtbarkeits-Check vor dem Wiederherstellen (analog zu listQuery).
   checkVisible?: (id: string, userId: number | undefined) => boolean;
+  // Zusätzlicher Berechtigungs-Check vor dem endgültigen Löschen (z. B. Uploader/Admin bei Fotos).
+  checkCanHardDelete?: (id: string, userId: number | undefined) => boolean;
 }
 
 // Private Standort-Aufzeichnungen (visibility='private', Standard beim Start, siehe routes/tracks.ts)
@@ -74,6 +76,17 @@ function isBudgetItemVisible(id: string, userId: number | undefined): boolean {
   } // nicht gefunden - lässt den 404-Pfad des Aufrufers greifen
 
   return row.budget_id == null || row.owner_id == null || row.owner_id === userId;
+}
+
+function canHardDeletePhoto(id: string, userId: number | undefined): boolean {
+  const row = db.prepare('SELECT trip_id, uploaded_by FROM trip_photos WHERE id = ?').get(id) as
+    { trip_id: number; uploaded_by: number | null } | undefined;
+
+  if (!row) {
+    return true;
+  }
+
+  return userId != null && (row.uploaded_by === userId || isTripAdmin(row.trip_id, userId));
 }
 
 const TRASH_CONFIG: TrashConfig[] = [
@@ -163,6 +176,7 @@ const TRASH_CONFIG: TrashConfig[] = [
       return rows.filter((row) => isPhotoVisibleInTrash(row.id as number, userId));
     },
     checkVisible: (id, userId) => isPhotoVisibleInTrash(Number(id), userId),
+    checkCanHardDelete: canHardDeletePhoto,
   },
 ];
 
@@ -316,6 +330,16 @@ export const trashRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(403).send({ error: 'Kein Zugriff auf dieses Objekt' });
     }
 
+    if (
+      config.checkCanHardDelete &&
+      !config.checkCanHardDelete(req.params.id, req.session.userId)
+    ) {
+      return reply.code(403).send({
+        error:
+          'Nur die Uploaderin/der Uploader oder Trip-Admins dürfen dieses Foto endgültig löschen',
+      });
+    }
+
     // table is validated by TRASH_CONFIG which maps to TRASH_TABLES
     hardDeleteTrashItems(config.table as (typeof TRASH_TABLES)[number], [Number(req.params.id)]);
     return { success: true };
@@ -341,9 +365,12 @@ export const trashRoutes: FastifyPluginAsync = async (app) => {
             .all(tripId) as { id: number }[]);
 
       const ids = rows.map((row) => (row as { id: number }).id);
+      const deletableIds = config.checkCanHardDelete
+        ? ids.filter((id) => config.checkCanHardDelete!(String(id), req.session.userId))
+        : ids;
 
-      if (ids.length) {
-        hardDeleteTrashItems(config.table as (typeof TRASH_TABLES)[number], ids);
+      if (deletableIds.length) {
+        hardDeleteTrashItems(config.table as (typeof TRASH_TABLES)[number], deletableIds);
       }
     }
 

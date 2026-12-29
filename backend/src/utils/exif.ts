@@ -20,7 +20,7 @@ const JPEG_BYTE_1 = 0xd8;
 const JPEG_BYTE_2 = 0xff;
 const JPEG_MIN_BYTES = 3;
 
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
 const PNG_IHDR_MIN_BYTES = 24;
 const PNG_WIDTH_OFFSET = 16;
 const PNG_HEIGHT_OFFSET = 20;
@@ -141,7 +141,7 @@ export function validateImageMagicBytes(buffer: Buffer, mimeType: string): boole
       return false;
     }
 
-    return PNG_SIGNATURE.every((byte, index) => buffer[index] === byte);
+    return buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
   }
 
   if (normalizedMime === 'image/webp') {

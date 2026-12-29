@@ -3122,6 +3122,40 @@ function readPhotoFileMetaForBackfill(filename: string, mimeType: string) {
 
 if (!hadTripPhotosTable) {
   try {
+    const extractDiaryBackfillUrl = (item: unknown): string | null => {
+      if (typeof item === 'string') {
+        return item;
+      }
+
+      if (typeof item === 'object' && item !== null) {
+        const rawUrl = (item as { url?: unknown }).url;
+        return typeof rawUrl === 'string' ? rawUrl : null;
+      }
+
+      return null;
+    };
+
+    const extractDiaryBackfillOriginalName = (item: unknown, fallback: string): string => {
+      if (typeof item !== 'object' || item === null) {
+        return fallback;
+      }
+
+      const rawName = (item as { original_name?: unknown }).original_name;
+      return typeof rawName === 'string' && rawName.trim() ? rawName.trim() : fallback;
+    };
+
+    const isDiaryBackfillItemGuestAllowed = (item: unknown): boolean => {
+      if (typeof item === 'string') {
+        return true;
+      }
+
+      return (
+        typeof item === 'object' &&
+        item !== null &&
+        (item as { guest_visible?: unknown }).guest_visible !== false
+      );
+    };
+
     const backfillTripPhotos = db.transaction(() => {
       const now = new Date().toISOString();
       const findPhotoStmt = db.prepare(
@@ -3153,90 +3187,164 @@ if (!hadTripPhotosTable) {
         return userExistsStmt.get(id) ? id : null;
       };
 
-      // A. Tagebuch-Bilder (diary_entries.images)
-      const diaryRows = db
-        .prepare(
-          `SELECT d.id, d.trip_id, d.author_id, d.images, d.created_at, d.is_draft, d.guest_visible
-           FROM diary_entries d
-           JOIN trips t ON d.trip_id = t.id
-           WHERE d.deleted_at IS NULL AND d.images IS NOT NULL AND d.images != ''`
-        )
-        .all() as {
-        id: number;
-        trip_id: number;
-        author_id: number | null;
-        images: string;
-        created_at: string | null;
-        is_draft: number;
-        guest_visible: number;
-      }[];
+      const backfillDiaryEntryPhotos = () => {
+        // A. Tagebuch-Bilder (diary_entries.images)
+        const diaryRows = db
+          .prepare(
+            `SELECT d.id, d.trip_id, d.author_id, d.images, d.created_at, d.is_draft, d.guest_visible
+             FROM diary_entries d
+             JOIN trips t ON d.trip_id = t.id
+             WHERE d.deleted_at IS NULL AND d.images IS NOT NULL AND d.images != ''`
+          )
+          .all() as {
+          id: number;
+          trip_id: number;
+          author_id: number | null;
+          images: string;
+          created_at: string | null;
+          is_draft: number;
+          guest_visible: number;
+        }[];
 
-      for (const entry of diaryRows) {
-        let parsed: unknown;
+        for (const entry of diaryRows) {
+          let parsed: unknown;
 
-        try {
-          parsed = JSON.parse(entry.images);
-        } catch {
-          continue;
-        }
-
-        if (!Array.isArray(parsed)) {
-          continue;
-        }
-
-        for (const item of parsed) {
-          const url =
-            typeof item === 'string'
-              ? item
-              : typeof item === 'object' && item !== null
-                ? (item as { url?: unknown }).url
-                : null;
-
-          if (typeof url !== 'string' || !url.startsWith('/api/uploads/')) {
+          try {
+            parsed = JSON.parse(entry.images);
+          } catch {
             continue;
           }
 
-          const filename = sanitizeBackfillFilename(url.slice('/api/uploads/'.length));
+          if (!Array.isArray(parsed)) {
+            continue;
+          }
+
+          for (const item of parsed) {
+            const url = extractDiaryBackfillUrl(item);
+
+            if (!url || !url.startsWith('/api/uploads/')) {
+              continue;
+            }
+
+            const filename = sanitizeBackfillFilename(url.slice('/api/uploads/'.length));
+
+            if (!filename) {
+              continue;
+            }
+
+            const mimeType = PHOTO_BACKFILL_MIME_BY_EXT[path.extname(filename).toLowerCase()];
+
+            if (!mimeType) {
+              continue;
+            }
+
+            const shouldBeGuestVisible =
+              entry.guest_visible === 1 && !entry.is_draft && isDiaryBackfillItemGuestAllowed(item)
+                ? 1
+                : 0;
+            const originalName = extractDiaryBackfillOriginalName(item, filename);
+            const uploadedBy = validUserId(entry.author_id);
+            const createdAt = entry.created_at || now;
+
+            let existing = findPhotoStmt.get(entry.trip_id, filename) as
+              { id: number; guest_visible: number } | undefined;
+
+            if (!existing) {
+              const meta = readPhotoFileMetaForBackfill(filename, mimeType);
+              const result = insertPhotoStmt.run(
+                entry.trip_id,
+                filename,
+                originalName,
+                mimeType,
+                meta.sizeBytes,
+                meta.sha256,
+                meta.width,
+                meta.height,
+                meta.takenAt,
+                meta.lat,
+                meta.lng,
+                meta.altitude,
+                'diary',
+                shouldBeGuestVisible,
+                uploadedBy,
+                createdAt
+              );
+              existing = {
+                id: Number(result.lastInsertRowid),
+                guest_visible: shouldBeGuestVisible,
+              };
+              insertUploadStmt.run(filename, entry.trip_id, uploadedBy, createdAt);
+            } else if (shouldBeGuestVisible && existing.guest_visible === 0) {
+              makeGuestVisibleStmt.run(existing.id);
+            }
+
+            insertLinkStmt.run(existing.id, 'diary', entry.id, createdAt);
+          }
+        }
+      };
+
+      const backfillAttachmentPhotos = () => {
+        // B. Bild-Anhänge aus Spots, Terminen, Notizen und Touren
+        const attachmentTableByDomain: Record<string, string> = {
+          spots: 'spots',
+          schedule: 'schedule_items',
+          notes: 'notes',
+          ideas: 'ideas',
+        };
+
+        const attachmentRows = db
+          .prepare(
+            `SELECT a.id, a.trip_id, a.domain, a.entity_id, a.filename, a.original_name,
+                    a.mime_type, a.size_bytes, a.uploaded_by, a.created_at
+             FROM attachments a
+             JOIN trips t ON a.trip_id = t.id
+             WHERE a.domain IN ('spots', 'schedule', 'notes', 'ideas')
+               AND a.mime_type LIKE 'image/%'`
+          )
+          .all() as {
+          id: number;
+          trip_id: number;
+          domain: string;
+          entity_id: number;
+          filename: string;
+          original_name: string;
+          mime_type: string;
+          size_bytes: number;
+          uploaded_by: number | null;
+          created_at: string | null;
+        }[];
+
+        const parentExistsStmts = Object.fromEntries(
+          Object.entries(attachmentTableByDomain).map(([domain, table]) => [
+            domain,
+            db.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND deleted_at IS NULL LIMIT 1`),
+          ])
+        );
+
+        for (const att of attachmentRows) {
+          if (!parentExistsStmts[att.domain]?.get(att.entity_id)) {
+            continue;
+          }
+
+          const filename = sanitizeBackfillFilename(att.filename);
 
           if (!filename) {
             continue;
           }
 
-          const ext = path.extname(filename).toLowerCase();
-          const mimeType = PHOTO_BACKFILL_MIME_BY_EXT[ext];
-
-          if (!mimeType) {
-            continue;
-          }
-
-          const itemGuestAllowed =
-            typeof item === 'string' ||
-            (typeof item === 'object' &&
-              item !== null &&
-              (item as { guest_visible?: unknown }).guest_visible !== false);
-          const shouldBeGuestVisible =
-            entry.guest_visible === 1 && !entry.is_draft && itemGuestAllowed ? 1 : 0;
-          const originalName =
-            typeof item === 'object' &&
-            item !== null &&
-            typeof (item as { original_name?: unknown }).original_name === 'string' &&
-            (item as { original_name: string }).original_name.trim()
-              ? (item as { original_name: string }).original_name.trim()
-              : filename;
-          const uploadedBy = validUserId(entry.author_id);
-          const createdAt = entry.created_at || now;
-
-          let existing = findPhotoStmt.get(entry.trip_id, filename) as
+          const uploadedBy = validUserId(att.uploaded_by);
+          const createdAt = att.created_at || now;
+          let existing = findPhotoStmt.get(att.trip_id, filename) as
             { id: number; guest_visible: number } | undefined;
 
           if (!existing) {
-            const meta = readPhotoFileMetaForBackfill(filename, mimeType);
+            const meta = readPhotoFileMetaForBackfill(filename, att.mime_type);
             const result = insertPhotoStmt.run(
-              entry.trip_id,
+              att.trip_id,
               filename,
-              originalName,
-              mimeType,
-              meta.sizeBytes,
+              att.original_name || filename,
+              att.mime_type,
+              meta.sizeBytes || att.size_bytes || 0,
               meta.sha256,
               meta.width,
               meta.height,
@@ -3244,100 +3352,21 @@ if (!hadTripPhotosTable) {
               meta.lat,
               meta.lng,
               meta.altitude,
-              'diary',
-              shouldBeGuestVisible,
+              att.domain,
+              0,
               uploadedBy,
               createdAt
             );
-            existing = { id: Number(result.lastInsertRowid), guest_visible: shouldBeGuestVisible };
-            insertUploadStmt.run(filename, entry.trip_id, uploadedBy, createdAt);
-          } else if (shouldBeGuestVisible && existing.guest_visible === 0) {
-            makeGuestVisibleStmt.run(existing.id);
+            existing = { id: Number(result.lastInsertRowid), guest_visible: 0 };
+            insertUploadStmt.run(filename, att.trip_id, uploadedBy, createdAt);
           }
 
-          insertLinkStmt.run(existing.id, 'diary', entry.id, createdAt);
+          insertLinkStmt.run(existing.id, att.domain, att.entity_id, createdAt);
         }
-      }
-
-      // B. Bild-Anhänge aus Spots, Terminen, Notizen und Touren
-      const attachmentTableByDomain: Record<string, string> = {
-        spots: 'spots',
-        schedule: 'schedule_items',
-        notes: 'notes',
-        ideas: 'ideas',
       };
 
-      const attachmentRows = db
-        .prepare(
-          `SELECT a.id, a.trip_id, a.domain, a.entity_id, a.filename, a.original_name,
-                  a.mime_type, a.size_bytes, a.uploaded_by, a.created_at
-           FROM attachments a
-           JOIN trips t ON a.trip_id = t.id
-           WHERE a.domain IN ('spots', 'schedule', 'notes', 'ideas')
-             AND a.mime_type LIKE 'image/%'`
-        )
-        .all() as {
-        id: number;
-        trip_id: number;
-        domain: string;
-        entity_id: number;
-        filename: string;
-        original_name: string;
-        mime_type: string;
-        size_bytes: number;
-        uploaded_by: number | null;
-        created_at: string | null;
-      }[];
-
-      const parentExistsStmts = Object.fromEntries(
-        Object.entries(attachmentTableByDomain).map(([domain, table]) => [
-          domain,
-          db.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND deleted_at IS NULL LIMIT 1`),
-        ])
-      );
-
-      for (const att of attachmentRows) {
-        if (!parentExistsStmts[att.domain]?.get(att.entity_id)) {
-          continue;
-        }
-
-        const filename = sanitizeBackfillFilename(att.filename);
-
-        if (!filename) {
-          continue;
-        }
-
-        const uploadedBy = validUserId(att.uploaded_by);
-        const createdAt = att.created_at || now;
-        let existing = findPhotoStmt.get(att.trip_id, filename) as
-          { id: number; guest_visible: number } | undefined;
-
-        if (!existing) {
-          const meta = readPhotoFileMetaForBackfill(filename, att.mime_type);
-          const result = insertPhotoStmt.run(
-            att.trip_id,
-            filename,
-            att.original_name || filename,
-            att.mime_type,
-            meta.sizeBytes || att.size_bytes || 0,
-            meta.sha256,
-            meta.width,
-            meta.height,
-            meta.takenAt,
-            meta.lat,
-            meta.lng,
-            meta.altitude,
-            att.domain,
-            0,
-            uploadedBy,
-            createdAt
-          );
-          existing = { id: Number(result.lastInsertRowid), guest_visible: 0 };
-          insertUploadStmt.run(filename, att.trip_id, uploadedBy, createdAt);
-        }
-
-        insertLinkStmt.run(existing.id, att.domain, att.entity_id, createdAt);
-      }
+      backfillDiaryEntryPhotos();
+      backfillAttachmentPhotos();
     });
 
     backfillTripPhotos();

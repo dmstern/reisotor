@@ -321,6 +321,40 @@ interface SerializeEntryOptions {
   deletedFilenames?: Set<string>;
 }
 
+function preserveSoftDeletedDiaryImages(
+  prevRawImages: string | null,
+  nextImages: DiaryImageInput[],
+  deletedFilenames: Set<string>
+): void {
+  if (!prevRawImages || deletedFilenames.size === 0) {
+    return;
+  }
+
+  let prevParsed: unknown;
+
+  try {
+    prevParsed = JSON.parse(prevRawImages);
+  } catch {
+    return;
+  }
+
+  if (!Array.isArray(prevParsed)) {
+    return;
+  }
+
+  const presentUrls = new Set(nextImages.map((img) => (typeof img === 'string' ? img : img?.url)));
+
+  for (const prevItem of prevParsed) {
+    const prevUrl = typeof prevItem === 'string' ? prevItem : prevItem?.url;
+    const prevFilename = extractUploadFilenameFromUrl(prevUrl);
+
+    if (prevFilename && deletedFilenames.has(prevFilename) && !presentUrls.has(prevUrl)) {
+      nextImages.push(prevItem);
+      presentUrls.add(prevUrl);
+    }
+  }
+}
+
 function serializeEntry(row: EntryRow, options: SerializeEntryOptions) {
   const {
     excursionIds,
@@ -606,31 +640,8 @@ export const diaryRoutes: FastifyPluginAsync = async (app) => {
     const guestVisible = resolveBooleanFlag(req.body.guest_visible, entry.guest_visible);
     const sanitizedImages = normalizeDiaryImages(images);
     const deletedFilenames = getSoftDeletedPhotoFilenames(entry.trip_id);
-
     // Im Papierkorb liegende Fotos im JSON bewahren, damit Wiederherstellen sie zurückbringt
-    if (entry.images && deletedFilenames.size > 0) {
-      try {
-        const prevParsed = JSON.parse(entry.images);
-
-        if (Array.isArray(prevParsed)) {
-          const presentUrls = new Set(
-            sanitizedImages.map((img) => (typeof img === 'string' ? img : img?.url))
-          );
-
-          for (const prevItem of prevParsed) {
-            const prevUrl = typeof prevItem === 'string' ? prevItem : prevItem?.url;
-            const prevFilename = extractUploadFilenameFromUrl(prevUrl);
-
-            if (prevFilename && deletedFilenames.has(prevFilename) && !presentUrls.has(prevUrl)) {
-              sanitizedImages.push(prevItem);
-              presentUrls.add(prevUrl);
-            }
-          }
-        }
-      } catch {
-        // Ungültiges JSON ignorieren
-      }
-    }
+    preserveSoftDeletedDiaryImages(entry.images, sanitizedImages, deletedFilenames);
 
     db.prepare(
       'UPDATE diary_entries SET title = ?, content = ?, content_format = ?, images = ?, date = ?, updated_at = ?, is_draft = ?, guest_visible = ? WHERE id = ?'

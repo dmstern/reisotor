@@ -527,4 +527,236 @@ describe('Foto-Album API (#1054 Phase 1)', () => {
 
     expect(db.prepare('SELECT id FROM trip_photos WHERE id = ?').get(photoId)).toBeDefined();
   });
+
+  it('schützt Entwurfs-Fotos beim Löschen (einzeln & bulk) vor anderen Mitgliedern/Admins', async () => {
+    const { admin, member, tripId } = await createTripWithRoles('draft_del');
+
+    const diaryImgRes = await app.inject({
+      method: 'POST',
+      url: '/api/diary/images',
+      headers: { cookie: member.cookie },
+      payload: {
+        data: `data:image/png;base64,${TINY_PNG_BASE64}`,
+        filename: 'secret-draft.png',
+        trip_id: tripId,
+      },
+    });
+    const diaryImgUrl = diaryImgRes.json().url as string;
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/diary',
+      headers: { cookie: member.cookie },
+      payload: {
+        trip_id: tripId,
+        title: 'Nur für mich',
+        content: 'Entwurf',
+        date: '2026-08-04',
+        is_draft: true,
+        images: [{ url: diaryImgUrl, original_name: 'secret-draft.png' }],
+      },
+    });
+
+    const memberPhotos = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/photos?trip_id=${tripId}`,
+        headers: { cookie: member.cookie },
+      })
+    ).json();
+    expect(memberPhotos).toHaveLength(1);
+    const photoId = memberPhotos[0].id as number;
+
+    // Admin darf fremdes Entwurfs-Foto weder einzeln noch per Bulk löschen
+    expect(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/api/photos/${photoId}`,
+          headers: { cookie: admin.cookie },
+        })
+      ).statusCode
+    ).toBe(403);
+
+    const bulkDelRes = await app.inject({
+      method: 'POST',
+      url: '/api/photos/bulk/delete',
+      headers: { cookie: admin.cookie },
+      payload: { trip_id: tripId, photo_ids: [photoId] },
+    });
+    expect(bulkDelRes.statusCode).toBe(200);
+    expect(bulkDelRes.json()).toEqual({ deleted: 0, deleted_ids: [] });
+
+    // Foto ist für Member weiterhin vorhanden
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/photos/${photoId}`,
+          headers: { cookie: member.cookie },
+        })
+      ).statusCode
+    ).toBe(200);
+  });
+
+  it('erzwingt Uploader/Admin-Berechtigung beim endgültigen Löschen im Papierkorb', async () => {
+    const { admin, member, tripId } = await createTripWithRoles('trash_perm');
+
+    const uploadRes = await app.inject({
+      method: 'POST',
+      url: '/api/photos',
+      headers: { cookie: admin.cookie },
+      payload: {
+        trip_id: tripId,
+        data: `data:image/png;base64,${TINY_PNG_BASE64}`,
+        filename: 'admin-photo.png',
+      },
+    });
+    const photoId = uploadRes.json().id as number;
+
+    // Admin soft-löscht eigenes Foto -> liegt im Papierkorb
+    expect(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/api/photos/${photoId}`,
+          headers: { cookie: admin.cookie },
+        })
+      ).statusCode
+    ).toBe(204);
+
+    // Nicht-Uploader member darf weder einzeln noch über Papierkorb leeren endgültig löschen
+    expect(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/api/trash/trip_photo/${photoId}`,
+          headers: { cookie: member.cookie },
+        })
+      ).statusCode
+    ).toBe(403);
+
+    expect(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/api/trash?trip_id=${tripId}`,
+          headers: { cookie: member.cookie },
+        })
+      ).statusCode
+    ).toBe(200);
+    expect(db.prepare('SELECT id FROM trip_photos WHERE id = ?').get(photoId)).toBeDefined();
+
+    // Trip-Admin darf das Foto endgültig löschen
+    expect(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/api/trash/trip_photo/${photoId}`,
+          headers: { cookie: admin.cookie },
+        })
+      ).statusCode
+    ).toBe(200);
+    expect(db.prepare('SELECT id FROM trip_photos WHERE id = ?').get(photoId)).toBeUndefined();
+  });
+
+  it('validiert Ziel-Objekt bei DELETE /photos/:id/links (fremde Entwürfe & andere Trips)', async () => {
+    const { admin, member, tripId } = await createTripWithRoles('unlink_auth');
+
+    const otherTripRes = await app.inject({
+      method: 'POST',
+      url: '/api/trips',
+      headers: { cookie: admin.cookie },
+      payload: { name: 'Anderer Urlaub', start_date: '2026-09-01', end_date: '2026-09-05' },
+    });
+    const otherTripId = otherTripRes.json().id as number;
+
+    const otherDiaryRes = await app.inject({
+      method: 'POST',
+      url: '/api/diary',
+      headers: { cookie: admin.cookie },
+      payload: {
+        trip_id: otherTripId,
+        title: 'Fremder Trip',
+        content: 'Text',
+        date: '2026-09-02',
+      },
+    });
+    const otherDiaryId = otherDiaryRes.json().id as number;
+
+    const memberDraftDiaryRes = await app.inject({
+      method: 'POST',
+      url: '/api/diary',
+      headers: { cookie: member.cookie },
+      payload: {
+        trip_id: tripId,
+        title: 'Privater Entwurf',
+        content: 'Secret',
+        date: '2026-08-03',
+        is_draft: true,
+      },
+    });
+    const memberDraftDiaryId = memberDraftDiaryRes.json().id as number;
+
+    const photoRes = await app.inject({
+      method: 'POST',
+      url: '/api/photos',
+      headers: { cookie: admin.cookie },
+      payload: {
+        trip_id: tripId,
+        data: `data:image/png;base64,${TINY_PNG_BASE64}`,
+        filename: 'album-pic.png',
+      },
+    });
+    const photoId = photoRes.json().id as number;
+
+    // Verknüpfung zu fremdem Entwurf darf nicht gelöst werden
+    expect(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/api/photos/${photoId}/links?domain=diary&entity_id=${memberDraftDiaryId}`,
+          headers: { cookie: admin.cookie },
+        })
+      ).statusCode
+    ).toBe(403);
+
+    // Verknüpfung zu Tagebucheintrag eines anderen Trips darf nicht gelöst werden
+    expect(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/api/photos/${photoId}/links?domain=diary&entity_id=${otherDiaryId}`,
+          headers: { cookie: admin.cookie },
+        })
+      ).statusCode
+    ).toBe(403);
+  });
+
+  it('liefert ASCII-sicheren Content-Disposition-Header bei Umlauten & Emojis im Dateinamen', async () => {
+    const { admin, tripId } = await createTripWithRoles('dl_header');
+    const emojiFilename = 'Münchner_🏖️_Foto.png';
+
+    const uploadRes = await app.inject({
+      method: 'POST',
+      url: '/api/photos',
+      headers: { cookie: admin.cookie },
+      payload: {
+        trip_id: tripId,
+        data: `data:image/png;base64,${TINY_PNG_BASE64}`,
+        filename: emojiFilename,
+      },
+    });
+    const photoId = uploadRes.json().id as number;
+
+    const dlRes = await app.inject({
+      method: 'GET',
+      url: `/api/photos/${photoId}/download`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(dlRes.statusCode).toBe(200);
+    const disposition = String(dlRes.headers['content-disposition']);
+    expect(disposition).toMatch(/^attachment; filename="[\x20-\x7e]+"; filename\*=UTF-8''/);
+    expect(disposition).toContain(encodeURIComponent(emojiFilename));
+  });
 });

@@ -54,6 +54,7 @@ const DATE_PREFIX_LEN = 10;
 const TIME_SLICE_START = 11;
 const TIME_SLICE_END = 19;
 const MAX_BULK_IDS = 500;
+const HEX_RADIX = 16;
 
 interface PhotoRow {
   id: number;
@@ -713,6 +714,104 @@ function canDeletePhoto(photo: PhotoRow, userId: number): boolean {
   return photo.uploaded_by === userId || isTripAdmin(photo.trip_id, userId);
 }
 
+function validateUploadLinks(
+  rawLinks: PhotoLinkInput[] | undefined,
+  tripId: number,
+  userId: number
+):
+  | { ok: true; links: { domain: PhotoLinkDomain; entity_id: number }[] }
+  | { ok: false; status: number; error: string } {
+  const validatedLinks: { domain: PhotoLinkDomain; entity_id: number }[] = [];
+
+  if (!Array.isArray(rawLinks)) {
+    return { ok: true, links: validatedLinks };
+  }
+
+  for (const link of rawLinks) {
+    if (!link || !isPhotoLinkDomain(link.domain)) {
+      return { ok: false, status: 400, error: 'Ungültiger Verknüpfungs-Typ' };
+    }
+
+    const entityId = Number(link.entity_id);
+
+    if (!Number.isInteger(entityId) || entityId <= 0) {
+      return { ok: false, status: 400, error: 'Ungültige entity_id' };
+    }
+
+    const check = validateLinkTarget(link.domain, entityId, tripId, userId);
+
+    if (!check.ok) {
+      return check;
+    }
+
+    validatedLinks.push({ domain: link.domain, entity_id: entityId });
+  }
+
+  return { ok: true, links: validatedLinks };
+}
+
+function findVisibleDuplicatePhoto(
+  tripId: number,
+  sha256: string,
+  originalSha256: string | null,
+  userId: number
+): PhotoRow | undefined {
+  const candidates = db
+    .prepare(
+      `SELECT p.*, u.username AS uploader_username, u.avatar AS uploader_avatar
+       FROM trip_photos p
+       LEFT JOIN users u ON u.id = p.uploaded_by
+       WHERE p.trip_id = ? AND p.deleted_at IS NULL
+         AND (p.sha256 = ? OR (? IS NOT NULL AND p.original_sha256 = ?))`
+    )
+    .all(tripId, sha256, originalSha256, originalSha256) as PhotoRow[];
+
+  return candidates.find((row) => !isPhotoDraftHiddenForUser(row.id, userId));
+}
+
+function extractUploadMetadata(
+  buffer: Buffer,
+  mimeType: string,
+  body: UploadPhotoBody
+): {
+  takenAt: string | null;
+  lat: number | null;
+  lng: number | null;
+  altitude: number | null;
+  width: number | null;
+  height: number | null;
+} {
+  const exif = mimeType === 'image/jpeg' ? extractJpegExif(buffer) : {};
+  const dims = extractImageDimensions(buffer, mimeType);
+
+  const clientTakenAt = normalizeTakenAt(body.taken_at);
+  const takenAt = exif.takenAt ?? clientTakenAt ?? null;
+  const validClientLat =
+    typeof body.lat === 'number' && Number.isFinite(body.lat) && Math.abs(body.lat) <= MAX_LAT
+      ? body.lat
+      : null;
+  const validClientLng =
+    typeof body.lng === 'number' && Number.isFinite(body.lng) && Math.abs(body.lng) <= MAX_LNG
+      ? body.lng
+      : null;
+  const hasClientCoords = validClientLat !== null && validClientLng !== null;
+  const lat = exif.lat ?? (hasClientCoords ? validClientLat : null);
+  const lng = exif.lng ?? (hasClientCoords ? validClientLng : null);
+  const altitude =
+    exif.altitude ??
+    (typeof body.altitude === 'number' && Number.isFinite(body.altitude) ? body.altitude : null);
+  const width =
+    dims?.width ??
+    exif.width ??
+    (typeof body.width === 'number' && body.width > 0 ? Math.round(body.width) : null);
+  const height =
+    dims?.height ??
+    exif.height ??
+    (typeof body.height === 'number' && body.height > 0 ? Math.round(body.height) : null);
+
+  return { takenAt, lat, lng, altitude, width, height };
+}
+
 export const photosRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { trip_id?: string } }>('/photos', async (req, reply) => {
     if (!req.query.trip_id) {
@@ -738,6 +837,10 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const tripId = Number(req.query.trip_id);
+
+    if (!Number.isInteger(tripId) || tripId <= 0) {
+      return reply.code(400).send({ error: 'Ungültige trip_id' });
+    }
 
     if (!requireTripMember(reply, tripId, req.session.userId)) {
       return;
@@ -770,6 +873,10 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const tripId = Number(req.query.trip_id);
+
+    if (!Number.isInteger(tripId) || tripId <= 0) {
+      return reply.code(400).send({ error: 'Ungültige trip_id' });
+    }
 
     if (!requireTripMember(reply, tripId, req.session.userId)) {
       return;
@@ -857,30 +964,13 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
     }
 
     // Optionale Links vorab validieren
-    const validatedLinks: { domain: PhotoLinkDomain; entity_id: number }[] = [];
+    const linksValidation = validateUploadLinks(body.links, tripId, req.session.userId!);
 
-    if (Array.isArray(body.links)) {
-      for (const link of body.links) {
-        if (!link || !isPhotoLinkDomain(link.domain)) {
-          return reply.code(400).send({ error: 'Ungültiger Verknüpfungs-Typ' });
-        }
-
-        const entityId = Number(link.entity_id);
-
-        if (!Number.isInteger(entityId) || entityId <= 0) {
-          return reply.code(400).send({ error: 'Ungültige entity_id' });
-        }
-
-        const check = validateLinkTarget(link.domain, entityId, tripId, req.session.userId!);
-
-        if (!check.ok) {
-          return reply.code(check.status).send({ error: check.error });
-        }
-
-        validatedLinks.push({ domain: link.domain, entity_id: entityId });
-      }
+    if (!linksValidation.ok) {
+      return reply.code(linksValidation.status).send({ error: linksValidation.error });
     }
 
+    const validatedLinks = linksValidation.links;
     const sha256 = computeSha256(parsedMain.buffer);
     const originalSha256 =
       typeof body.original_sha256 === 'string' && SHA256_HEX_REGEX.test(body.original_sha256.trim())
@@ -888,18 +978,14 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
         : null;
 
     // Duplikat-Schutz pro Urlaub
-    const duplicateRow = db
-      .prepare(
-        `SELECT p.*, u.username AS uploader_username, u.avatar AS uploader_avatar
-         FROM trip_photos p
-         LEFT JOIN users u ON u.id = p.uploaded_by
-         WHERE p.trip_id = ? AND p.deleted_at IS NULL
-           AND (p.sha256 = ? OR (? IS NOT NULL AND p.original_sha256 = ?))
-         LIMIT 1`
-      )
-      .get(tripId, sha256, originalSha256, originalSha256) as PhotoRow | undefined;
+    const duplicateRow = findVisibleDuplicatePhoto(
+      tripId,
+      sha256,
+      originalSha256,
+      req.session.userId!
+    );
 
-    if (duplicateRow && !isPhotoDraftHiddenForUser(duplicateRow.id, req.session.userId!)) {
+    if (duplicateRow) {
       for (const link of validatedLinks) {
         linkPhotoToEntity({
           photoId: duplicateRow.id,
@@ -908,6 +994,10 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
           entityId: link.entity_id,
           actorUserId: req.session.userId!,
         });
+      }
+
+      if (validatedLinks.length > 0) {
+        recordActivity(tripId, 'photos', duplicateRow.id, 'updated', req.session.userId!);
       }
 
       const [existingEnriched] = enrichPhotos([duplicateRow], req.session.userId!, false);
@@ -926,34 +1016,11 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
       registerUpload(thumbFilename, tripId, req.session.userId!);
     }
 
-    const exif = parsedMain.mimeType === 'image/jpeg' ? extractJpegExif(parsedMain.buffer) : {};
-    const dims = extractImageDimensions(parsedMain.buffer, parsedMain.mimeType);
-
-    const clientTakenAt = normalizeTakenAt(body.taken_at);
-    const takenAt = exif.takenAt ?? clientTakenAt ?? null;
-    const validClientLat =
-      typeof body.lat === 'number' && Number.isFinite(body.lat) && Math.abs(body.lat) <= MAX_LAT
-        ? body.lat
-        : null;
-    const validClientLng =
-      typeof body.lng === 'number' && Number.isFinite(body.lng) && Math.abs(body.lng) <= MAX_LNG
-        ? body.lng
-        : null;
-    const lat =
-      exif.lat ?? (validClientLat !== null && validClientLng !== null ? validClientLat : null);
-    const lng =
-      exif.lng ?? (validClientLat !== null && validClientLng !== null ? validClientLng : null);
-    const altitude =
-      exif.altitude ??
-      (typeof body.altitude === 'number' && Number.isFinite(body.altitude) ? body.altitude : null);
-    const width =
-      dims?.width ??
-      exif.width ??
-      (typeof body.width === 'number' && body.width > 0 ? Math.round(body.width) : null);
-    const height =
-      dims?.height ??
-      exif.height ??
-      (typeof body.height === 'number' && body.height > 0 ? Math.round(body.height) : null);
+    const { takenAt, lat, lng, altitude, width, height } = extractUploadMetadata(
+      parsedMain.buffer,
+      parsedMain.mimeType,
+      body
+    );
 
     const caption =
       typeof body.caption === 'string'
@@ -1184,12 +1251,14 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    if (isPhotoDraftHiddenForUser(photo.id, req.session.userId!)) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf dieses Foto' });
+    }
+
     if (!canDeletePhoto(photo, req.session.userId!)) {
-      return reply
-        .code(403)
-        .send({
-          error: 'Nur die Uploaderin/der Uploader oder Trip-Admins dürfen dieses Foto löschen',
-        });
+      return reply.code(403).send({
+        error: 'Nur die Uploaderin/der Uploader oder Trip-Admins dürfen dieses Foto löschen',
+      });
     }
 
     const now = new Date().toISOString();
@@ -1225,7 +1294,9 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
         .all(tripId, ...photoIds) as PhotoRow[];
 
       const userId = req.session.userId!;
-      const hasForbidden = targetRows.some((row) => !canDeletePhoto(row, userId));
+      const draftHiddenIds = getDraftHiddenPhotoIds(tripId, userId);
+      const visibleTargets = targetRows.filter((row) => !draftHiddenIds.has(row.id));
+      const hasForbidden = visibleTargets.some((row) => !canDeletePhoto(row, userId));
 
       if (hasForbidden) {
         return reply
@@ -1237,7 +1308,7 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
       const deletedIds: number[] = [];
 
       const tx = db.transaction(() => {
-        for (const row of targetRows) {
+        for (const row of visibleTargets) {
           const result = stmtSoftDeletePhoto.run(now, now, row.id);
 
           if (result.changes > 0) {
@@ -1270,8 +1341,15 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
 
     stmtUpsertDownload.run(access.photo.id, req.session.userId!, new Date().toISOString());
 
-    const safeAsciiName = access.photo.original_name.replace(/["\\]/g, '_');
-    const encodedName = encodeURIComponent(access.photo.original_name);
+    const safeAsciiName =
+      access.photo.original_name
+        .replace(/[^\x20-\x7e]/g, '_')
+        .replace(/["\\;]/g, '_')
+        .trim() || 'foto';
+    const encodedName = encodeURIComponent(access.photo.original_name).replace(
+      /['()*]/g,
+      (char) => `%${char.charCodeAt(0).toString(HEX_RADIX).toUpperCase()}`
+    );
     reply.header(
       'Content-Disposition',
       `attachment; filename="${safeAsciiName}"; filename*=UTF-8''${encodedName}`
@@ -1360,7 +1438,9 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
     reply.header('Cache-Control', 'private, no-store');
     reply.header('X-Content-Type-Options', 'nosniff');
 
-    archive.finalize();
+    archive.finalize().catch((err) => {
+      req.log.error(err, 'ZIP archive finalize error');
+    });
     return reply.send(archive);
   });
 
@@ -1511,6 +1591,12 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
 
       if (!isPhotoLinkDomain(domain) || !Number.isInteger(entityId) || entityId <= 0) {
         return reply.code(400).send({ error: 'domain und entity_id erforderlich' });
+      }
+
+      const check = validateLinkTarget(domain, entityId, photo.trip_id, req.session.userId!);
+
+      if (!check.ok) {
+        return reply.code(check.status).send({ error: check.error });
       }
 
       unlinkPhotoFromEntity({
