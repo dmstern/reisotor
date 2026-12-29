@@ -18,6 +18,7 @@ import TripRolesModal from './TripRolesModal.vue';
 import AnimatedList from './primitives/AnimatedList.vue';
 import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
 import InfoPopover from './primitives/InfoPopover.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import Alert from './primitives/Alert.vue';
@@ -206,39 +207,37 @@ async function leaveTrip() {
         </li>
       </AnimatedList>
 
-      <div class="modal-footer">
-        <div class="modal-footer-left">
-          <Button
-            v-if="authStore.user"
-            type="button"
-            variant="danger"
-            secondary
-            size="md"
-            :icon="ACTION_ICONS.logout"
-            :loading="leaving"
-            :disabled="leaving || isOnlyAdminWithOthers"
-            :title="
-              isOnlyAdminWithOthers
-                ? 'Mindestens ein Trip-Admin muss im Urlaub verbleiben.'
-                : 'Diesen Urlaub verlassen'
-            "
-            @click="leaveTrip"
-          >
-            Urlaub verlassen
-          </Button>
-          <Button
-            v-if="canPreviewAsGuest"
-            type="button"
-            variant="secondary"
-            size="md"
-            :icon="ACTION_ICONS.show"
-            @click="startGuestPreview"
-          >
-            Als Gast ansehen
-          </Button>
-        </div>
+      <ButtonGroup no-margin align="stretch" class="actions-row">
+        <Button
+          v-if="authStore.user"
+          type="button"
+          variant="danger"
+          secondary
+          size="md"
+          :icon="ACTION_ICONS.logout"
+          :loading="leaving"
+          :disabled="leaving || isOnlyAdminWithOthers"
+          :title="
+            isOnlyAdminWithOthers
+              ? 'Mindestens ein Trip-Admin muss im Urlaub verbleiben.'
+              : 'Diesen Urlaub verlassen'
+          "
+          @click="leaveTrip"
+        >
+          Urlaub verlassen
+        </Button>
+        <Button
+          v-if="canPreviewAsGuest"
+          type="button"
+          variant="secondary"
+          size="md"
+          :icon="ACTION_ICONS.show"
+          @click="startGuestPreview"
+        >
+          Als Gast ansehen
+        </Button>
         <Button type="button" variant="secondary" size="md" @click="close">Schließen</Button>
-      </div>
+      </ButtonGroup>
     </div>
 
     <TripRolesModal v-model="showRolesModal" :initial-role="trip?.my_role" />
@@ -355,21 +354,5 @@ async function leaveTrip() {
   color: var(--color-text-muted);
   font-weight: 500;
   flex-shrink: 0;
-}
-
-.modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-top: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.modal-footer-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
 }
 </style>

@@ -5,6 +5,7 @@ import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import Button from './primitives/Button.vue';
+import ButtonGroup from './primitives/ButtonGroup.vue';
 import Badge from './primitives/Badge.vue';
 import TabBar from './TabBar.vue';
 import TourAssignDropdown from './TourAssignDropdown.vue';
@@ -366,7 +367,7 @@ async function deleteEditingTrack() {
         />
       </div>
 
-      <div class="actions-row">
+      <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button
           type="button"
           variant="danger"
@@ -376,12 +377,11 @@ async function deleteEditingTrack() {
         >
           Löschen
         </Button>
-        <div class="spacer"></div>
         <Button type="button" variant="secondary" class="btn-cancel" @click="handleClose">
           Abbrechen
         </Button>
         <Button type="submit">Speichern</Button>
-      </div>
+      </ButtonGroup>
     </form>
   </Modal>
 

@@ -294,7 +294,7 @@ watch([() => filteredCategories.value.length, activeType], () => {
           />
         </div>
 
-        <div class="actions-row">
+        <ButtonGroup no-margin align="stretch" class="actions-row">
           <Button
             v-if="editingCategory?.isCustom && editingCategory?.id"
             type="button"
@@ -314,7 +314,6 @@ watch([() => filteredCategories.value.length, activeType], () => {
           >
             Auf Standard zurücksetzen
           </Button>
-          <div class="spacer" />
           <Button type="button" variant="secondary" class="btn-cancel" @click="cancelEdit">
             Abbrechen
           </Button>
@@ -326,7 +325,7 @@ watch([() => filteredCategories.value.length, activeType], () => {
           >
             Änderungen speichern
           </Button>
-        </div>
+        </ButtonGroup>
       </div>
     </Modal>
 

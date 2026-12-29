@@ -207,6 +207,7 @@ defineExpose({
         type="button"
         variant="secondary"
         size="md"
+        class="upload-trigger-btn"
         :icon="FORM_FIELD_ICONS.image"
         @click="handleUploadClick"
       >
@@ -236,5 +237,9 @@ defineExpose({
 
 .file-input-hidden {
   display: none;
+}
+
+.upload-trigger-btn {
+  width: 100%;
 }
 </style>

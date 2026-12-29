@@ -62,4 +62,12 @@ withDefaults(
   min-width: 0;
   justify-content: center;
 }
+
+/* Ab 3 Aktionen (z. B. Löschen/Zurücksetzen + Abbrechen + Speichern) verhindert flex-basis: auto
+   ein Quetschen langer Labels in schmalen Modals und bricht bei Bedarf sauber um, während bei
+   1–2 Aktionen die exakte Gleichverteilung (z. B. 50/50) erhalten bleibt. */
+.button-group--align-stretch:has(> :nth-child(3)) :deep(button),
+.button-group--align-stretch:has(> :nth-child(3)) :deep(.btn) {
+  flex: 1 1 auto;
+}
 </style>
