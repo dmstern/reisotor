@@ -4,7 +4,6 @@ import type { Excursion, IdeaRole, LocationTrack, User } from '../api/types';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import ToggleSwitchCard from './primitives/ToggleSwitchCard.vue';
-import Alert from './primitives/Alert.vue';
 import Input from './primitives/Input.vue';
 import Select from './primitives/Select.vue';
 import Button from './primitives/Button.vue';
@@ -457,32 +456,35 @@ defineExpose({
         :entity-id="editingExcursion"
         v-model:uploading="isExcursionUploadingAttachments"
       />
-      <div class="guest-visibility-block">
-        <ToggleSwitchCard
-          id="tour-guest-visible"
-          v-model="activeExcursionForm.guest_visible"
-          :icon="
-            activeExcursionForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
-          "
-          :modified="isEditTourGuestVisibleModified"
-          label="Auch für Gäste sichtbar"
-          :description="
-            activeExcursionForm.guest_visible
-              ? 'Gäste im Lesemodus können diese Tour sehen.'
-              : 'Nur Reisegruppe – für Gäste ausgeblendet.'
-          "
-        />
-        <Alert
-          v-if="activeExcursionForm.role"
-          variant="info"
-          size="sm"
-          :icon="ACTION_ICONS.lock"
-          class="guest-privacy-alert"
-        >
-          Kosten, Buchungs-/Kontaktdaten und Datei-Anhänge von An-, Ab- und Weiterreisen bleiben für
-          Gäste automatisch ausgeblendet.
-        </Alert>
-      </div>
+      <ToggleSwitchCard
+        id="tour-guest-visible"
+        v-model="activeExcursionForm.guest_visible"
+        class="guest-visibility-card"
+        :icon="
+          activeExcursionForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
+        "
+        :modified="isEditTourGuestVisibleModified"
+        :aria-describedby="activeExcursionForm.role ? 'tour-guest-privacy-note' : undefined"
+        label="Auch für Gäste sichtbar"
+        :description="
+          activeExcursionForm.guest_visible
+            ? 'Gäste im Lesemodus können diese Tour sehen.'
+            : 'Nur Reisegruppe – für Gäste ausgeblendet.'
+        "
+      >
+        <p v-if="activeExcursionForm.role" id="tour-guest-privacy-note" class="guest-privacy-note">
+          <AppIcon
+            :icon="ACTION_ICONS.lock"
+            :size="13"
+            group="actions"
+            class="guest-privacy-note__icon"
+          />
+          <span>
+            Kosten, Buchungs-/Kontaktdaten und Datei-Anhänge von An-, Ab- und Weiterreisen bleiben
+            für Gäste automatisch ausgeblendet.
+          </span>
+        </p>
+      </ToggleSwitchCard>
       <DraftStatusBar
         :status="
           editingExcursion !== null
@@ -580,9 +582,24 @@ defineExpose({
   margin: 0;
 }
 
-.guest-visibility-block {
+.guest-visibility-card {
+  margin: 0;
+}
+
+.guest-privacy-note {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--font-size-xs);
+  font-weight: normal;
+  line-height: var(--line-height-snug);
+  color: var(--color-text-muted);
+}
+
+.guest-privacy-note__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-primary);
 }
 </style>

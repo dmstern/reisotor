@@ -938,32 +938,33 @@ function handleOpenScheduledDate(date: string) {
         v-model:uploading="isSpotUploadingAttachments"
       />
 
-      <div class="guest-visibility-block">
-        <ToggleSwitchCard
-          id="spot-guest-visible"
-          v-model="activeSpotForm.guest_visible"
-          :icon="
-            activeSpotForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden
-          "
-          :modified="isEditSpotGuestVisibleModified"
-          label="Auch für Gäste sichtbar"
-          :description="
-            activeSpotForm.guest_visible
-              ? 'Gäste im Lesemodus können diesen Spot sehen.'
-              : 'Nur Reisegruppe – für Gäste ausgeblendet.'
-          "
-        />
-        <Alert
-          v-if="isAccommodation"
-          variant="info"
-          size="sm"
-          :icon="ACTION_ICONS.lock"
-          class="guest-privacy-alert"
-        >
-          Kosten, Kontaktdaten und Datei-Anhänge von Unterkünften bleiben für Gäste automatisch
-          ausgeblendet.
-        </Alert>
-      </div>
+      <ToggleSwitchCard
+        id="spot-guest-visible"
+        v-model="activeSpotForm.guest_visible"
+        class="guest-visibility-card"
+        :icon="activeSpotForm.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
+        :modified="isEditSpotGuestVisibleModified"
+        :aria-describedby="isAccommodation ? 'spot-guest-privacy-note' : undefined"
+        label="Auch für Gäste sichtbar"
+        :description="
+          activeSpotForm.guest_visible
+            ? 'Gäste im Lesemodus können diesen Spot sehen.'
+            : 'Nur Reisegruppe – für Gäste ausgeblendet.'
+        "
+      >
+        <p v-if="isAccommodation" id="spot-guest-privacy-note" class="guest-privacy-note">
+          <AppIcon
+            :icon="ACTION_ICONS.lock"
+            :size="13"
+            group="actions"
+            class="guest-privacy-note__icon"
+          />
+          <span>
+            Kosten, Kontaktdaten und Datei-Anhänge von Unterkünften bleiben für Gäste automatisch
+            ausgeblendet.
+          </span>
+        </p>
+      </ToggleSwitchCard>
 
       <DraftStatusBar
         :status="editingSpot !== null ? editSpotDraft.status.value : newSpotDraft.status.value"
@@ -1292,10 +1293,25 @@ button.assign-chip-action:focus-visible {
   background-color: var(--color-success);
 }
 
-.guest-visibility-block {
+.guest-visibility-card {
+  margin: 0;
+}
+
+.guest-privacy-note {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--font-size-xs);
+  font-weight: normal;
+  line-height: var(--line-height-snug);
+  color: var(--color-text-muted);
+}
+
+.guest-privacy-note__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
