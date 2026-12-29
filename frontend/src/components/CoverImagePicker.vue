@@ -943,11 +943,4 @@ function handleModalClose(visible: boolean) {
   color: var(--color-text-muted);
   font-style: italic;
 }
-
-/* Bei 3 Aktionen (Entfernen, Zurücksetzen, Fertig) verhindert flex-basis: auto im 480px-Modal
-   ein Umbrechen von „Zurücksetzen"; bei 1–2 Aktionen gilt die exakte Gleichverteilung. */
-.image-submodal .actions-row:has(> :nth-child(3)) :deep(.btn) {
-  flex: 1 1 auto;
-  white-space: nowrap;
-}
 </style>

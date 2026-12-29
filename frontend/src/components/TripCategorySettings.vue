@@ -287,7 +287,7 @@ watch([() => filteredCategories.value.length, activeType], () => {
           />
         </div>
 
-        <ButtonGroup no-margin align="stretch" class="actions-row edit-actions-row">
+        <ButtonGroup no-margin align="stretch" class="actions-row">
           <Button
             v-if="editingCategory?.isCustom && editingCategory?.id"
             type="button"
@@ -564,12 +564,5 @@ watch([() => filteredCategories.value.length, activeType], () => {
 .diff-arrow {
   color: var(--color-text-muted);
   flex-shrink: 0;
-}
-
-/* Bei 3 Aktionen (Löschen/Zurücksetzen + Abbrechen + Änderungen speichern) verhindert
-   flex-basis: auto ein Quetschen bzw. unsauberes Umbrechen im 480px-Modal. */
-.edit-dialog-content .edit-actions-row:has(> :nth-child(3)) :deep(.btn) {
-  flex: 1 1 auto;
-  white-space: nowrap;
 }
 </style>

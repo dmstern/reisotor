@@ -207,7 +207,7 @@ async function leaveTrip() {
         </li>
       </AnimatedList>
 
-      <ButtonGroup no-margin align="stretch" class="actions-row members-actions-row">
+      <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button
           v-if="authStore.user"
           type="button"
@@ -354,12 +354,5 @@ async function leaveTrip() {
   color: var(--color-text-muted);
   font-weight: 500;
   flex-shrink: 0;
-}
-
-/* Bei 3 Aktionen (Urlaub verlassen + Als Gast ansehen + Schließen) bricht flex-basis: auto
-   sauber in gleichmäßig gefüllte Zeilen um statt die Texte im 480px-Modal zu quetschen. */
-.members-actions-row:has(> :nth-child(3)) :deep(.btn) {
-  flex: 1 1 auto;
-  white-space: nowrap;
 }
 </style>
