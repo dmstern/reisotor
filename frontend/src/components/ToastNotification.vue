@@ -4,8 +4,11 @@ import { getActivePinia } from 'pinia';
 import { useToast, type ToastItem } from '../composables/useToast';
 import { useErrorNotifier } from '../composables/useErrorNotifier';
 import { useTripStore } from '../stores/trip';
+import AppIcon from './AppIcon.vue';
 import IconButton from './primitives/IconButton.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
+
+const TOAST_LINK_ICON_SIZE = 14;
 
 const { toasts, removeToast } = useToast();
 
@@ -83,7 +86,12 @@ async function handleActionClick(toast: ToastItem) {
                   class="toast-inline-link"
                   @click="removeToast(toast.id)"
                 >
-                  {{ seg.text }}
+                  <AppIcon
+                    :icon="ACTION_ICONS.delete"
+                    :size="TOAST_LINK_ICON_SIZE"
+                    group="actions"
+                  />
+                  <span class="toast-link-label">{{ seg.text }}</span>
                 </RouterLink>
                 <template v-else>{{ seg.text }}</template>
               </template>
@@ -94,7 +102,13 @@ async function handleActionClick(toast: ToastItem) {
               class="toast-action"
               @click="handleActionClick(toast)"
             >
-              {{ toast.action.label }}
+              <AppIcon
+                v-if="toast.action.icon"
+                :icon="ACTION_ICONS[toast.action.icon]"
+                :size="TOAST_LINK_ICON_SIZE"
+                group="actions"
+              />
+              <span class="toast-link-label">{{ toast.action.label }}</span>
             </RouterLink>
             <button
               v-else-if="toast.action"
@@ -102,7 +116,13 @@ async function handleActionClick(toast: ToastItem) {
               class="toast-action toast-action-btn"
               @click="handleActionClick(toast)"
             >
-              {{ toast.action.label }}
+              <AppIcon
+                v-if="toast.action.icon"
+                :icon="ACTION_ICONS[toast.action.icon]"
+                :size="TOAST_LINK_ICON_SIZE"
+                group="actions"
+              />
+              <span class="toast-link-label">{{ toast.action.label }}</span>
             </button>
             <button
               v-else-if="toast.type === 'error'"
@@ -110,7 +130,7 @@ async function handleActionClick(toast: ToastItem) {
               class="toast-action toast-action-btn"
               @click="handleErrorDetailsClick(toast)"
             >
-              Details anzeigen
+              <span class="toast-link-label">Details anzeigen</span>
             </button>
           </div>
           <IconButton
@@ -194,14 +214,22 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  vertical-align: -0.15em;
   font-weight: 600;
   color: var(--color-primary, #9141ac);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.toast-inline-link:hover {
+.toast-link-label {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.toast-inline-link:hover .toast-link-label {
   text-decoration: none;
 }
 
@@ -212,10 +240,12 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
   font-weight: 600;
   color: var(--color-primary, #9141ac);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
   align-self: flex-start;
   margin-top: var(--space-2xs);
   cursor: pointer;
@@ -233,8 +263,11 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-action:hover {
-  text-decoration: none;
   opacity: 0.85;
+}
+
+.toast-action:hover .toast-link-label {
+  text-decoration: none;
 }
 
 .toast-action:focus-visible {
