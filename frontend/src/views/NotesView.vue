@@ -543,23 +543,6 @@ async function remove(id: number) {
                 <EditButton size="md" shape="squircle" variant="ghost" @click="startEdit(note)" />
               </div>
             </div>
-            <div v-if="note.tags?.length" class="note-tags">
-              <Badge
-                v-for="tag in note.tags"
-                :key="tag"
-                as="button"
-                :variant="isTagFiltered(tag) ? 'primary' : 'default'"
-                :aria-pressed="isTagFiltered(tag)"
-                :title="
-                  isTagFiltered(tag)
-                    ? `Filter nach „${tag}“ aufheben`
-                    : `Notizen mit dem Tag „${tag}“ zeigen`
-                "
-                @click="toggleTagFilter(tag)"
-              >
-                {{ tag }}
-              </Badge>
-            </div>
             <RichTextDisplay
               class="content"
               :content="note.content"
@@ -568,19 +551,38 @@ async function remove(id: number) {
               @update:content="(html) => updateNoteContent(note, html)"
             />
             <FileAttachments domain="notes" :entity-id="note.id" :editable="false" />
-            <div class="note-footer">
-              <p class="meta">
-                {{ authorLabel(note.created_by) }} ·
-                {{ formatDate(note.updated_at ?? note.created_at) }}
-              </p>
-              <SocialRow
-                :like-count="likesFor(note.id).length"
-                :liked="likedByMe(note.id)"
-                :comment-count="commentsFor(note.id).length"
-                :comments-open="openComments.has(note.id)"
-                @toggle-like="toggleLike(note.id)"
-                @toggle-comments="toggleComments(note.id)"
-              />
+            <div class="note-bottom">
+              <div v-if="note.tags?.length" class="note-tags">
+                <Badge
+                  v-for="tag in note.tags"
+                  :key="tag"
+                  as="button"
+                  :variant="isTagFiltered(tag) ? 'primary' : 'default'"
+                  :aria-pressed="isTagFiltered(tag)"
+                  :title="
+                    isTagFiltered(tag)
+                      ? `Filter nach „${tag}“ aufheben`
+                      : `Notizen mit dem Tag „${tag}“ zeigen`
+                  "
+                  @click="toggleTagFilter(tag)"
+                >
+                  {{ tag }}
+                </Badge>
+              </div>
+              <div class="note-footer">
+                <p class="meta">
+                  {{ authorLabel(note.created_by) }} ·
+                  {{ formatDate(note.updated_at ?? note.created_at) }}
+                </p>
+                <SocialRow
+                  :like-count="likesFor(note.id).length"
+                  :liked="likedByMe(note.id)"
+                  :comment-count="commentsFor(note.id).length"
+                  :comments-open="openComments.has(note.id)"
+                  @toggle-like="toggleLike(note.id)"
+                  @toggle-comments="toggleComments(note.id)"
+                />
+              </div>
             </div>
           </div>
           <Accordion :expanded="openComments.has(note.id)">
@@ -763,7 +765,7 @@ async function remove(id: number) {
 .note-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
 }
 
 .note-card {
@@ -778,13 +780,19 @@ async function remove(id: number) {
   flex: 1;
 }
 
+.note-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: auto;
+}
+
 .note-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  margin-top: auto;
 }
 
 .note-head {
