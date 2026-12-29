@@ -473,16 +473,8 @@ defineExpose({
         "
       >
         <p v-if="activeExcursionForm.role" id="tour-guest-privacy-note" class="guest-privacy-note">
-          <AppIcon
-            :icon="ACTION_ICONS.lock"
-            :size="13"
-            group="actions"
-            class="guest-privacy-note__icon"
-          />
-          <span>
-            Kosten, Buchungs-/Kontaktdaten und Datei-Anhänge von An-, Ab- und Weiterreisen bleiben
-            für Gäste automatisch ausgeblendet.
-          </span>
+          Kosten, Buchungs-/Kontaktdaten und Datei-Anhänge von An-, Ab- und Weiterreisen bleiben für
+          Gäste automatisch ausgeblendet.
         </p>
       </ToggleSwitchCard>
       <DraftStatusBar
@@ -587,19 +579,10 @@ defineExpose({
 }
 
 .guest-privacy-note {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-1-5);
   margin: var(--space-2xs) 0 0;
   font-size: var(--font-size-xs);
   font-weight: normal;
   line-height: var(--line-height-snug);
   color: var(--color-text-muted);
-}
-
-.guest-privacy-note__icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--color-primary);
 }
 </style>
