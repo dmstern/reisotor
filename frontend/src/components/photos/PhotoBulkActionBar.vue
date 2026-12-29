@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import Button from '../primitives/Button.vue';
 import IconButton from '../primitives/IconButton.vue';
 
-defineProps<{
+const MIN_SIZE_DELTA_PX = 1;
+const SIZE_TRANSITION_FALLBACK_MS = 420;
+
+const props = defineProps<{
   selectedCount: number;
   filteredCount: number;
   allFilteredSelected: boolean;
@@ -24,6 +28,128 @@ const emit = defineEmits<{
   (e: 'set-guest-visible', value: boolean): void;
   (e: 'delete-selected'): void;
 }>();
+
+const barRef = ref<HTMLElement | null>(null);
+let animSeq = 0;
+let cleanupSizeAnim: (() => void) | null = null;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function clearSizeAnimation(resetInlineStyles = false) {
+  cleanupSizeAnim?.();
+  cleanupSizeAnim = null;
+
+  if (!resetInlineStyles || !barRef.value) {
+    return;
+  }
+
+  barRef.value.style.width = '';
+  barRef.value.style.height = '';
+  barRef.value.style.overflow = '';
+  barRef.value.style.transition = '';
+}
+
+watch(
+  () =>
+    [
+      props.selectedCount,
+      props.filteredCount,
+      props.allFilteredSelected,
+      props.hasAnyHiddenFromGuests,
+      props.hasAnyVisibleToGuests,
+      props.hasAnyNotDownloaded,
+      props.hasAnyDownloaded,
+    ] as const,
+  async ([newCount], [oldCount]) => {
+    if (newCount === 0) {
+      animSeq += 1;
+      clearSizeAnimation(false);
+      return;
+    }
+
+    if (!oldCount || oldCount <= 0 || prefersReducedMotion()) {
+      return;
+    }
+
+    const el = barRef.value;
+
+    if (!el) {
+      return;
+    }
+
+    const seq = ++animSeq;
+    const prevRect = el.getBoundingClientRect();
+    clearSizeAnimation(false);
+
+    await nextTick();
+
+    if (seq !== animSeq || !barRef.value) {
+      return;
+    }
+
+    const targetEl = barRef.value;
+    targetEl.style.transition = 'none';
+    targetEl.style.width = '';
+    targetEl.style.height = '';
+    targetEl.style.overflow = '';
+
+    const nextRect = targetEl.getBoundingClientRect();
+    const widthDelta = Math.abs(nextRect.width - prevRect.width);
+    const heightDelta = Math.abs(nextRect.height - prevRect.height);
+
+    if (widthDelta < MIN_SIZE_DELTA_PX && heightDelta < MIN_SIZE_DELTA_PX) {
+      targetEl.style.transition = '';
+      return;
+    }
+
+    targetEl.style.width = `${prevRect.width}px`;
+    targetEl.style.height = `${prevRect.height}px`;
+    targetEl.style.overflow = 'hidden';
+
+    // Reflow erzwingen, damit der Browser vom Startwert aus interpoliert
+    void targetEl.offsetWidth;
+
+    targetEl.style.transition = '';
+    targetEl.style.width = `${nextRect.width}px`;
+    targetEl.style.height = `${nextRect.height}px`;
+
+    const finish = () => {
+      if (seq !== animSeq) {
+        return;
+      }
+
+      clearSizeAnimation(true);
+    };
+
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (
+        event.target === targetEl &&
+        (event.propertyName === 'width' || event.propertyName === 'height')
+      ) {
+        finish();
+      }
+    };
+
+    const fallbackTimer = window.setTimeout(finish, SIZE_TRANSITION_FALLBACK_MS);
+    targetEl.addEventListener('transitionend', onTransitionEnd);
+
+    cleanupSizeAnim = () => {
+      window.clearTimeout(fallbackTimer);
+      targetEl.removeEventListener('transitionend', onTransitionEnd);
+    };
+  }
+);
+
+onBeforeUnmount(() => {
+  animSeq += 1;
+  clearSizeAnimation(false);
+});
 </script>
 
 <template>
@@ -31,6 +157,7 @@ const emit = defineEmits<{
     <Transition name="bulk-bar-slide">
       <div
         v-if="selectedCount > 0"
+        ref="barRef"
         class="photo-bulk-bar"
         role="region"
         aria-label="Aktionen für ausgewählte Fotos"
@@ -139,6 +266,7 @@ const emit = defineEmits<{
   transform: translateX(-50%);
   bottom: calc(var(--navbar-bottom-offset, 0px) + var(--space-3));
   z-index: calc(var(--z-nav, 100) + 10);
+  box-sizing: border-box;
   width: fit-content;
   max-width: min(var(--page-max-width, 1400px), calc(100vw - var(--space-4)));
   display: flex;
@@ -156,6 +284,9 @@ const emit = defineEmits<{
     $border: var(--border-width)
   );
   box-shadow: var(--shadow-floating-island);
+  transition:
+    width var(--duration-base) var(--ease-out-expo),
+    height var(--duration-base) var(--ease-out-expo);
 }
 
 .bulk-info {
@@ -217,6 +348,7 @@ const emit = defineEmits<{
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .photo-bulk-bar,
   .bulk-bar-slide-enter-active,
   .bulk-bar-slide-leave-active {
     transition: none;
