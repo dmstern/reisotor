@@ -54,12 +54,19 @@ function handleAccept() {
     title="Datum außerhalb des Urlaubszeitraums"
     @update:model-value="(v) => !v && handleDecline()"
   >
+    <template #title>
+      <span class="trip-date-warning-title">
+        <AppIcon
+          :icon="ACTION_ICONS.warning"
+          :size="20"
+          group="actions"
+          class="trip-date-warning-title-icon"
+          aria-hidden="true"
+        />
+        <span>Datum außerhalb des Urlaubszeitraums</span>
+      </span>
+    </template>
     <div class="trip-date-warning-modal">
-      <div class="trip-date-warning-icon-wrap" aria-hidden="true">
-        <span class="icon-bubble icon-bubble--warning">
-          <AppIcon :icon="ACTION_ICONS.warning" :size="24" group="actions" />
-        </span>
-      </div>
       <p class="trip-date-warning-intro">{{ introText }}</p>
       <p class="trip-date-warning-desc">{{ questionText }}</p>
       <ButtonGroup no-margin class="actions-row">
@@ -73,29 +80,24 @@ function handleAccept() {
 </template>
 
 <style scoped>
+.trip-date-warning-title {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.trip-date-warning-title-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-warning-dark);
+}
+
 .trip-date-warning-modal {
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
-  text-align: center;
+  gap: var(--space-md);
   padding: 0;
-}
-
-.trip-date-warning-icon-wrap {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 0;
-}
-
-.icon-bubble {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: var(--radius-full);
-  background: var(--color-warning-tint, rgba(245, 158, 11, 0.12));
-  color: var(--color-warning-dark, #b45309);
 }
 
 .trip-date-warning-intro {
