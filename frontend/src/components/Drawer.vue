@@ -6,6 +6,7 @@ import {
   MIN_DRAWER_WIDTH,
   useDrawersStore,
 } from '../stores/drawers';
+import { BREAKPOINTS } from '../tokens/breakpoints';
 import AppIcon from './AppIcon.vue';
 import ResizeHandle from './ResizeHandle.vue';
 import IconButton from './primitives/IconButton.vue';
@@ -174,6 +175,16 @@ function getMaxWidth(): number {
 
 const effectiveWidth = computed(() => Math.min(getMaxWidth(), props.width));
 
+const isCompact = computed(() => {
+  if (maximized.value) {
+    return false;
+  }
+
+  const panelWidth =
+    windowWidth.value < BREAKPOINTS.desktop ? windowWidth.value : effectiveWidth.value;
+  return panelWidth <= BREAKPOINTS.mobileSm;
+});
+
 // Anfasser zum Grösser-/Kleinerziehen der Schublade (Pointer Events statt separater Maus-/Touch-
 // Handler, damit derselbe Code auch auf Tablets funktioniert).
 const resizing = ref(false);
@@ -278,7 +289,7 @@ onBeforeUnmount(() => {
       aria-hidden="true"
       @click="emit('update:open', false)"
     ></div>
-    <div ref="panelEl" class="drawer-panel" :inert="!open">
+    <div ref="panelEl" class="drawer-panel" :class="{ 'is-compact': isCompact }" :inert="!open">
       <div v-if="open" class="drawer-header-actions">
         <IconButton
           class="maximize-btn"
@@ -764,25 +775,22 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Schmale Drawer (<= 420px, analog .spots-col-body in ExcursionsView.vue):
-   Innenabstand auf --space-lg (16px) reduzieren und konzentrischen Kind-Radius
-   entsprechend nachführen (33px - 16px - 1px = 16px). */
-@include container-down('drawer-panel', 'mobile-sm') {
-  .drawer-header-actions {
-    top: var(--space-lg);
-    right: var(--space-lg);
-  }
-
-  .drawer-content {
-    --drawer-padding: var(--space-lg);
-    --concentric-child-radius: calc(
-      var(--drawer-radius) - var(--drawer-padding) - var(--border-width)
-    );
-    --card-radius: max(
-      calc(var(--drawer-radius) - var(--drawer-padding) - var(--border-width)),
-      var(--radius-sm)
-    );
-  }
+/* Schmale Drawer (<= 420px, analog .spots-col.is-compact in ExcursionsView.vue):
+   Innenabstand auf --drawer-padding-compact (16px) und Außenradius eine Stufe kleiner
+   auf --drawer-radius-compact (25px), damit innere Buttons/Controls ihren konzentrischen
+   --control-radius-sm (8px) exakt behalten (25px - 16px - 1px = 8px). */
+.drawer-panel.is-compact {
+  --drawer-padding: var(--drawer-padding-compact);
+  --drawer-radius: var(--drawer-radius-compact);
+  @include concentric-parent(
+    $radius: var(--drawer-radius),
+    $inset: var(--drawer-padding),
+    $border: var(--border-width)
+  );
+  --card-radius: max(
+    calc(var(--drawer-radius) - var(--drawer-padding) - var(--border-width)),
+    var(--radius-sm)
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {

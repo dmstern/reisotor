@@ -785,12 +785,22 @@
 /// @param {Length|String} $radius - Eckenradius (Standard: var(--radius-sm-squircle))
 @mixin surface-tile-interactive(
   $surface: var(--color-surface-sunken),
-  $radius: var(--radius-sm-squircle)
+  $radius: var(--radius-sm-squircle),
+  $min-radius: var(--radius-xs),
+  $squircle: true
 ) {
   background-color: $surface;
   border: var(--border-width) solid var(--color-border-divider);
-  border-radius: $radius;
-  corner-shape: squircle;
+
+  @if $radius == null {
+    @include concentric-child($fallback: var(--radius-sm), $min: $min-radius, $squircle: $squircle);
+  } @else {
+    border-radius: $radius;
+
+    @if $squircle {
+      corner-shape: squircle;
+    }
+  }
   box-shadow: none;
   cursor: pointer;
   transition:

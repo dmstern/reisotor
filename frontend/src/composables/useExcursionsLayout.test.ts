@@ -479,4 +479,30 @@ describe('useExcursionsLayout - drawer swipe gestures and click suppression (#75
     // Only the initial pointerdown read (plus optional frozen height uses cached dragMaxHeight)
     expect(computedStyleSpy.mock.calls.length).toBe(callsOnDown);
   });
+
+  it('sets isSpotsColCompact only on desktop when width is at or below 420px', async () => {
+    const desktopRef = ref(true);
+    const layout = useExcursionsLayout({ isDesktop: desktopRef, tripMapRef });
+
+    // Default width (380px) is compact on desktop
+    layout.spotsColWidth.value = 380;
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(true);
+
+    // At 420px boundary still compact
+    layout.spotsColWidth.value = 420;
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(true);
+
+    // Above 420px no longer compact
+    layout.spotsColWidth.value = 421;
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(false);
+
+    // Mobile overlay mode is never compact
+    layout.spotsColWidth.value = 320;
+    desktopRef.value = false;
+    await nextTick();
+    expect(layout.isSpotsColCompact.value).toBe(false);
+  });
 });

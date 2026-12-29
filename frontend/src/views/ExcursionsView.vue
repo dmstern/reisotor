@@ -136,6 +136,7 @@ const {
   canCollapseSheet,
   spotsColRightPx,
   isSheetOverlayMode,
+  isSpotsColCompact,
   mapCoveredBottomPx,
   mapCoveredLeftPx,
 } = layout;
@@ -2178,7 +2179,11 @@ onUnmounted(() => {
         class="spots-col"
         :class="[
           isSheetOverlayMode ? sheetState : null,
-          { dragging: sheetDragging, 'is-sheet-moving': isSheetMoving },
+          {
+            dragging: sheetDragging,
+            'is-sheet-moving': isSheetMoving,
+            'is-compact': isSpotsColCompact,
+          },
         ]"
       >
         <div class="sheet-handle-row" @pointerdown="onSheetDragStart">
@@ -3750,6 +3755,23 @@ onUnmounted(() => {
       transition: none;
     }
 
+    .spots-col.is-compact,
+    .spots-col.is-compact.collapsed,
+    .spots-col.is-compact.partial,
+    .spots-col.is-compact.full {
+      --drawer-padding: var(--drawer-padding-compact);
+      --drawer-radius: var(--drawer-radius-compact);
+      @include concentric-parent(
+        $radius: var(--drawer-radius),
+        $inset: var(--drawer-padding),
+        $border: var(--border-width)
+      );
+      --card-radius: max(
+        calc(var(--drawer-radius) - var(--drawer-padding) - var(--border-width)),
+        var(--radius-sm)
+      );
+    }
+
     .spots-col::before,
     .spots-col.collapsed::before,
     .spots-col.partial::before,
@@ -3842,15 +3864,6 @@ onUnmounted(() => {
   flex: 1;
   justify-content: center;
   min-width: 0;
-}
-
-@include container-spots-col-down('mobile-sm') {
-  .spots-col-body,
-  .spots-col.collapsed .spots-col-body,
-  .spots-col.partial .spots-col-body,
-  .spots-col.full .spots-col-body {
-    --spots-col-pad: var(--space-lg);
-  }
 }
 
 @include container-spots-col-down('mobile') {

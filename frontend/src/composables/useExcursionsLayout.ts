@@ -53,13 +53,17 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     event.preventDefault();
   }
 
+  const spotsColMeasuredWidth = ref<number | null>(null);
+
   function updateSpotsColRight() {
     if (isSheetOverlayMode.value || !sheetEl.value) {
       spotsColRightPx.value = 0;
+      spotsColMeasuredWidth.value = null;
       return;
     }
 
     const spotsRect = sheetEl.value.getBoundingClientRect();
+    spotsColMeasuredWidth.value = Math.round(spotsRect.width);
     const mapLeft = tripMapRef.value?.$el?.getBoundingClientRect().left ?? 0;
     spotsColRightPx.value = Math.max(0, Math.round(spotsRect.right - mapLeft));
   }
@@ -666,6 +670,17 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
   const isSheetOverlayMode = computed(
     () => !isDesktop.value || appMainWidth.value < SHEET_OVERLAY_BREAKPOINT_PX
   );
+  const isSpotsColCompact = computed(() => {
+    if (isSheetOverlayMode.value) {
+      return false;
+    }
+
+    const currentWidth =
+      resizingCol.value || spotsColMeasuredWidth.value === null
+        ? spotsColWidth.value
+        : spotsColMeasuredWidth.value;
+    return currentWidth <= BREAKPOINTS.mobileSm;
+  });
   const isSheetMoving = computed(
     () => isSheetOverlayMode.value && (sheetDragging.value || sheetTransitioning.value)
   );
@@ -747,6 +762,7 @@ export function useExcursionsLayout(options: UseExcursionsLayoutOptions) {
     appMainWidth,
     spotsColRightPx,
     isSheetOverlayMode,
+    isSpotsColCompact,
     mapCoveredBottomPx,
     mapCoveredLeftPx,
     updateSpotsColRight,

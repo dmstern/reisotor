@@ -470,7 +470,8 @@ onMounted(async () => {
 }
 
 .weeks {
-  padding: var(--space-sm);
+  --card-padding: var(--space-xs);
+  padding: var(--space-sm) 0 0;
   min-width: 0;
   transition:
     border-color 0.2s ease,
@@ -510,6 +511,9 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: 100%;
   padding: var(--space-xs);
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  corner-shape: inherit;
 }
 
 .calendar-weeks-page {

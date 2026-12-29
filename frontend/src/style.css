@@ -350,10 +350,15 @@
   --radius-xl: 28px;
 
   /* Einheitliche Basis-Geometrie für schwebende Desktop-Drawer (.drawer-panel & .spots-col):
-     Identisches Padding (--space-xl = 24px) und Außenradius 33px (8px + 24px + 1px),
-     damit eingebettete Buttons/Controls ihren konzentrischen --control-radius-sm (8px) teilen. */
+     Standard: --space-xl (24px) Padding & 33px Außenradius (8px + 24px + 1px).
+     Kompakt (<= 420px): --space-lg (16px) Padding & 25px Außenradius (8px + 16px + 1px).
+     Dadurch behalten eingebettete Buttons/Controls exakt denselben --control-radius-sm (8px). */
   --drawer-padding: var(--space-xl);
+  --drawer-padding-compact: var(--space-lg);
   --drawer-radius: calc(var(--control-radius-sm) + var(--drawer-padding) + var(--border-width));
+  --drawer-radius-compact: calc(
+    var(--control-radius-sm) + var(--drawer-padding-compact) + var(--border-width)
+  );
 
   /* Spezielle Radien-Tokens für Pillen (Chips/Badges/Toggles) und vollkommen runde Formen (Kreise/Avatare/FABs).
      Einheitlich 9999px (stadium shape) statt 50% nutzen: 9999px skaliert bei Rechtecken zur echten Pillen-Form
