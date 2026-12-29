@@ -81,6 +81,10 @@ describe('ToastNotification', () => {
     expect(link.textContent?.trim()).toBe('Papierkorb');
     expect(link.querySelector('svg.app-icon-tabler')).not.toBeNull();
     expect(link.getAttribute('href')).toBe('/trip/42/trash');
+
+    const linkGroup = toastItem?.querySelector('.toast-inline-link-group');
+    expect(linkGroup).not.toBeNull();
+    expect(linkGroup?.textContent).toBe('Papierkorb.');
   });
 
   it('renders Papierkorb as RouterLink to /trash when currentTripId is null', async () => {

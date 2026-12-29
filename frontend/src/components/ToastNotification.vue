@@ -32,6 +32,7 @@ const trashRoute = computed(() => {
 interface MessageSegment {
   text: string;
   isTrashLink: boolean;
+  trailingPunctuation?: string;
 }
 
 function parseMessageSegments(message: string): MessageSegment[] {
@@ -39,13 +40,37 @@ function parseMessageSegments(message: string): MessageSegment[] {
     return [{ text: message, isTrashLink: false }];
   }
 
-  const parts = message.split(/(Papierkorb)/g);
-  return parts
-    .filter((part) => part.length > 0)
-    .map((part) => ({
-      text: part,
-      isTrashLink: part === 'Papierkorb',
-    }));
+  const segments: MessageSegment[] = [];
+  const regex = /(Papierkorb)([.,!?;:]*)/g;
+  let lastIndex = 0;
+
+  for (const match of message.matchAll(regex)) {
+    const matchIndex = match.index ?? 0;
+
+    if (matchIndex > lastIndex) {
+      segments.push({
+        text: message.slice(lastIndex, matchIndex),
+        isTrashLink: false,
+      });
+    }
+
+    segments.push({
+      text: match[1] ?? 'Papierkorb',
+      isTrashLink: true,
+      trailingPunctuation: match[2] || undefined,
+    });
+
+    lastIndex = matchIndex + match[0].length;
+  }
+
+  if (lastIndex < message.length) {
+    segments.push({
+      text: message.slice(lastIndex),
+      isTrashLink: false,
+    });
+  }
+
+  return segments;
 }
 
 function handleErrorDetailsClick(toast: ToastItem) {
@@ -82,19 +107,20 @@ async function handleActionClick(toast: ToastItem) {
           <div class="toast-content">
             <span class="toast-message">
               <template v-for="(seg, idx) in parseMessageSegments(toast.message)" :key="idx">
-                <RouterLink
-                  v-if="seg.isTrashLink"
-                  :to="trashRoute"
-                  class="toast-inline-link"
-                  @click="removeToast(toast.id)"
+                <span v-if="seg.isTrashLink" class="toast-inline-link-group"
+                  ><RouterLink
+                    :to="trashRoute"
+                    class="toast-inline-link"
+                    @click="removeToast(toast.id)"
+                  >
+                    <AppIcon
+                      :icon="ACTION_ICONS.delete"
+                      :size="TOAST_LINK_ICON_SIZE"
+                      group="actions"
+                    />
+                    <span class="toast-link-label">{{ seg.text }}</span></RouterLink
+                  >{{ seg.trailingPunctuation }}</span
                 >
-                  <AppIcon
-                    :icon="ACTION_ICONS.delete"
-                    :size="TOAST_LINK_ICON_SIZE"
-                    group="actions"
-                  />
-                  <span class="toast-link-label">{{ seg.text }}</span>
-                </RouterLink>
                 <template v-else>{{ seg.text }}</template>
               </template>
             </span>
@@ -184,15 +210,15 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-item.toast-success {
-  border-left: 4px solid #10b981;
+  border-left: 4px solid var(--color-success, #10b981);
 }
 
 .toast-item.toast-warning {
-  border-left: 4px solid #f59e0b;
+  border-left: 4px solid var(--color-warning, #f59e0b);
 }
 
 .toast-item.toast-error {
-  border-left: 4px solid #ef4444;
+  border-left: 4px solid var(--color-danger, #ef4444);
 }
 
 .toast-content {
@@ -202,6 +228,10 @@ async function handleActionClick(toast: ToastItem) {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+.toast-inline-link-group {
+  white-space: nowrap;
 }
 
 .toast-inline-link {
@@ -268,7 +298,7 @@ async function handleActionClick(toast: ToastItem) {
 }
 
 .toast-item.toast-error .toast-action {
-  color: #ef4444;
+  color: var(--color-danger, #ef4444);
 }
 
 .toast-close {
