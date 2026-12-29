@@ -3752,7 +3752,7 @@ onUnmounted(() => {
 
       /* Override mobile transforms and bottom offsets */
       transform: none;
-      transition: none;
+      transition: border-radius var(--duration-base) var(--ease-out-expo);
     }
 
     .spots-col.is-compact,
@@ -3797,6 +3797,7 @@ onUnmounted(() => {
       --concentric-child-radius: calc(
         var(--drawer-radius) - var(--spots-col-pad) - var(--border-width)
       );
+      transition: padding var(--duration-base) var(--ease-out-expo);
       touch-action: auto;
     }
 
@@ -3977,7 +3978,9 @@ onUnmounted(() => {
   transition:
     background 0.25s ease,
     box-shadow 0.25s ease,
-    border-color 0.25s ease;
+    border-color 0.25s ease,
+    margin-left var(--duration-base) var(--ease-out-expo),
+    margin-right var(--duration-base) var(--ease-out-expo);
 }
 
 .category-group.is-tour-group.list-move,
@@ -4030,6 +4033,9 @@ onUnmounted(() => {
   gap: 0;
   margin-left: calc(var(--spots-col-pad, var(--space-lg)) * -1);
   margin-right: calc(var(--spots-col-pad, var(--space-lg)) * -1);
+  transition:
+    margin-left var(--duration-base) var(--ease-out-expo),
+    margin-right var(--duration-base) var(--ease-out-expo);
 }
 
 .cards.is-list-mode
@@ -4145,7 +4151,9 @@ onUnmounted(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .spots-col,
-  .spots-col::before {
+  .spots-col::before,
+  .spots-col-body,
+  .cards.is-list-mode {
     transition: none;
   }
   .category-group.is-tour-group {

@@ -562,6 +562,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: var(--space-2);
   z-index: 14;
+  transition:
+    top var(--duration-base) var(--ease-out-expo),
+    right var(--duration-base) var(--ease-out-expo);
 }
 
 /* Maximieren gibt es nur auf Desktop (siehe @media unten) */
@@ -710,6 +713,7 @@ onBeforeUnmount(() => {
     transition:
       width var(--duration-slow) var(--ease-out-expo),
       margin var(--duration-slow) var(--ease-out-expo),
+      border-radius var(--duration-base) var(--ease-out-expo),
       opacity var(--duration-base) var(--ease-out-expo),
       visibility var(--duration-slow),
       box-shadow var(--duration-base) var(--ease-out-expo);
@@ -721,7 +725,7 @@ onBeforeUnmount(() => {
      hinkt das Panel dem Mauszeiger mit 0.25s Verzögerung hinterher statt 1:1 zu folgen - gleiches
      Muster wie .spots-col.dragging in ExcursionsView.vue's Bottom-Sheet. */
   .drawer.resizing .drawer-panel {
-    transition: none;
+    transition: border-radius var(--duration-base) var(--ease-out-expo);
   }
   .drawer.left .drawer-panel {
     order: 1;
@@ -795,7 +799,8 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .drawer-tab,
-  .drawer-panel {
+  .drawer-panel,
+  .drawer-header-actions {
     transition: none;
   }
 }

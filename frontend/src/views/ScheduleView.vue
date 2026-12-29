@@ -402,6 +402,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: var(--space-lg);
   min-width: 0;
+  transition: padding var(--duration-base) var(--ease-out-expo);
 }
 
 /* Als eigenständige Seite (Route /calendar) übernimmt kein Drawer-Panel mehr das Scrollen/die
@@ -569,6 +570,10 @@ onMounted(async () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .calendar-drawer-content {
+    transition: none;
+  }
+
   .calendar-slide-next-enter-active,
   .calendar-slide-next-leave-active,
   .calendar-slide-prev-enter-active,
