@@ -331,6 +331,13 @@ describe('Foto-Album DB-Migration & Backfill (#1054)', () => {
     expect(spotPhoto.width).toBe(1);
     expect(spotPhoto.height).toBe(1);
 
+    // Eigene Fotos aus dem Backfill sind für ihren Uploader in trip_photo_downloads markiert
+    const downloads = db
+      .prepare('SELECT photo_id, user_id FROM trip_photo_downloads ORDER BY photo_id')
+      .all() as { photo_id: number; user_id: number }[];
+    expect(downloads).toHaveLength(4);
+    expect(downloads.every((d) => d.user_id === 1)).toBe(true);
+
     // Idempotenz: erneutes Laden der DB-Initialisierung verändert die Anzahl nicht
     vi.resetModules();
     const { db: db2 } = await import('../../src/db/index.js');

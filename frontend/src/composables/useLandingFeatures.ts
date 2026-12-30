@@ -5,6 +5,7 @@ import {
   IconListCheck,
   IconMapPin,
   IconBook,
+  IconPhoto,
 } from '@tabler/icons-vue';
 
 export interface ScrollyHighlight {
@@ -329,6 +330,42 @@ export function getScrollyFeatures(baseUrl: string): ScrollyFeature[] {
       screenshotDark: `${baseUrl}landing/screenshot-diary-dark.png`,
       alt: 'Reisotor Tagebuch mit Einträgen und Fotos',
       routePill: 'Tagebuch & Fotos',
+    },
+    {
+      id: 'photos',
+      kicker: 'GEMEINSAMES FOTO-ALBUM',
+      title: 'Alle Urlaubsfotos automatisch an einem Ort',
+      description:
+        'Werft eure Urlaubsfotos einfach gemeinsam ins Album – nach Tagen gruppiert und automatisch verknüpft mit Tagebuch, Spots und Touren. Mit Filtern, Likes, Kommentaren und 1-Klick-Download für alle neuen Bilder der Mitreisenden.',
+      highlights: [
+        {
+          text: 'Nach Tagen gruppiertes Foto-Raster mit automatischer EXIF- & Orts-Erkennung',
+          screenshotLight: `${baseUrl}landing/screenshot-photos-light.png`,
+          screenshotDark: `${baseUrl}landing/screenshot-photos-dark.png`,
+          screenshotMobileLight: `${baseUrl}landing/screenshot-photos-mobile-light.png`,
+          screenshotMobileDark: `${baseUrl}landing/screenshot-photos-mobile-dark.png`,
+          routePill: 'Foto-Album',
+        },
+        {
+          text: 'Fotos mit GPS-Standort direkt auf der Karte als interaktives Karten-Fotoalbum erleben',
+          screenshotLight: `${baseUrl}landing/screenshot-map-photos-light.png`,
+          screenshotDark: `${baseUrl}landing/screenshot-map-photos-dark.png`,
+          screenshotMobileLight: `${baseUrl}landing/screenshot-map-photos-mobile-light.png`,
+          screenshotMobileDark: `${baseUrl}landing/screenshot-map-photos-mobile-dark.png`,
+          routePill: 'Karten-Fotoalbum',
+        },
+        '1-Klick-Download für neue Fotos von Mitreisenden mit „Heruntergeladen“-Überblick',
+        'Nahtlose Verknüpfung mit Tagebuch, Spots, Terminen & Touren sowie Opt-in-Gastfreigabe',
+      ],
+      icon: IconPhoto,
+      color: 'var(--color-accent)',
+      iconBg: 'color-mix(in srgb, var(--color-accent) 15%, transparent)',
+      screenshotLight: `${baseUrl}landing/screenshot-photos-light.png`,
+      screenshotMobileLight: `${baseUrl}landing/screenshot-photos-mobile-light.png`,
+      screenshotMobileDark: `${baseUrl}landing/screenshot-photos-mobile-dark.png`,
+      screenshotDark: `${baseUrl}landing/screenshot-photos-dark.png`,
+      alt: 'Reisotor Foto-Album mit Tagesraster, Filtern und Download-Status',
+      routePill: 'Foto-Album',
     },
   ];
 }

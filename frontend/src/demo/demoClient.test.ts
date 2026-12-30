@@ -594,4 +594,28 @@ describe('demoClient (Issue #172: backend-loser Demo-Build)', () => {
     const afterDelete = await demoRequest<unknown[]>('/reminders/entities?trip_id=1');
     expect(afterDelete).toEqual([]);
   });
+
+  it('liefert 12 vorbefüllte Demo-Fotos und markiert neue Uploads sofort als heruntergeladen (#1054)', async () => {
+    const photos =
+      await demoRequest<Array<{ id: number; uploaded_by: number; downloaded: boolean }>>(
+        '/photos?trip_id=1'
+      );
+    expect(photos).toHaveLength(12);
+    expect(photos.filter((p) => p.uploaded_by === 1).every((p) => p.downloaded)).toBe(true);
+    expect(photos.filter((p) => p.uploaded_by !== 1 && !p.downloaded)).toHaveLength(5);
+
+    const created = await demoRequest<{ id: number; downloaded: boolean; downloaded_at: string }>(
+      '/photos',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          trip_id: 1,
+          filename: 'neu.png',
+          data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=',
+        }),
+      }
+    );
+    expect(created.downloaded).toBe(true);
+    expect(created.downloaded_at).toBeTruthy();
+  });
 });

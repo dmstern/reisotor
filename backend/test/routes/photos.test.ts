@@ -307,6 +307,43 @@ describe('Foto-Album API (#1054 Phase 1)', () => {
       })
     ).json();
 
+    // Eigene Uploads sind für den Uploader sofort als heruntergeladen markiert, für andere nicht
+    expect(p1.downloaded).toBe(true);
+    expect(p1.downloaded_at).toBeTruthy();
+    expect(p2.downloaded).toBe(true);
+    expect(p2.downloaded_at).toBeTruthy();
+
+    const memberBeforeDownload = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/photos?trip_id=${tripId}`,
+        headers: { cookie: member.cookie },
+      })
+    ).json();
+    expect(
+      memberBeforeDownload.every(
+        (p: { downloaded: boolean; downloaded_at: string | null }) =>
+          p.downloaded === false && p.downloaded_at === null
+      )
+    ).toBe(true);
+
+    // Uploader kann das automatische Flag bei Bedarf manuell zurücksetzen
+    await app.inject({
+      method: 'PUT',
+      url: `/api/photos/${p1.id}/downloaded`,
+      headers: { cookie: admin.cookie },
+      payload: { downloaded: false },
+    });
+    const adminAfterReset = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/photos/${p1.id}`,
+        headers: { cookie: admin.cookie },
+      })
+    ).json();
+    expect(adminAfterReset.downloaded).toBe(false);
+    expect(adminAfterReset.downloaded_at).toBeNull();
+
     // Gast darf kein ZIP herunterladen
     expect(
       (

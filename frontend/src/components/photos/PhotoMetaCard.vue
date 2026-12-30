@@ -33,15 +33,28 @@ const props = withDefaults(
     photo: TripPhoto;
     allPhotos: TripPhoto[];
     currentIndex: number;
+    currentUserId?: number;
     isGuestView?: boolean;
     savingDate?: boolean;
     dateSaveSeq?: number;
   }>(),
   {
+    currentUserId: undefined,
     isGuestView: false,
     savingDate: false,
     dateSaveSeq: 0,
   }
+);
+
+const isOwnPhoto = computed(
+  () =>
+    !props.isGuestView &&
+    props.photo.uploaded_by != null &&
+    props.photo.uploaded_by === props.currentUserId
+);
+
+const downloadedBadgeLabel = computed(() =>
+  isOwnPhoto.value ? 'Eigenes Foto' : 'Heruntergeladen'
 );
 
 const emit = defineEmits<{
@@ -214,8 +227,8 @@ function onShowLocationOnMap() {
           :size="14"
           group="actions"
           class="meta-status-icon meta-status-icon--downloaded"
-          title="Heruntergeladen"
-          aria-label="Heruntergeladen"
+          :title="downloadedBadgeLabel"
+          :aria-label="downloadedBadgeLabel"
         />
       </span>
     </template>
@@ -346,7 +359,7 @@ function onShowLocationOnMap() {
         no-margin
         :model-value="photo.downloaded"
         :icon="photo.downloaded ? ACTION_ICONS.done : ACTION_ICONS.download"
-        label="Heruntergeladen"
+        :label="isOwnPhoto ? 'Heruntergeladen (Eigenes Foto)' : 'Heruntergeladen'"
         @update:model-value="emit('toggle-downloaded')"
       />
     </div>

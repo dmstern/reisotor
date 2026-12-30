@@ -45,6 +45,9 @@ const stmtInsertPhoto = db.prepare(
 const stmtInsertLink = db.prepare(
   'INSERT OR IGNORE INTO trip_photo_links (photo_id, domain, entity_id, created_at) VALUES (?, ?, ?, ?)'
 );
+const stmtInsertPhotoDownload = db.prepare(
+  'INSERT OR IGNORE INTO trip_photo_downloads (photo_id, user_id, downloaded_at) VALUES (?, ?, ?)'
+);
 const stmtDeleteLink = db.prepare(
   'DELETE FROM trip_photo_links WHERE photo_id = ? AND domain = ? AND entity_id = ?'
 );
@@ -426,6 +429,11 @@ export function syncDiaryEntryPhotos(params: SyncDiaryEntryPhotosParams): void {
         now
       );
       const newPhotoId = Number(result.lastInsertRowid);
+
+      if (authorId != null) {
+        stmtInsertPhotoDownload.run(newPhotoId, authorId, now);
+      }
+
       registerUpload(filename, tripId, authorId);
       photo = {
         id: newPhotoId,
@@ -653,6 +661,11 @@ export function syncAttachmentToPhoto(params: SyncAttachmentToPhotoParams): numb
       now
     );
     const photoId = Number(result.lastInsertRowid);
+
+    if (uploadedBy != null) {
+      stmtInsertPhotoDownload.run(photoId, uploadedBy, now);
+    }
+
     photo = { id: photoId, guest_visible: 0, source_type: domain, deleted_at: null };
 
     if (lat !== null && lng !== null) {

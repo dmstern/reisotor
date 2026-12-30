@@ -1,5 +1,10 @@
 import '../loadEnv.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcrypt';
+import { uploadsDir } from '../uploads.js';
+import { computeSha256, extractImageDimensions } from '../utils/exif.js';
 import { clearDatabase, db, ensureDefaultSharedBudget } from './index.js';
 
 // Demo-Seed für Sandbox-/Dev-Umgebungen: legt 3 Nutzer:innen an (eine Hauptperson + zwei
@@ -830,7 +835,10 @@ const diaryResult = db
     user1.id,
     'Ankunft in Lissabon',
     'Nach dem Flug direkt ins Hotel und dann noch einen Abendspaziergang durch die Alfama gemacht. Traumhafter Blick vom Miradouro!',
-    JSON.stringify(['/demo/lissabon.jpg', '/demo/lissabon.jpg', '/demo/lissabon.jpg']),
+    JSON.stringify([
+      '/api/uploads/demo-photo-lissabon.jpg',
+      '/api/uploads/demo-photo-santa-luzia.jpg',
+    ]),
     isScreenshotMode ? '2026-08-14' : fmt(startDate),
     isScreenshotMode ? '2026-08-14T20:30:00.000Z' : new Date().toISOString()
   );
@@ -984,6 +992,341 @@ for (const track of seedTracks) {
   }
 }
 
+// --- Demo-Foto-Album (12 lizenzfreie Beispielbilder aus public/demo/) ---
+const demoAssetsDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../frontend/public/demo'
+);
+
+interface SeedPhotoDef {
+  sourceFile: string;
+  storedFile: string;
+  originalName: string;
+  caption: string;
+  dayOffset: number;
+  time: string;
+  uploadedBy: number;
+  guestVisible: 0 | 1;
+  lat: number | null;
+  lng: number | null;
+  locationName: string | null;
+  sourceType: 'album' | 'diary' | 'spots' | 'ideas';
+  links: Array<{ domain: 'diary' | 'spots' | 'ideas'; entityId: number }>;
+  downloadedByMia: boolean;
+  likeUserIds: number[];
+  comments: Array<{ authorId: number; content: string; offsetMin: number }>;
+}
+
+const seedPhotos: SeedPhotoDef[] = [
+  {
+    sourceFile: 'lissabon.jpg',
+    storedFile: 'demo-photo-lissabon.jpg',
+    originalName: 'lissabon-panorama.jpg',
+    caption: 'Erster Blick über Lissabon kurz nach der Ankunft',
+    dayOffset: 0,
+    time: '17:45:00',
+    uploadedBy: user1.id,
+    guestVisible: 1,
+    lat: 38.7139,
+    lng: -9.1394,
+    locationName: 'Baixa, Lissabon',
+    sourceType: 'diary',
+    links: [{ domain: 'diary', entityId: diaryEntryId }],
+    downloadedByMia: true,
+    likeUserIds: [user2.id, user3.id],
+    comments: [{ authorId: user2.id, content: 'Was für eine Aussicht zum Start!', offsetMin: 25 }],
+  },
+  {
+    sourceFile: 'spot-hotel-alfama.jpg',
+    storedFile: 'demo-photo-hotel-alfama.jpg',
+    originalName: 'hotel-alfama.jpg',
+    caption: 'Unser Hotel mitten in der Altstadt von Alfama',
+    dayOffset: 0,
+    time: '15:30:00',
+    uploadedBy: user1.id,
+    guestVisible: 0,
+    lat: 38.72,
+    lng: -9.12,
+    locationName: 'Alfama, Lissabon',
+    sourceType: 'spots',
+    links: [{ domain: 'spots', entityId: hotelSpotId }],
+    downloadedByMia: true,
+    likeUserIds: [user2.id],
+    comments: [],
+  },
+  {
+    sourceFile: 'spot-santa-luzia.jpg',
+    storedFile: 'demo-photo-santa-luzia.jpg',
+    originalName: 'miradouro-santa-luzia.jpg',
+    caption: 'Abendlicht am Miradouro de Santa Luzia',
+    dayOffset: 0,
+    time: '19:15:00',
+    uploadedBy: user2.id,
+    guestVisible: 1,
+    lat: santaLuziaLat,
+    lng: santaLuziaLng,
+    locationName: 'Alfama, Lissabon',
+    sourceType: 'diary',
+    links: [
+      { domain: 'diary', entityId: diaryEntryId },
+      { domain: 'spots', entityId: santaLuziaSpotId },
+    ],
+    downloadedByMia: true,
+    likeUserIds: [user1.id, user3.id],
+    comments: [{ authorId: user3.id, content: 'Die Farben sind einfach perfekt!', offsetMin: 40 }],
+  },
+  {
+    sourceFile: 'photo-tram-28.jpg',
+    storedFile: 'demo-photo-tram-28.jpg',
+    originalName: 'tram-28-alfama.jpg',
+    caption: 'Die legendäre gelbe Tram 28 schlängelt sich durch Alfama',
+    dayOffset: 1,
+    time: '10:20:00',
+    uploadedBy: user2.id,
+    guestVisible: 1,
+    lat: 38.7118,
+    lng: -9.1292,
+    locationName: 'Alfama, Lissabon',
+    sourceType: 'album',
+    links: [{ domain: 'ideas', entityId: panoramaTourId }],
+    downloadedByMia: false,
+    likeUserIds: [user1.id],
+    comments: [],
+  },
+  {
+    sourceFile: 'photo-azulejos-alfama.jpg',
+    storedFile: 'demo-photo-azulejos-alfama.jpg',
+    originalName: 'azulejos-alfama.jpg',
+    caption: 'Wunderschöne Azulejo-Fassade mit Bougainvillea',
+    dayOffset: 1,
+    time: '11:45:00',
+    uploadedBy: user3.id,
+    guestVisible: 0,
+    lat: 38.7124,
+    lng: -9.1281,
+    locationName: 'Alfama, Lissabon',
+    sourceType: 'album',
+    links: [],
+    downloadedByMia: false,
+    likeUserIds: [],
+    comments: [],
+  },
+  {
+    sourceFile: 'spot-castelo-de-sao-jorge.jpg',
+    storedFile: 'demo-photo-castelo-de-sao-jorge.jpg',
+    originalName: 'castelo-sao-jorge.jpg',
+    caption: 'Rundgang auf der Mauer vom Castelo de São Jorge',
+    dayOffset: 1,
+    time: '14:10:00',
+    uploadedBy: user1.id,
+    guestVisible: 1,
+    lat: casteloLat,
+    lng: casteloLng,
+    locationName: 'Alfama, Lissabon',
+    sourceType: 'spots',
+    links: [{ domain: 'spots', entityId: casteloSpotId }],
+    downloadedByMia: true,
+    likeUserIds: [],
+    comments: [],
+  },
+  {
+    sourceFile: 'spot-time-out-market.jpg',
+    storedFile: 'demo-photo-time-out-market.jpg',
+    originalName: 'time-out-market.jpg',
+    caption: 'Abendessen-Spot im Time Out Market',
+    dayOffset: 1,
+    time: '19:45:00',
+    uploadedBy: user2.id,
+    guestVisible: 0,
+    lat: marketLat,
+    lng: marketLng,
+    locationName: 'Cais do Sodré, Lissabon',
+    sourceType: 'spots',
+    links: [{ domain: 'spots', entityId: marketSpotId }],
+    downloadedByMia: true,
+    likeUserIds: [user1.id],
+    comments: [{ authorId: user1.id, content: 'Unbedingt nochmal hin!', offsetMin: 15 }],
+  },
+  {
+    sourceFile: 'photo-pasteis-de-nata.jpg',
+    storedFile: 'demo-photo-pasteis-de-nata.jpg',
+    originalName: 'pasteis-de-nata.jpg',
+    caption: 'Kaffeepause mit frischen Pastéis de Nata & Zimt',
+    dayOffset: 2,
+    time: '09:30:00',
+    uploadedBy: user1.id,
+    guestVisible: 1,
+    lat: 38.6975,
+    lng: -9.2032,
+    locationName: 'Belém, Lissabon',
+    sourceType: 'album',
+    links: [{ domain: 'ideas', entityId: belemIdeaId }],
+    downloadedByMia: true,
+    likeUserIds: [user2.id, user3.id],
+    comments: [{ authorId: user2.id, content: 'Beste Pause des ganzen Urlaubs!', offsetMin: 12 }],
+  },
+  {
+    sourceFile: 'spot-torre-de-belem.jpg',
+    storedFile: 'demo-photo-torre-de-belem.jpg',
+    originalName: 'torre-de-belem.jpg',
+    caption: 'Morgens am Torre de Belém bevor es voll wird',
+    dayOffset: 2,
+    time: '10:35:00',
+    uploadedBy: user3.id,
+    guestVisible: 1,
+    lat: belemLat,
+    lng: belemLng,
+    locationName: 'Belém, Lissabon',
+    sourceType: 'spots',
+    links: [
+      { domain: 'spots', entityId: belemSpotId },
+      { domain: 'ideas', entityId: belemIdeaId },
+    ],
+    downloadedByMia: false,
+    likeUserIds: [],
+    comments: [],
+  },
+  {
+    sourceFile: 'photo-tejo-sunset.jpg',
+    storedFile: 'demo-photo-tejo-sunset.jpg',
+    originalName: 'tejo-sonnenuntergang.jpg',
+    caption: 'Goldener Sonnenuntergang mit Blick auf die Ponte 25 de Abril',
+    dayOffset: 2,
+    time: '20:40:00',
+    uploadedBy: user2.id,
+    guestVisible: 0,
+    lat: 38.7042,
+    lng: -9.1525,
+    locationName: 'Cais do Sodré, Lissabon',
+    sourceType: 'album',
+    links: [],
+    downloadedByMia: false,
+    likeUserIds: [],
+    comments: [],
+  },
+  {
+    sourceFile: 'spot-praca-do-comercio.jpg',
+    storedFile: 'demo-photo-praca-do-comercio.jpg',
+    originalName: 'praca-do-comercio.jpg',
+    caption: 'Sonniger Vormittag auf der Praça do Comércio',
+    dayOffset: 3,
+    time: '11:15:00',
+    uploadedBy: user1.id,
+    guestVisible: 0,
+    lat: comercioLat,
+    lng: comercioLng,
+    locationName: 'Baixa, Lissabon',
+    sourceType: 'spots',
+    links: [{ domain: 'spots', entityId: comercioSpotId }],
+    downloadedByMia: true,
+    likeUserIds: [],
+    comments: [],
+  },
+  {
+    sourceFile: 'photo-sintra-palace.jpg',
+    storedFile: 'demo-photo-sintra-palace.jpg',
+    originalName: 'palacio-da-pena-sintra.jpg',
+    caption: 'Tagesausflug nach Sintra: Palácio da Pena in der Sonne',
+    dayOffset: 4,
+    time: '13:20:00',
+    uploadedBy: user3.id,
+    guestVisible: 0,
+    lat: 38.7876,
+    lng: -9.3906,
+    locationName: 'Sintra, Portugal',
+    sourceType: 'album',
+    links: [],
+    downloadedByMia: false,
+    likeUserIds: [],
+    comments: [],
+  },
+];
+
+if (fs.existsSync(demoAssetsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  const insertDemoUpload = db.prepare(
+    'INSERT OR IGNORE INTO uploads (filename, trip_id, uploaded_by, created_at) VALUES (?, ?, ?, ?)'
+  );
+  const insertDemoPhoto = db.prepare(
+    `INSERT INTO trip_photos (
+      trip_id, filename, original_name, mime_type, size_bytes, sha256,
+      width, height, caption, taken_at, taken_at_manual, lat, lng,
+      location_name, location_resolved_at, source_type, guest_visible, uploaded_by, created_at
+    ) VALUES (?, ?, ?, 'image/jpeg', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  const insertDemoPhotoLink = db.prepare(
+    'INSERT OR IGNORE INTO trip_photo_links (photo_id, domain, entity_id, created_at) VALUES (?, ?, ?, ?)'
+  );
+  const insertDemoPhotoDownload = db.prepare(
+    'INSERT OR IGNORE INTO trip_photo_downloads (photo_id, user_id, downloaded_at) VALUES (?, ?, ?)'
+  );
+  const insertDemoPhotoLike = db.prepare(
+    'INSERT OR IGNORE INTO trip_photo_likes (photo_id, user_id, created_at) VALUES (?, ?, ?)'
+  );
+  const insertDemoPhotoComment = db.prepare(
+    'INSERT INTO trip_photo_comments (photo_id, author_id, content, created_at) VALUES (?, ?, ?, ?)'
+  );
+
+  for (const photo of seedPhotos) {
+    const srcPath = path.join(demoAssetsDir, photo.sourceFile);
+
+    if (!fs.existsSync(srcPath)) {
+      continue;
+    }
+
+    const dstPath = path.join(uploadsDir, photo.storedFile);
+    fs.copyFileSync(srcPath, dstPath);
+    const buffer = fs.readFileSync(dstPath);
+    const dims = extractImageDimensions(buffer, 'image/jpeg');
+    const sha256 = computeSha256(buffer);
+    const takenAtIso = `${fmt(addDays(startDate, photo.dayOffset))}T${photo.time}.000Z`;
+
+    insertDemoUpload.run(photo.storedFile, tripId, photo.uploadedBy, takenAtIso);
+    const photoResult = insertDemoPhoto.run(
+      tripId,
+      photo.storedFile,
+      photo.originalName,
+      buffer.byteLength,
+      sha256,
+      dims?.width ?? null,
+      dims?.height ?? null,
+      photo.caption,
+      takenAtIso,
+      photo.lat,
+      photo.lng,
+      photo.locationName,
+      photo.locationName ? takenAtIso : null,
+      photo.sourceType,
+      photo.guestVisible,
+      photo.uploadedBy,
+      takenAtIso
+    );
+    const photoId = Number(photoResult.lastInsertRowid);
+
+    for (const link of photo.links) {
+      insertDemoPhotoLink.run(photoId, link.domain, link.entityId, takenAtIso);
+    }
+
+    // Uploader hat eigenes Foto automatisch heruntergeladen
+    insertDemoPhotoDownload.run(photoId, photo.uploadedBy, takenAtIso);
+
+    if (photo.downloadedByMia && photo.uploadedBy !== user1.id) {
+      insertDemoPhotoDownload.run(photoId, user1.id, takenAtIso);
+    }
+
+    for (const likeUserId of photo.likeUserIds) {
+      insertDemoPhotoLike.run(photoId, likeUserId, takenAtIso);
+    }
+
+    for (const comment of photo.comments) {
+      const commentTime = new Date(
+        new Date(takenAtIso).getTime() + comment.offsetMin * 60 * 1000
+      ).toISOString();
+      insertDemoPhotoComment.run(photoId, comment.authorId, comment.content, commentTime);
+    }
+  }
+}
+
 console.log(
-  `Demo-Seed abgeschlossen: Trip "${tripId}" mit Unterkunft, Reise, Kalender, Packliste, ToDo-Liste, Einkaufsliste, Ausflug/Spots, Budget, Tagebuch, Notiz und Tracks angelegt.`
+  `Demo-Seed abgeschlossen: Trip "${tripId}" mit Unterkunft, Reise, Kalender, Packliste, ToDo-Liste, Einkaufsliste, Ausflug/Spots, Budget, Tagebuch, Notiz, Foto-Album und Tracks angelegt.`
 );

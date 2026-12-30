@@ -722,6 +722,7 @@ async function handleToggleCommentLike(commentId: number) {
         :photo="currentPhoto"
         :all-photos="photos"
         :current-index="currentIndex"
+        :current-user-id="currentUserId"
         :is-guest-view="isGuestView"
         :saving-date="savingDate"
         :date-save-seq="dateSaveSeq"

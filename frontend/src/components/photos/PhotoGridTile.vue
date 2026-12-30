@@ -52,6 +52,17 @@ const showUploaderAvatar = computed(
     Boolean(props.photo.uploader_avatar)
 );
 
+const isOwnPhoto = computed(
+  () =>
+    !props.isGuestView &&
+    props.photo.uploaded_by != null &&
+    props.photo.uploaded_by === props.currentUserId
+);
+
+const downloadedBadgeLabel = computed(() =>
+  isOwnPhoto.value ? 'Eigenes Foto' : 'Heruntergeladen'
+);
+
 const LINK_ICON_MAP: Record<PhotoLinkDomain, { icon: IconDef; label: string }> = {
   diary: { icon: SECTION_ICON_DEFS.diary, label: 'Tagebuch' },
   spots: { icon: SECTION_ICON_DEFS.map, label: 'Spot' },
@@ -181,11 +192,11 @@ function onSelectClick(event: MouseEvent) {
         <span
           v-if="!isGuestView && photo.downloaded"
           class="status-pill status-pill--downloaded"
-          title="Heruntergeladen"
-          aria-label="Heruntergeladen"
+          :title="downloadedBadgeLabel"
+          :aria-label="downloadedBadgeLabel"
         >
           <AppIcon :icon="ACTION_ICONS.done" :size="12" group="actions" />
-          <span class="status-pill-text">Heruntergeladen</span>
+          <span class="status-pill-text">{{ downloadedBadgeLabel }}</span>
         </span>
         <span
           v-if="!isGuestView && photo.guest_visible"

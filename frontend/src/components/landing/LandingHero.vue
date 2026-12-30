@@ -18,7 +18,7 @@ const { robotPhase, onPackingDone } = useLandingRobot();
     </div>
     <h1 class="title">Reisotor</h1>
     <p class="tagline">
-      Euren Urlaub gemeinsam planen – Kalender, Budget, Packlisten und Ausflüge an einem Ort.
+      Euren Urlaub gemeinsam planen – Kalender, Budget, Packlisten, Ausflüge und Fotos an einem Ort.
     </p>
 
     <div class="floating-island">
