@@ -258,16 +258,47 @@ const recommendedPhotos = computed(() =>
     )
 );
 
-const unselectedRecommendedIds = computed(() =>
-  recommendedPhotos.value.map((photo) => photo.id).filter((id) => !selectedIds.value.includes(id))
+const recommendedDayGroups = computed<PhotoDayGroup[]>(() => {
+  if (contextDatesSet.value.size === 0) {
+    return [];
+  }
+
+  return dayGroups.value.filter((group) => contextDatesSet.value.has(group.date));
+});
+
+const otherDayGroups = computed<PhotoDayGroup[]>(() => {
+  if (recommendedDayGroups.value.length === 0) {
+    return dayGroups.value;
+  }
+
+  return dayGroups.value.filter((group) => !contextDatesSet.value.has(group.date));
+});
+
+const orderedDayGroups = computed<PhotoDayGroup[]>(() => [
+  ...recommendedDayGroups.value,
+  ...otherDayGroups.value,
+]);
+
+const orderedSelectablePhotos = computed(() =>
+  orderedDayGroups.value.flatMap((group) => selectableInGroup(group))
 );
 
-function selectAllRecommended() {
-  if (!props.multiple || unselectedRecommendedIds.value.length === 0) {
+const gpsFallbackRecommendedPhotos = computed(() =>
+  recommendedDayGroups.value.length === 0 ? recommendedPhotos.value : []
+);
+
+const unselectedGpsFallbackIds = computed(() =>
+  gpsFallbackRecommendedPhotos.value
+    .map((photo) => photo.id)
+    .filter((id) => !selectedIds.value.includes(id))
+);
+
+function selectAllGpsFallback() {
+  if (!props.multiple || unselectedGpsFallbackIds.value.length === 0) {
     return;
   }
 
-  selectedIds.value = [...selectedIds.value, ...unselectedRecommendedIds.value];
+  selectedIds.value = [...selectedIds.value, ...unselectedGpsFallbackIds.value];
 }
 
 const confirmLabel = computed(() => {
@@ -298,7 +329,7 @@ function togglePhoto(photo: TripPhoto, shiftKey = false) {
   }
 
   if (shiftKey && lastSelectedId.value != null && lastSelectedId.value !== photo.id) {
-    const flat = selectableFilteredPhotos.value;
+    const flat = orderedSelectablePhotos.value;
     const startIdx = flat.findIndex((item) => item.id === lastSelectedId.value);
     const endIdx = flat.findIndex((item) => item.id === photo.id);
 
@@ -554,7 +585,7 @@ watch(
 
       <div v-else class="picker-groups">
         <section
-          v-if="recommendedPhotos.length > 0"
+          v-if="gpsFallbackRecommendedPhotos.length > 0"
           class="picker-recommended"
           aria-label="Passende Fotos"
         >
@@ -569,19 +600,19 @@ watch(
               <span>Passende Fotos</span>
             </span>
             <Button
-              v-if="multiple && unselectedRecommendedIds.length > 0"
+              v-if="multiple && unselectedGpsFallbackIds.length > 0"
               type="button"
               variant="ghost"
               size="sm"
               :icon="ACTION_ICONS.check"
-              @click="selectAllRecommended"
+              @click="selectAllGpsFallback"
             >
-              Alle {{ unselectedRecommendedIds.length }} auswählen
+              Alle {{ unselectedGpsFallbackIds.length }} auswählen
             </Button>
           </div>
           <div class="picker-grid">
             <PhotoGridTile
-              v-for="photo in recommendedPhotos"
+              v-for="photo in gpsFallbackRecommendedPhotos"
               :key="`rec-${photo.id}`"
               :photo="photo"
               :selection-mode="true"
@@ -595,7 +626,58 @@ watch(
           </div>
         </section>
 
-        <section v-for="group in dayGroups" :key="group.date" class="picker-day-group">
+        <section
+          v-for="group in recommendedDayGroups"
+          :key="`rec-day-${group.date}`"
+          class="picker-day-group picker-day-group--recommended"
+          :aria-label="`Empfohlener Tag: ${group.label}`"
+        >
+          <div class="picker-day-header">
+            <Checkbox
+              v-if="multiple && selectableInGroup(group).length > 0"
+              size="sm"
+              :checked="isDayAllSelected(group)"
+              :indeterminate="isDayPartiallySelected(group)"
+              :aria-label="`Alle Fotos vom ${group.label} auswählen`"
+              @change="toggleSelectDay(group)"
+            />
+            <AppIcon
+              :icon="ACTION_ICONS.sparkles"
+              :size="15"
+              group="actions"
+              class="picker-recommended-icon"
+            />
+            <h3 class="picker-day-title">{{ group.label }}</h3>
+            <Badge variant="primary" size="sm">Empfohlen</Badge>
+            <Badge v-if="group.tripDayLabel" variant="default" size="sm">
+              {{ group.tripDayLabel }}
+            </Badge>
+            <span class="picker-day-count">{{ group.photos.length }}</span>
+          </div>
+          <div class="picker-grid">
+            <PhotoGridTile
+              v-for="photo in group.photos"
+              :key="photo.id"
+              :photo="photo"
+              :selection-mode="true"
+              :selected="selectedIds.includes(photo.id)"
+              :disabled="isPhotoDisabled(photo)"
+              :disabled-label="disabledLabel"
+              :current-user-id="currentUserId"
+              @open="(picked) => togglePhoto(picked, false)"
+              @toggle-select="togglePhoto"
+            />
+          </div>
+        </section>
+
+        <div
+          v-if="recommendedDayGroups.length > 0 && otherDayGroups.length > 0"
+          class="picker-other-days-divider"
+        >
+          <span>Weitere Tage</span>
+        </div>
+
+        <section v-for="group in otherDayGroups" :key="group.date" class="picker-day-group">
           <div class="picker-day-header">
             <Checkbox
               v-if="multiple && selectableInGroup(group).length > 0"
@@ -775,6 +857,30 @@ watch(
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
+}
+
+.picker-day-group--recommended {
+  padding: var(--space-sm);
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border-divider));
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
+}
+
+.picker-other-days-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--color-border-divider);
+  }
 }
 
 .picker-selection-bar {
