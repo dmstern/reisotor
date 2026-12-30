@@ -19,6 +19,7 @@ const props = defineProps<{
   isGuestView?: boolean;
   isGuestPreview?: boolean;
   leaving?: boolean;
+  customizing?: boolean;
 }>();
 
 defineEmits<{
@@ -26,6 +27,7 @@ defineEmits<{
   (e: 'share'): void;
   (e: 'members'): void;
   (e: 'leave'): void;
+  (e: 'customize'): void;
 }>();
 
 const canAdmin = computed(() => !props.isGuestView && isTripAdmin(props.trip));
@@ -55,6 +57,19 @@ const heroStyle = computed(() => {
         </Badge>
       </div>
       <div class="banner-actions">
+        <Button
+          v-if="!isGuestView && trip"
+          variant="overlay"
+          size="md"
+          :icon="customizing ? ACTION_ICONS.check : ACTION_ICONS.filterSettings"
+          :active="customizing"
+          class="banner-action-btn"
+          :title="customizing ? 'Anpassen beenden' : 'Dashboard anpassen'"
+          :aria-label="customizing ? 'Anpassen beenden' : 'Dashboard anpassen'"
+          @click="$emit('customize')"
+        >
+          <span class="banner-action-label">{{ customizing ? 'Fertig' : 'Anpassen' }}</span>
+        </Button>
         <template v-if="isGuestView && trip">
           <Button
             variant="overlay"

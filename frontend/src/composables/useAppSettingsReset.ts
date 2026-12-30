@@ -2,7 +2,7 @@ import { computed } from 'vue';
 import { useThemeStore } from '../stores/theme';
 import { useNavConfigStore, defaultEntries } from '../stores/navConfig';
 import { NAV_LINKS } from '../utils/navLinks';
-import { useDashboardConfigStore } from '../stores/dashboardConfig';
+import { useDashboardConfigStore, DEFAULT_WEATHER_WIDTH } from '../stores/dashboardConfig';
 import { DASHBOARD_TILES } from '../utils/dashboardTiles';
 import { useCalendarSettingsStore } from '../stores/calendarSettings';
 import {
@@ -79,6 +79,13 @@ export function useAppSettingsReset() {
   }
 
   const isDashboardDefault = computed(() => {
+    if (
+      dashboardConfig.weatherWidth !== DEFAULT_WEATHER_WIDTH ||
+      dashboardConfig.weatherVisible !== true
+    ) {
+      return false;
+    }
+
     const defaults = DASHBOARD_TILES.map((tile) => ({ key: tile.key, visible: true }));
 
     if (dashboardConfig.entries.length !== defaults.length) {
