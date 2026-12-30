@@ -67,6 +67,8 @@ export function defaultStore(baseDate?: Date): Store {
     '/diary': data.diary as unknown as Collection,
     '/diary/likes': data.diaryLikes as unknown as Collection,
     '/diary/comments': data.diaryComments as unknown as Collection,
+    '/photos': [],
+    '/photos/comments': [],
     '/tracks': [],
     '/tracks/points': [],
     '/notifications': [],
@@ -1438,6 +1440,7 @@ function enrichCreatedDiary(
   created.spot_ids = Array.isArray(body?.spot_ids) ? body.spot_ids : [];
   created.editor_ids = [];
   created.is_draft = body?.is_draft ? 1 : 0;
+  syncDemoDiaryEntryPhotos(Number(created.trip_id ?? body?.trip_id ?? 1), _id, created.images);
 }
 
 function enrichCreatedNote(
@@ -1467,11 +1470,46 @@ function enrichCreatedAttachment(
   const mimeMatch = /^data:([^;]+);base64,/i.exec(dataUrl);
   const mimeType = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
   const sizeBytes = Math.round((dataUrl.length * BASE64_NUMERATOR) / BASE64_DENOMINATOR);
+  const originalName = String(body?.filename ?? 'attachment');
+  const now = new Date().toISOString();
   created.url = dataUrl;
-  created.original_name = String(body?.filename ?? 'attachment');
+  created.original_name = originalName;
   created.mime_type = mimeType;
   created.size_bytes = sizeBytes;
-  created.created_at = new Date().toISOString();
+  created.created_at = now;
+
+  const domain = String(body?.domain ?? '');
+  const entityId = Number(body?.entity_id);
+
+  if (!DEMO_PHOTO_LINK_DOMAINS.has(domain) || !mimeType.startsWith('image/') || !(entityId > 0)) {
+    return;
+  }
+
+  const targetEntity = store[`/${domain}`]?.find(
+    (item) => Number((item as { id: number }).id) === entityId
+  );
+  const tripId = Number(targetEntity?.trip_id ?? body?.trip_id ?? 1);
+  const photos = (store['/photos'] ??= []);
+  let photo = photos.find(
+    (item) => item.deleted_at == null && item.trip_id === tripId && item.url === dataUrl
+  );
+
+  if (!photo) {
+    const photoId = nextId++;
+    photo = createDemoPhotoRecord({
+      id: photoId,
+      tripId,
+      url: dataUrl,
+      thumbUrl: dataUrl,
+      originalName,
+      mimeType,
+      sizeBytes,
+      sourceType: domain,
+    });
+    photos.push(photo);
+  }
+
+  addDemoPhotoLinkEntry(photo, domain, entityId);
 }
 
 const POST_ENRICHERS: Record<string, PostEnricher> = {
@@ -1591,7 +1629,7 @@ function updateDemoDiary(id: number, body: Record<string, unknown> | undefined) 
     isDraft = body.is_draft ? 1 : 0;
   }
 
-  const updated = {
+  const updated: Record<string, unknown> = {
     ...existing,
     ...(body ?? {}),
     id,
@@ -1605,6 +1643,7 @@ function updateDemoDiary(id: number, body: Record<string, unknown> | undefined) 
   store['/diary'] = store['/diary'].map((item) =>
     (item as { id: number }).id === id ? updated : item
   );
+  syncDemoDiaryEntryPhotos(Number(updated.trip_id ?? 1), id, updated.images);
   persist();
   return updated;
 }
@@ -1668,6 +1707,34 @@ function handleCollectionDelete(ctx: DemoRequestContext, collection: string) {
 
   if (collection === '/budget/budgets' && id != null) {
     handleDeleteBudget(id, ctx.path);
+  }
+
+  if (collection === '/attachments' && id != null) {
+    const existing = store['/attachments']?.find((item) => (item as { id: number }).id === id);
+
+    if (existing) {
+      const attUrl = String(existing.url ?? '');
+      const domain = String(existing.domain ?? '');
+      const entityId = Number(existing.entity_id);
+
+      for (const photo of store['/photos'] ?? []) {
+        if (photo.url === attUrl && Array.isArray(photo.links)) {
+          photo.links = (photo.links as Array<Record<string, unknown>>).filter(
+            (link) => !(link.domain === domain && Number(link.entity_id) === entityId)
+          );
+        }
+      }
+    }
+  }
+
+  if (collection === '/diary' && id != null) {
+    for (const photo of store['/photos'] ?? []) {
+      if (Array.isArray(photo.links)) {
+        photo.links = (photo.links as Array<Record<string, unknown>>).filter(
+          (link) => !(link.domain === 'diary' && Number(link.entity_id) === id)
+        );
+      }
+    }
   }
 
   store[collection] = store[collection].filter((item) => (item as { id: number }).id !== id);
@@ -1811,11 +1878,659 @@ function handleEntityReminderItem(ctx: DemoRequestContext, match: RegExpExecArra
   return UNHANDLED;
 }
 
+// --- Demo Photos Handlers (#1054 Phase 4) ---
+
+const DEMO_PHOTO_LINK_DOMAINS = new Set(['diary', 'spots', 'schedule', 'notes', 'ideas']);
+
+function createDemoPhotoRecord(params: {
+  id: number;
+  tripId: number;
+  url: string;
+  thumbUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sourceType: string;
+  sha256?: string | null;
+  originalSha256?: string | null;
+  width?: number | null;
+  height?: number | null;
+  caption?: string | null;
+  takenAt?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  altitude?: number | null;
+}): Record<string, unknown> {
+  const now = new Date().toISOString();
+  const effectiveTs = params.takenAt || now;
+  const filename = `demo-${params.id}-${params.originalName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  return {
+    id: params.id,
+    trip_id: params.tripId,
+    filename,
+    thumb_filename: null,
+    original_name: params.originalName,
+    mime_type: params.mimeType,
+    size_bytes: params.sizeBytes,
+    sha256: params.sha256 ?? null,
+    original_sha256: params.originalSha256 ?? null,
+    width: params.width ?? null,
+    height: params.height ?? null,
+    caption: params.caption ?? null,
+    taken_at: params.takenAt ?? null,
+    taken_at_manual: 0,
+    lat: params.lat ?? null,
+    lng: params.lng ?? null,
+    altitude: params.altitude ?? null,
+    location_name: null,
+    location_resolved_at: null,
+    source_type: params.sourceType,
+    guest_visible: 0,
+    uploaded_by: currentDemoUser.id,
+    created_at: now,
+    updated_at: null,
+    deleted_at: null,
+    uploader_username: currentDemoUser.username,
+    uploader_avatar: currentDemoUser.avatar,
+    url: params.url,
+    thumb_url: params.thumbUrl,
+    has_thumb: true,
+    downloaded: false,
+    downloaded_at: null,
+    like_count: 0,
+    liked: false,
+    comment_count: 0,
+    links: [],
+    effective_date: effectiveTs.slice(0, 10),
+    effective_timestamp: effectiveTs,
+    date_source: params.takenAt ? 'exif' : 'upload',
+  };
+}
+
+function resolveDemoLinkMeta(domain: string, entityId: number) {
+  const collectionMap: Record<string, string> = {
+    diary: '/diary',
+    spots: '/spots',
+    schedule: '/schedule',
+    notes: '/notes',
+    ideas: '/ideas',
+  };
+  const col = collectionMap[domain];
+  const entity = col
+    ? store[col]?.find((item) => Number((item as { id: number }).id) === entityId)
+    : undefined;
+  return {
+    title: entity ? ((entity.title as string | null) ?? null) : null,
+    date: entity ? ((entity.date as string | null) ?? null) : null,
+    category: entity ? ((entity.category as string | null) ?? null) : null,
+  };
+}
+
+function serializeDemoPhoto(photo: Record<string, unknown>): Record<string, unknown> {
+  const rawLinks = Array.isArray(photo.links)
+    ? (photo.links as Array<Record<string, unknown>>)
+    : [];
+  const enrichedLinks = rawLinks.map((link) => {
+    const domain = String(link.domain ?? '');
+    const entityId = Number(link.entity_id);
+    const meta = resolveDemoLinkMeta(domain, entityId);
+    return {
+      ...link,
+      title: meta.title ?? link.title ?? null,
+      date: meta.date ?? link.date ?? null,
+      category: meta.category ?? link.category ?? null,
+    };
+  });
+  return structuredClone({
+    ...photo,
+    links: enrichedLinks,
+  });
+}
+
+function addDemoPhotoLinkEntry(photo: Record<string, unknown>, domain: string, entityId: number) {
+  const links = Array.isArray(photo.links) ? (photo.links as Array<Record<string, unknown>>) : [];
+
+  if (links.some((link) => link.domain === domain && Number(link.entity_id) === entityId)) {
+    return;
+  }
+
+  const meta = resolveDemoLinkMeta(domain, entityId);
+  links.push({
+    id: nextId++,
+    domain,
+    entity_id: entityId,
+    title: meta.title,
+    date: meta.date,
+    category: meta.category,
+  });
+  photo.links = links;
+}
+
+function syncDemoDiaryEntryPhotos(tripId: number, entryId: number, images: unknown) {
+  const rawImages = Array.isArray(images) ? images : [];
+  const entries: Array<{ url: string; originalName: string }> = [];
+
+  for (const item of rawImages) {
+    if (typeof item === 'string' && item) {
+      entries.push({ url: item, originalName: 'foto.jpg' });
+    } else if (item && typeof item === 'object') {
+      const record = item as { url?: unknown; original_name?: unknown };
+      const url = typeof record.url === 'string' ? record.url : '';
+
+      if (url) {
+        entries.push({
+          url,
+          originalName:
+            typeof record.original_name === 'string' && record.original_name
+              ? record.original_name
+              : 'foto.jpg',
+        });
+      }
+    }
+  }
+
+  const urlSet = new Set(entries.map((entry) => entry.url));
+  const photos = (store['/photos'] ??= []);
+
+  for (const entry of entries) {
+    let photo = photos.find(
+      (item) =>
+        item.deleted_at == null &&
+        Number(item.trip_id) === tripId &&
+        String(item.url ?? '') === entry.url
+    );
+
+    if (!photo) {
+      const mimeMatch = /^data:([^;]+);base64,/i.exec(entry.url);
+      const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+      const sizeBytes = Math.round((entry.url.length * BASE64_NUMERATOR) / BASE64_DENOMINATOR);
+      photo = createDemoPhotoRecord({
+        id: nextId++,
+        tripId,
+        url: entry.url,
+        thumbUrl: entry.url,
+        originalName: entry.originalName,
+        mimeType,
+        sizeBytes,
+        sourceType: 'diary',
+      });
+      photos.push(photo);
+    }
+
+    addDemoPhotoLinkEntry(photo, 'diary', entryId);
+  }
+
+  for (const photo of photos) {
+    if (Array.isArray(photo.links) && !urlSet.has(String(photo.url ?? ''))) {
+      photo.links = (photo.links as Array<Record<string, unknown>>).filter(
+        (link) => !(link.domain === 'diary' && Number(link.entity_id) === entryId)
+      );
+    }
+  }
+}
+
+function syncDemoPhotoToTargetEntity(
+  photo: Record<string, unknown>,
+  domain: string,
+  entityId: number
+) {
+  const tripId = Number(photo.trip_id ?? 1);
+  const url = String(photo.url ?? '');
+  const originalName = String(photo.original_name ?? 'foto.jpg');
+
+  if (domain === 'diary') {
+    const entry = store['/diary']?.find((item) => Number(item.id) === entityId);
+
+    if (!entry) {
+      return;
+    }
+
+    const images = Array.isArray(entry.images) ? [...(entry.images as unknown[])] : [];
+    const exists = images.some((item) =>
+      typeof item === 'string'
+        ? item === url
+        : Boolean(item && typeof item === 'object' && (item as { url?: string }).url === url)
+    );
+
+    if (!exists) {
+      images.push({ url, original_name: originalName });
+      entry.images = images;
+    }
+
+    return;
+  }
+
+  const attachments = (store['/attachments'] ??= []);
+  const exists = attachments.some(
+    (att) =>
+      att.domain === domain && Number(att.entity_id) === entityId && String(att.url ?? '') === url
+  );
+
+  if (!exists) {
+    attachments.push({
+      id: nextId++,
+      trip_id: tripId,
+      domain,
+      entity_id: entityId,
+      filename: String(photo.filename ?? ''),
+      original_name: originalName,
+      mime_type: String(photo.mime_type ?? 'image/jpeg'),
+      size_bytes: Number(photo.size_bytes ?? 0),
+      uploaded_by: currentDemoUser.id,
+      created_at: new Date().toISOString(),
+      url,
+    });
+  }
+}
+
+function removeDemoPhotoFromTargetEntity(
+  photo: Record<string, unknown>,
+  domain: string,
+  entityId: number
+) {
+  const url = String(photo.url ?? '');
+
+  if (domain === 'diary') {
+    const entry = store['/diary']?.find((item) => Number(item.id) === entityId);
+
+    if (entry && Array.isArray(entry.images)) {
+      entry.images = (entry.images as unknown[]).filter((item) =>
+        typeof item === 'string'
+          ? item !== url
+          : !(item && typeof item === 'object' && (item as { url?: string }).url === url)
+      );
+    }
+
+    return;
+  }
+
+  if (store['/attachments']) {
+    store['/attachments'] = store['/attachments'].filter(
+      (att) =>
+        !(
+          att.domain === domain &&
+          Number(att.entity_id) === entityId &&
+          String(att.url ?? '') === url
+        )
+    );
+  }
+}
+
+function handleDemoPhotosCollection(ctx: DemoRequestContext): unknown {
+  const photos = (store['/photos'] ??= []);
+
+  if (ctx.method === 'GET') {
+    const params = new URLSearchParams(ctx.path.includes('?') ? ctx.path.split('?')[1] : '');
+    const tripId = params.get('trip_id') ? Number(params.get('trip_id')) : undefined;
+    return photos
+      .filter(
+        (photo) =>
+          photo.deleted_at == null && (tripId === undefined || Number(photo.trip_id) === tripId)
+      )
+      .sort((a, b) =>
+        String(b.effective_timestamp ?? '').localeCompare(String(a.effective_timestamp ?? ''))
+      )
+      .map(serializeDemoPhoto);
+  }
+
+  if (ctx.method === 'POST' && ctx.body) {
+    const tripId = Number(ctx.body.trip_id ?? 1);
+    const dataUrl = String(ctx.body.data ?? '');
+    const thumbUrl = String(ctx.body.thumb_data ?? dataUrl);
+    const originalSha = ctx.body.original_sha256 ? String(ctx.body.original_sha256) : null;
+
+    if (originalSha) {
+      const existing = photos.find(
+        (photo) =>
+          photo.deleted_at == null &&
+          Number(photo.trip_id) === tripId &&
+          (photo.original_sha256 === originalSha || photo.sha256 === originalSha)
+      );
+
+      if (existing) {
+        return { ...serializeDemoPhoto(existing), duplicate: true };
+      }
+    }
+
+    const mimeMatch = /^data:([^;]+);base64,/i.exec(dataUrl);
+    const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const sizeBytes = Math.round((dataUrl.length * BASE64_NUMERATOR) / BASE64_DENOMINATOR);
+    const created = createDemoPhotoRecord({
+      id: nextId++,
+      tripId,
+      url: dataUrl,
+      thumbUrl,
+      originalName: String(ctx.body.filename ?? 'foto.jpg'),
+      mimeType,
+      sizeBytes,
+      sourceType: 'album',
+      originalSha256: originalSha,
+      width: typeof ctx.body.width === 'number' ? ctx.body.width : null,
+      height: typeof ctx.body.height === 'number' ? ctx.body.height : null,
+      caption: typeof ctx.body.caption === 'string' ? ctx.body.caption : null,
+      takenAt: typeof ctx.body.taken_at === 'string' ? ctx.body.taken_at : null,
+      lat: typeof ctx.body.lat === 'number' ? ctx.body.lat : null,
+      lng: typeof ctx.body.lng === 'number' ? ctx.body.lng : null,
+      altitude: typeof ctx.body.altitude === 'number' ? ctx.body.altitude : null,
+    });
+    photos.push(created);
+    persist();
+    return { ...serializeDemoPhoto(created), duplicate: false };
+  }
+
+  return UNHANDLED;
+}
+
+function handleDemoPhotoCommentsCollection(ctx: DemoRequestContext): unknown {
+  const comments = (store['/photos/comments'] ??= []);
+  const params = new URLSearchParams(ctx.path.includes('?') ? ctx.path.split('?')[1] : '');
+  const tripId = params.get('trip_id') ? Number(params.get('trip_id')) : undefined;
+
+  if (tripId === undefined) {
+    return structuredClone(comments);
+  }
+
+  const tripPhotoIds = new Set(
+    (store['/photos'] ?? [])
+      .filter((photo) => Number(photo.trip_id) === tripId)
+      .map((photo) => Number(photo.id))
+  );
+  return structuredClone(comments.filter((comment) => tripPhotoIds.has(Number(comment.photo_id))));
+}
+
+function handleDemoPhotoItem(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const id = Number(match[1]);
+  const photos = (store['/photos'] ??= []);
+  const photo = photos.find((item) => Number(item.id) === id && item.deleted_at == null);
+
+  if (!photo) {
+    return undefined;
+  }
+
+  if (ctx.method === 'GET') {
+    return serializeDemoPhoto(photo);
+  }
+
+  if (ctx.method === 'PATCH' && ctx.body) {
+    if ('caption' in ctx.body) {
+      photo.caption = ctx.body.caption ? String(ctx.body.caption) : null;
+    }
+
+    if ('taken_at' in ctx.body) {
+      if (ctx.body.taken_at) {
+        const ts = String(ctx.body.taken_at);
+        photo.taken_at = ts;
+        photo.taken_at_manual = 1;
+        photo.effective_timestamp = ts;
+        photo.effective_date = ts.slice(0, 10);
+        photo.date_source = 'manual';
+      } else {
+        photo.taken_at = null;
+        photo.taken_at_manual = 0;
+        const fallback = String(photo.created_at ?? new Date().toISOString());
+        photo.effective_timestamp = fallback;
+        photo.effective_date = fallback.slice(0, 10);
+        photo.date_source = 'upload';
+      }
+    }
+
+    photo.updated_at = new Date().toISOString();
+    persist();
+    return serializeDemoPhoto(photo);
+  }
+
+  if (ctx.method === 'DELETE') {
+    photo.deleted_at = new Date().toISOString();
+    persist();
+    return undefined;
+  }
+
+  return UNHANDLED;
+}
+
+function handleDemoPhotoGuestVisibility(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const id = Number(match[1]);
+  const photo = store['/photos']?.find((item) => Number(item.id) === id && item.deleted_at == null);
+  const nextVal = Boolean(ctx.body?.guest_visible);
+
+  if (photo) {
+    photo.guest_visible = nextVal ? 1 : 0;
+    persist();
+  }
+
+  return { id, guest_visible: nextVal };
+}
+
+function handleDemoPhotoBulkGuestVisibility(ctx: DemoRequestContext): unknown {
+  const ids = new Set(Array.isArray(ctx.body?.photo_ids) ? ctx.body.photo_ids.map(Number) : []);
+  const nextVal = Boolean(ctx.body?.guest_visible);
+  let updated = 0;
+
+  for (const photo of store['/photos'] ?? []) {
+    if (ids.has(Number(photo.id)) && photo.deleted_at == null) {
+      photo.guest_visible = nextVal ? 1 : 0;
+      updated += 1;
+    }
+  }
+
+  persist();
+  return { updated, guest_visible: nextVal };
+}
+
+function handleDemoPhotoDownloaded(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const id = Number(match[1]);
+  const photo = store['/photos']?.find((item) => Number(item.id) === id && item.deleted_at == null);
+  const downloaded = Boolean(ctx.body?.downloaded);
+  const downloadedAt = downloaded ? new Date().toISOString() : null;
+
+  if (photo) {
+    photo.downloaded = downloaded;
+    photo.downloaded_at = downloadedAt;
+    persist();
+  }
+
+  return { id, downloaded, downloaded_at: downloadedAt };
+}
+
+function handleDemoPhotoBulkDownloaded(ctx: DemoRequestContext): unknown {
+  const ids = new Set(Array.isArray(ctx.body?.photo_ids) ? ctx.body.photo_ids.map(Number) : []);
+  const downloaded = Boolean(ctx.body?.downloaded);
+  const downloadedAt = downloaded ? new Date().toISOString() : null;
+  let updated = 0;
+
+  for (const photo of store['/photos'] ?? []) {
+    if (ids.has(Number(photo.id)) && photo.deleted_at == null) {
+      photo.downloaded = downloaded;
+      photo.downloaded_at = downloadedAt;
+      updated += 1;
+    }
+  }
+
+  persist();
+  return { updated, downloaded };
+}
+
+function handleDemoPhotoBulkDelete(ctx: DemoRequestContext): unknown {
+  const ids = new Set(Array.isArray(ctx.body?.photo_ids) ? ctx.body.photo_ids.map(Number) : []);
+  const now = new Date().toISOString();
+  const deletedIds: number[] = [];
+
+  for (const photo of store['/photos'] ?? []) {
+    if (ids.has(Number(photo.id)) && photo.deleted_at == null) {
+      photo.deleted_at = now;
+      deletedIds.push(Number(photo.id));
+    }
+  }
+
+  persist();
+  return { deleted: deletedIds.length, deleted_ids: deletedIds };
+}
+
+function handleDemoPhotoLinks(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const id = Number(match[1]);
+  const photo = store['/photos']?.find((item) => Number(item.id) === id && item.deleted_at == null);
+
+  if (!photo) {
+    return undefined;
+  }
+
+  if (ctx.method === 'POST' && ctx.body) {
+    const domain = String(ctx.body.domain ?? '');
+    const entityId = Number(ctx.body.entity_id);
+
+    if (DEMO_PHOTO_LINK_DOMAINS.has(domain) && entityId > 0) {
+      addDemoPhotoLinkEntry(photo, domain, entityId);
+      syncDemoPhotoToTargetEntity(photo, domain, entityId);
+      persist();
+    }
+
+    return serializeDemoPhoto(photo);
+  }
+
+  if (ctx.method === 'DELETE') {
+    const params = new URLSearchParams(ctx.path.includes('?') ? ctx.path.split('?')[1] : '');
+    const domain = params.get('domain') ?? '';
+    const entityId = Number(params.get('entity_id'));
+
+    if (Array.isArray(photo.links)) {
+      photo.links = (photo.links as Array<Record<string, unknown>>).filter(
+        (link) => !(link.domain === domain && Number(link.entity_id) === entityId)
+      );
+    }
+
+    removeDemoPhotoFromTargetEntity(photo, domain, entityId);
+    persist();
+    return undefined;
+  }
+
+  return UNHANDLED;
+}
+
+function handleDemoPhotoBulkLinks(ctx: DemoRequestContext): unknown {
+  const ids = new Set(Array.isArray(ctx.body?.photo_ids) ? ctx.body.photo_ids.map(Number) : []);
+  const domain = String(ctx.body?.domain ?? '');
+  const entityId = Number(ctx.body?.entity_id);
+  let linked = 0;
+
+  if (DEMO_PHOTO_LINK_DOMAINS.has(domain) && entityId > 0) {
+    for (const photo of store['/photos'] ?? []) {
+      if (ids.has(Number(photo.id)) && photo.deleted_at == null) {
+        addDemoPhotoLinkEntry(photo, domain, entityId);
+        syncDemoPhotoToTargetEntity(photo, domain, entityId);
+        linked += 1;
+      }
+    }
+
+    persist();
+  }
+
+  return { linked };
+}
+
+function handleDemoPhotoLike(_ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const id = Number(match[1]);
+  const photo = store['/photos']?.find((item) => Number(item.id) === id && item.deleted_at == null);
+
+  if (!photo) {
+    return { liked: false, like_count: 0 };
+  }
+
+  const nextLiked = !photo.liked;
+  const nextCount = Math.max(0, Number(photo.like_count ?? 0) + (nextLiked ? 1 : -1));
+  photo.liked = nextLiked;
+  photo.like_count = nextCount;
+  persist();
+  return { liked: nextLiked, like_count: nextCount };
+}
+
+function handleDemoPhotoCommentCreate(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const photoId = Number(match[1]);
+  const comments = (store['/photos/comments'] ??= []);
+  const comment = {
+    id: nextId++,
+    photo_id: photoId,
+    author_id: currentDemoUser.id,
+    author_username: currentDemoUser.username,
+    author_avatar: currentDemoUser.avatar,
+    content: String(ctx.body?.content ?? ''),
+    created_at: new Date().toISOString(),
+    updated_at: null,
+    like_count: 0,
+    liked: false,
+  };
+  comments.push(comment);
+  const photo = store['/photos']?.find((item) => Number(item.id) === photoId);
+
+  if (photo) {
+    photo.comment_count = Number(photo.comment_count ?? 0) + 1;
+  }
+
+  persist();
+  return structuredClone(comment);
+}
+
+function handleDemoPhotoCommentItem(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const id = Number(match[1]);
+  const comments = (store['/photos/comments'] ??= []);
+  const idx = comments.findIndex((comment) => Number(comment.id) === id);
+
+  if (idx === -1) {
+    return undefined;
+  }
+
+  if (ctx.method === 'PUT' && ctx.body) {
+    comments[idx] = {
+      ...comments[idx],
+      content: String(ctx.body.content ?? ''),
+      updated_at: new Date().toISOString(),
+    };
+    persist();
+    return structuredClone(comments[idx]);
+  }
+
+  if (ctx.method === 'DELETE') {
+    const photoId = Number(comments[idx].photo_id);
+    comments.splice(idx, 1);
+    const photo = store['/photos']?.find((item) => Number(item.id) === photoId);
+
+    if (photo) {
+      photo.comment_count = Math.max(0, Number(photo.comment_count ?? 0) - 1);
+    }
+
+    persist();
+    return undefined;
+  }
+
+  return UNHANDLED;
+}
+
+function handleDemoPhotoCommentLike(_ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const id = Number(match[1]);
+  const comment = store['/photos/comments']?.find((item) => Number(item.id) === id);
+
+  if (!comment) {
+    return { liked: false, like_count: 0 };
+  }
+
+  const nextLiked = !comment.liked;
+  const nextCount = Math.max(0, Number(comment.like_count ?? 0) + (nextLiked ? 1 : -1));
+  comment.liked = nextLiked;
+  comment.like_count = nextCount;
+  persist();
+  return { liked: nextLiked, like_count: nextCount };
+}
+
 const EXACT_BASE_PATH_ROUTES: Record<string, DemoHandler> = {
   '/push/vapid-public-key': methodOnly('GET', handleVapidPublicKey),
   '/tracks': methodOnly('POST', handleCreateTrack),
   '/reminders/settings': handleReminderSettings,
   '/reminders/entities': methodOnly('GET', handleEntityRemindersList),
+  '/photos': handleDemoPhotosCollection,
+  '/photos/comments': methodOnly('GET', handleDemoPhotoCommentsCollection),
+  '/photos/bulk/guest-visibility': methodOnly('POST', handleDemoPhotoBulkGuestVisibility),
+  '/photos/bulk/downloaded': methodOnly('POST', handleDemoPhotoBulkDownloaded),
+  '/photos/bulk/delete': methodOnly('POST', handleDemoPhotoBulkDelete),
+  '/photos/bulk/links': methodOnly('POST', handleDemoPhotoBulkLinks),
 };
 
 const PATTERN_ROUTES: readonly PatternRoute[] = [
@@ -1899,6 +2614,46 @@ const PATTERN_ROUTES: readonly PatternRoute[] = [
   { pattern: /^\/spots\/(-?\d+)\/dates$/, methods: ['POST'], handler: handleSpotDatesPost },
   { pattern: /^\/tracks\/(-?\d+)\/stop$/, methods: ['POST'], handler: handleTrackStop },
   { pattern: /^\/tracks\/(-?\d+)\/points$/, handler: handleTrackPoints },
+  {
+    pattern: /^\/photos\/comments\/(-?\d+)\/like$/,
+    methods: ['POST'],
+    handler: handleDemoPhotoCommentLike,
+  },
+  {
+    pattern: /^\/photos\/comments\/(-?\d+)$/,
+    methods: ['PUT', 'DELETE'],
+    handler: handleDemoPhotoCommentItem,
+  },
+  {
+    pattern: /^\/photos\/(-?\d+)\/guest-visibility$/,
+    methods: ['PATCH'],
+    handler: handleDemoPhotoGuestVisibility,
+  },
+  {
+    pattern: /^\/photos\/(-?\d+)\/downloaded$/,
+    methods: ['PUT'],
+    handler: handleDemoPhotoDownloaded,
+  },
+  {
+    pattern: /^\/photos\/(-?\d+)\/links$/,
+    methods: ['POST', 'DELETE'],
+    handler: handleDemoPhotoLinks,
+  },
+  {
+    pattern: /^\/photos\/(-?\d+)\/like$/,
+    methods: ['POST'],
+    handler: handleDemoPhotoLike,
+  },
+  {
+    pattern: /^\/photos\/(-?\d+)\/comments$/,
+    methods: ['POST'],
+    handler: handleDemoPhotoCommentCreate,
+  },
+  {
+    pattern: /^\/photos\/(-?\d+)$/,
+    methods: ['GET', 'PATCH', 'DELETE'],
+    handler: handleDemoPhotoItem,
+  },
 ];
 
 function dispatchExactRoute(ctx: DemoRequestContext): unknown {

@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import { restoreTrashItem } from '../api/trash';
 import type {
   PhotoComment,
+  PhotoLinkDomain,
   TripPhoto,
   UpdatePhotoPayload,
   UploadPhotoPayload,
@@ -65,12 +66,23 @@ function notifyPhotosChanged() {
   }
 }
 
+function notifyAttachmentsChanged(domain: PhotoLinkDomain, entityId: number) {
+  if (domain !== 'diary' && typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('attachments-changed', {
+        detail: { domain, entityId },
+      })
+    );
+  }
+}
+
 export const usePhotosStore = defineStore('photos', () => {
   const tripStore = useTripStore();
   const liveSync = useLiveSyncStore();
 
   const photos = shallowRef<TripPhoto[]>([]);
   const loaded = ref(false);
+  const loadedTripId = ref<number | null>(null);
   const loading = ref(false);
   const comments = shallowRef<PhotoComment[]>([]);
   const commentsLoaded = ref(false);
@@ -87,6 +99,7 @@ export const usePhotosStore = defineStore('photos', () => {
     if (tripId == null) {
       photos.value = [];
       loaded.value = false;
+      loadedTripId.value = null;
       return;
     }
 
@@ -101,6 +114,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
       photos.value = sortPhotosDesc(Array.isArray(res) ? res : []);
       loaded.value = true;
+      loadedTripId.value = tripId;
     } catch {
       // Offline und (noch) kein Cache-Eintrag
     } finally {
@@ -145,6 +159,7 @@ export const usePhotosStore = defineStore('photos', () => {
     commentsLoadSeq += 1;
     photos.value = [];
     loaded.value = false;
+    loadedTripId.value = null;
     loading.value = false;
     comments.value = [];
     commentsLoaded.value = false;
@@ -476,11 +491,82 @@ export const usePhotosStore = defineStore('photos', () => {
     notifyPhotosChanged();
   }
 
+  async function linkPhoto(
+    photoId: number,
+    domain: PhotoLinkDomain,
+    entityId: number
+  ): Promise<TripPhoto> {
+    const res = await api.post<TripPhoto>(`/photos/${photoId}/links`, {
+      domain,
+      entity_id: entityId,
+    });
+    upsertPhoto(res);
+    notifyPhotosChanged();
+    notifyAttachmentsChanged(domain, entityId);
+    return res;
+  }
+
+  async function unlinkPhoto(
+    photoId: number,
+    domain: PhotoLinkDomain,
+    entityId: number
+  ): Promise<void> {
+    await api.delete(`/photos/${photoId}/links?domain=${domain}&entity_id=${entityId}`);
+    photos.value = photos.value.map((photo) =>
+      photo.id === photoId
+        ? {
+            ...photo,
+            links: photo.links.filter(
+              (link) => !(link.domain === domain && link.entity_id === entityId)
+            ),
+          }
+        : photo
+    );
+    notifyPhotosChanged();
+    notifyAttachmentsChanged(domain, entityId);
+  }
+
+  async function bulkLinkPhotos(
+    tripId: number,
+    photoIds: number[],
+    domain: PhotoLinkDomain,
+    entityId: number
+  ): Promise<{ linked: number }> {
+    const res = await api.post<{ linked: number }>(
+      '/photos/bulk/links',
+      { trip_id: tripId, photo_ids: photoIds, domain, entity_id: entityId },
+      { noQueue: true }
+    );
+    await load(tripId);
+    notifyPhotosChanged();
+    notifyAttachmentsChanged(domain, entityId);
+    return res;
+  }
+
   async function downloadZip(
     tripId: number,
     options: { mode: 'selected'; photoIds: number[] } | { mode: 'new_from_others' },
     currentUserId?: number
   ) {
+    if (DEMO_MODE) {
+      const now = new Date().toISOString();
+
+      if (options.mode === 'new_from_others') {
+        photos.value = photos.value.map((photo) =>
+          photo.uploaded_by !== currentUserId && !photo.downloaded
+            ? { ...photo, downloaded: true, downloaded_at: now }
+            : photo
+        );
+      } else {
+        const idSet = new Set(options.photoIds);
+        photos.value = photos.value.map((photo) =>
+          idSet.has(photo.id) ? { ...photo, downloaded: true, downloaded_at: now } : photo
+        );
+      }
+
+      return;
+    }
+
     const clientVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown';
     const body =
       options.mode === 'new_from_others'
@@ -554,6 +640,7 @@ export const usePhotosStore = defineStore('photos', () => {
     () => tripStore.currentTripId,
     () => {
       loaded.value = false;
+      loadedTripId.value = null;
       photos.value = [];
       commentsLoadSeq += 1;
       comments.value = [];
@@ -566,6 +653,7 @@ export const usePhotosStore = defineStore('photos', () => {
   return {
     photos,
     loaded,
+    loadedTripId,
     loading,
     comments,
     commentsLoaded,
@@ -589,6 +677,9 @@ export const usePhotosStore = defineStore('photos', () => {
     deletePhoto,
     bulkDeletePhotos,
     restorePhotos,
+    linkPhoto,
+    unlinkPhoto,
+    bulkLinkPhotos,
     downloadZip,
   };
 });

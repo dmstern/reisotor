@@ -30,6 +30,7 @@ import PhotosToolbar from '../components/photos/PhotosToolbar.vue';
 import PhotoGridTile from '../components/photos/PhotoGridTile.vue';
 import PhotoBulkActionBar from '../components/photos/PhotoBulkActionBar.vue';
 import PhotoLightboxModal from '../components/photos/PhotoLightboxModal.vue';
+import PhotoLinkEntityModal from '../components/photos/PhotoLinkEntityModal.vue';
 
 const DEFERRED_GROUP_START_INDEX = 2;
 const UNDO_TOAST_DURATION_MS = 60_000;
@@ -651,6 +652,12 @@ watch(showDeleteConfirmModal, (open) => {
   }
 });
 
+const showBulkLinkModal = ref(false);
+
+function onBulkLinkSaved() {
+  clearSelection();
+}
+
 // Foto-Lightbox (inkl. Social, EXIF/Karte, Metadaten & Objekt-Querverweise)
 const previewOpen = ref(false);
 const previewIndex = ref(0);
@@ -920,7 +927,16 @@ onUnmounted(() => {
       @download-zip="downloadSelectedZip"
       @mark-downloaded="bulkMarkDownloaded"
       @set-guest-visible="bulkSetGuestVisibility"
+      @link-selected="showBulkLinkModal = true"
       @delete-selected="requestDeleteSelected"
+    />
+
+    <PhotoLinkEntityModal
+      v-if="!isGuestView"
+      v-model="showBulkLinkModal"
+      :trip-id="tripId"
+      :photo-ids="[...selectedIds]"
+      @saved="onBulkLinkSaved"
     />
 
     <PhotoLightboxModal

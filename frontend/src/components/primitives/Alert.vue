@@ -120,7 +120,10 @@ const resolvedIcon = computed<IconDef | null>(() => {
     :class="[
       `alert--${variant}`,
       `alert--${size}`,
-      { 'alert--actions-bottom': actionsPlacement === 'bottom' },
+      {
+        'alert--actions-bottom': actionsPlacement === 'bottom',
+        'alert--dismiss-top': dismissible && !$slots.actions,
+      },
     ]"
     role="status"
   >
@@ -148,7 +151,11 @@ const resolvedIcon = computed<IconDef | null>(() => {
         </button>
       </div>
     </div>
-    <div v-if="$slots.actions || dismissible" class="alert__actions">
+    <div
+      v-if="$slots.actions || dismissible"
+      class="alert__actions"
+      :class="{ 'alert__actions--top': dismissible && !$slots.actions }"
+    >
       <slot name="actions" />
       <IconButton
         v-if="dismissible"
@@ -170,7 +177,7 @@ const resolvedIcon = computed<IconDef | null>(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  @include concentric-child($fallback: var(--control-radius-sm), $min: var(--radius-xs));
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
@@ -187,6 +194,14 @@ const resolvedIcon = computed<IconDef | null>(() => {
 .alert--md {
   padding: 10px 14px;
   font-size: var(--font-size-sm);
+}
+
+.alert--sm.alert--dismiss-top {
+  padding-right: var(--space-1-5);
+}
+
+.alert--md.alert--dismiss-top {
+  padding-right: 10px;
 }
 
 .alert__main {
@@ -286,6 +301,10 @@ const resolvedIcon = computed<IconDef | null>(() => {
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+}
+
+.alert__actions--top {
+  align-self: flex-start;
 }
 
 .alert--actions-bottom {

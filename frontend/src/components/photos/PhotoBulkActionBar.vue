@@ -38,6 +38,7 @@ const emit = defineEmits<{
   (e: 'download-zip'): void;
   (e: 'mark-downloaded', value: boolean): void;
   (e: 'set-guest-visible', value: boolean): void;
+  (e: 'link-selected'): void;
   (e: 'delete-selected'): void;
 }>();
 
@@ -481,6 +482,17 @@ onBeforeUnmount(() => {
             </DropdownMenu>
 
             <Button
+              variant="secondary"
+              size="md"
+              :icon="ACTION_ICONS.link"
+              :disabled="busy"
+              data-flip-key="link"
+              @click="emit('link-selected')"
+            >
+              Zuordnen
+            </Button>
+
+            <Button
               variant="danger"
               size="md"
               :icon="ACTION_ICONS.delete"
@@ -675,6 +687,16 @@ onBeforeUnmount(() => {
               />
             </PickerMenu>
           </DropdownMenu>
+
+          <Button
+            variant="secondary"
+            size="md"
+            :icon="ACTION_ICONS.link"
+            :disabled="busy"
+            @click="emit('link-selected')"
+          >
+            Zuordnen
+          </Button>
 
           <Button
             variant="danger"

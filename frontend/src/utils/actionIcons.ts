@@ -146,6 +146,7 @@ import {
   IconCopy,
   IconCheck,
   IconExternalLink,
+  IconLink,
   IconGripVertical,
   IconTable,
   IconRowInsertTop,
@@ -301,6 +302,7 @@ export type ActionIconKey =
   | 'shieldCheck'
   | 'mail'
   | 'externalLink'
+  | 'link'
   | 'dragHandle'
   | 'viewCards'
   | 'viewList'
@@ -632,6 +634,11 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
     id: 'external-link',
     emoji: '↗',
     outline: IconExternalLink,
+  },
+  link: {
+    id: 'link',
+    emoji: '🔗',
+    outline: IconLink,
   },
   dragHandle: {
     id: 'grip-vertical',
