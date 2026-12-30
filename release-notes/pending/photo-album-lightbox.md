@@ -1,0 +1,4 @@
+### Listen, Notizen und Tagebuch
+
+- 🖼️ **Foto-Lightbox mit Likes, Kommentaren und Metadaten**: Ein Tipp auf ein Foto im Album öffnet nun eine eigene Vollbild-Vorschau mit Wisch- und Tastaturnavigation. Direkt im Dialog lassen sich Bildunterschriften pflegen, das Aufnahmedatum manuell korrigieren oder zurücksetzen, Likes vergeben und Kommentare (inklusive Kommentar-Likes und Bearbeitung) schreiben – für freigegebene Fotos auch in der Gast-Ansicht.
+- 📍 **Standortkarte, Einzel-Download und Querverweise**: Sind Standortdaten vorhanden, zeigt die Vorschau den aufgelösten Ortsnamen samt Koordinaten sowie den Direkt-Button „Ort auf Karte anzeigen“. Zudem stehen Einzel-Download (automatisch als heruntergeladen markiert), ein Umschalter für den Download-Status, die Gast-Freigabe sowie klickbare Verknüpfungen zu Tagebucheinträgen, Spots, Touren, Terminen und Notizen bereit.
