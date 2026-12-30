@@ -236,4 +236,31 @@ describe('BudgetMeter', () => {
 
     cleanUp();
   });
+
+  it('renders centered values without label or dot when label is omitted', () => {
+    const { container, cleanUp } = mountMeter({
+      spent: 120,
+      target: 300,
+    });
+
+    const head = container.querySelector('.meter-head');
+    expect(head?.classList.contains('is-centered')).toBe(true);
+    expect(container.querySelector('.label')).toBeNull();
+    expect(container.querySelector('.dot')).toBeNull();
+    expect(container.querySelector('.values')?.textContent).toContain('120.00');
+
+    cleanUp();
+  });
+
+  it('does not render the removed shimmer overlay element', () => {
+    const { container, cleanUp } = mountMeter({
+      label: 'Budget',
+      spent: 50,
+      target: 100,
+    });
+
+    expect(container.querySelector('.fill-shimmer')).toBeNull();
+
+    cleanUp();
+  });
 });

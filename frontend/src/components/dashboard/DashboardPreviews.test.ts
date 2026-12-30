@@ -135,6 +135,27 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html7).toContain('overflow-badge');
       expect(html7).toContain('+2');
     });
+
+    it('shows content snippet alongside title for a single note', async () => {
+      const app = createTestApp(DashboardNotesPreview, {
+        notes: [
+          {
+            id: 1,
+            trip_id: 1,
+            title: 'WLAN',
+            content: '<p>Passwort hängt am Kühlschrank</p>',
+            content_format: 'html',
+            created_by: 1,
+            created_at: '',
+            updated_at: '',
+            is_draft: 0,
+          },
+        ],
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('WLAN');
+      expect(html).toContain('Passwort hängt am Kühlschrank');
+    });
   });
 
   describe('DashboardTrashPreview', () => {
@@ -320,6 +341,47 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('tier-0');
       expect(html).toContain('interior-straps');
     });
+
+    it('renders one suitcase per member with luggage tags and individual fill tiers', async () => {
+      const app = createTestApp(DashboardSuitcasePreview, {
+        members: [
+          { key: 'user-1', userId: 1, name: 'Alex', avatar: '🐱', total: 2, checked: 2 },
+          { key: 'user-2', userId: 2, name: 'Amari', avatar: '🐼', total: 4, checked: 1 },
+          { key: 'user-3', userId: 3, name: 'Sam', avatar: '🦊', total: 2, checked: 0 },
+        ],
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('is-fleet');
+      expect(html).toContain('fleet-3');
+      expect(html).toContain('member-luggage-tag');
+      expect(html).toContain('tag-handle-strap');
+      expect(html).toContain('member-tag-eyelet');
+      expect(html).toContain('is-ready');
+      expect(html).toContain('🐱');
+      expect(html).toContain('Alex');
+      expect(html).toContain('🐼');
+      expect(html).toContain('Amari');
+      expect(html).toContain('tier-4');
+      expect(html).toContain('tier-1');
+      expect(html).toContain('tier-0');
+      expect(html).not.toContain('suitcase-overflow-badge');
+    });
+
+    it('renders overflow badge when more than 6 members are provided', async () => {
+      const members = Array.from({ length: 8 }, (_, idx) => ({
+        key: `user-${idx + 1}`,
+        userId: idx + 1,
+        name: `P${idx + 1}`,
+        avatar: '🧳',
+        total: 2,
+        checked: 0,
+      }));
+      const app = createTestApp(DashboardSuitcasePreview, { members });
+      const html = await renderToString(app);
+      expect((html.match(/class="member-suitcase-item\b/g) ?? []).length).toBe(6);
+      expect(html).toContain('suitcase-overflow-badge');
+      expect(html).toContain('+2');
+    });
   });
 
   describe('DashboardShoppingPreview', () => {
@@ -331,7 +393,7 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('50% ERLEDIGT');
     });
 
-    it('renders real shopping items with unchecked sorted first and max 3 rows', async () => {
+    it('renders real shopping items with unchecked sorted first, max 4 rows, and overflow counter', async () => {
       const app = createTestApp(DashboardShoppingPreview, {
         items: [
           {
@@ -378,16 +440,29 @@ describe('Dashboard 3D Preview Components', () => {
             shop: null,
             period: null,
           },
+          {
+            id: 5,
+            trip_id: 1,
+            label: 'Wasser',
+            checked: 0,
+            assigned_to_user_id: null,
+            link: null,
+            note: null,
+            shop: null,
+            period: null,
+          },
         ],
         checked: 1,
-        total: 4,
+        total: 5,
       });
       const html = await renderToString(app);
       expect(html).toContain('Sonnencreme');
       expect(html).toContain('Reiseadapter');
       expect(html).toContain('Snacks');
+      expect(html).toContain('Wasser');
       expect(html).not.toContain('Erledigt 1');
-      expect((html.match(/class="receipt-row\b/g) ?? []).length).toBe(3);
+      expect((html.match(/class="receipt-row\b/g) ?? []).length).toBe(4);
+      expect(html).toContain('+1 weitere');
     });
 
     it('marks checked shopping items with is-checked when displayed', async () => {
@@ -443,6 +518,71 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('metal-clip');
       expect(html).toContain('is-done');
     });
+
+    it('sorts open todos first, caps at 4 rows, and renders overflow count', async () => {
+      const app = createTestApp(DashboardTodoPreview, {
+        todos: [
+          {
+            id: 1,
+            trip_id: 1,
+            title: 'Schon fertig',
+            done: 1,
+            priority: 'low',
+            note: null,
+            due_date: null,
+            assigned_to_user_id: null,
+          },
+          {
+            id: 2,
+            trip_id: 1,
+            title: 'Offen 1',
+            done: 0,
+            priority: 'high',
+            note: null,
+            due_date: null,
+            assigned_to_user_id: null,
+          },
+          {
+            id: 3,
+            trip_id: 1,
+            title: 'Offen 2',
+            done: 0,
+            priority: 'medium',
+            note: null,
+            due_date: null,
+            assigned_to_user_id: null,
+          },
+          {
+            id: 4,
+            trip_id: 1,
+            title: 'Offen 3',
+            done: 0,
+            priority: 'medium',
+            note: null,
+            due_date: null,
+            assigned_to_user_id: null,
+          },
+          {
+            id: 5,
+            trip_id: 1,
+            title: 'Offen 4',
+            done: 0,
+            priority: 'low',
+            note: null,
+            due_date: null,
+            assigned_to_user_id: null,
+          },
+        ],
+        done: 1,
+        total: 5,
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('Offen 1');
+      expect(html).toContain('Offen 4');
+      expect(html).not.toContain('Schon fertig');
+      expect((html.match(/class="todo-row\b/g) ?? []).length).toBe(4);
+      expect(html).toContain('+1 weitere');
+    });
   });
 
   describe('DashboardBudgetPreview', () => {
@@ -452,6 +592,25 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('credit-card');
       expect(html).toContain('bill-green');
       expect(html).toContain('coin');
+    });
+
+    it('renders low-budget state without green bill', async () => {
+      const app = createTestApp(DashboardBudgetPreview, { spent: 460, target: 500 });
+      const html = await renderToString(app);
+      expect(html).toContain('is-low');
+      expect(html).not.toContain('bill-green');
+      expect(html).not.toContain('bill-cyan');
+      expect(html).toContain('coin');
+    });
+
+    it('renders over-budget state without cash and with warning badge', async () => {
+      const app = createTestApp(DashboardBudgetPreview, { spent: 600, target: 500 });
+      const html = await renderToString(app);
+      expect(html).toContain('is-over');
+      expect(html).toContain('wallet-over-badge');
+      expect(html).not.toContain('bill-green');
+      expect(html).not.toContain('bill-cyan');
+      expect(html).not.toContain('coin');
     });
   });
 
@@ -497,6 +656,46 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('ticket-outline');
       expect(html).not.toContain('notch-top');
       expect(html).not.toContain('notch-bottom');
+      expect(html).not.toContain('GATE 1');
+    });
+
+    it('omits fake GATE 1 and 08:00 fallbacks when seat and departure_time are missing', async () => {
+      const app = createTestApp(DashboardTravelPreview, {
+        nextItem: {
+          id: 2,
+          trip_id: 1,
+          title: 'Bahnreise',
+          type: 'Zug',
+          from_location: 'München',
+          to_location: 'Innsbruck',
+          date: '2026-08-05',
+          departure_time: null,
+          arrival_time: null,
+          checkin_info: null,
+          amount: null,
+          paid_by_user_id: null,
+          luggage: null,
+          seat: null,
+          link: null,
+          note: null,
+          note_format: 'text',
+          budget_expense_id: null,
+          from_maps_link: null,
+          from_lat: null,
+          from_lng: null,
+          to_maps_link: null,
+          to_lat: null,
+          to_lng: null,
+          role: 'arrival',
+          from_place_id: null,
+          to_place_id: null,
+        },
+        count: 1,
+      });
+      const html = await renderToString(app);
+      expect(html).toContain('BAHNTICKET');
+      expect(html).not.toContain('GATE 1');
+      expect(html).not.toContain('08:00');
     });
   });
 
@@ -535,6 +734,25 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('desk-calendar');
       expect(html).toContain('spiral-rings');
       expect(html).toContain('day-number');
+    });
+
+    it('renders at most 4 agenda rows with overflow indicator for 5 entries', async () => {
+      const upcoming = Array.from({ length: 5 }, (_, idx) => ({
+        key: `entry-${idx + 1}`,
+        date: `2026-08-0${idx + 1}`,
+        endDate: `2026-08-0${idx + 1}`,
+        time: idx === 0 ? '09:30' : undefined,
+        title: `Termin ${idx + 1}`,
+        category: 'other',
+      }));
+      const app = createTestApp(DashboardCalendarPreview, { upcoming });
+      const html = await renderToString(app);
+      expect((html.match(/class="calendar-entry-row"/g) ?? []).length).toBe(4);
+      expect(html).toContain('Termin 1');
+      expect(html).toContain('09:30');
+      expect(html).toContain('Termin 4');
+      expect(html).not.toContain('Termin 5');
+      expect(html).toContain('+1 weitere');
     });
   });
 

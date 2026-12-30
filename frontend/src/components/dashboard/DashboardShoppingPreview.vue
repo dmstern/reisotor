@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ShoppingItem } from '../../api/types';
+import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
+import AppIcon from '../AppIcon.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -13,13 +15,15 @@ const props = withDefaults(
   }
 );
 
-const MAX_SHOPPING_PREVIEW_ITEMS = 3;
+const MAX_SHOPPING_PREVIEW_ITEMS = 4;
 
 const previewItems = computed(() =>
   [...props.items]
     .sort((a, b) => Number(Boolean(a.checked)) - Number(Boolean(b.checked)))
     .slice(0, MAX_SHOPPING_PREVIEW_ITEMS)
 );
+
+const remainingCount = computed(() => Math.max(0, props.items.length - MAX_SHOPPING_PREVIEW_ITEMS));
 
 const percent = computed(() => {
   if (props.total <= 0) {
@@ -58,17 +62,20 @@ const percent = computed(() => {
         </div>
 
         <!-- Posten mit Checkmarks -->
-        <div v-if="previewItems.length" class="receipt-items">
-          <div
-            v-for="item in previewItems"
-            :key="item.id"
-            class="receipt-row"
-            :class="{ 'is-checked': item.checked }"
-          >
-            <span class="receipt-check">{{ item.checked ? '✓' : '□' }}</span>
-            <span class="receipt-item-text">{{ item.label }}</span>
+        <template v-if="previewItems.length">
+          <div class="receipt-items">
+            <div
+              v-for="item in previewItems"
+              :key="item.id"
+              class="receipt-row"
+              :class="{ 'is-checked': item.checked }"
+            >
+              <span class="receipt-check">{{ item.checked ? '✓' : '□' }}</span>
+              <span class="receipt-item-text">{{ item.label }}</span>
+            </div>
           </div>
-        </div>
+          <div v-if="remainingCount > 0" class="receipt-more">+{{ remainingCount }} weitere</div>
+        </template>
 
         <template v-else-if="total > 0">
           <div class="receipt-items">
@@ -105,7 +112,12 @@ const percent = computed(() => {
         <div class="bag-crease crease-right" />
         <!-- Dekoratives Icon / Label -->
         <div class="bag-badge">
-          <span class="bag-badge-icon">🛒</span>
+          <AppIcon
+            :icon="SECTION_ICON_DEFS.shopping"
+            :size="11"
+            group="actions"
+            class="bag-badge-icon"
+          />
         </div>
       </div>
     </div>
@@ -115,8 +127,10 @@ const percent = computed(() => {
 <style scoped>
 .shopping-preview-stage {
   position: relative;
-  width: 112px;
-  height: 80px;
+  width: 100%;
+  max-width: 210px;
+  height: auto;
+  min-height: 118px;
   margin: 0 auto;
   perspective: 600px;
   display: flex;
@@ -127,8 +141,10 @@ const percent = computed(() => {
 
 .paper-bag {
   position: relative;
-  width: 78px;
-  height: 76px;
+  width: 100%;
+  max-width: 192px;
+  height: auto;
+  min-height: 118px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -139,8 +155,8 @@ const percent = computed(() => {
 /* Griffe */
 .bag-handles {
   position: absolute;
-  bottom: 26px;
-  width: 46px;
+  bottom: 22px;
+  width: 56px;
   height: 16px;
   z-index: 1;
 }
@@ -154,21 +170,21 @@ const percent = computed(() => {
 
 /* Kassenzettel */
 .receipt {
-  position: absolute;
-  bottom: 22px;
-  width: 68px;
-  min-height: 50px;
+  position: relative;
+  margin-bottom: -6px;
+  width: calc(100% - 14px);
+  min-height: 94px;
   background: #ffffff;
   border-radius: 2px;
   box-shadow:
     0 2px 8px rgba(0, 0, 0, 0.15),
     0 1px 2px rgba(0, 0, 0, 0.08);
-  padding: 4px 4px 10px 4px;
+  padding: 6px 8px 10px 8px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   z-index: 2;
-  transform: rotate(-2deg);
+  transform: rotate(-1deg);
   transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
@@ -214,7 +230,7 @@ const percent = computed(() => {
 }
 
 .receipt-logo {
-  font-size: 0.34rem;
+  font-size: 0.46rem;
   font-weight: 800;
   letter-spacing: 0.25px;
   color: #334155;
@@ -232,22 +248,22 @@ const percent = computed(() => {
 .receipt-items {
   display: flex;
   flex-direction: column;
-  gap: 2.5px;
-  margin-top: 2px;
+  gap: 3px;
+  margin-top: 4px;
 }
 
 .receipt-row {
   display: flex;
   align-items: center;
-  gap: 2.5px;
-  line-height: var(--line-height-none);
+  gap: 4px;
+  line-height: var(--line-height-tight);
 }
 
 .receipt-check {
-  font-size: 0.44rem;
+  font-size: 0.66rem;
   color: #64748b;
   line-height: var(--line-height-none);
-  width: 6.5px;
+  width: 11px;
   flex-shrink: 0;
 }
 
@@ -257,7 +273,7 @@ const percent = computed(() => {
 }
 
 .receipt-item-text {
-  font-size: 0.46rem;
+  font-size: 0.68rem;
   font-weight: 600;
   color: #1e293b;
   white-space: nowrap;
@@ -272,22 +288,31 @@ const percent = computed(() => {
   color: #64748b;
 }
 
+.receipt-more {
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 2px;
+  padding-left: 15px;
+  line-height: var(--line-height-tight);
+}
+
 .receipt-empty {
   display: flex;
   align-items: center;
-  gap: 2.5px;
-  margin-top: 6px;
+  gap: 4px;
+  margin-top: 10px;
 }
 
 .receipt-empty-box {
-  font-size: 0.44rem;
+  font-size: 0.64rem;
   color: #64748b;
   line-height: var(--line-height-none);
   flex-shrink: 0;
 }
 
 .receipt-empty-text {
-  font-size: 0.42rem;
+  font-size: 0.64rem;
   color: #64748b;
   font-style: italic;
   white-space: nowrap;
@@ -335,8 +360,9 @@ const percent = computed(() => {
 /* Papiertüten-Körper */
 .bag-front {
   position: relative;
-  width: 78px;
-  height: 32px;
+  flex-shrink: 0;
+  width: 100%;
+  height: 26px;
   background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
   border-radius: var(--radius-2xs);
   box-shadow:
@@ -387,7 +413,8 @@ const percent = computed(() => {
 }
 
 .bag-badge-icon {
-  font-size: 0.62rem;
+  color: #fff;
+  display: inline-flex;
 }
 
 /* Hover-Interaktion über Elternelement */

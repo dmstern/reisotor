@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { CalendarEntry } from '../../api/types';
+import { formatDate as formatDateShared } from '../../utils/dateFormat';
+import { SCHEDULE_CATEGORY_META } from '../../utils/scheduleCategory';
 
 const props = defineProps<{
   upcoming: CalendarEntry[];
 }>();
 
-const nextEntry = computed(() => {
-  if (!props.upcoming.length) {
-    return null;
-  }
+const MAX_CALENDAR_PREVIEW_ITEMS = 4;
+const SPIRAL_RING_COUNT = 7;
 
-  return props.upcoming[0];
-});
+const previewEntries = computed(() => props.upcoming.slice(0, MAX_CALENDAR_PREVIEW_ITEMS));
+const remainingCount = computed(() =>
+  Math.max(0, props.upcoming.length - MAX_CALENDAR_PREVIEW_ITEMS)
+);
+
+const nextEntry = computed(() => previewEntries.value[0] ?? null);
 
 // Datum ermitteln (entweder nächster Termin oder heute)
 const displayDate = computed(() => {
@@ -21,50 +25,67 @@ const displayDate = computed(() => {
     dayNum: targetDate.getDate(),
     weekday: targetDate.toLocaleDateString('de-DE', { weekday: 'short' }),
     month: targetDate.toLocaleDateString('de-DE', { month: 'short' }).toUpperCase(),
+    year: targetDate.getFullYear(),
   };
 });
+
+function formatEntryDate(dateStr: string): string {
+  return formatDateShared(dateStr, { includeYear: false });
+}
+
+function entryColor(entry: CalendarEntry): string {
+  return SCHEDULE_CATEGORY_META[entry.category]?.color ?? 'var(--color-primary)';
+}
 </script>
 
 <template>
   <div class="calendar-preview-stage" aria-hidden="true">
-    <!-- Tischkalender mit 3D-Aufsteller -->
+    <!-- Spiral-Papier-Kalender (Paper Desk Planner) -->
     <div class="desk-calendar">
-      <!-- Spiralbindung oben (Wire Rings) -->
+      <!-- Metallische Spiralbindung oben -->
       <div class="spiral-rings">
-        <span class="spiral-ring" />
-        <span class="spiral-ring" />
-        <span class="spiral-ring" />
-        <span class="spiral-ring" />
-        <span class="spiral-ring" />
+        <span v-for="ring in SPIRAL_RING_COUNT" :key="ring" class="spiral-ring" />
       </div>
 
       <!-- Kalenderblatt -->
       <div class="calendar-sheet">
-        <!-- Rotes Monats-Banner -->
+        <!-- Rotes Monats-Banner mit Tages-Pill -->
         <div class="month-header">
-          <span class="month-text">{{ displayDate.month }}</span>
+          <span class="month-text">{{ displayDate.month }} {{ displayDate.year }}</span>
+          <span class="header-day-badge">
+            <span class="weekday-text">{{ displayDate.weekday }}</span>
+            <span class="day-number">{{ displayDate.dayNum }}</span>
+          </span>
         </div>
 
-        <!-- Große Tageszahl & Wochentag -->
+        <!-- Agenda-Zeilen oder freier Abreißkalender -->
         <div class="sheet-body">
-          <span class="day-number">{{ displayDate.dayNum }}</span>
-          <span class="weekday-text">{{ displayDate.weekday }}</span>
+          <template v-if="previewEntries.length">
+            <div class="calendar-agenda">
+              <div v-for="entry in previewEntries" :key="entry.key" class="calendar-entry-row">
+                <span class="calendar-entry-date">{{ formatEntryDate(entry.date) }}</span>
+                <span class="calendar-entry-bar" :style="{ background: entryColor(entry) }" />
+                <span class="calendar-entry-title">
+                  <span v-if="entry.time" class="calendar-entry-time">{{ entry.time }}</span>
+                  {{ entry.title }}
+                </span>
+              </div>
+            </div>
+            <div v-if="remainingCount > 0" class="calendar-more">+{{ remainingCount }} weitere</div>
+          </template>
 
-          <!-- Termin-Hinweis-Punkt -->
-          <div v-if="nextEntry" class="event-indicator">
-            <span class="event-dot" />
-            <span class="event-title">{{ nextEntry.title }}</span>
-          </div>
           <div v-else class="event-empty">
-            <span class="empty-hint">Freier Tag</span>
+            <span class="empty-day-large">{{ displayDate.dayNum }}</span>
+            <span class="empty-weekday">{{ displayDate.weekday }}</span>
+            <span class="empty-hint">Freier Kalender</span>
           </div>
         </div>
 
-        <!-- Abreißkante / Schatten unten -->
+        <!-- Feine umgebogene Papierecke unten rechts -->
         <div class="sheet-curl" />
       </div>
 
-      <!-- Standfuß-Schatten hinten -->
+      <!-- Angedeutete gestapelte Kalenderblätter / Standfußkante -->
       <div class="calendar-stand" />
     </div>
   </div>
@@ -73,8 +94,10 @@ const displayDate = computed(() => {
 <style scoped>
 .calendar-preview-stage {
   position: relative;
-  width: 90px;
-  height: 80px;
+  width: 100%;
+  max-width: 214px;
+  height: auto;
+  min-height: 118px;
   margin: 0 auto;
   perspective: 600px;
   display: flex;
@@ -85,7 +108,8 @@ const displayDate = computed(() => {
 
 .desk-calendar {
   position: relative;
-  width: 66px;
+  width: 100%;
+  max-width: 196px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -94,8 +118,8 @@ const displayDate = computed(() => {
 /* Spiralringe */
 .spiral-rings {
   position: relative;
-  width: 52px;
-  height: 8px;
+  width: calc(100% - 24px);
+  height: 9px;
   display: flex;
   justify-content: space-between;
   margin-bottom: -4px;
@@ -104,8 +128,8 @@ const displayDate = computed(() => {
 
 .spiral-ring {
   width: 4px;
-  height: 8px;
-  background: linear-gradient(180deg, #94a3b8 0%, #ffffff 40%, #64748b 100%);
+  height: 9px;
+  background: linear-gradient(180deg, #94a3b8 0%, #ffffff 42%, #64748b 100%);
   border-radius: 2px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
@@ -113,9 +137,9 @@ const displayDate = computed(() => {
 /* Kalenderblatt */
 .calendar-sheet {
   position: relative;
-  width: 66px;
-  height: 64px;
-  background: #ffffff;
+  width: 100%;
+  min-height: 108px;
+  background: #fffdf8;
   border-radius: var(--radius-xs);
   box-shadow:
     0 6px 14px rgba(0, 0, 0, 0.16),
@@ -125,6 +149,7 @@ const displayDate = computed(() => {
   flex-direction: column;
   overflow: hidden;
   z-index: 2;
+  transform: rotate(-1deg);
   transform-origin: center top;
   transition:
     transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1),
@@ -151,120 +176,239 @@ const displayDate = computed(() => {
 
 .month-header {
   background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-  height: 15px;
+  padding: 7px 9px 4px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .month-text {
-  font-size: 0.44rem;
+  font-size: 0.56rem;
   font-weight: 800;
   color: #ffffff;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.7px;
   line-height: var(--line-height-none);
+}
+
+.header-day-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.22);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  color: #ffffff;
+  line-height: var(--line-height-tight);
+}
+
+.weekday-text {
+  font-size: 0.46rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.day-number {
+  font-size: 0.6rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
 }
 
 .sheet-body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
   justify-content: center;
-  padding: 2px 3px;
+  padding: 5px 8px 7px;
   box-sizing: border-box;
+  min-width: 0;
 }
 
-.day-number {
-  font-size: var(--font-size-xl);
-  font-weight: 900;
-  color: #0f172a;
-  line-height: var(--line-height-none);
-  letter-spacing: -0.5px;
+.calendar-agenda {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-:root[data-theme='dark'] .day-number {
-  color: #f8fafc;
+.calendar-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3.5px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+  min-width: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .day-number {
-    color: #f8fafc;
-  }
+.calendar-entry-row:last-child {
+  border-bottom: none;
 }
 
-.weekday-text {
-  font-size: 0.42rem;
+.calendar-entry-date {
+  width: 34px;
+  text-align: right;
+  padding-right: 5px;
+  border-right: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 0.6rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: #64748b;
-  line-height: var(--line-height-none);
-  margin-top: 1px;
+  flex-shrink: 0;
 }
 
-:root[data-theme='dark'] .weekday-text {
+:root[data-theme='dark'] .calendar-entry-date {
   color: #94a3b8;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .weekday-text {
+  :root:not([data-theme='light']) .calendar-entry-date {
     color: #94a3b8;
   }
 }
 
-.event-indicator {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-top: 2px;
-  max-width: 100%;
-}
-
-.event-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: var(--radius-full);
-  background: #3b82f6;
+.calendar-entry-bar {
+  width: 3px;
+  height: 11px;
+  border-radius: var(--radius-pill);
   flex-shrink: 0;
 }
 
-.event-title {
-  font-size: 0.38rem;
-  color: #334155;
+.calendar-entry-title {
+  font-size: 0.66rem;
   font-weight: 600;
+  color: #1e293b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 46px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  line-height: var(--line-height-tight);
 }
 
-:root[data-theme='dark'] .event-title {
-  color: #cbd5e1;
+:root[data-theme='dark'] .calendar-entry-title {
+  color: #e2e8f0;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .event-title {
-    color: #cbd5e1;
+  :root:not([data-theme='light']) .calendar-entry-title {
+    color: #e2e8f0;
   }
 }
 
-.event-empty {
+.calendar-entry-time {
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #64748b;
+  margin-right: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme='dark'] .calendar-entry-time {
+  color: #94a3b8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .calendar-entry-time {
+    color: #94a3b8;
+  }
+}
+
+.calendar-more {
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
   margin-top: 2px;
+  padding-left: 44px;
+  text-align: left;
+  line-height: var(--line-height-tight);
+}
+
+.event-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 0;
+}
+
+.empty-day-large {
+  font-size: var(--font-size-2xl);
+  font-weight: 900;
+  color: #0f172a;
+  line-height: var(--line-height-none);
+}
+
+:root[data-theme='dark'] .empty-day-large {
+  color: #f8fafc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .empty-day-large {
+    color: #f8fafc;
+  }
+}
+
+.empty-weekday {
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+:root[data-theme='dark'] .empty-weekday {
+  color: #94a3b8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .empty-weekday {
+    color: #94a3b8;
+  }
 }
 
 .empty-hint {
-  font-size: 0.36rem;
+  font-size: 0.58rem;
   color: #94a3b8;
   font-style: italic;
 }
 
-/* Standfuß-Dreieck */
+.sheet-curl {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 11px;
+  height: 11px;
+  background:
+    linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, 0.08) 50%),
+    linear-gradient(315deg, transparent 50%, #e2e8f0 50%);
+  border-top-left-radius: 3px;
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .sheet-curl {
+  background:
+    linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, 0.4) 50%),
+    linear-gradient(315deg, transparent 50%, #334155 50%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .sheet-curl {
+    background:
+      linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, 0.4) 50%),
+      linear-gradient(315deg, transparent 50%, #334155 50%);
+  }
+}
+
+/* Angedeutete gestapelte Kalenderblätter / Standfußkante */
 .calendar-stand {
   position: absolute;
-  bottom: -3px;
-  width: 58px;
-  height: 6px;
-  background: #cbd5e1;
+  bottom: -4px;
+  width: calc(100% - 14px);
+  height: 7px;
+  background: #e2e8f0;
   border-radius: 0 0 4px 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   z-index: 1;
 }
 
@@ -281,7 +425,7 @@ const displayDate = computed(() => {
 /* Hover-Interaktion über Elternelement */
 :deep(.tile:hover) .calendar-sheet,
 .calendar-preview-stage:hover .calendar-sheet {
-  transform: translateY(-2px) rotateX(-8deg);
+  transform: rotate(0deg) translateY(-3px) scale(1.02);
   box-shadow:
     0 10px 20px rgba(0, 0, 0, 0.2),
     0 2px 4px rgba(0, 0, 0, 0.1);

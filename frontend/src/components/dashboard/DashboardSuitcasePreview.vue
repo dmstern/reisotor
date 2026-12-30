@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { PackingMemberSuitcase } from '../../composables/useDashboardTileSummaries';
 
-const props = defineProps<{
-  packed: number;
-  total: number;
-}>();
-
-const percent = computed(() => {
-  if (props.total <= 0) {
-    return 0;
+const props = withDefaults(
+  defineProps<{
+    packed?: number;
+    total?: number;
+    members?: PackingMemberSuitcase[];
+  }>(),
+  {
+    packed: 0,
+    total: 0,
+    members: undefined,
   }
-
-  return Math.min(100, Math.round((props.packed / props.total) * 100));
-});
+);
 
 // Füllstufen:
 // 0: Leer (nur Kreuzgurte)
@@ -24,31 +25,189 @@ const SUITCASE_TIER_1_MAX_PCT = 30;
 const SUITCASE_TIER_2_MAX_PCT = 65;
 const SUITCASE_TIER_ALMOST_FULL = 3;
 const SUITCASE_TIER_FULL = 4;
+const MAX_VISIBLE_SUITCASES = 6;
+const FLEET_SINGLE_ROW_MAX = 3;
+const FLEET_TWO_COL_GRID_COUNT = 4;
 
-const fillTier = computed(() => {
-  if (percent.value === 0) {
+function computeFillTier(packed: number, total: number): number {
+  if (total <= 0 || packed <= 0) {
     return 0;
   }
 
-  if (percent.value <= SUITCASE_TIER_1_MAX_PCT) {
+  const pct = Math.min(100, Math.round((packed / total) * 100));
+
+  if (pct === 0) {
+    return 0;
+  }
+
+  if (pct <= SUITCASE_TIER_1_MAX_PCT) {
     return 1;
   }
 
-  if (percent.value <= SUITCASE_TIER_2_MAX_PCT) {
+  if (pct <= SUITCASE_TIER_2_MAX_PCT) {
     return 2;
   }
 
-  if (percent.value < 100) {
+  if (pct < 100) {
     return SUITCASE_TIER_ALMOST_FULL;
   }
 
   return SUITCASE_TIER_FULL;
+}
+
+const fillTier = computed(() => computeFillTier(props.packed, props.total));
+
+const isFleetMode = computed(() => Boolean(props.members && props.members.length > 0));
+const visibleMembers = computed(() =>
+  (props.members ?? []).slice(0, MAX_VISIBLE_SUITCASES).map((member) => {
+    const tier = computeFillTier(member.checked, member.total);
+    return {
+      ...member,
+      tier,
+      isReady: tier === SUITCASE_TIER_FULL,
+    };
+  })
+);
+const overflowCount = computed(() =>
+  Math.max(0, (props.members?.length ?? 0) - MAX_VISIBLE_SUITCASES)
+);
+
+const fleetLayoutClass = computed(() => {
+  const count = visibleMembers.value.length;
+
+  if (count === 1) {
+    return 'fleet-1';
+  }
+
+  if (count === 2) {
+    return 'fleet-2';
+  }
+
+  if (count === FLEET_SINGLE_ROW_MAX) {
+    return 'fleet-3';
+  }
+
+  if (count === FLEET_TWO_COL_GRID_COUNT) {
+    return 'fleet-grid-2';
+  }
+
+  return 'fleet-grid-3';
 });
 </script>
 
 <template>
-  <div class="suitcase-preview-stage" aria-hidden="true" :class="`tier-${fillTier}`">
-    <div class="suitcase">
+  <div
+    class="suitcase-preview-stage"
+    :class="isFleetMode ? ['is-fleet', fleetLayoutClass] : `tier-${fillTier}`"
+    :aria-hidden="isFleetMode ? undefined : 'true'"
+  >
+    <div v-if="isFleetMode" class="suitcase-fleet" :class="fleetLayoutClass">
+      <div
+        v-for="member in visibleMembers"
+        :key="member.key"
+        class="member-suitcase-item"
+        :class="`tier-${member.tier}`"
+        :title="`${member.name}: ${member.checked}/${member.total} gepackt`"
+      >
+        <div class="suitcase" aria-hidden="true">
+          <div class="telescope-handle">
+            <div class="handle-bar" />
+            <div class="handle-rod rod-left" />
+            <div class="handle-rod rod-right" />
+          </div>
+
+          <div class="suitcase-body">
+            <div class="corner corner-tl" />
+            <div class="corner corner-tr" />
+            <div class="corner corner-bl" />
+            <div class="corner corner-br" />
+
+            <div class="suitcase-interior">
+              <template v-if="member.tier === 0">
+                <div class="interior-straps">
+                  <span class="strap strap-1" />
+                  <span class="strap strap-2" />
+                  <div class="strap-buckle" />
+                </div>
+              </template>
+              <template v-else>
+                <div v-if="member.tier >= SUITCASE_TIER_ALMOST_FULL" class="packed-layer layer-top">
+                  <div class="cube cube-sunhat" />
+                  <div class="cube cube-yellow" />
+                </div>
+                <div v-if="member.tier >= 2" class="packed-layer layer-mid">
+                  <div class="cube cube-lavender" />
+                  <div class="cube cube-emerald" />
+                </div>
+                <div v-if="member.tier >= 1" class="packed-layer layer-bottom">
+                  <div class="cube cube-denim" />
+                  <div class="cube cube-coral" />
+                  <div class="cube cube-teal" />
+                </div>
+              </template>
+
+              <div class="frosted-glass-cover">
+                <div class="rib-grooves">
+                  <span class="rib" />
+                  <span class="rib" />
+                  <span class="rib" />
+                  <span class="rib" />
+                </div>
+                <div class="glass-glare" />
+              </div>
+            </div>
+          </div>
+
+          <div class="suitcase-wheels">
+            <div class="wheel wheel-left" />
+            <div class="wheel wheel-right" />
+          </div>
+
+          <svg
+            class="tag-handle-strap"
+            :class="{ 'is-ready': member.isReady }"
+            viewBox="0 0 60 72"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M 38 3 C 47 2, 55 12, 55 32 C 55 49, 53 59, 47 68" class="tag-strap-path" />
+            <circle cx="38" cy="3.5" r="2.4" class="tag-strap-knot" />
+          </svg>
+        </div>
+
+        <div class="member-luggage-tag" :class="{ 'is-ready': member.isReady }">
+          <span class="member-tag-card">
+            <span class="member-tag-stripe" aria-hidden="true" />
+            <span class="member-tag-content">
+              <span v-if="member.avatar" class="member-tag-avatar" aria-hidden="true">{{
+                member.avatar
+              }}</span>
+              <span v-else class="member-tag-initial" aria-hidden="true">{{
+                member.name.charAt(0).toUpperCase()
+              }}</span>
+              <span class="member-tag-name">{{ member.name }}</span>
+              <span v-if="member.isReady" class="member-tag-check" aria-hidden="true">✓</span>
+            </span>
+            <span class="member-tag-barcode" aria-hidden="true">
+              <span class="tag-bar b1" />
+              <span class="tag-bar b2" />
+              <span class="tag-bar b1" />
+              <span class="tag-bar b2" />
+            </span>
+            <span class="member-tag-eyelet" aria-hidden="true" />
+          </span>
+        </div>
+      </div>
+
+      <span
+        v-if="overflowCount > 0"
+        class="suitcase-overflow-badge"
+        :title="`${overflowCount} weitere Mitreisende`"
+        >+{{ overflowCount }}</span
+      >
+    </div>
+
+    <div v-else class="suitcase">
       <!-- Ausziehbare Teleskop-Trolley-Stange -->
       <div class="telescope-handle">
         <div class="handle-bar" />
@@ -506,5 +665,381 @@ const fillTier = computed(() => {
 :deep(.tile:hover) .telescope-handle,
 .suitcase-preview-stage:hover .telescope-handle {
   transform: translateY(-3px);
+}
+
+/* Mehrere Mitreisenden-Koffer (Fleet-Modus) */
+.suitcase-preview-stage.is-fleet {
+  width: 100%;
+  height: auto;
+  min-height: 88px;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.suitcase-fleet {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  gap: 8px;
+}
+
+.suitcase-fleet.fleet-1 {
+  gap: 0;
+}
+
+.suitcase-fleet.fleet-2 {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.suitcase-fleet.fleet-3 {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.suitcase-fleet.fleet-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 8px;
+  justify-items: center;
+}
+
+.suitcase-fleet.fleet-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 4px;
+  justify-items: center;
+}
+
+.member-suitcase-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fleet-1 .member-suitcase-item .suitcase {
+  width: 56px;
+}
+
+.fleet-1 .member-suitcase-item .suitcase-body {
+  width: 56px;
+  height: 58px;
+}
+
+.fleet-2 .member-suitcase-item .suitcase {
+  width: 46px;
+}
+
+.fleet-2 .member-suitcase-item .suitcase-body {
+  width: 46px;
+  height: 48px;
+}
+
+.fleet-2 .member-suitcase-item .suitcase-wheels {
+  width: 34px;
+}
+
+.fleet-3 .member-suitcase-item .suitcase {
+  width: 42px;
+}
+
+.fleet-3 .member-suitcase-item .suitcase-body {
+  width: 42px;
+  height: 44px;
+}
+
+.fleet-3 .member-suitcase-item .suitcase-wheels {
+  width: 30px;
+}
+
+.fleet-grid-2 .member-suitcase-item .suitcase,
+.fleet-grid-3 .member-suitcase-item .suitcase {
+  width: 38px;
+}
+
+.fleet-grid-2 .member-suitcase-item .suitcase-body,
+.fleet-grid-3 .member-suitcase-item .suitcase-body {
+  width: 38px;
+  height: 40px;
+}
+
+.fleet-grid-2 .member-suitcase-item .telescope-handle,
+.fleet-grid-3 .member-suitcase-item .telescope-handle {
+  width: 20px;
+  height: 9px;
+}
+
+.fleet-grid-2 .member-suitcase-item .suitcase-wheels,
+.fleet-grid-3 .member-suitcase-item .suitcase-wheels {
+  width: 28px;
+}
+
+.fleet-grid-2 .member-suitcase-item .wheel,
+.fleet-grid-3 .member-suitcase-item .wheel {
+  width: 5px;
+  height: 5px;
+}
+
+.fleet-2 .cube-denim,
+.fleet-2 .cube-coral,
+.fleet-2 .cube-teal,
+.fleet-3 .cube-denim,
+.fleet-3 .cube-coral,
+.fleet-3 .cube-teal,
+.fleet-grid-2 .cube-denim,
+.fleet-grid-2 .cube-coral,
+.fleet-grid-2 .cube-teal,
+.fleet-grid-3 .cube-denim,
+.fleet-grid-3 .cube-coral,
+.fleet-grid-3 .cube-teal {
+  height: 9px;
+}
+
+.fleet-2 .cube-lavender,
+.fleet-2 .cube-emerald,
+.fleet-3 .cube-lavender,
+.fleet-3 .cube-emerald,
+.fleet-grid-2 .cube-lavender,
+.fleet-grid-2 .cube-emerald,
+.fleet-grid-3 .cube-lavender,
+.fleet-grid-3 .cube-emerald {
+  height: 8px;
+}
+
+.fleet-2 .cube-sunhat,
+.fleet-2 .cube-yellow,
+.fleet-3 .cube-sunhat,
+.fleet-3 .cube-yellow,
+.fleet-grid-2 .cube-sunhat,
+.fleet-grid-2 .cube-yellow,
+.fleet-grid-3 .cube-sunhat,
+.fleet-grid-3 .cube-yellow {
+  height: 7px;
+}
+
+/* Flughafen-Gepäckanhänger am Koffergriff */
+.tag-handle-strap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 14px);
+  overflow: visible;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.tag-strap-path {
+  stroke: #94a3b8;
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+
+:root[data-theme='dark'] .tag-strap-path {
+  stroke: #cbd5e1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tag-strap-path {
+    stroke: #cbd5e1;
+  }
+}
+
+.tag-handle-strap.is-ready .tag-strap-path {
+  stroke: #10b981;
+}
+
+.tag-strap-knot {
+  fill: #64748b;
+}
+
+:root[data-theme='dark'] .tag-strap-knot {
+  fill: #e2e8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tag-strap-knot {
+    fill: #e2e8f0;
+  }
+}
+
+.tag-handle-strap.is-ready .tag-strap-knot {
+  fill: #10b981;
+}
+
+.member-luggage-tag {
+  position: relative;
+  z-index: 7;
+  display: flex;
+  justify-content: center;
+  margin-top: -3px;
+  padding-bottom: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.member-tag-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 82px;
+  padding: 2px 5px 2px 0;
+  border-radius: 3px 9px 9px 3px;
+  background: #fffdf7;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  transform: rotate(-8deg);
+  transform-origin: calc(100% - 5px) 45%;
+  transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+:root[data-theme='dark'] .member-tag-card {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .member-tag-card {
+    background: #f8fafc;
+    color: #0f172a;
+    border-color: #94a3b8;
+  }
+}
+
+:deep(.tile:hover) .member-tag-card,
+.suitcase-preview-stage:hover .member-tag-card {
+  transform: rotate(-3deg) translateY(-1px);
+}
+
+.fleet-3 .member-tag-card,
+.fleet-grid-3 .member-tag-card {
+  max-width: 68px;
+  padding-right: 4px;
+  font-size: 0.56rem;
+}
+
+.member-tag-stripe {
+  width: 3.5px;
+  align-self: stretch;
+  background: #2563eb;
+  flex-shrink: 0;
+}
+
+.member-luggage-tag.is-ready .member-tag-stripe {
+  background: #10b981;
+}
+
+.member-luggage-tag.is-ready .member-tag-card {
+  border-color: #10b981;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.member-tag-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  min-width: 0;
+  padding: 0 1px 0 3px;
+}
+
+.member-tag-barcode {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 9px;
+  opacity: 0.35;
+  flex-shrink: 0;
+}
+
+.fleet-3 .member-tag-barcode,
+.fleet-grid-3 .member-tag-barcode {
+  display: none;
+}
+
+.tag-bar {
+  background: #0f172a;
+  height: 100%;
+}
+
+.tag-bar.b1 {
+  width: 1px;
+}
+
+.tag-bar.b2 {
+  width: 1.5px;
+}
+
+.member-tag-eyelet {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 1.5px solid #94a3b8;
+  flex-shrink: 0;
+}
+
+.member-luggage-tag.is-ready .member-tag-eyelet {
+  border-color: #10b981;
+}
+
+.member-tag-avatar {
+  font-size: 0.68rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.member-tag-initial {
+  width: 13px;
+  height: 13px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+  font-size: 0.54rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.member-tag-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.member-tag-check {
+  color: var(--color-success);
+  font-weight: 800;
+  font-size: 0.6rem;
+  flex-shrink: 0;
+}
+
+.suitcase-overflow-badge {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  z-index: 6;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
 </style>

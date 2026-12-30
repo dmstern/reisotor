@@ -8,7 +8,7 @@ const props = defineProps<{
   latestEntry: DiaryEntry | null;
 }>();
 
-const MAX_DIARY_PREVIEW_CHARS = 30;
+const MAX_DIARY_PREVIEW_CHARS = 48;
 const ISO_DATE_PARTS_COUNT = 3;
 
 const previewText = computed(() => {
@@ -101,8 +101,10 @@ const previewDate = computed(() => {
 <style scoped>
 .diary-preview-stage {
   position: relative;
-  width: 120px;
-  height: 80px;
+  width: 100%;
+  max-width: 196px;
+  height: auto;
+  min-height: 104px;
   margin: 0 auto;
   perspective: 600px;
   display: flex;
@@ -113,16 +115,16 @@ const previewDate = computed(() => {
 
 .book-cover {
   position: relative;
-  width: 108px;
-  height: 70px;
+  width: 164px;
+  height: 94px;
   background: linear-gradient(135deg, #1e3a8a 0%, #1e293b 100%);
   border-radius: var(--radius-xs);
-  padding: 3px;
+  padding: 4px;
   box-sizing: border-box;
   box-shadow:
     0 5px 14px rgba(0, 0, 0, 0.22),
     0 2px 4px rgba(0, 0, 0, 0.12);
-  transform: rotateX(12deg) rotateZ(-1deg);
+  transform: rotateX(10deg) rotateZ(-1deg);
   transition:
     transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1),
     box-shadow 0.22s ease;
@@ -197,6 +199,7 @@ const previewDate = computed(() => {
   background: linear-gradient(90deg, #fef08a 0%, #fefce8 15%);
   border-top-right-radius: 4px;
   border-bottom-right-radius: 4px;
+  padding: 7px 6px 6px 11px;
 }
 
 :root[data-theme='dark'] .page-right {
@@ -231,20 +234,20 @@ const previewDate = computed(() => {
 .bookmark-ribbon {
   position: absolute;
   top: -2px;
-  left: 51%;
+  left: 49%;
   width: 4px;
-  height: 72px;
+  height: 96px;
   background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
   border-radius: 1px;
   box-shadow: 1px 1px 3px rgba(0, 0, 0, 0.25);
-  transform: rotate(4deg);
+  transform: rotate(2deg);
   z-index: 3;
 }
 
 /* Reisestempel */
 .travel-stamp {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   border: 1px dashed rgba(225, 29, 72, 0.6);
   border-radius: var(--radius-full);
   display: flex;
@@ -253,7 +256,7 @@ const previewDate = computed(() => {
   justify-content: center;
   transform: rotate(-10deg);
   color: #e11d48;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 :root[data-theme='dark'] .travel-stamp {
@@ -269,19 +272,19 @@ const previewDate = computed(() => {
 }
 
 .stamp-star {
-  font-size: 0.38rem;
+  font-size: 0.44rem;
   line-height: var(--line-height-none);
 }
 
 .stamp-text {
-  font-size: 0.34rem;
+  font-size: 0.4rem;
   font-weight: 800;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   line-height: var(--line-height-none);
 }
 
 .stamp-date {
-  font-size: 0.32rem;
+  font-size: 0.38rem;
   font-weight: 700;
   line-height: var(--line-height-none);
 }
@@ -324,15 +327,15 @@ const previewDate = computed(() => {
 
 .entry-title {
   font-family: var(--font-diary);
-  font-size: 0.52rem;
+  font-size: 0.64rem;
   font-weight: 700;
   color: #1e293b;
-  line-height: var(--line-height-tight);
+  line-height: var(--line-height-snug);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  max-width: 44px;
+  max-width: 100%;
 }
 
 :root[data-theme='dark'] .entry-title {

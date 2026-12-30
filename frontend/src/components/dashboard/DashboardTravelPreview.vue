@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { TravelItem } from '../../api/types';
+import { formatDate as formatDateShared } from '../../utils/dateFormat';
 
 const props = defineProps<{
   nextItem?: TravelItem | null;
@@ -29,32 +30,48 @@ const transportEmoji = computed(() => {
   return '🎫';
 });
 
-const origin = computed(() => {
-  if (props.nextItem?.from_location) {
-    return props.nextItem.from_location.slice(0, 10);
+const ticketHeaderLabel = computed(() => {
+  const type = props.nextItem?.type?.toLowerCase() || '';
+
+  if (type.includes('flug') || type.includes('flight') || type.includes('plane')) {
+    return 'FLUGTICKET';
   }
 
-  return 'Start';
+  if (type.includes('zug') || type.includes('bahn') || type.includes('train')) {
+    return 'BAHNTICKET';
+  }
+
+  if (type.includes('auto') || type.includes('car') || type.includes('bus')) {
+    return 'FAHRT';
+  }
+
+  if (type.includes('fähr') || type.includes('schiff') || type.includes('boat')) {
+    return 'FÄHRE';
+  }
+
+  return 'REISE';
 });
 
-const destination = computed(() => {
-  if (props.nextItem?.to_location) {
-    return props.nextItem.to_location.slice(0, 10);
+const origin = computed(() => props.nextItem?.from_location?.trim() || 'Start');
+
+const destination = computed(
+  () => props.nextItem?.to_location?.trim() || props.nextItem?.title?.trim() || 'Ziel'
+);
+
+const timeStr = computed(() => props.nextItem?.departure_time?.trim() || '');
+
+const secondaryBadge = computed(() => {
+  const seat = props.nextItem?.seat?.trim();
+
+  if (seat) {
+    return seat;
   }
 
-  if (props.nextItem?.title) {
-    return props.nextItem.title.slice(0, 10);
+  if (props.nextItem?.date) {
+    return formatDateShared(props.nextItem.date, { includeYear: false });
   }
 
-  return 'Ziel';
-});
-
-const timeStr = computed(() => {
-  if (props.nextItem?.departure_time) {
-    return props.nextItem.departure_time;
-  }
-
-  return '08:00';
+  return props.nextItem?.type?.trim() || '';
 });
 </script>
 
@@ -65,10 +82,10 @@ const timeStr = computed(() => {
       <div class="ticket">
         <!-- Haupt-Ticketbereich links -->
         <div class="ticket-main">
-          <!-- Obere Kopfzeile mit Icon & Airline/Bahn-Code -->
+          <!-- Obere Kopfzeile mit Icon & Transportart -->
           <div class="ticket-header">
             <span class="ticket-icon">{{ transportEmoji }}</span>
-            <span class="ticket-code">BOARDING PASS</span>
+            <span class="ticket-code">{{ ticketHeaderLabel }}</span>
           </div>
 
           <!-- Strecke: Von ➔ Nach -->
@@ -78,10 +95,10 @@ const timeStr = computed(() => {
             <span class="route-point bold">{{ destination }}</span>
           </div>
 
-          <!-- Zeit & Status -->
-          <div class="ticket-time">
-            <span class="time-badge">{{ timeStr }}</span>
-            <span class="seat-badge">GATE 1</span>
+          <!-- Zeit & Datum/Sitzplatz -->
+          <div v-if="timeStr || secondaryBadge" class="ticket-time">
+            <span v-if="timeStr" class="time-badge">{{ timeStr }}</span>
+            <span v-if="secondaryBadge" class="seat-badge">{{ secondaryBadge }}</span>
           </div>
         </div>
 
@@ -105,13 +122,13 @@ const timeStr = computed(() => {
 
       <svg
         class="ticket-outline"
-        viewBox="0 0 114 60"
+        viewBox="0 0 176 82"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
       >
         <path
-          d="M 6 0.5 H 79 A 4.5 4.5 0 0 0 88 0.5 H 108 A 5.5 5.5 0 0 1 113.5 6 V 54 A 5.5 5.5 0 0 1 108 59.5 H 88 A 4.5 4.5 0 0 0 79 59.5 H 6 A 5.5 5.5 0 0 1 0.5 54 V 6 A 5.5 5.5 0 0 1 6 0.5 Z"
+          d="M 6 0.5 H 127.5 A 4.5 4.5 0 0 0 136.5 0.5 H 170 A 5.5 5.5 0 0 1 175.5 6 V 76 A 5.5 5.5 0 0 1 170 81.5 H 136.5 A 4.5 4.5 0 0 0 127.5 81.5 H 6 A 5.5 5.5 0 0 1 0.5 76 V 6 A 5.5 5.5 0 0 1 6 0.5 Z"
           class="ticket-outline-path"
           stroke-width="1"
         />
@@ -123,8 +140,10 @@ const timeStr = computed(() => {
 <style scoped>
 .travel-preview-stage {
   position: relative;
-  width: 120px;
-  height: 80px;
+  width: 100%;
+  max-width: 210px;
+  height: auto;
+  min-height: 92px;
   margin: 0 auto;
   perspective: 600px;
   display: flex;
@@ -135,8 +154,8 @@ const timeStr = computed(() => {
 
 .ticket-wrap {
   position: relative;
-  width: 114px;
-  height: 60px;
+  width: 176px;
+  height: 82px;
   transform: rotate(-1.5deg);
   filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.16)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
   transition:
@@ -163,8 +182,8 @@ const timeStr = computed(() => {
   display: flex;
   overflow: hidden;
   mask-image:
-    radial-gradient(circle 4.5px at 83.5px 0.5px, transparent 4.25px, #000 4.75px),
-    radial-gradient(circle 4.5px at 83.5px 59.5px, transparent 4.25px, #000 4.75px);
+    radial-gradient(circle 4.5px at 132px 0.5px, transparent 4.25px, #000 4.75px),
+    radial-gradient(circle 4.5px at 132px 81.5px, transparent 4.25px, #000 4.75px);
   mask-composite: intersect;
 }
 
@@ -203,7 +222,8 @@ const timeStr = computed(() => {
 
 .ticket-main {
   flex: 1;
-  padding: 5px 6px 4px 6px;
+  min-width: 0;
+  padding: 7px 8px 6px 8px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -212,16 +232,16 @@ const timeStr = computed(() => {
 .ticket-header {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .ticket-icon {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   line-height: var(--line-height-none);
 }
 
 .ticket-code {
-  font-size: 0.38rem;
+  font-size: 0.46rem;
   font-weight: 800;
   letter-spacing: 0.5px;
   color: var(--color-accent-secondary);
@@ -230,17 +250,18 @@ const timeStr = computed(() => {
 .ticket-route {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   margin: 2px 0;
+  min-width: 0;
 }
 
 .route-point {
-  font-size: 0.48rem;
+  font-size: 0.64rem;
   color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 32px;
+  min-width: 0;
 }
 
 .route-point.bold {
@@ -249,23 +270,37 @@ const timeStr = computed(() => {
 }
 
 .route-arrow {
-  font-size: 0.44rem;
+  font-size: 0.56rem;
   color: var(--color-text-muted);
+  flex-shrink: 0;
 }
 
 .ticket-time {
   display: flex;
   gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .time-badge,
 .seat-badge {
-  font-size: 0.38rem;
+  font-size: 0.5rem;
   background: #f1f5f9;
   color: #475569;
-  padding: 1px 3px;
-  border-radius: 2px;
+  padding: 1.5px 4px;
+  border-radius: 3px;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.time-badge {
+  flex-shrink: 0;
+}
+
+.seat-badge {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 :root[data-theme='dark'] .time-badge,
@@ -291,8 +326,8 @@ const timeStr = computed(() => {
 
 /* Abriss-Abschnitt */
 .ticket-stub {
-  width: 30px;
-  padding: 5px 4px 4px 4px;
+  width: 44px;
+  padding: 7px 6px 6px 6px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -303,7 +338,7 @@ const timeStr = computed(() => {
 }
 
 .stub-tag {
-  font-size: 0.36rem;
+  font-size: 0.44rem;
   font-weight: 800;
   color: #475569;
 }

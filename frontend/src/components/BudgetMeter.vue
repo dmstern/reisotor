@@ -7,7 +7,7 @@ import type { IconGroup } from '../stores/iconStyle';
 
 const props = withDefaults(
   defineProps<{
-    label: string;
+    label?: string;
     spent: number;
     target: number;
     // Optional. Wenn nicht angegeben oder im Budget-Modus (trafficLight), wird ein fließender
@@ -41,6 +41,7 @@ const props = withDefaults(
     iconGroup?: IconGroup;
   }>(),
   {
+    label: '',
     color: undefined,
     format: 'currency',
     delay: 0,
@@ -70,6 +71,9 @@ const resolvedMode = computed<'drain' | 'fill'>(
 );
 
 const useTrafficLight = computed(() => props.trafficLight ?? resolvedMode.value === 'drain');
+
+const hasLabel = computed(() => Boolean(props.label?.trim()));
+const isCenteredHead = computed(() => !hasLabel.value && !props.icon && !props.warning);
 
 const hasTarget = computed(() => props.target > 0);
 const isOver = computed(() => hasTarget.value && props.spent > props.target);
@@ -221,7 +225,7 @@ function fmt(value: number) {
     class="meter-row"
     :class="{ 'has-target': hasTarget, 'is-over': isOver, 'is-prominent': prominent }"
   >
-    <div class="meter-head">
+    <div class="meter-head" :class="{ 'is-centered': isCenteredHead }">
       <AppIcon
         v-if="icon"
         :icon="icon"
@@ -229,12 +233,8 @@ function fmt(value: number) {
         :group="iconGroup"
         class="meter-icon"
       />
-      <span
-        v-else-if="props.color || !icon"
-        class="dot"
-        :style="{ background: effectiveColor }"
-      ></span>
-      <span class="label">
+      <span v-else-if="hasLabel" class="dot" :style="{ background: effectiveColor }"></span>
+      <span v-if="hasLabel || warning" class="label">
         {{ label }}
         <span
           v-if="warning"
@@ -263,9 +263,7 @@ function fmt(value: number) {
             : undefined,
           transitionDelay: `${delay}ms`,
         }"
-      >
-        <span class="fill-shimmer" aria-hidden="true"></span>
-      </div>
+      />
     </div>
     <p v-if="!hasTarget" class="no-target">Kein Ziel gesetzt</p>
     <p v-if="isOver" class="over-badge">
@@ -317,6 +315,14 @@ function fmt(value: number) {
   gap: var(--space-2xs) var(--space-sm);
   min-width: 0;
   font-size: var(--font-size-sm);
+}
+
+.meter-head.is-centered {
+  justify-content: center;
+}
+
+.meter-head.is-centered .values {
+  margin-left: 0;
 }
 
 .meter-icon {
@@ -438,33 +444,6 @@ function fmt(value: number) {
   );
 }
 
-.fill-shimmer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.25) 50%,
-    transparent 100%
-  );
-  transform: translateX(-100%);
-  animation: bar-shimmer 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  pointer-events: none;
-}
-
-@keyframes bar-shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  60%,
-  100% {
-    transform: translateX(200%);
-  }
-}
-
 .over-badge {
   display: flex;
   align-items: center;
@@ -478,10 +457,6 @@ function fmt(value: number) {
 @media (prefers-reduced-motion: reduce) {
   .fill {
     transition: none !important;
-  }
-  .fill-shimmer {
-    display: none !important;
-    animation: none !important;
   }
 }
 </style>

@@ -199,7 +199,7 @@ describe('useDashboardTileSummaries', () => {
       expect(summaries.todoProgress.value).toEqual({ total: 2, done: 1 });
     });
 
-    it('computes packing lists with Meine Liste for current user', () => {
+    it('computes memberPackingLists without shared list and orders current user first', () => {
       const summaries = useDashboardTileSummaries({
         trip,
         schedule,
@@ -210,20 +210,29 @@ describe('useDashboardTileSummaries', () => {
         users,
         travelItems,
         accommodations,
-        currentUserId: computed(() => 42),
+        currentUserId: computed(() => 43),
       });
 
-      const lists = summaries.packingLists.value;
-      const myList = lists.find((l) => l.key === 'user-42');
-      const partnerList = lists.find((l) => l.key === 'user-43');
-      const sharedList = lists.find((l) => l.key === 'shared');
-
-      expect(myList?.title).toBe('Meine Liste');
-      expect(myList?.total).toBe(1);
-      expect(partnerList?.title).toBe('Partner');
-      expect(partnerList?.total).toBe(0);
-      expect(sharedList?.title).toBe('Gemeinsam');
-      expect(sharedList?.total).toBe(2);
+      const members = summaries.memberPackingLists.value;
+      expect(summaries.packingTotal.value).toEqual({ total: 3, checked: 2 });
+      expect(members).toHaveLength(2);
+      expect(members.some((m) => m.key === 'shared')).toBe(false);
+      expect(members[0]).toMatchObject({
+        key: 'user-43',
+        userId: 43,
+        name: 'Partner',
+        avatar: '🐱',
+        total: 0,
+        checked: 0,
+      });
+      expect(members[1]).toMatchObject({
+        key: 'user-42',
+        userId: 42,
+        name: 'Daenu',
+        avatar: '😎',
+        total: 1,
+        checked: 0,
+      });
     });
 
     it('identifies latest diary entry by date', () => {

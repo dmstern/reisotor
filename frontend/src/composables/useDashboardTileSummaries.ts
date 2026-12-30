@@ -29,9 +29,10 @@ export interface UseDashboardTileSummariesOptions {
   currentUserId?: Ref<number | undefined> | ComputedRef<number | undefined>;
 }
 
-export interface PackingListBreakdown {
+export interface PackingMemberSuitcase {
   key: string;
-  title: string;
+  userId: number;
+  name: string;
   avatar?: string | null;
   total: number;
   checked: number;
@@ -40,7 +41,7 @@ export interface PackingListBreakdown {
 export interface UseDashboardTileSummariesReturn {
   upcomingEntries: ComputedRef<CalendarEntry[]>;
   packingTotal: ComputedRef<{ total: number; checked: number }>;
-  packingLists: ComputedRef<PackingListBreakdown[]>;
+  memberPackingLists: ComputedRef<PackingMemberSuitcase[]>;
   shoppingProgress: ComputedRef<{ total: number; checked: number }>;
   todoProgress: ComputedRef<{ total: number; done: number }>;
   nextTravelItem: ComputedRef<TravelItem | null>;
@@ -154,8 +155,6 @@ export function useDashboardTileSummaries(
 
   const todayStr = () => toLocalDateString(new Date());
 
-  const UPCOMING_SCHEDULE_LIMIT = 3;
-
   const upcomingEntries = computed(() =>
     buildAllEntries(
       options.schedule.value,
@@ -167,26 +166,31 @@ export function useDashboardTileSummaries(
     )
       .filter((e) => e.endDate >= todayStr())
       .sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')))
-      .slice(0, UPCOMING_SCHEDULE_LIMIT)
   );
 
   const packingTotal = computed(() => progressOfPacking(options.packing.value));
 
-  const packingLists = computed(() => {
-    const shared = {
-      key: 'shared',
-      title: 'Gemeinsam',
-      avatar: '🤝',
-      ...progressOfPacking(options.packing.value.filter((item) => item.owner_id == null)),
-    };
+  const memberPackingLists = computed<PackingMemberSuitcase[]>(() => {
     const myId = options.currentUserId?.value;
-    const perUser = options.users.value.map((user) => ({
+    const orderedUsers = [...options.users.value].sort((a, b) => {
+      if (a.id === myId && b.id !== myId) {
+        return -1;
+      }
+
+      if (b.id === myId && a.id !== myId) {
+        return 1;
+      }
+
+      return 0;
+    });
+
+    return orderedUsers.map((user) => ({
       key: `user-${user.id}`,
-      title: user.id === myId ? 'Meine Liste' : user.username,
+      userId: user.id,
+      name: user.username?.trim() || 'Mitreisende:r',
       avatar: user.avatar,
       ...progressOfPacking(options.packing.value.filter((item) => item.owner_id === user.id)),
     }));
-    return [...perUser, shared];
   });
 
   const shoppingProgress = computed(() => {
@@ -226,7 +230,7 @@ export function useDashboardTileSummaries(
   return {
     upcomingEntries,
     packingTotal,
-    packingLists,
+    memberPackingLists,
     shoppingProgress,
     todoProgress,
     nextTravelItem,
