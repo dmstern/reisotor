@@ -345,7 +345,7 @@ function onShowLocationOnMap() {
         tone="success"
         no-margin
         :model-value="photo.downloaded"
-        :icon="ACTION_ICONS.done"
+        :icon="photo.downloaded ? ACTION_ICONS.done : ACTION_ICONS.download"
         label="Heruntergeladen"
         @update:model-value="emit('toggle-downloaded')"
       />
