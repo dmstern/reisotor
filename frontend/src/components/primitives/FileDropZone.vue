@@ -247,6 +247,18 @@ function handleFileChange(event: Event) {
   gap: var(--space-xs);
 }
 
+@include media-down('mobile') {
+  .drop-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .drop-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .file-drop-zone {
     transition: none;

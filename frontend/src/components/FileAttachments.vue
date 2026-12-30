@@ -565,16 +565,4 @@ async function onAlbumPhotosSelected(selected: TripPhoto[]) {
 .error {
   margin-top: var(--space-sm);
 }
-
-@include media-down('mobile') {
-  :deep(.drop-actions) {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  :deep(.drop-actions .btn) {
-    width: 100%;
-    justify-content: center;
-  }
-}
 </style>
