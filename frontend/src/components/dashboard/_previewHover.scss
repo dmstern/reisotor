@@ -4,26 +4,28 @@
 // Schützt Touch-Geräte (`@media (hover: hover)`), respektiert `prefers-reduced-motion`
 // per Opt-in und bleibt kompatibel mit dem Customize-/Jiggle-Modus (PR 2).
 
-$preview-ease-fallback: cubic-bezier(0.34, 1.4, 0.64, 1);
+$preview-ease-fallback: cubic-bezier(0.22, 1.08, 0.36, 1);
 $preview-ease-spring: linear(
   0,
-  0.012 0.8%,
-  0.05 1.8%,
-  0.21 4.2%,
-  0.86 14%,
-  1.07 20%,
-  1.11 24%,
-  1.09 28%,
-  1.01 38%,
-  0.99 48%,
-  1.005 64%,
+  0.008 1%,
+  0.032 2.5%,
+  0.12 5.5%,
+  0.42 13%,
+  0.72 22%,
+  0.91 32%,
+  0.99 42%,
+  1.024 52%,
+  1.028 58%,
+  1.02 68%,
+  1.009 79%,
+  1.003 89%,
   1
 );
 $preview-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 
-$preview-duration-fast: 0.32s;
-$preview-duration: 0.42s;
-$preview-duration-slow: 0.52s;
+$preview-duration-fast: 0.38s;
+$preview-duration: 0.5s;
+$preview-duration-slow: 0.6s;
 
 $tile-interactive-selector: '.tile:not(.is-customizing):not(.is-editing):not(.is-dragging):not(.is-dropping):not([data-customizing="true"])';
 
