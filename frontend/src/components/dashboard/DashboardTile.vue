@@ -16,9 +16,8 @@ const props = withDefaults(
     tileKey?: string;
     customizing?: boolean;
     dragging?: boolean;
-    settling?: boolean;
+    dropping?: boolean;
     shifting?: boolean;
-    dropTarget?: boolean;
     justMoved?: boolean;
     dragTransform?: string;
   }>(),
@@ -27,9 +26,8 @@ const props = withDefaults(
     tileKey: undefined,
     customizing: false,
     dragging: false,
-    settling: false,
+    dropping: false,
     shifting: false,
-    dropTarget: false,
     justMoved: false,
     dragTransform: undefined,
   }
@@ -88,9 +86,8 @@ function onTileClick(event: MouseEvent) {
       'tile-btn': !customizing && !isLink,
       'is-customizing': customizing,
       'is-dragging': dragging,
-      'is-settling': settling,
+      'is-dropping': dropping,
       'is-shifting': shifting,
-      'is-drop-target': dropTarget,
       'is-just-moved': justMoved,
     }"
     :style="tileStyle"
@@ -187,35 +184,38 @@ function onTileClick(event: MouseEvent) {
 }
 
 .tile.is-dragging {
-  z-index: var(--z-card-elevated);
-  opacity: 0.94;
-  box-shadow: var(--shadow-lg);
+  z-index: calc(var(--z-card-elevated) + 3);
+  opacity: 0.96;
+  box-shadow:
+    var(--shadow-lg),
+    0 12px 28px -6px var(--tile-shadow, transparent);
   cursor: grabbing;
   pointer-events: none;
   rotate: 0deg;
-  transition: none;
   animation: none;
+  transition:
+    box-shadow 0.2s var(--ease-out-expo),
+    opacity 0.2s ease;
 }
 
-.tile.is-settling {
-  z-index: var(--z-card-elevated);
+.tile.is-dropping {
+  z-index: calc(var(--z-card-elevated) + 3);
+  pointer-events: none;
   rotate: 0deg;
   animation: none;
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
 }
 
 .tile.is-shifting {
+  z-index: var(--z-card);
   transition:
-    transform 0.28s var(--ease-out-expo),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow var(--transition-fast),
     border-color var(--transition-fast),
     opacity var(--transition-fast);
-}
-
-.tile.is-drop-target {
-  border-style: solid;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 35%, transparent);
-  animation: none;
 }
 
 .tile.is-just-moved {
@@ -316,7 +316,7 @@ function onTileClick(event: MouseEvent) {
 
   .tile,
   .tile.is-shifting,
-  .tile.is-settling {
+  .tile.is-dropping {
     transition: none;
   }
 }

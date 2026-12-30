@@ -92,7 +92,9 @@ const hasEnteredCustomize = ref(false);
 const {
   isCustomizing,
   activeDrag,
-  settlingKey,
+  isDropping,
+  isDragTransitionSuspended,
+  isCommittingDrop,
   dropSlot,
   justMovedKey,
   liveAnnouncement,
@@ -105,8 +107,8 @@ const {
   hideTile,
   getDragTransform,
   isDraggingTile,
+  isDroppingTile,
   isShiftingTile,
-  isDropTargetTile,
 } = useDashboardCustomize({
   gridEl: cardsGridEl,
   isGuestView: isGuestViewRef,
@@ -401,9 +403,8 @@ function tileCustomizeProps(key: string) {
     tileKey: key,
     customizing: isCustomizing.value,
     dragging: isDraggingTile(key),
-    settling: settlingKey.value === key,
+    dropping: isDroppingTile(key),
     shifting: isShiftingTile(key),
-    dropTarget: isDropTargetTile(key),
     justMoved: justMovedKey.value === key,
     dragTransform: getDragTransform(key),
   };
@@ -748,10 +749,11 @@ onMounted(async () => {
       </Card>
 
       <div v-else class="cards-grid-wrap">
-        <Transition name="fade">
+        <Transition name="drop-slot-fade">
           <div
             v-if="dropSlot"
             class="dashboard-drop-indicator"
+            :class="{ 'is-settling': isDropping }"
             :style="{
               transform: `translate3d(${dropSlot.left}px, ${dropSlot.top}px, 0)`,
               width: `${dropSlot.width}px`,
@@ -770,12 +772,13 @@ onMounted(async () => {
           ref="cardsGridRef"
           tag="div"
           class="grid cards"
-          :name="activeDrag || settlingKey ? 'dashboard-drag-none' : 'list'"
-          :animate-height="!activeDrag && !settlingKey"
+          :name="isDragTransitionSuspended ? 'dashboard-drag-none' : 'list'"
+          :animate-height="!isDragTransitionSuspended"
           :class="{
             'animate-cascade-children': !isCustomizing && !hasEnteredCustomize,
             'is-customizing': isCustomizing,
             'is-dragging-grid': Boolean(activeDrag),
+            'is-committing-drop': isCommittingDrop,
           }"
         >
           <div
@@ -998,7 +1001,7 @@ onMounted(async () => {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 0;
+  z-index: var(--z-canvas);
   pointer-events: none;
   box-sizing: border-box;
   display: flex;
@@ -1010,10 +1013,24 @@ onMounted(async () => {
   background: color-mix(in srgb, var(--color-primary-tint) 65%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 20%, transparent);
   transition:
-    transform 0.24s var(--ease-out-expo),
-    width 0.24s var(--ease-out-expo),
-    height 0.24s var(--ease-out-expo),
-    opacity 0.16s ease;
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+
+.dashboard-drop-indicator.is-settling {
+  opacity: 0;
+}
+
+.drop-slot-fade-enter-active,
+.drop-slot-fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.drop-slot-fade-enter-from,
+.drop-slot-fade-leave-to {
+  opacity: 0;
 }
 
 .dashboard-drop-indicator__badge {
@@ -1036,8 +1053,11 @@ onMounted(async () => {
   cursor: grabbing;
 }
 
-.cards.is-settling-reorder > :deep(.list-move),
-.cards.is-settling-reorder > :deep(.dashboard-drag-none-move) {
+.cards > :deep(.dashboard-drag-none-move) {
+  transition: none !important;
+}
+
+.cards.is-committing-drop > :deep(.tile) {
   transition: none !important;
 }
 
