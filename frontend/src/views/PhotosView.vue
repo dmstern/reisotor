@@ -1170,6 +1170,12 @@ onUnmounted(() => {
     justify-content: center;
   }
 
+  .header-actions .btn:not(.new-photos-btn) {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+  }
+
   .new-photos-label-full {
     display: none;
   }
