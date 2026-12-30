@@ -89,7 +89,7 @@ const { departureCountdown, vacationPhase, isTripOver } = useTripCountdown(trip)
 const {
   upcomingEntries,
   packingTotal,
-  packingLists,
+  memberPackingLists,
   shoppingProgress,
   todoProgress,
   nextTravelItem,
@@ -339,7 +339,11 @@ onMounted(async () => {
           :icon="SECTION_ICON_DEFS.packing"
           title="Packliste"
         >
-          <DashboardSuitcasePreview :packed="packingTotal.checked" :total="packingTotal.total" />
+          <DashboardSuitcasePreview
+            :members="memberPackingLists"
+            :packed="packingTotal.checked"
+            :total="packingTotal.total"
+          />
           <BudgetMeter
             label="Gepackt"
             format="count"
@@ -347,11 +351,6 @@ onMounted(async () => {
             :target="packingTotal.total"
             :color="WIDGET_COLORS.get('packing')!"
           />
-          <ul class="mini-list breakdown">
-            <li v-for="list in packingLists" :key="list.key">
-              {{ list.avatar }} {{ list.title }}: {{ list.checked }}/{{ list.total }}
-            </li>
-          </ul>
         </DashboardTile>
 
         <!-- Budget -->
@@ -366,12 +365,7 @@ onMounted(async () => {
             :spent="budgetStore.totalSpent"
             :target="budgetStore.grandTotal"
           />
-          <BudgetMeter
-            label="Budget"
-            :icon="SECTION_ICON_DEFS.budget"
-            :spent="budgetStore.totalSpent"
-            :target="budgetStore.grandTotal"
-          />
+          <BudgetMeter :spent="budgetStore.totalSpent" :target="budgetStore.grandTotal" />
         </DashboardTile>
 
         <!-- Einkaufsliste -->
@@ -626,24 +620,6 @@ onMounted(async () => {
   height: var(--space-sm);
   border-radius: var(--radius-full);
   flex-shrink: 0;
-}
-
-.mini-list.breakdown {
-  color: var(--color-text-muted);
-  flex-wrap: wrap;
-  flex-direction: row;
-  gap: var(--space-xs) var(--space-sm);
-  /* Diese Variante (Zeilen-Umbruch statt vertikaler Liste) soll weiterhin die volle Kachelbreite
-     nutzen können, nicht auf den engeren Fluchtlinien-Look der Kalender-Liste schrumpfen. */
-  align-self: stretch;
-  width: auto;
-  max-width: none;
-}
-
-.mini-list.breakdown li {
-  gap: 0;
-  min-width: 0;
-  overflow-wrap: break-word;
 }
 
 .guest-empty-card {

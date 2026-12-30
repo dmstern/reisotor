@@ -15,8 +15,8 @@ const latestNote = computed(() => {
   return props.notes[0];
 });
 
-const MAX_PRIMARY_NOTE_PREVIEW_CHARS = 35;
-const MAX_SECONDARY_NOTE_PREVIEW_CHARS = 25;
+const MAX_PRIMARY_NOTE_PREVIEW_CHARS = 72;
+const MAX_SECONDARY_NOTE_PREVIEW_CHARS = 44;
 const MAX_VISIBLE_NOTES = 5;
 
 const noteCount = computed(() => props.notes.length);
@@ -43,6 +43,11 @@ const secondPreviewText = computed(() => {
   if (props.notes.length > 1) {
     const second = props.notes[1];
     const text = second.title?.trim() || stripHtml(second.content);
+    return text ? text.slice(0, MAX_SECONDARY_NOTE_PREVIEW_CHARS) : '';
+  }
+
+  if (latestNote.value?.title?.trim() && latestNote.value.content) {
+    const text = stripHtml(latestNote.value.content);
     return text ? text.slice(0, MAX_SECONDARY_NOTE_PREVIEW_CHARS) : '';
   }
 
@@ -90,8 +95,10 @@ const secondPreviewText = computed(() => {
 <style scoped>
 .notes-preview-stage {
   position: relative;
-  width: 105px;
-  height: 80px;
+  width: 100%;
+  max-width: 196px;
+  height: auto;
+  min-height: 108px;
   margin: 0 auto;
   perspective: 600px;
   display: flex;
@@ -102,8 +109,8 @@ const secondPreviewText = computed(() => {
 
 .sticky-note {
   position: absolute;
-  width: 82px;
-  height: 70px;
+  width: 146px;
+  height: 98px;
   border-radius: var(--radius-2xs);
   box-shadow:
     0 4px 10px rgba(0, 0, 0, 0.12),
@@ -256,12 +263,12 @@ const secondPreviewText = computed(() => {
 
 .note-lines {
   position: absolute;
-  top: 18px;
-  left: 8px;
-  right: 8px;
+  top: 22px;
+  left: 10px;
+  right: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   pointer-events: none;
 }
 
@@ -283,19 +290,20 @@ const secondPreviewText = computed(() => {
 .note-body {
   position: relative;
   z-index: 2;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .note-text {
-  font-size: var(--font-size-xs);
+  font-size: 0.7rem;
   font-weight: 700;
   color: #713f12;
-  line-height: var(--line-height-tight);
+  line-height: var(--line-height-snug);
   margin: 0;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 66px;
+  max-width: none;
   font-family: inherit;
 }
 
@@ -310,13 +318,13 @@ const secondPreviewText = computed(() => {
 }
 
 .note-subtext {
-  font-size: 0.52rem;
+  font-size: 0.6rem;
   color: #a16207;
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 60px;
+  max-width: none;
 }
 
 :root[data-theme='dark'] .note-subtext {

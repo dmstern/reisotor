@@ -8,11 +8,15 @@ const props = defineProps<{
   total: number;
 }>();
 
-const MAX_TODO_PREVIEW_ITEMS = 3;
+const MAX_TODO_PREVIEW_ITEMS = 4;
 
-const previewTodos = computed(() => {
-  return props.todos.slice(0, MAX_TODO_PREVIEW_ITEMS);
-});
+const previewTodos = computed(() =>
+  [...props.todos]
+    .sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)))
+    .slice(0, MAX_TODO_PREVIEW_ITEMS)
+);
+
+const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_PREVIEW_ITEMS));
 </script>
 
 <template>
@@ -27,17 +31,20 @@ const previewTodos = computed(() => {
 
       <!-- Aufgehefteter Notizblock-Zettel -->
       <div class="clipboard-paper">
-        <div v-if="previewTodos.length" class="todo-list-preview">
-          <div
-            v-for="item in previewTodos"
-            :key="item.id"
-            class="todo-row"
-            :class="{ 'is-done': item.done }"
-          >
-            <span class="todo-box">{{ item.done ? '✓' : '□' }}</span>
-            <span class="todo-text">{{ item.title }}</span>
+        <template v-if="previewTodos.length">
+          <div class="todo-list-preview">
+            <div
+              v-for="item in previewTodos"
+              :key="item.id"
+              class="todo-row"
+              :class="{ 'is-done': item.done }"
+            >
+              <span class="todo-box">{{ item.done ? '✓' : '□' }}</span>
+              <span class="todo-text">{{ item.title }}</span>
+            </div>
           </div>
-        </div>
+          <div v-if="remainingCount > 0" class="todo-more">+{{ remainingCount }} weitere</div>
+        </template>
 
         <div v-else class="todo-empty">
           <span class="todo-empty-box">□</span>
@@ -51,8 +58,10 @@ const previewTodos = computed(() => {
 <style scoped>
 .todo-preview-stage {
   position: relative;
-  width: 90px;
-  height: 80px;
+  width: 100%;
+  max-width: 210px;
+  height: auto;
+  min-height: 118px;
   margin: 0 auto;
   perspective: 600px;
   display: flex;
@@ -63,18 +72,20 @@ const previewTodos = computed(() => {
 
 .clipboard-board {
   position: relative;
-  width: 68px;
-  height: 74px;
+  width: 100%;
+  max-width: 184px;
+  min-height: 112px;
+  height: auto;
   background: linear-gradient(135deg, #a16207 0%, #78350f 100%);
   border-radius: var(--radius-xs);
-  padding: 10px 4px 4px 4px;
+  padding: 12px 6px 6px 6px;
   box-sizing: border-box;
   box-shadow:
     0 5px 12px rgba(0, 0, 0, 0.2),
     0 1px 3px rgba(0, 0, 0, 0.1);
   display: flex;
   flex-direction: column;
-  transform: rotate(2deg);
+  transform: rotate(1deg);
   transition:
     transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1),
     box-shadow 0.22s ease;
@@ -102,8 +113,8 @@ const previewTodos = computed(() => {
   top: -4px;
   left: 50%;
   transform: translateX(-50%);
-  width: 28px;
-  height: 10px;
+  width: 44px;
+  height: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -111,8 +122,8 @@ const previewTodos = computed(() => {
 }
 
 .clip-bracket {
-  width: 28px;
-  height: 8px;
+  width: 44px;
+  height: 9px;
   background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 100%);
   border-radius: 3px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
@@ -120,7 +131,7 @@ const previewTodos = computed(() => {
 }
 
 .clip-spring {
-  width: 10px;
+  width: 14px;
   height: 3px;
   background: #475569;
   border-radius: 1px;
@@ -131,12 +142,14 @@ const previewTodos = computed(() => {
 .clipboard-paper {
   position: relative;
   width: 100%;
-  height: 100%;
+  flex: 1;
   background: #ffffff;
   border-radius: 3px;
-  padding: 6px 4px 4px 4px;
+  padding: 8px 8px 7px 8px;
   box-sizing: border-box;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
 }
 
 :root[data-theme='dark'] .clipboard-paper {
@@ -152,21 +165,21 @@ const previewTodos = computed(() => {
 .todo-list-preview {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .todo-row {
   display: flex;
   align-items: center;
-  gap: 3px;
-  line-height: var(--line-height-none);
+  gap: 4px;
+  line-height: var(--line-height-tight);
 }
 
 .todo-box {
-  font-size: 0.46rem;
+  font-size: 0.66rem;
   color: #94a3b8;
   font-weight: 700;
-  width: 7px;
+  width: 11px;
   flex-shrink: 0;
 }
 
@@ -175,13 +188,14 @@ const previewTodos = computed(() => {
 }
 
 .todo-text {
-  font-size: 0.48rem;
+  font-size: 0.68rem;
   font-weight: 600;
   color: #1e293b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 48px;
+  flex: 1;
+  min-width: 0;
 }
 
 :root[data-theme='dark'] .todo-text {
@@ -199,20 +213,29 @@ const previewTodos = computed(() => {
   opacity: 0.55;
 }
 
+.todo-more {
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  margin-top: 3px;
+  padding-left: 15px;
+  line-height: var(--line-height-tight);
+}
+
 .todo-empty {
   display: flex;
   align-items: center;
-  gap: 3px;
-  margin-top: 4px;
+  gap: 4px;
+  margin-top: 6px;
 }
 
 .todo-empty-box {
-  font-size: 0.46rem;
+  font-size: 0.64rem;
   color: var(--color-text-muted);
 }
 
 .todo-empty-text {
-  font-size: 0.46rem;
+  font-size: 0.64rem;
   color: var(--color-text-muted);
   font-style: italic;
 }

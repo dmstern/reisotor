@@ -1,32 +1,51 @@
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue';
+
+const props = defineProps<{
   spent: number;
   target: number;
 }>();
+
+const hasTarget = computed(() => props.target > 0);
+const isOver = computed(() => hasTarget.value && props.spent > props.target);
+const remainingRatio = computed(() =>
+  hasTarget.value ? Math.max(0, (props.target - props.spent) / props.target) : 1
+);
+const isLow = computed(() => hasTarget.value && !isOver.value && remainingRatio.value <= 0.15);
+
+const showGreenBill = computed(
+  () => !isOver.value && (!hasTarget.value || remainingRatio.value > 0.45)
+);
+const showCyanBill = computed(
+  () => !isOver.value && (!hasTarget.value || remainingRatio.value > 0.15)
+);
+const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingRatio.value > 0));
 </script>
 
 <template>
   <div class="wallet-preview-stage" aria-hidden="true">
     <!-- Reise-Portemonnaie (Leather Travel Wallet) -->
-    <div class="wallet">
+    <div class="wallet" :class="{ 'is-over': isOver, 'is-low': isLow }">
       <!-- Geldscheine & Münzen, die oben herausragen -->
       <div class="wallet-cash">
         <!-- Blauer/türkiser Geldschein -->
-        <div class="bill bill-cyan">
+        <div v-if="showCyanBill" class="bill bill-cyan">
           <span class="bill-num">20</span>
         </div>
         <!-- Grüner Geldschein -->
-        <div class="bill bill-green">
+        <div v-if="showGreenBill" class="bill bill-green">
           <span class="bill-num">100</span>
         </div>
         <!-- Goldmünze -->
-        <div class="coin">
+        <div v-if="showCoin" class="coin">
           <span class="coin-symbol">€</span>
         </div>
       </div>
 
       <!-- Leder-Geldbörse / Kartenetui -->
       <div class="wallet-body">
+        <span v-if="isOver" class="wallet-over-badge">!</span>
+
         <!-- Ziernaht (Stitching) -->
         <div class="stitch-line stitch-top" />
         <div class="stitch-line stitch-bottom" />
@@ -198,6 +217,32 @@ defineProps<{
   justify-content: space-between;
   align-items: flex-start;
   transition: transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.wallet.is-over .credit-card {
+  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+}
+
+.wallet.is-low .credit-card {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+}
+
+.wallet-over-badge {
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.45);
+  z-index: 4;
 }
 
 .chip {

@@ -226,6 +226,41 @@ describe('useDashboardTileSummaries', () => {
       expect(sharedList?.total).toBe(2);
     });
 
+    it('computes memberPackingLists without shared list and orders current user first', () => {
+      const summaries = useDashboardTileSummaries({
+        trip,
+        schedule,
+        todos,
+        packing,
+        shopping,
+        diaryEntries,
+        users,
+        travelItems,
+        accommodations,
+        currentUserId: computed(() => 43),
+      });
+
+      const members = summaries.memberPackingLists.value;
+      expect(members).toHaveLength(2);
+      expect(members.some((m) => m.key === 'shared')).toBe(false);
+      expect(members[0]).toMatchObject({
+        key: 'user-43',
+        userId: 43,
+        name: 'Partner',
+        avatar: '🐱',
+        total: 0,
+        checked: 0,
+      });
+      expect(members[1]).toMatchObject({
+        key: 'user-42',
+        userId: 42,
+        name: 'Daenu',
+        avatar: '😎',
+        total: 1,
+        checked: 0,
+      });
+    });
+
     it('identifies latest diary entry by date', () => {
       const summaries = useDashboardTileSummaries({
         trip,

@@ -37,10 +37,20 @@ export interface PackingListBreakdown {
   checked: number;
 }
 
+export interface PackingMemberSuitcase {
+  key: string;
+  userId: number;
+  name: string;
+  avatar?: string | null;
+  total: number;
+  checked: number;
+}
+
 export interface UseDashboardTileSummariesReturn {
   upcomingEntries: ComputedRef<CalendarEntry[]>;
   packingTotal: ComputedRef<{ total: number; checked: number }>;
   packingLists: ComputedRef<PackingListBreakdown[]>;
+  memberPackingLists: ComputedRef<PackingMemberSuitcase[]>;
   shoppingProgress: ComputedRef<{ total: number; checked: number }>;
   todoProgress: ComputedRef<{ total: number; done: number }>;
   nextTravelItem: ComputedRef<TravelItem | null>;
@@ -189,6 +199,29 @@ export function useDashboardTileSummaries(
     return [...perUser, shared];
   });
 
+  const memberPackingLists = computed<PackingMemberSuitcase[]>(() => {
+    const myId = options.currentUserId?.value;
+    const orderedUsers = [...options.users.value].sort((a, b) => {
+      if (a.id === myId && b.id !== myId) {
+        return -1;
+      }
+
+      if (b.id === myId && a.id !== myId) {
+        return 1;
+      }
+
+      return 0;
+    });
+
+    return orderedUsers.map((user) => ({
+      key: `user-${user.id}`,
+      userId: user.id,
+      name: user.username?.trim() || 'Mitreisende:r',
+      avatar: user.avatar,
+      ...progressOfPacking(options.packing.value.filter((item) => item.owner_id === user.id)),
+    }));
+  });
+
   const shoppingProgress = computed(() => {
     const total = options.shopping.value.length;
     const checked = options.shopping.value.filter((item) => item.checked).length;
@@ -227,6 +260,7 @@ export function useDashboardTileSummaries(
     upcomingEntries,
     packingTotal,
     packingLists,
+    memberPackingLists,
     shoppingProgress,
     todoProgress,
     nextTravelItem,
