@@ -177,12 +177,129 @@ describe('Standort-Aufzeichnung (/tracks)', () => {
     });
     expect(update.statusCode).toBe(403);
 
+    const suggest = await app.inject({
+      method: 'POST',
+      url: `/api/tracks/${trackId}/suggest-title`,
+      headers: { cookie: memberCookie },
+    });
+    expect(suggest.statusCode).toBe(403);
+
     const del = await app.inject({
       method: 'DELETE',
       url: `/api/tracks/${trackId}`,
       headers: { cookie: memberCookie },
     });
     expect(del.statusCode).toBe(403);
+  });
+
+  it('erlaubt Mitreisenden die Bearbeitung freigegebener Aufzeichnungen inkl. Tour-Verknüpfung, schützt aber Privat-Wechsel sowie laufende Aufzeichnungen', async () => {
+    const createExc = await app.inject({
+      method: 'POST',
+      url: '/api/ideas',
+      headers: { cookie: ownerCookie },
+      payload: { trip_id: tripId, title: 'Gemeinsame Tour' },
+    });
+    const excursionId = createExc.json().id as number;
+
+    const create = await app.inject({
+      method: 'POST',
+      url: '/api/tracks',
+      headers: { cookie: ownerCookie },
+      payload: { trip_id: tripId, visibility: 'shared', title: 'Starttitel' },
+    });
+    const trackId = create.json().id as number;
+
+    // Laufende freigegebene Aufzeichnung: Bearbeiten (Titel, Tour, started_at, shared -> guests) erlaubt
+    const updatedWhileRunning = await app.inject({
+      method: 'PUT',
+      url: `/api/tracks/${trackId}`,
+      headers: { cookie: memberCookie },
+      payload: {
+        title: 'Mitbearbeiteter Titel',
+        excursion_id: excursionId,
+        visibility: 'guests',
+        started_at: '2030-01-04T09:00:00.000Z',
+      },
+    });
+    expect(updatedWhileRunning.statusCode).toBe(200);
+    expect(updatedWhileRunning.json().title).toBe('Mitbearbeiteter Titel');
+    expect(updatedWhileRunning.json().excursion_id).toBe(excursionId);
+    expect(updatedWhileRunning.json().visibility).toBe('guests');
+    expect(updatedWhileRunning.json().started_at).toBe('2030-01-04T09:00:00.000Z');
+
+    // Titel-Vorschlag für freigegebene Aufzeichnung erlaubt
+    const suggest = await app.inject({
+      method: 'POST',
+      url: `/api/tracks/${trackId}/suggest-title`,
+      headers: { cookie: memberCookie },
+    });
+    expect(suggest.statusCode).toBe(200);
+
+    // Rückwechsel auf 'private' über PUT ist für Nicht-Autor:innen verboten
+    const backToPrivate = await app.inject({
+      method: 'PUT',
+      url: `/api/tracks/${trackId}`,
+      headers: { cookie: memberCookie },
+      payload: { visibility: 'private' },
+    });
+    expect(backToPrivate.statusCode).toBe(403);
+
+    // Laufende Aufzeichnung: Punkte anhängen, stoppen und löschen bleiben owner-only
+    const appendPoints = await app.inject({
+      method: 'POST',
+      url: `/api/tracks/${trackId}/points`,
+      headers: { cookie: memberCookie },
+      payload: { points: [{ lat: 48.2, lng: 16.37, recorded_at: '2030-01-04T09:05:00.000Z' }] },
+    });
+    expect(appendPoints.statusCode).toBe(403);
+
+    const stop = await app.inject({
+      method: 'POST',
+      url: `/api/tracks/${trackId}/stop`,
+      headers: { cookie: memberCookie },
+    });
+    expect(stop.statusCode).toBe(403);
+
+    const deleteWhileRunning = await app.inject({
+      method: 'DELETE',
+      url: `/api/tracks/${trackId}`,
+      headers: { cookie: memberCookie },
+    });
+    expect(deleteWhileRunning.statusCode).toBe(403);
+
+    // Nach Beendigung durch die aufzeichnende Person darf ein Mitreisender löschen,
+    // die gelöschte 'guests'-Aufzeichnung im Papierkorb sehen und wiederherstellen
+    const ownerStop = await app.inject({
+      method: 'POST',
+      url: `/api/tracks/${trackId}/stop`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(ownerStop.statusCode).toBe(200);
+
+    const deleteAfterStop = await app.inject({
+      method: 'DELETE',
+      url: `/api/tracks/${trackId}`,
+      headers: { cookie: memberCookie },
+    });
+    expect(deleteAfterStop.statusCode).toBe(204);
+
+    const memberTrash = await app.inject({
+      method: 'GET',
+      url: `/api/trash?trip_id=${tripId}`,
+      headers: { cookie: memberCookie },
+    });
+    expect(
+      memberTrash
+        .json()
+        .find((e: { type: string; id: number }) => e.type === 'location_track' && e.id === trackId)
+    ).toBeDefined();
+
+    const restore = await app.inject({
+      method: 'POST',
+      url: `/api/trash/location_track/${trackId}/restore`,
+      headers: { cookie: memberCookie },
+    });
+    expect(restore.statusCode).toBe(200);
   });
 
   it('Eigentümer:in kann Punkte anhängen, stoppen und danach abrufen', async () => {

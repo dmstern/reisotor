@@ -117,4 +117,15 @@ describe('ItemVisibilitySettings', () => {
     expect(container.textContent).toContain('Wanderroute');
     cleanUp();
   });
+
+  it('hides private option and private hint alert when allowPrivate is false', () => {
+    const { container, cleanUp } = mountComponent('shared', { allowPrivate: false });
+    const cards = container.querySelectorAll('.visibility-card');
+    expect(cards.length).toBe(2);
+    expect(container.textContent).not.toContain('Nur für mich sichtbar');
+    expect(container.textContent).toContain('Für alle Mitreisenden sichtbar');
+    expect(container.textContent).toContain('Auch für Gäste sichtbar');
+    expect(container.querySelector('.alert')).toBeNull();
+    cleanUp();
+  });
 });

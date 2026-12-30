@@ -230,9 +230,9 @@ onMounted(() => {
               </span>
             </span>
           </button>
-          <div v-if="!readOnly && track.user_id === currentUserId" class="track-row-actions">
+          <div v-if="!readOnly" class="track-row-actions">
             <IconButton
-              v-if="!track.ended_at"
+              v-if="!track.ended_at && track.user_id === currentUserId"
               variant="danger"
               size="md"
               :icon="ACTION_ICONS.recordStop"

@@ -22,10 +22,27 @@ import { useTracksStore } from '../stores/tracks';
 import { useTrackRecordingStore } from '../stores/trackRecording';
 import { useExcursionsStore } from '../stores/excursions';
 
-const props = defineProps<{
-  track: LocationTrack | null;
-  users: User[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    track: LocationTrack | null;
+    users: User[];
+    currentUserId?: number | null;
+  }>(),
+  {
+    currentUserId: null,
+  }
+);
+
+const isTrackOwner = computed(
+  () =>
+    props.track != null &&
+    props.currentUserId != null &&
+    props.track.user_id === props.currentUserId
+);
+
+const canDeleteTrack = computed(
+  () => props.track != null && (isTrackOwner.value || Boolean(props.track.ended_at))
+);
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -292,6 +309,7 @@ async function deleteEditingTrack() {
             <p class="track-status-alert__desc">Diese Aufzeichnung ist aktuell noch aktiv.</p>
           </div>
           <Button
+            v-if="isTrackOwner"
             type="button"
             variant="danger"
             size="md"
@@ -363,12 +381,14 @@ async function deleteEditingTrack() {
         <ItemVisibilitySettings
           v-model="editTrackVisibility"
           item-label="Aufzeichnung"
+          :allow-private="isTrackOwner"
           :modified="isEditTrackVisibilityModified"
         />
       </div>
 
       <ButtonGroup no-margin align="stretch" class="actions-row">
         <Button
+          v-if="canDeleteTrack"
           type="button"
           variant="danger"
           secondary

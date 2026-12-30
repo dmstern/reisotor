@@ -3255,7 +3255,12 @@ onUnmounted(() => {
         />
 
         <!-- Aufzeichnung bearbeiten (Name, Sichtbarkeit) via TrackEditModal (#446) -->
-        <TrackEditModal v-if="!isGuestView" v-model:track="editingTrack" :users="users" />
+        <TrackEditModal
+          v-if="!isGuestView"
+          v-model:track="editingTrack"
+          :users="users"
+          :current-user-id="auth.user?.id"
+        />
 
         <!-- Schnelles Bearbeiten einer Teilstrecke direkt aus der Leg-Card (#361) -->
         <LegTransportModal
