@@ -162,19 +162,39 @@ const fleetLayoutClass = computed(() => {
             <div class="wheel wheel-left" />
             <div class="wheel wheel-right" />
           </div>
+
+          <svg
+            class="tag-handle-strap"
+            :class="{ 'is-ready': member.isReady }"
+            viewBox="0 0 60 72"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M 38 3 C 47 2, 55 12, 55 32 C 55 49, 53 59, 47 68" class="tag-strap-path" />
+            <circle cx="38" cy="3.5" r="2.4" class="tag-strap-knot" />
+          </svg>
         </div>
 
         <div class="member-luggage-tag" :class="{ 'is-ready': member.isReady }">
-          <span class="member-tag-cord" aria-hidden="true" />
           <span class="member-tag-card">
-            <span v-if="member.avatar" class="member-tag-avatar" aria-hidden="true">{{
-              member.avatar
-            }}</span>
-            <span v-else class="member-tag-initial" aria-hidden="true">{{
-              member.name.charAt(0).toUpperCase()
-            }}</span>
-            <span class="member-tag-name">{{ member.name }}</span>
-            <span v-if="member.isReady" class="member-tag-check" aria-hidden="true">✓</span>
+            <span class="member-tag-stripe" aria-hidden="true" />
+            <span class="member-tag-content">
+              <span v-if="member.avatar" class="member-tag-avatar" aria-hidden="true">{{
+                member.avatar
+              }}</span>
+              <span v-else class="member-tag-initial" aria-hidden="true">{{
+                member.name.charAt(0).toUpperCase()
+              }}</span>
+              <span class="member-tag-name">{{ member.name }}</span>
+              <span v-if="member.isReady" class="member-tag-check" aria-hidden="true">✓</span>
+            </span>
+            <span class="member-tag-barcode" aria-hidden="true">
+              <span class="tag-bar b1" />
+              <span class="tag-bar b2" />
+              <span class="tag-bar b1" />
+              <span class="tag-bar b2" />
+            </span>
+            <span class="member-tag-eyelet" aria-hidden="true" />
           </span>
         </div>
       </div>
@@ -682,14 +702,14 @@ const fleetLayoutClass = computed(() => {
 .suitcase-fleet.fleet-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 8px;
+  gap: 14px 8px;
   justify-items: center;
 }
 
 .suitcase-fleet.fleet-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 4px;
+  gap: 14px 4px;
   justify-items: center;
 }
 
@@ -801,54 +821,178 @@ const fleetLayoutClass = computed(() => {
   height: 7px;
 }
 
-/* Gepäck-Tag mit Avatar & Name unter jedem Koffer */
+/* Flughafen-Gepäckanhänger am Koffergriff */
+.tag-handle-strap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 14px);
+  overflow: visible;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.tag-strap-path {
+  stroke: #94a3b8;
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+
+:root[data-theme='dark'] .tag-strap-path {
+  stroke: #cbd5e1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tag-strap-path {
+    stroke: #cbd5e1;
+  }
+}
+
+.tag-handle-strap.is-ready .tag-strap-path {
+  stroke: #10b981;
+}
+
+.tag-strap-knot {
+  fill: #64748b;
+}
+
+:root[data-theme='dark'] .tag-strap-knot {
+  fill: #e2e8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tag-strap-knot {
+    fill: #e2e8f0;
+  }
+}
+
+.tag-handle-strap.is-ready .tag-strap-knot {
+  fill: #10b981;
+}
+
 .member-luggage-tag {
+  position: relative;
+  z-index: 7;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: -1px;
+  justify-content: center;
+  margin-top: -3px;
+  padding-bottom: 4px;
   max-width: 100%;
   min-width: 0;
-}
-
-.member-tag-cord {
-  width: 1.5px;
-  height: 6px;
-  background: var(--color-border-strong);
-}
-
-.member-luggage-tag.is-ready .member-tag-cord {
-  background: var(--color-success);
 }
 
 .member-tag-card {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  max-width: 78px;
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
-  font-size: 0.62rem;
-  font-weight: 600;
-  color: var(--color-text);
+  max-width: 82px;
+  padding: 2px 5px 2px 0;
+  border-radius: 3px 9px 9px 3px;
+  background: #fffdf7;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #0f172a;
   line-height: var(--line-height-tight);
   white-space: nowrap;
+  overflow: hidden;
+  transform: rotate(-8deg);
+  transform-origin: calc(100% - 5px) 45%;
+  transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+:root[data-theme='dark'] .member-tag-card {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .member-tag-card {
+    background: #f8fafc;
+    color: #0f172a;
+    border-color: #94a3b8;
+  }
+}
+
+:deep(.tile:hover) .member-tag-card,
+.suitcase-preview-stage:hover .member-tag-card {
+  transform: rotate(-3deg) translateY(-1px);
 }
 
 .fleet-3 .member-tag-card,
 .fleet-grid-3 .member-tag-card {
-  max-width: 64px;
-  padding: 1.5px 4px;
-  font-size: 0.58rem;
+  max-width: 68px;
+  padding-right: 4px;
+  font-size: 0.56rem;
+}
+
+.member-tag-stripe {
+  width: 3.5px;
+  align-self: stretch;
+  background: #2563eb;
+  flex-shrink: 0;
+}
+
+.member-luggage-tag.is-ready .member-tag-stripe {
+  background: #10b981;
 }
 
 .member-luggage-tag.is-ready .member-tag-card {
-  border-color: var(--color-success);
-  background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
-  color: var(--color-success);
+  border-color: #10b981;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.member-tag-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  min-width: 0;
+  padding: 0 1px 0 3px;
+}
+
+.member-tag-barcode {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 9px;
+  opacity: 0.35;
+  flex-shrink: 0;
+}
+
+.fleet-3 .member-tag-barcode,
+.fleet-grid-3 .member-tag-barcode {
+  display: none;
+}
+
+.tag-bar {
+  background: #0f172a;
+  height: 100%;
+}
+
+.tag-bar.b1 {
+  width: 1px;
+}
+
+.tag-bar.b2 {
+  width: 1.5px;
+}
+
+.member-tag-eyelet {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 1.5px solid #94a3b8;
+  flex-shrink: 0;
+}
+
+.member-luggage-tag.is-ready .member-tag-eyelet {
+  border-color: #10b981;
 }
 
 .member-tag-avatar {

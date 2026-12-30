@@ -354,6 +354,8 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('is-fleet');
       expect(html).toContain('fleet-3');
       expect(html).toContain('member-luggage-tag');
+      expect(html).toContain('tag-handle-strap');
+      expect(html).toContain('member-tag-eyelet');
       expect(html).toContain('is-ready');
       expect(html).toContain('🐱');
       expect(html).toContain('Alex');
@@ -732,6 +734,25 @@ describe('Dashboard 3D Preview Components', () => {
       expect(html).toContain('desk-calendar');
       expect(html).toContain('spiral-rings');
       expect(html).toContain('day-number');
+    });
+
+    it('renders at most 4 agenda rows with overflow indicator for 5 entries', async () => {
+      const upcoming = Array.from({ length: 5 }, (_, idx) => ({
+        key: `entry-${idx + 1}`,
+        date: `2026-08-0${idx + 1}`,
+        endDate: `2026-08-0${idx + 1}`,
+        time: idx === 0 ? '09:30' : undefined,
+        title: `Termin ${idx + 1}`,
+        category: 'other',
+      }));
+      const app = createTestApp(DashboardCalendarPreview, { upcoming });
+      const html = await renderToString(app);
+      expect((html.match(/class="calendar-entry-row"/g) ?? []).length).toBe(4);
+      expect(html).toContain('Termin 1');
+      expect(html).toContain('09:30');
+      expect(html).toContain('Termin 4');
+      expect(html).not.toContain('Termin 5');
+      expect(html).toContain('+1 weitere');
     });
   });
 

@@ -20,7 +20,6 @@ import {
   SECURITY_TILE_COLOR,
   TRASH_TILE_COLOR,
 } from '../utils/widgetColors';
-import { SCHEDULE_CATEGORY_META } from '../utils/scheduleCategory';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { ACCOMMODATION_ICON, SECURITY_CHECK_ICON } from '../utils/dashboardTiles';
 import BudgetMeter from '../components/BudgetMeter.vue';
@@ -316,18 +315,11 @@ onMounted(async () => {
           @click="drawers.openCalendar()"
         >
           <DashboardCalendarPreview :upcoming="upcomingEntries" />
-          <ul v-if="upcomingEntries.length" class="mini-list">
-            <li v-for="entry in upcomingEntries" :key="entry.key">
-              <span
-                class="mini-dot"
-                :style="{ background: SCHEDULE_CATEGORY_META[entry.category].color }"
-              ></span>
-              <span class="entry-text"
-                >{{ formatDate(entry.date) }}<span v-if="entry.time"> · {{ entry.time }}</span> —
-                {{ entry.title }}</span
-              >
-            </li>
-          </ul>
+          <p v-if="upcomingEntries.length">
+            {{ upcomingEntries.length }}
+            {{ upcomingEntries.length === 1 ? 'anstehender Termin' : 'anstehende Termine' }}
+            · nächster {{ formatDate(upcomingEntries[0].date) }}
+          </p>
           <p v-else>Noch nichts geplant</p>
         </DashboardTile>
 
@@ -580,46 +572,6 @@ onMounted(async () => {
      --space-2xl lässt dafür ausreichend Luft; Spaltenabstand bleibt beim Standardwert --space-lg. */
   row-gap: var(--space-2xl);
   column-gap: var(--space-lg);
-}
-
-.mini-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: var(--font-size-xs);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  /* Block als Ganzes bleibt mittig in der Kachel (wie h3/p daneben), schrumpft dabei aber auf
-     die tatsächlich benötigte Breite – sonst würde .entry-text (flex:1, s.u.) über die volle
-     Kachelbreite gestreckt und sein Text (per :left ausdrücklich statt vom <button>-Element der
-     Kalender-Kachel geerbtem text-align:center) inhaltsabhängig unterschiedlich weit eingerückt
-     wirken statt sauber untereinander auf einer Fluchtlinie zu stehen. */
-  align-self: center;
-  width: fit-content;
-  max-width: 100%;
-  text-align: left;
-}
-
-.mini-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-.entry-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mini-dot {
-  width: var(--space-sm);
-  height: var(--space-sm);
-  border-radius: var(--radius-full);
-  flex-shrink: 0;
 }
 
 .guest-empty-card {
