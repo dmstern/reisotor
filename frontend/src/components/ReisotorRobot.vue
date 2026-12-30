@@ -1479,9 +1479,13 @@ function onAnimationEnd(event: AnimationEvent) {
   }
 }
 
+/* Optionaler Pause-Hook für Eltern (z. B. Dashboard-Kachel: Scan nur bei Hover).
+   `!important` ist nötig, weil die spezifischeren `animation`-Shorthands der Phasen
+   (`.robot.scanning …`) `animation-play-state` sonst wieder auf `running` zurücksetzen.
+   Default `running` lässt alle anderen Einsatzorte unverändert. */
 .robot-stage,
 .robot-stage * {
-  animation-play-state: var(--robot-animation-play-state, running);
+  animation-play-state: var(--robot-animation-play-state, running) !important;
 }
 
 /* ==========================================================================
