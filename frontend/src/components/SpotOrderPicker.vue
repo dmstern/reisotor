@@ -3,13 +3,21 @@ import { computed, ref, watch } from 'vue';
 import type { ExcursionLeg, Spot } from '../api/types';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import {
+  formatDatesBadge,
+  formatDatesFull,
+  getSpotDirectDates,
+  spotHasDateMismatch,
+} from '../utils/dateMismatch';
 import type { IconDef } from '../utils/icon';
 import AppIcon from './AppIcon.vue';
+import Badge from './primitives/Badge.vue';
 import IconButton from './primitives/IconButton.vue';
 import SortableList from './primitives/SortableList.vue';
 import TourSpotAssignDropdown from './TourSpotAssignDropdown.vue';
 
 const ICON_SIZE_SM = 14;
+const BADGE_ICON_SIZE = 12;
 
 let nextRowKeyId = 1;
 
@@ -21,9 +29,11 @@ const props = withDefaults(
     modelValue: number[];
     spots: Spot[];
     legs?: ExcursionLeg[];
+    tourDate?: string;
   }>(),
   {
     legs: () => [],
+    tourDate: '',
   }
 );
 const emit = defineEmits<{
@@ -197,6 +207,16 @@ function moveSpot(stationIndex: number, delta: -1 | 1) {
           <AppIcon :icon="station.tabler" :size="ICON_SIZE_SM" group="categories" />
           <span class="spot-title-text">{{ station.title }}</span>
         </span>
+        <Badge
+          v-if="tourDate && spotHasDateMismatch(station.spot, tourDate)"
+          variant="warning"
+          size="sm"
+          class="station-date-mismatch-badge"
+          :title="formatDatesFull(getSpotDirectDates(station.spot), 'Geplant')"
+        >
+          <AppIcon :icon="ACTION_ICONS.warning" :size="BADGE_ICON_SIZE" group="actions" />
+          {{ formatDatesBadge(getSpotDirectDates(station.spot), 'Geplant') }}
+        </Badge>
         <div class="planned-row-actions">
           <IconButton
             variant="ghost"
@@ -236,6 +256,7 @@ function moveSpot(stationIndex: number, delta: -1 | 1) {
         :spots="spots"
         :selected-spot-ids="modelValue"
         :close-on-select="false"
+        :tour-date="tourDate"
         @select-spot="addSpot"
         @create-spot="emit('create-spot')"
       />
@@ -280,6 +301,10 @@ function moveSpot(stationIndex: number, delta: -1 | 1) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.station-date-mismatch-badge {
+  flex-shrink: 0;
 }
 
 .planned-row-actions {

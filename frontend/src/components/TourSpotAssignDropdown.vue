@@ -8,6 +8,13 @@ import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
 import Input from './primitives/Input.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import {
+  formatDatesBadge,
+  formatDatesFull,
+  getSpotDirectDates,
+  spotHasDateMismatch,
+  spotMatchesDate,
+} from '../utils/dateMismatch';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { observePopoverPosition, type PopoverPositionResult } from '../utils/popoverPosition';
 
@@ -15,6 +22,7 @@ const DEFAULT_MENU_WIDTH = 380;
 const DEFAULT_MENU_HEIGHT = 320;
 const MENU_OFFSET = 6;
 const TRIGGER_ICON_SIZE = 14;
+const BADGE_ICON_SIZE = 12;
 const SEARCH_THRESHOLD = 8;
 
 const props = withDefaults(
@@ -23,11 +31,13 @@ const props = withDefaults(
     selectedSpotIds?: number[];
     compact?: boolean;
     closeOnSelect?: boolean;
+    tourDate?: string;
   }>(),
   {
     selectedSpotIds: () => [],
     compact: false,
     closeOnSelect: true,
+    tourDate: '',
   }
 );
 
@@ -59,9 +69,27 @@ const spotUsageCounts = computed(() => {
 });
 
 const sortedSpots = computed(() => {
-  return [...props.spots].sort((spotA, spotB) =>
-    spotA.title.localeCompare(spotB.title, 'de', { sensitivity: 'base' })
-  );
+  const byTitle = (spotA: Spot, spotB: Spot) =>
+    spotA.title.localeCompare(spotB.title, 'de', { sensitivity: 'base' });
+
+  if (!props.tourDate) {
+    return [...props.spots].sort(byTitle);
+  }
+
+  const matching: Spot[] = [];
+  const remaining: Spot[] = [];
+
+  for (const spot of props.spots) {
+    if (spotMatchesDate(spot, props.tourDate)) {
+      matching.push(spot);
+    } else {
+      remaining.push(spot);
+    }
+  }
+
+  matching.sort(byTitle);
+  remaining.sort(byTitle);
+  return [...matching, ...remaining];
 });
 
 const filteredSpots = computed(() => {
@@ -229,6 +257,29 @@ onUnmounted(() => {
             {{ spot.title }}
             <template #trailing>
               <span class="spot-assign-trailing">
+                <Badge
+                  v-if="tourDate && spotMatchesDate(spot, tourDate)"
+                  variant="primary"
+                  size="sm"
+                  class="spot-date-badge"
+                >
+                  <AppIcon
+                    :icon="ACTION_ICONS.recommended"
+                    :size="BADGE_ICON_SIZE"
+                    group="actions"
+                  />
+                  Empfohlen
+                </Badge>
+                <Badge
+                  v-else-if="tourDate && spotHasDateMismatch(spot, tourDate)"
+                  variant="warning"
+                  size="sm"
+                  class="spot-date-badge"
+                  :title="formatDatesFull(getSpotDirectDates(spot), 'Geplant')"
+                >
+                  <AppIcon :icon="ACTION_ICONS.warning" :size="BADGE_ICON_SIZE" group="actions" />
+                  {{ formatDatesBadge(getSpotDirectDates(spot), 'Geplant') }}
+                </Badge>
                 <Badge
                   v-if="spotUsageCounts.get(spot.id)"
                   variant="primary"

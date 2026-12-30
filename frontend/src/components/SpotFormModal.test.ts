@@ -3,7 +3,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import SpotFormModal from './SpotFormModal.vue';
-import type { Spot, User } from '../api/types';
+import { useDiaryStore } from '../stores/diary';
+import { useTripStore } from '../stores/trip';
+import type { DiaryEntry, Spot, User } from '../api/types';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -17,6 +19,7 @@ vi.mock('../api/client', () => ({
 describe('SpotFormModal', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    window.localStorage.clear();
     globalThis.ResizeObserver = class {
       observe() {}
       unobserve() {}
@@ -606,5 +609,109 @@ describe('SpotFormModal', () => {
     expect(document.body.textContent).toContain('Bezahlt von');
     expect(document.querySelector('#spotSingleUserPaid')).toBeNull();
     multi.cleanUp();
+  });
+
+  it('does not warn for diary entries inside an accommodation stay range but warns outside', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const tripStore = useTripStore();
+    tripStore.currentTripId = 1;
+    const diaryStore = useDiaryStore();
+    diaryStore.setEntries([
+      {
+        id: 10,
+        trip_id: 1,
+        author_id: 1,
+        title: 'Tag im Hotel',
+        content: '<p>Text</p>',
+        content_format: 'html',
+        images: [],
+        excursion_ids: [],
+        spot_ids: [77],
+        editor_ids: [],
+        date: '2026-08-13',
+        is_draft: 0,
+        created_at: '2026-08-13T10:00:00Z',
+        updated_at: null,
+      } as DiaryEntry,
+      {
+        id: 11,
+        trip_id: 1,
+        author_id: 1,
+        title: 'Tag außerhalb',
+        content: '<p>Text</p>',
+        content_format: 'html',
+        images: [],
+        excursion_ids: [],
+        spot_ids: [],
+        editor_ids: [],
+        date: '2026-08-25',
+        is_draft: 0,
+        created_at: '2026-08-25T10:00:00Z',
+        updated_at: null,
+      } as DiaryEntry,
+      {
+        id: 12,
+        trip_id: 1,
+        author_id: 1,
+        title: 'Check-in Tag',
+        content: '<p>Text</p>',
+        content_format: 'html',
+        images: [],
+        excursion_ids: [],
+        spot_ids: [],
+        editor_ids: [],
+        date: '2026-08-10',
+        is_draft: 0,
+        created_at: '2026-08-10T10:00:00Z',
+        updated_at: null,
+      } as DiaryEntry,
+    ]);
+
+    const hotelSpot: Spot = {
+      ...dummySpot,
+      id: 77,
+      title: 'Hotel Sonne',
+      category: 'Unterkunft',
+      start_date: '2026-08-10',
+      end_date: '2026-08-17',
+      dates: [{ id: 1, trip_id: 1, spot_id: 77, date: '2026-08-10', done: 0 }],
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(SpotFormModal, {
+          show: true,
+          spot: hotelSpot,
+          tripId: 1,
+          users: [dummyUser],
+          spotScheduledDates: new Map(),
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+    await nextTick();
+
+    // Quick recommendation bar suggests Check-in Tag
+    expect(document.querySelector('.quick-rec-bar')?.textContent).toContain('Check-in Tag');
+    // Diary entry during stay (13.08.) triggers no mismatch warning
+    expect(document.querySelector('[data-testid="diary-entry-date-mismatch-alert"]')).toBeNull();
+
+    // Selecting diary entry outside stay (25.08.) triggers mismatch warning
+    const outsideCheckbox = document.querySelector('#spot-diary-11') as HTMLInputElement;
+    expect(outsideCheckbox).not.toBeNull();
+    outsideCheckbox.checked = true;
+    outsideCheckbox.dispatchEvent(new Event('change'));
+    await nextTick();
+
+    const alert = document.querySelector('[data-testid="diary-entry-date-mismatch-alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain('Tag außerhalb');
+    expect(alert?.textContent).not.toContain('Tag im Hotel');
+
+    app.unmount();
+    container.remove();
   });
 });
