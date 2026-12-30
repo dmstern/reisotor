@@ -177,7 +177,7 @@ const resolvedIcon = computed<IconDef | null>(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  @include concentric-child($fallback: var(--control-radius-sm), $min: var(--radius-xs));
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
