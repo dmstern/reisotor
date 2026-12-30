@@ -17,6 +17,7 @@ import AppIcon from '../AppIcon.vue';
 import MapsAppPicker from '../MapsAppPicker.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
+import ButtonGroup from '../primitives/ButtonGroup.vue';
 import Input from '../primitives/Input.vue';
 
 const DATE_SOURCE_LABELS: Record<PhotoDateSource, string> = {
@@ -214,41 +215,41 @@ function onShowLocationOnMap() {
                 ref="dateInputRef"
                 v-model="dateDraft"
                 type="datetime-local"
-                size="sm"
                 aria-label="Aufnahmedatum und Uhrzeit"
                 class="date-edit-input"
                 @keydown.escape.stop="cancelDateEdit"
               />
-              <div class="date-edit-actions">
+              <ButtonGroup align="start" no-margin>
                 <Button
-                  type="submit"
-                  variant="primary"
-                  size="xs"
-                  :loading="savingDate"
-                  :disabled="!dateDraft"
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  :disabled="savingDate"
+                  @click="cancelDateEdit"
                 >
-                  Speichern
+                  Abbrechen
                 </Button>
                 <Button
                   v-if="photo.taken_at_manual === 1"
                   type="button"
-                  variant="secondary"
-                  size="xs"
+                  variant="tonal"
+                  size="md"
+                  :icon="ACTION_ICONS.restore"
                   :disabled="savingDate"
                   @click="resetManualDate"
                 >
                   Zurücksetzen
                 </Button>
                 <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  :disabled="savingDate"
-                  @click="cancelDateEdit"
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  :loading="savingDate"
+                  :disabled="!dateDraft"
                 >
-                  Abbrechen
+                  Speichern
                 </Button>
-              </div>
+              </ButtonGroup>
             </form>
             <div v-else class="meta-value-row">
               <span class="meta-value">{{ formattedDate }}</span>
@@ -256,7 +257,7 @@ function onShowLocationOnMap() {
                 v-if="!isGuestView"
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="sm"
                 :icon="ACTION_ICONS.edit"
                 aria-label="Aufnahmedatum korrigieren"
                 @click="startDateEdit"
@@ -281,8 +282,8 @@ function onShowLocationOnMap() {
 
       <div v-if="hasLocation" class="meta-actions">
         <Button
-          variant="secondary"
-          size="sm"
+          variant="tonal"
+          size="md"
           class="btn-show-map"
           :icon="FORM_FIELD_ICONS.maps"
           @click="onShowLocationOnMap"
@@ -293,8 +294,8 @@ function onShowLocationOnMap() {
           :lat="photo.lat!"
           :lng="photo.lng!"
           :title="mapTitle"
-          size="sm"
-          variant="secondary"
+          size="md"
+          variant="tonal"
         />
       </div>
     </div>
@@ -335,7 +336,7 @@ function onShowLocationOnMap() {
 .meta-details {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-width: 0;
   flex: 1 1 260px;
 }
@@ -343,7 +344,7 @@ function onShowLocationOnMap() {
 .meta-item {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   min-width: 0;
 }
 
@@ -388,7 +389,7 @@ function onShowLocationOnMap() {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
 }
 
 .meta-value {
@@ -411,19 +412,13 @@ function onShowLocationOnMap() {
 .date-edit-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  margin-top: var(--space-2xs);
+  gap: var(--space-md);
+  margin-top: var(--space-xs);
 }
 
 .date-edit-input {
-  max-width: 240px;
-}
-
-.date-edit-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
+  width: 100%;
+  max-width: 280px;
 }
 
 .meta-actions {

@@ -19,6 +19,7 @@ import LikeButton from '../LikeButton.vue';
 import Modal from '../Modal.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
+import ButtonGroup from '../primitives/ButtonGroup.vue';
 import LinkedEntityButton from '../primitives/LinkedEntityButton.vue';
 import PagerButton from '../primitives/PagerButton.vue';
 import Textarea from '../primitives/Textarea.vue';
@@ -522,7 +523,7 @@ async function handleToggleCommentLike(commentId: number) {
           <GuestVisibilityBadge :visible="Boolean(currentPhoto.guest_visible)" />
           <Button
             variant="secondary"
-            size="xs"
+            size="sm"
             :icon="
               currentPhoto.guest_visible ? ACTION_ICONS.guestHidden : ACTION_ICONS.guestVisible
             "
@@ -607,6 +608,7 @@ async function handleToggleCommentLike(commentId: number) {
       <div class="lightbox-actions">
         <div class="actions-left">
           <LikeButton
+            size="md"
             :count="currentPhoto.like_count"
             :liked="currentPhoto.liked"
             @toggle="handleToggleLike"
@@ -615,7 +617,7 @@ async function handleToggleCommentLike(commentId: number) {
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.comment"
             aria-label="Zu den Kommentaren springen"
             @click="scrollToComments"
@@ -633,7 +635,7 @@ async function handleToggleCommentLike(commentId: number) {
             <Button
               type="button"
               variant="ghost"
-              size="xs"
+              size="md"
               :icon="currentPhoto.downloaded ? ACTION_ICONS.restore : ACTION_ICONS.download"
               :aria-pressed="currentPhoto.downloaded"
               :title="
@@ -653,7 +655,7 @@ async function handleToggleCommentLike(commentId: number) {
             v-if="!isGuestView"
             variant="danger"
             secondary
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.delete"
             :disabled="!canDeleteCurrent"
             :title="
@@ -667,7 +669,7 @@ async function handleToggleCommentLike(commentId: number) {
           </Button>
           <Button
             variant="primary"
-            size="sm"
+            size="md"
             :icon="ACTION_ICONS.download"
             :loading="downloadingSingle"
             @click="handleDownloadSingle"
@@ -693,20 +695,20 @@ async function handleToggleCommentLike(commentId: number) {
             aria-label="Bildunterschrift"
             @keydown.escape.stop="cancelCaptionEdit"
           />
-          <div class="caption-form-actions">
+          <ButtonGroup align="end" no-margin>
             <Button
               type="button"
-              variant="ghost"
-              size="xs"
+              variant="secondary"
+              size="md"
               :disabled="savingCaption"
               @click="cancelCaptionEdit"
             >
               Abbrechen
             </Button>
-            <Button type="submit" variant="primary" size="xs" :loading="savingCaption">
+            <Button type="submit" variant="primary" size="md" :loading="savingCaption">
               Speichern
             </Button>
-          </div>
+          </ButtonGroup>
         </form>
 
         <div v-else-if="currentPhoto.caption" class="caption-display">
@@ -715,7 +717,7 @@ async function handleToggleCommentLike(commentId: number) {
             v-if="!isGuestView"
             type="button"
             variant="ghost"
-            size="xs"
+            size="sm"
             :icon="ACTION_ICONS.edit"
             aria-label="Bildunterschrift bearbeiten"
             @click="startCaptionEdit"
@@ -728,7 +730,7 @@ async function handleToggleCommentLike(commentId: number) {
           v-else-if="!isGuestView"
           type="button"
           variant="ghost"
-          size="xs"
+          size="md"
           :icon="ACTION_ICONS.edit"
           class="add-caption-btn"
           @click="startCaptionEdit"
@@ -817,7 +819,7 @@ async function handleToggleCommentLike(commentId: number) {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   margin-left: auto;
 }
 
@@ -941,7 +943,7 @@ async function handleToggleCommentLike(commentId: number) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
 }
 
 .social-count {
@@ -959,7 +961,7 @@ async function handleToggleCommentLike(commentId: number) {
 
 .caption-display {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
   width: 100%;
@@ -979,14 +981,8 @@ async function handleToggleCommentLike(commentId: number) {
 .caption-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: var(--space-md);
   width: 100%;
-}
-
-.caption-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-xs);
 }
 
 .add-caption-btn {
@@ -996,7 +992,7 @@ async function handleToggleCommentLike(commentId: number) {
 .linked-section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
 }
 
 .section-heading {
@@ -1011,7 +1007,7 @@ async function handleToggleCommentLike(commentId: number) {
 .linked-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
 }
 
 .lightbox-comments :deep(.comments) {
