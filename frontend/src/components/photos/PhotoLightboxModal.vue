@@ -12,12 +12,10 @@ import { useAttachmentHeight } from '../../composables/useAttachmentHeight';
 import { createLatestWinsSaveQueue } from '../../utils/richTextChecklist';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
-import AppIcon from '../AppIcon.vue';
 import Comments, { type CommentItem } from '../Comments.vue';
-import GuestVisibilityBadge from '../GuestVisibilityBadge.vue';
-import LikeButton from '../LikeButton.vue';
 import Modal from '../Modal.vue';
-import Badge from '../primitives/Badge.vue';
+import SocialRow from '../SocialRow.vue';
+import Accordion from '../primitives/Accordion.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
 import LinkedEntityButton from '../primitives/LinkedEntityButton.vue';
@@ -177,6 +175,7 @@ watch(
     } else {
       resetHeightState();
       cancelCaptionEdit();
+      commentsOpen.value = false;
     }
   }
 );
@@ -192,6 +191,7 @@ watch(
   () => {
     editingCaption.value = false;
     captionDraft.value = '';
+    commentsOpen.value = false;
   }
 );
 
@@ -406,7 +406,7 @@ function onLinkClick(link: PhotoLink) {
 }
 
 // Social: Likes & Kommentare
-const commentsSectionRef = ref<HTMLElement | null>(null);
+const commentsOpen = ref(false);
 
 const commentItems = computed<CommentItem[]>(() => {
   const photo = currentPhoto.value;
@@ -435,8 +435,12 @@ const commentItems = computed<CommentItem[]>(() => {
     }));
 });
 
-function scrollToComments() {
-  commentsSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+function toggleComments() {
+  commentsOpen.value = !commentsOpen.value;
+
+  if (commentsOpen.value && !photosStore.commentsLoaded) {
+    void photosStore.loadComments(props.tripId);
+  }
 }
 
 async function handleToggleLike() {
@@ -507,7 +511,7 @@ async function handleToggleCommentLike(commentId: number) {
   >
     <div v-if="currentPhoto" class="lightbox-container">
       <!-- Obere Meta-Leiste -->
-      <div class="lightbox-meta">
+      <div v-if="photos.length > 1 || currentPhoto.uploader_username" class="lightbox-meta">
         <span v-if="photos.length > 1" class="lightbox-counter">
           {{ currentIndex + 1 }} von {{ photos.length }}
         </span>
@@ -518,26 +522,6 @@ async function handleToggleCommentLike(commentId: number) {
           </span>
           <span>{{ currentPhoto.uploader_username }}</span>
         </span>
-
-        <div v-if="!isGuestView" class="lightbox-guest-controls">
-          <GuestVisibilityBadge :visible="Boolean(currentPhoto.guest_visible)" />
-          <Button
-            variant="secondary"
-            size="sm"
-            :icon="
-              currentPhoto.guest_visible ? ACTION_ICONS.guestHidden : ACTION_ICONS.guestVisible
-            "
-            :aria-pressed="!currentPhoto.guest_visible"
-            :title="
-              currentPhoto.guest_visible
-                ? 'Foto für Gäste ausblenden (Nur Reisegruppe)'
-                : 'Foto für Gäste sichtbar machen'
-            "
-            @click="handleToggleGuestVisibility"
-          >
-            {{ currentPhoto.guest_visible ? 'Für Gäste ausblenden' : 'Für Gäste freigeben' }}
-          </Button>
-        </div>
       </div>
 
       <!-- Bild-Bühne mit Swipe/Drag & Pager -->
@@ -606,77 +590,32 @@ async function handleToggleCommentLike(commentId: number) {
 
       <!-- Aktionsleiste direkt unter dem Bild -->
       <div class="lightbox-actions">
-        <div class="actions-left">
-          <LikeButton
-            size="md"
-            :count="currentPhoto.like_count"
-            :liked="currentPhoto.liked"
-            @toggle="handleToggleLike"
-          />
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="md"
-            :icon="ACTION_ICONS.comment"
-            aria-label="Zu den Kommentaren springen"
-            @click="scrollToComments"
-          >
-            <span v-if="currentPhoto.comment_count > 0" class="social-count">
-              {{ currentPhoto.comment_count }}
-            </span>
-          </Button>
-
-          <template v-if="!isGuestView">
-            <Badge v-if="currentPhoto.downloaded" variant="success" size="sm">
-              <AppIcon :icon="ACTION_ICONS.done" :size="12" group="actions" />
-              Heruntergeladen
-            </Badge>
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              :icon="currentPhoto.downloaded ? ACTION_ICONS.restore : ACTION_ICONS.download"
-              :aria-pressed="currentPhoto.downloaded"
-              :title="
-                currentPhoto.downloaded
-                  ? 'Download-Status zurücksetzen'
-                  : 'Als heruntergeladen markieren'
-              "
-              @click="handleToggleDownloaded"
-            >
-              {{ currentPhoto.downloaded ? 'Zurücksetzen' : 'Als geladen markieren' }}
-            </Button>
-          </template>
-        </div>
-
-        <div class="actions-right">
-          <Button
-            v-if="!isGuestView"
-            variant="danger"
-            secondary
-            size="md"
-            :icon="ACTION_ICONS.delete"
-            :disabled="!canDeleteCurrent"
-            :title="
-              canDeleteCurrent
-                ? 'Foto in den Papierkorb verschieben'
-                : 'Nur eigene Fotos oder als Trip-Admin löschbar'
-            "
-            @click="handleRemoveCurrent"
-          >
-            Löschen
-          </Button>
-          <Button
-            variant="primary"
-            size="md"
-            :icon="ACTION_ICONS.download"
-            :loading="downloadingSingle"
-            @click="handleDownloadSingle"
-          >
-            Herunterladen
-          </Button>
-        </div>
+        <Button
+          v-if="!isGuestView"
+          variant="danger"
+          secondary
+          size="md"
+          :icon="ACTION_ICONS.delete"
+          :disabled="!canDeleteCurrent"
+          :title="
+            canDeleteCurrent
+              ? 'Foto in den Papierkorb verschieben'
+              : 'Nur eigene Fotos oder als Trip-Admin löschbar'
+          "
+          @click="handleRemoveCurrent"
+        >
+          Löschen
+        </Button>
+        <Button
+          variant="primary"
+          size="md"
+          class="download-btn"
+          :icon="ACTION_ICONS.download"
+          :loading="downloadingSingle"
+          @click="handleDownloadSingle"
+        >
+          Herunterladen
+        </Button>
       </div>
 
       <!-- Bildunterschrift -->
@@ -748,6 +687,8 @@ async function handleToggleCommentLike(commentId: number) {
         :saving-date="savingDate"
         :date-save-seq="dateSaveSeq"
         @save-date="handleSaveDate"
+        @toggle-guest-visibility="handleToggleGuestVisibility"
+        @toggle-downloaded="handleToggleDownloaded"
         @close-lightbox="emit('update:modelValue', false)"
       />
 
@@ -767,16 +708,29 @@ async function handleToggleCommentLike(commentId: number) {
         </div>
       </section>
 
-      <!-- Kommentare (auch für Gäste auf freigegebenen Fotos) -->
-      <div ref="commentsSectionRef" class="lightbox-comments">
-        <Comments
-          :comments="commentItems"
-          @submit="handleSubmitComment"
-          @remove="handleRemoveComment"
-          @update="handleUpdateComment"
-          @toggle-like="handleToggleCommentLike"
-        />
-      </div>
+      <!-- Reaktionen & einklappbare Kommentare (auch für Gäste auf freigegebenen Fotos) -->
+      <section class="lightbox-social">
+        <div class="lightbox-social-bar">
+          <h3 class="section-heading">Reaktionen &amp; Kommentare</h3>
+          <SocialRow
+            :like-count="currentPhoto.like_count"
+            :liked="currentPhoto.liked"
+            :comment-count="currentPhoto.comment_count"
+            :comments-open="commentsOpen"
+            @toggle-like="handleToggleLike"
+            @toggle-comments="toggleComments"
+          />
+        </div>
+        <Accordion class="lightbox-comments-accordion" :expanded="commentsOpen">
+          <Comments
+            :comments="commentItems"
+            @submit="handleSubmitComment"
+            @remove="handleRemoveComment"
+            @update="handleUpdateComment"
+            @toggle-like="handleToggleCommentLike"
+          />
+        </Accordion>
+      </section>
     </div>
   </Modal>
 </template>
@@ -813,14 +767,6 @@ async function handleToggleCommentLike(commentId: number) {
 .author-avatar {
   font-size: var(--font-size-md);
   line-height: 1;
-}
-
-.lightbox-guest-controls {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  margin-left: auto;
 }
 
 .preview-stage {
@@ -938,18 +884,8 @@ async function handleToggleCommentLike(commentId: number) {
   gap: var(--space-sm);
 }
 
-.actions-left,
-.actions-right {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.social-count {
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.download-btn {
+  margin-left: auto;
 }
 
 .caption-section {
@@ -1010,8 +946,22 @@ async function handleToggleCommentLike(commentId: number) {
   gap: var(--space-sm);
 }
 
-.lightbox-comments :deep(.comments) {
-  margin-top: 0;
+.lightbox-social {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--space-lg);
+  @include divider-engraved('top');
+}
+
+.lightbox-social-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.lightbox-comments-accordion :deep(.comments) {
+  margin-top: var(--space-sm);
 }
 
 @include container-down('modal', 'mobile') {
@@ -1020,8 +970,8 @@ async function handleToggleCommentLike(commentId: number) {
     align-items: stretch;
   }
 
-  .actions-right {
-    justify-content: flex-end;
+  .download-btn {
+    margin-left: 0;
   }
 }
 

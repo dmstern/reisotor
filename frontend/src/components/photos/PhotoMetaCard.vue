@@ -10,7 +10,6 @@ import {
   toLocalDatetimeInputValue,
 } from '../../utils/dateFormat';
 import { formatFileSize } from '../../utils/fileUpload';
-import { formatGeoCoordinates } from '../../utils/imageCompression';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../../utils/formFieldIcons';
 import AppIcon from '../AppIcon.vue';
@@ -19,10 +18,11 @@ import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
 import Input from '../primitives/Input.vue';
+import ToggleSwitchCard from '../primitives/ToggleSwitchCard.vue';
 
 const DATE_SOURCE_LABELS: Record<PhotoDateSource, string> = {
   manual: 'Manuell',
-  exif: 'EXIF',
+  exif: 'Aus Foto',
   linked: 'Verknüpftes Objekt',
   upload: 'Upload-Datum',
 };
@@ -46,6 +46,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'save-date', takenAt: string | null): void;
   (e: 'close-lightbox'): void;
+  (e: 'toggle-guest-visibility'): void;
+  (e: 'toggle-downloaded'): void;
 }>();
 
 const drawers = useDrawersStore();
@@ -87,20 +89,6 @@ const formattedDate = computed(() => {
 const dateSourceLabel = computed(() => DATE_SOURCE_LABELS[props.photo.date_source]);
 
 const hasLocation = computed(() => props.photo.lat != null && props.photo.lng != null);
-
-const formattedCoordinates = computed(() => {
-  if (props.photo.lat == null || props.photo.lng == null) {
-    return '';
-  }
-
-  const coords = formatGeoCoordinates(props.photo.lat, props.photo.lng);
-
-  if (props.photo.altitude != null && Number.isFinite(props.photo.altitude)) {
-    return `${coords} · ${Math.round(props.photo.altitude)} m`;
-  }
-
-  return coords;
-});
 
 const fileInfoText = computed(() => {
   const parts: string[] = [];
@@ -274,8 +262,9 @@ function onShowLocationOnMap() {
           </div>
           <div class="meta-text">
             <span class="meta-label">Standort</span>
-            <span v-if="photo.location_name" class="meta-value">{{ photo.location_name }}</span>
-            <span class="meta-subvalue">{{ formattedCoordinates }}</span>
+            <span class="meta-value">{{
+              photo.location_name || 'Standort im Foto gespeichert'
+            }}</span>
           </div>
         </div>
       </div>
@@ -298,6 +287,27 @@ function onShowLocationOnMap() {
           variant="tonal"
         />
       </div>
+    </div>
+
+    <div v-if="!isGuestView" class="meta-toggles">
+      <ToggleSwitchCard
+        variant="row"
+        size="md"
+        no-margin
+        :model-value="Boolean(photo.guest_visible)"
+        :icon="photo.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
+        label="Für Gäste sichtbar"
+        @update:model-value="emit('toggle-guest-visibility')"
+      />
+      <ToggleSwitchCard
+        variant="row"
+        size="md"
+        no-margin
+        :model-value="photo.downloaded"
+        :icon="photo.downloaded ? ACTION_ICONS.done : ACTION_ICONS.download"
+        label="Heruntergeladen"
+        @update:model-value="emit('toggle-downloaded')"
+      />
     </div>
 
     <p v-if="fileInfoText" class="meta-file-info">
@@ -401,14 +411,6 @@ function onShowLocationOnMap() {
   word-break: break-word;
 }
 
-.meta-subvalue {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  font-feature-settings: 'tnum';
-  font-variant-numeric: tabular-nums;
-  word-break: break-word;
-}
-
 .date-edit-form {
   display: flex;
   flex-direction: column;
@@ -426,6 +428,14 @@ function onShowLocationOnMap() {
   align-items: center;
   gap: var(--space-sm);
   flex-wrap: wrap;
+}
+
+.meta-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding-top: var(--space-md);
+  @include divider-engraved('top');
 }
 
 .meta-file-info {
