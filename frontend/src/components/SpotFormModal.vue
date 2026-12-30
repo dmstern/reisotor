@@ -219,6 +219,23 @@ const spotDiaryReferenceDates = computed(() => {
   return Array.from(dates);
 });
 
+const spotAccommodationDateRanges = computed(() => {
+  if (!isAccommodation.value || !activeSpotForm.value.start_date) {
+    return [];
+  }
+
+  return [
+    {
+      start: activeSpotForm.value.start_date,
+      end: activeSpotForm.value.end_date || activeSpotForm.value.start_date,
+    },
+  ];
+});
+
+const spotDiaryMismatchScope = computed(
+  () => `spot:${props.tripId}:${editingSpot.value?.id ?? 'new'}`
+);
+
 const manualRegionVisible = ref(false);
 const regionNoticeDismissed = ref(false);
 
@@ -928,6 +945,8 @@ function handleOpenScheduledDate(date: string) {
       <DiaryEntryPicker
         v-model="activeSpotForm.diary_ids"
         :dates="spotDiaryReferenceDates"
+        :allowed-date-ranges="spotAccommodationDateRanges"
+        :mismatch-scope="spotDiaryMismatchScope"
         id-prefix="spot-diary"
       />
 

@@ -3,7 +3,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import ExcursionFormModal from './ExcursionFormModal.vue';
-import type { Excursion, User } from '../api/types';
+import { useSpotsStore } from '../stores/spots';
+import { useTracksStore } from '../stores/tracks';
+import { useDiaryStore } from '../stores/diary';
+import { useTripStore } from '../stores/trip';
+import { useToast } from '../composables/useToast';
+import type { DiaryEntry, Excursion, LocationTrack, Spot, User } from '../api/types';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -17,6 +22,7 @@ vi.mock('../api/client', () => ({
 describe('ExcursionFormModal', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    window.localStorage.clear();
     globalThis.ResizeObserver = class {
       observe() {}
       unobserve() {}
@@ -209,5 +215,213 @@ describe('ExcursionFormModal', () => {
     expect(doneSwitch.getAttribute('aria-checked')).toBe('false');
     expect(doneSwitch.disabled).toBe(true);
     cleanUp();
+  });
+
+  it('shows unified QuickRecommendationBar for matching spots, tracks, and diary entries and guards private tracks', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const tripStore = useTripStore();
+    tripStore.currentTripId = 1;
+    await nextTick();
+    await Promise.resolve();
+    const spotsStore = useSpotsStore();
+    const tracksStore = useTracksStore();
+    const diaryStore = useDiaryStore();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    spotsStore.spots = [
+      {
+        id: 10,
+        trip_id: 1,
+        title: 'Gipfelkreuz',
+        category: 'Aussichtspunkt',
+        dates: [{ id: 1, trip_id: 1, spot_id: 10, date: '2026-08-11', done: 0 }],
+      } as unknown as Spot,
+    ];
+    tracksStore.tracks = [
+      {
+        id: 30,
+        trip_id: 1,
+        user_id: 1,
+        excursion_id: null,
+        title: 'Private Wanderung',
+        visibility: 'private',
+        started_at: '2026-08-11T09:00:00',
+        ended_at: '2026-08-11T12:00:00',
+      } as LocationTrack,
+    ];
+    diaryStore.setEntries([
+      {
+        id: 40,
+        trip_id: 1,
+        author_id: 1,
+        title: 'Bergtag',
+        content: '<p>Super</p>',
+        content_format: 'html',
+        images: [],
+        excursion_ids: [],
+        spot_ids: [],
+        editor_ids: [],
+        date: '2026-08-11',
+        is_draft: 0,
+        created_at: '2026-08-11T18:00:00Z',
+        updated_at: null,
+      } as DiaryEntry,
+    ]);
+
+    const secondUser: User = {
+      id: 2,
+      username: 'Mia',
+      avatar: '🐻',
+      email: 'mia@example.com',
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(ExcursionFormModal, {
+          show: true,
+          excursion: { ...dummyExcursion, date: '2026-08-11', spot_ids: [] },
+          users: [dummyUser, secondUser],
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+    await nextTick();
+
+    const recBar = document.querySelector('.quick-rec-bar');
+    expect(recBar).not.toBeNull();
+    expect(recBar?.textContent).toContain('Gipfelkreuz');
+    expect(recBar?.textContent).toContain('Private Wanderung');
+    expect(recBar?.textContent).toContain('Bergtag');
+
+    // Accept all -> spot & diary adopted, private track triggers share warning modal instead of silent add
+    const acceptAllBtn = recBar?.querySelector('.quick-rec-bar__accept-all') as HTMLButtonElement;
+    acceptAllBtn.click();
+    await nextTick();
+
+    const pills = Array.from(recBar?.querySelectorAll('.quick-rec-pill') ?? []);
+    const spotPill = pills.find((el) => el.textContent?.includes('Gipfelkreuz'));
+    const trackPill = pills.find((el) => el.textContent?.includes('Private Wanderung'));
+    const diaryPill = pills.find((el) => el.textContent?.includes('Bergtag'));
+    expect(spotPill?.classList.contains('is-accepted')).toBe(true);
+    expect(diaryPill?.classList.contains('is-accepted')).toBe(true);
+    expect(trackPill?.classList.contains('is-accepted')).toBe(false);
+    expect(document.body.textContent).toContain('Private Wanderung');
+
+    app.unmount();
+    container.remove();
+  });
+
+  it('shows unified DateMismatchAlert for mismatched spots, tracks, and diary entries and skips accommodation stay dates', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const tripStore = useTripStore();
+    tripStore.currentTripId = 1;
+    await nextTick();
+    await Promise.resolve();
+    const spotsStore = useSpotsStore();
+    const tracksStore = useTracksStore();
+    const diaryStore = useDiaryStore();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    spotsStore.spots = [
+      {
+        id: 1,
+        trip_id: 1,
+        title: 'Strand im Winter',
+        category: 'Strand',
+        dates: [{ id: 1, trip_id: 1, spot_id: 1, date: '2026-12-28', done: 0 }],
+      } as unknown as Spot,
+      {
+        id: 2,
+        trip_id: 1,
+        title: 'Hotel am See',
+        category: 'Unterkunft',
+        start_date: '2026-08-10',
+        end_date: '2026-08-17',
+        dates: [{ id: 2, trip_id: 1, spot_id: 2, date: '2026-08-10', done: 0 }],
+      } as unknown as Spot,
+    ];
+    tracksStore.tracks = [
+      {
+        id: 30,
+        trip_id: 1,
+        user_id: 1,
+        excursion_id: 20,
+        title: 'Wintertrack',
+        visibility: 'shared',
+        started_at: '2026-12-28T10:00:00',
+        ended_at: '2026-12-28T12:00:00',
+      } as LocationTrack,
+    ];
+    diaryStore.setEntries([
+      {
+        id: 40,
+        trip_id: 1,
+        author_id: 1,
+        title: 'Wintereintrag',
+        content: '<p>Text</p>',
+        content_format: 'html',
+        images: [],
+        excursion_ids: [20],
+        spot_ids: [],
+        editor_ids: [],
+        date: '2026-12-29',
+        is_draft: 0,
+        created_at: '2026-12-29T10:00:00Z',
+        updated_at: null,
+      } as DiaryEntry,
+    ]);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(ExcursionFormModal, {
+          show: true,
+          excursion: { ...dummyExcursion, date: '2026-08-11', spot_ids: [1, 2] },
+          users: [dummyUser],
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+    await nextTick();
+
+    // Only one DateMismatchAlert (DiaryEntryPicker's alert is disabled inside ExcursionFormModal)
+    const alerts = document.querySelectorAll('.date-mismatch-alert');
+    expect(alerts.length).toBe(1);
+    const alert = document.querySelector('[data-testid="tour-date-mismatch-alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain('Strand im Winter');
+    expect(alert?.textContent).toContain('Wintertrack');
+    expect(alert?.textContent).toContain('Wintereintrag');
+    expect(alert?.textContent).not.toContain('Hotel am See');
+    expect(alert?.textContent).toContain('Alle 3 Zuordnungen aufheben');
+
+    // Dismiss & verify undo toast
+    const dismissBtn = alert?.querySelector(
+      'button[aria-label="Datums-Hinweis ausblenden"]'
+    ) as HTMLButtonElement;
+    dismissBtn.click();
+    await nextTick();
+    expect(document.querySelector('[data-testid="tour-date-mismatch-alert"]')).toBeNull();
+
+    const { toasts } = useToast();
+    const lastToast = toasts.value[toasts.value.length - 1];
+    expect(lastToast.action?.label).toBe('Wieder anzeigen');
+    lastToast.action!.onClick?.();
+    await nextTick();
+    expect(document.querySelector('[data-testid="tour-date-mismatch-alert"]')).not.toBeNull();
+
+    // Remove all 3 mismatches
+    const removeAllBtn = Array.from(
+      document.querySelectorAll('.mismatch-alert-actions button')
+    ).find((btn) => btn.textContent?.includes('Alle 3 Zuordnungen aufheben')) as HTMLButtonElement;
+    removeAllBtn.click();
+    await nextTick();
+    expect(document.querySelector('[data-testid="tour-date-mismatch-alert"]')).toBeNull();
+
+    app.unmount();
+    container.remove();
   });
 });

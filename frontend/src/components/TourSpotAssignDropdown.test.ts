@@ -35,6 +35,7 @@ describe('TourSpotAssignDropdown', () => {
     selectedSpotIds?: number[];
     compact?: boolean;
     closeOnSelect?: boolean;
+    tourDate?: string;
     onSelectSpot?: (id: number) => void;
     onCreateSpot?: () => void;
   }) {
@@ -48,6 +49,7 @@ describe('TourSpotAssignDropdown', () => {
           selectedSpotIds: props.selectedSpotIds,
           compact: props.compact,
           closeOnSelect: props.closeOnSelect,
+          tourDate: props.tourDate,
           'onSelect-spot': props.onSelectSpot,
           'onCreate-spot': props.onCreateSpot,
         }),
@@ -198,5 +200,59 @@ describe('TourSpotAssignDropdown', () => {
     expect(document.querySelector('.spot-assign-empty')?.textContent).toContain(
       'Keine passenden Spots gefunden.'
     );
+  });
+
+  it('sorts matching spots first with recommended badge, flags mismatched spots, and ignores accommodation stay days', async () => {
+    const datedSpots: Spot[] = [
+      {
+        id: 1,
+        trip_id: 1,
+        title: 'Abweichender Spot',
+        category: 'Strand',
+        created_by: 1,
+        is_home: 0,
+        dates: [{ id: 1, trip_id: 1, spot_id: 1, date: '2026-08-20', done: 0 }],
+      } as unknown as Spot,
+      {
+        id: 2,
+        trip_id: 1,
+        title: 'Passender Spot',
+        category: 'Aussichtspunkt',
+        created_by: 1,
+        is_home: 0,
+        dates: [{ id: 2, trip_id: 1, spot_id: 2, date: '2026-08-11', done: 0 }],
+      } as unknown as Spot,
+      {
+        id: 3,
+        trip_id: 1,
+        title: 'Hotel am Meer',
+        category: 'Unterkunft',
+        created_by: 1,
+        is_home: 0,
+        start_date: '2026-08-10',
+        end_date: '2026-08-17',
+        dates: [{ id: 3, trip_id: 1, spot_id: 3, date: '2026-08-10', done: 0 }],
+      } as unknown as Spot,
+    ];
+
+    const { container } = mountComponent({
+      spots: datedSpots,
+      tourDate: '2026-08-11',
+    });
+
+    const trigger = container.querySelector('.tour-add-spot-trigger') as HTMLButtonElement;
+    trigger.click();
+    await nextTick();
+
+    const options = Array.from(document.querySelectorAll('.spot-assign-option'));
+    expect(options.length).toBe(3);
+    expect(options[0].textContent).toContain('Passender Spot');
+    expect(options[0].textContent).toContain('Empfohlen');
+
+    const mismatchOption = options.find((opt) => opt.textContent?.includes('Abweichender Spot'));
+    expect(mismatchOption?.textContent).toContain('Geplant am 20.08.2026');
+
+    const hotelOption = options.find((opt) => opt.textContent?.includes('Hotel am Meer'));
+    expect(hotelOption?.querySelector('.spot-date-badge')).toBeNull();
   });
 });
