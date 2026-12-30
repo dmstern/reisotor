@@ -222,7 +222,7 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
         {
           value: 'downloaded',
           label: 'Heruntergeladen',
-          icon: ACTION_ICONS.download,
+          icon: ACTION_ICONS.done,
           iconGroup: 'actions',
           selected: props.downloadFilter === 'downloaded',
         },

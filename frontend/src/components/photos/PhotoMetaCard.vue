@@ -210,7 +210,7 @@ function onShowLocationOnMap() {
         />
         <AppIcon
           v-if="photo.downloaded"
-          :icon="ACTION_ICONS.download"
+          :icon="ACTION_ICONS.done"
           :size="14"
           group="actions"
           class="meta-status-icon meta-status-icon--downloaded"
@@ -345,7 +345,7 @@ function onShowLocationOnMap() {
         tone="success"
         no-margin
         :model-value="photo.downloaded"
-        :icon="ACTION_ICONS.download"
+        :icon="ACTION_ICONS.done"
         label="Heruntergeladen"
         @update:model-value="emit('toggle-downloaded')"
       />
