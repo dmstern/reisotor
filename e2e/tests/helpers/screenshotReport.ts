@@ -301,6 +301,8 @@ export function generateScreenshotHtmlReport(): string | null {
           const comparedBase = entry.comparedPixels ?? entry.totalPixels;
           const maxPct =
             comparedBase > 0 ? ((entry.effectiveMaxDiff / comparedBase) * 100).toFixed(2) : '0.00';
+          const compared = entry.comparedPixels !== undefined;
+          const dimensionsChanged = entry.status !== 'created' && !compared;
           const hasMapMask = (entry.mapMaskBoxes?.length ?? 0) > 0;
           const maskedPixels = hasMapMask ? entry.totalPixels - comparedBase : 0;
           const maskedPct =
@@ -326,7 +328,9 @@ export function generateScreenshotHtmlReport(): string | null {
                 hasMapMask
                   ? 'Karte maskiert · UI-Toleranz'
                   : entry.hasMap
-                    ? 'Karte (2.0% Fallback)'
+                    ? dimensionsChanged
+                      ? 'Karte (Größe geändert)'
+                      : 'Karte (2.0% Fallback)'
                     : 'UI (0.3% / 0.6%)'
               }
             </span>
@@ -353,7 +357,7 @@ export function generateScreenshotHtmlReport(): string | null {
           <span><strong>Toleranz:</strong> ${entry.effectiveMaxDiff.toLocaleString('de-DE')} px (${maxPct} % ${hasMapMask ? 'der Nicht-Karten-Fläche' : 'der Gesamtfläche'})</span>`
           }
           ${
-            entry.status !== 'created' && entry.hasMap
+            entry.status !== 'created' && entry.hasMap && compared
               ? hasMapMask
                 ? `<span><strong>Karten-Maske:</strong> ${entry.mapMaskBoxes!.length} Box(en), ${maskedPixels.toLocaleString('de-DE')} px (${maskedPct} %) maskiert → Karte im Diff-Bild neutralisiert</span>`
                 : `<span><strong>Karten-Maske:</strong> Keine Box ermittelbar → 2 %-Fallback aktiv</span>`

@@ -214,9 +214,14 @@ async function saveScreenshotIfChanged(
   await waitForMapTiles(page);
   await page.evaluate(() => document.fonts?.ready).catch(() => {});
 
+  const { fullPage = false, maxDiffPixels } = options;
+
   // Sicherheitsnetz: Falls Leaflet-Karten auf der Seite gerendert werden, darf NIEMALS ein Screenshot
   // mit unvollständigen, noch ladenden oder fehlenden Kacheln gespeichert werden.
-  const mapCheck = await page.evaluate(() => {
+  // Koordinaten: Bei fullPage-Screenshots sind Dokument-Koordinaten nötig (inkl. Scroll-Offset,
+  // da Playwright die ganze Seite ab scrollY=0 aufnimmt); bei Viewport-Screenshots gelten
+  // Viewport-Koordinaten (ohne Scroll-Offset), da page.screenshot nur den sichtbaren Ausschnitt liefert.
+  const mapCheck = await page.evaluate((isFullPage: boolean) => {
     const visibleContainers = Array.from(
       document.querySelectorAll<HTMLElement>('.leaflet-container')
     ).filter((el) => {
@@ -233,8 +238,8 @@ async function saveScreenshotIfChanged(
     const mapBoxes = visibleContainers.map((el) => {
       const rect = el.getBoundingClientRect();
       return {
-        x: rect.left + window.scrollX,
-        y: rect.top + window.scrollY,
+        x: rect.left + (isFullPage ? window.scrollX : 0),
+        y: rect.top + (isFullPage ? window.scrollY : 0),
         width: rect.width,
         height: rect.height,
       };
@@ -284,7 +289,7 @@ async function saveScreenshotIfChanged(
     }
 
     return { hasMap: true, mapBoxes };
-  });
+  }, fullPage);
 
   if (mapCheck.hasMap && mapCheck.error) {
     throw new Error(
@@ -298,7 +303,6 @@ async function saveScreenshotIfChanged(
   //   UI-Toleranz (0.3% mobil / 0.6% Desktop, min. 300 px), damit kleine UI-Fixes sofort erfasst werden.
   // - Karten-Views ohne ermittelbare Map-Box (Fallback): 2.0% der Gesamtfläche (mobil min. 800 px).
   // - Reine UI-Seiten: Ausbalancierte 0.6% (~12.400 px Full HD) bzw. 0.3% (~987 px Mobile).
-  const { fullPage = false, maxDiffPixels } = options;
   const newBuffer = await page.screenshot({ fullPage, animations: 'disabled', caret: 'hide' });
   const hasMap = Boolean(mapCheck.hasMap);
 
