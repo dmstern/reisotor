@@ -70,6 +70,7 @@ describe('TrackEditModal', () => {
     const { cleanUp } = mountModal({
       track: dummyTrack,
       users: [dummyUser],
+      currentUserId: 1,
     });
     await nextTick();
 
@@ -88,6 +89,7 @@ describe('TrackEditModal', () => {
     const { cleanUp } = mountModal({
       track: dummyTrack,
       users: [dummyUser],
+      currentUserId: 1,
     });
     await nextTick();
 
@@ -110,6 +112,7 @@ describe('TrackEditModal', () => {
     const { cleanUp } = mountModal({
       track: dummyTrack,
       users: [dummyUser],
+      currentUserId: 1,
     });
     const excursionsStore = useExcursionsStore();
     excursionsStore.excursions = [
@@ -148,6 +151,7 @@ describe('TrackEditModal', () => {
     const { cleanUp } = mountModal({
       track: dummyTrack,
       users: [dummyUser],
+      currentUserId: 1,
     });
     await nextTick();
 
@@ -167,6 +171,34 @@ describe('TrackEditModal', () => {
       el.textContent?.includes('Für alle Mitreisenden sichtbar')
     );
     expect(sharedCard?.classList.contains('is-modified')).toBe(true);
+    cleanUp();
+  });
+
+  it('hides private visibility option for non-owner and keeps delete visible when track ended', async () => {
+    const { cleanUp } = mountModal({
+      track: { ...dummyTrack, visibility: 'shared' },
+      users: [dummyUser],
+      currentUserId: 2,
+    });
+    await nextTick();
+
+    expect(document.body.textContent).toContain('Löschen');
+    expect(document.querySelector('input[type="radio"][value="private"]')).toBeNull();
+    expect(document.querySelector('input[type="radio"][value="shared"]')).toBeTruthy();
+    expect(document.querySelector('input[type="radio"][value="guests"]')).toBeTruthy();
+    cleanUp();
+  });
+
+  it('hides stop and delete buttons for non-owner while shared track is still running', async () => {
+    const { cleanUp } = mountModal({
+      track: { ...dummyTrack, visibility: 'shared', ended_at: null },
+      users: [dummyUser],
+      currentUserId: 2,
+    });
+    await nextTick();
+
+    expect(document.body.textContent).not.toContain('Aufzeichnung beenden');
+    expect(document.body.textContent).not.toContain('Löschen');
     cleanUp();
   });
 });

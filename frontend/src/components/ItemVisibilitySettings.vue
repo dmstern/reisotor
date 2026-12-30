@@ -26,12 +26,14 @@ const props = withDefaults(
     disabled?: boolean;
     showHint?: boolean;
     modified?: boolean;
+    allowPrivate?: boolean;
   }>(),
   {
     itemLabel: 'Aufzeichnung',
     disabled: false,
     showHint: true,
     modified: false,
+    allowPrivate: true,
   }
 );
 
@@ -42,32 +44,39 @@ const emit = defineEmits<{
 
 const groupName = `visibility-${useId()}`;
 
-const options = computed<ItemVisibilityOption[]>(() => [
-  {
-    value: 'private',
-    label: 'Nur für mich sichtbar',
-    description: `Nur du kannst diese ${props.itemLabel} sehen und verwalten. Mitreisende haben keinen Zugriff darauf.`,
-    badge: 'Privat',
-    icon: ACTION_ICONS.private,
-  },
-  {
-    value: 'shared',
-    label: 'Für alle Mitreisenden sichtbar',
-    description: `Alle Mitglieder dieses Urlaubs können diese ${props.itemLabel} auf der Karte und in Touren sehen.`,
-    badge: 'Geteilt',
-    icon: ACTION_ICONS.shared,
-  },
-  {
-    value: 'guests',
-    label: 'Auch für Gäste sichtbar',
-    description: `Zusätzlich zur Reisegruppe können auch Gäste im Lesemodus diese ${props.itemLabel} auf der Karte und in Touren sehen.`,
-    badge: 'Gäste',
-    icon: ACTION_ICONS.guestVisible,
-  },
-]);
+const options = computed<ItemVisibilityOption[]>(() => {
+  const allOptions: ItemVisibilityOption[] = [
+    {
+      value: 'private',
+      label: 'Nur für mich sichtbar',
+      description: `Nur du kannst diese ${props.itemLabel} sehen und verwalten. Mitreisende haben keinen Zugriff darauf.`,
+      badge: 'Privat',
+      icon: ACTION_ICONS.private,
+    },
+    {
+      value: 'shared',
+      label: 'Für alle Mitreisenden sichtbar',
+      description: `Alle Mitglieder dieses Urlaubs können diese ${props.itemLabel} auf der Karte und in Touren sehen.`,
+      badge: 'Geteilt',
+      icon: ACTION_ICONS.shared,
+    },
+    {
+      value: 'guests',
+      label: 'Auch für Gäste sichtbar',
+      description: `Zusätzlich zur Reisegruppe können auch Gäste im Lesemodus diese ${props.itemLabel} auf der Karte und in Touren sehen.`,
+      badge: 'Gäste',
+      icon: ACTION_ICONS.guestVisible,
+    },
+  ];
+  return props.allowPrivate ? allOptions : allOptions.filter((opt) => opt.value !== 'private');
+});
 
 function onSelect(val: unknown) {
   if (props.disabled || (val !== 'private' && val !== 'shared' && val !== 'guests')) {
+    return;
+  }
+
+  if (!props.allowPrivate && val === 'private') {
     return;
   }
 
@@ -124,7 +133,7 @@ function onSelect(val: unknown) {
     </div>
 
     <Alert
-      v-if="showHint"
+      v-if="showHint && allowPrivate"
       variant="info"
       size="md"
       :icon="ACTION_ICONS.history"

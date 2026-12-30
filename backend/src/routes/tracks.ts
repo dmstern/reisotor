@@ -294,6 +294,10 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
+    if (track.visibility === 'private' && track.user_id !== req.session.userId) {
+      return reply.code(403).send({ error: 'Kein Zugriff auf diese Aufzeichnung' });
+    }
+
     const points = db
       .prepare(
         'SELECT lat, lng, recorded_at, altitude FROM location_track_points WHERE track_id = ? ORDER BY recorded_at ASC'
@@ -326,14 +330,23 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    if (track.user_id !== req.session.userId) {
+    const isOwner = track.user_id === req.session.userId;
+
+    if (!isOwner && track.visibility === 'private') {
       return reply
         .code(403)
-        .send({ error: 'Nur die aufzeichnende Person kann diese Aufzeichnung bearbeiten' });
+        .send({ error: 'Nur die aufzeichnende Person kann private Aufzeichnungen bearbeiten' });
     }
 
     const title = req.body.title !== undefined ? req.body.title : track.title;
     const visibility = normalizeTrackVisibility(req.body.visibility, track.visibility);
+
+    if (!isOwner && visibility === 'private') {
+      return reply
+        .code(403)
+        .send({ error: 'Nur die aufzeichnende Person kann private Aufzeichnungen ändern' });
+    }
+
     const excursionId =
       req.body.excursion_id !== undefined ? req.body.excursion_id : track.excursion_id;
 
@@ -472,10 +485,18 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
       return;
     }
 
-    if (track.user_id !== req.session.userId) {
+    const isOwner = track.user_id === req.session.userId;
+
+    if (!isOwner && track.visibility === 'private') {
       return reply
         .code(403)
-        .send({ error: 'Nur die aufzeichnende Person kann diese Aufzeichnung löschen' });
+        .send({ error: 'Nur die aufzeichnende Person kann private Aufzeichnungen löschen' });
+    }
+
+    if (!isOwner && !track.ended_at) {
+      return reply
+        .code(403)
+        .send({ error: 'Nur die aufzeichnende Person kann eine laufende Aufzeichnung löschen' });
     }
 
     db.prepare('UPDATE location_tracks SET deleted_at = ? WHERE id = ?').run(

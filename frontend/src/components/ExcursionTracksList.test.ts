@@ -102,4 +102,15 @@ describe('ExcursionTracksList', () => {
     expect(scrollIntoViewMock).toHaveBeenCalled();
     app.unmount();
   });
+
+  it('shows edit button but hides stop button for non-owners on shared/running tracks', async () => {
+    const html = await render({
+      tracks: dummyTracks,
+      users: [dummyUser],
+      currentUserId: 2,
+    });
+
+    expect(html).toContain('aria-label="Aufzeichnung bearbeiten"');
+    expect(html).not.toContain('aria-label="Aufzeichnung beenden"');
+  });
 });

@@ -59,7 +59,7 @@ function isTrackVisible(id: string, userId: number | undefined): boolean {
     return true;
   } // nicht gefunden - lässt den 404-Pfad des Aufrufers greifen
 
-  return row.user_id === userId || row.visibility === 'shared';
+  return row.user_id === userId || row.visibility === 'shared' || row.visibility === 'guests';
 }
 
 function isBudgetItemVisible(id: string, userId: number | undefined): boolean {
@@ -155,7 +155,7 @@ const TRASH_CONFIG: TrashConfig[] = [
       db
         .prepare(
           `SELECT * FROM location_tracks
-           WHERE trip_id = ? AND deleted_at IS NOT NULL AND (user_id = ? OR visibility = 'shared')`
+           WHERE trip_id = ? AND deleted_at IS NOT NULL AND (user_id = ? OR visibility IN ('shared', 'guests'))`
         )
         .all(tripId, userId ?? null) as Record<string, unknown>[],
     checkVisible: isTrackVisible,
