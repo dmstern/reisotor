@@ -15,6 +15,9 @@ import Badge from './primitives/Badge.vue';
 import Checkbox from './primitives/Checkbox.vue';
 import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
+import QuickRecommendationBar, {
+  type QuickRecommendationItem,
+} from './primitives/QuickRecommendationBar.vue';
 
 const BADGE_ICON_SIZE = 13;
 const SPOT_ICON_SIZE = 14;
@@ -33,6 +36,32 @@ const links = useDiaryEntityLinks();
 
 const showExcursionPicker = ref(excursionIds.value.length > 0);
 const showSpotPicker = ref(spotIds.value.length > 0);
+const dismissedKeys = ref<Set<string>>(new Set());
+const initialLinkedKeys = ref<Set<string>>(new Set());
+
+function captureInitialLinks() {
+  const keys = new Set<string>();
+
+  for (const id of excursionIds.value) {
+    keys.add(`idea:${id}`);
+  }
+
+  for (const id of spotIds.value) {
+    keys.add(`spot:${id}`);
+  }
+
+  initialLinkedKeys.value = keys;
+}
+
+captureInitialLinks();
+
+watch(
+  () => props.date,
+  () => {
+    dismissedKeys.value = new Set();
+    captureInitialLinks();
+  }
+);
 
 // Wenn initial IDs vorhanden sind (z. B. beim Bearbeiten), Fieldsets automatisch öffnen
 watch(
@@ -62,6 +91,100 @@ watch(
 
 const excursions = computed(() => links.pickerExcursions(props.date));
 const spots = computed(() => links.pickerSpots(props.date));
+
+const quickRecommendationItems = computed<QuickRecommendationItem[]>(() => {
+  if (!props.date) {
+    return [];
+  }
+
+  const items: QuickRecommendationItem[] = [];
+
+  for (const ex of excursionsStore.excursions) {
+    if (ex.date !== props.date) {
+      continue;
+    }
+
+    const key = `idea:${ex.id}`;
+
+    if (initialLinkedKeys.value.has(key) || dismissedKeys.value.has(key)) {
+      continue;
+    }
+
+    items.push({
+      key,
+      label: ex.title,
+      reason: 'Geplant am Tag',
+      icon: SECTION_ICON_DEFS.excursions,
+      iconGroup: 'navigation',
+      accepted: excursionIds.value.includes(ex.id),
+    });
+  }
+
+  for (const spot of spotsStore.spots) {
+    if (!links.spotAlreadyPlanned(spot.id, props.date)) {
+      continue;
+    }
+
+    const key = `spot:${spot.id}`;
+
+    if (initialLinkedKeys.value.has(key) || dismissedKeys.value.has(key)) {
+      continue;
+    }
+
+    items.push({
+      key,
+      label: spot.title,
+      reason: 'Geplant am Tag',
+      icon: spotCategoryMeta(spot.category).tabler,
+      iconGroup: 'categories',
+      accepted: spotIds.value.includes(spot.id),
+    });
+  }
+
+  return items;
+});
+
+function toggleQuickRecommendation(key: string) {
+  const [kind, rawId] = key.split(':');
+  const id = Number(rawId);
+
+  if (kind === 'idea') {
+    excursionIds.value = toggleId(excursionIds.value, id, !excursionIds.value.includes(id));
+  } else if (kind === 'spot') {
+    spotIds.value = toggleId(spotIds.value, id, !spotIds.value.includes(id));
+  }
+}
+
+function dismissQuickRecommendation(key: string) {
+  const next = new Set(dismissedKeys.value);
+  next.add(key);
+  dismissedKeys.value = next;
+  const [kind, rawId] = key.split(':');
+  const id = Number(rawId);
+
+  if (kind === 'idea') {
+    excursionIds.value = toggleId(excursionIds.value, id, false);
+  } else if (kind === 'spot') {
+    spotIds.value = toggleId(spotIds.value, id, false);
+  }
+}
+
+function acceptAllQuickRecommendations() {
+  for (const item of quickRecommendationItems.value) {
+    if (item.accepted) {
+      continue;
+    }
+
+    const [kind, rawId] = item.key.split(':');
+    const id = Number(rawId);
+
+    if (kind === 'idea') {
+      excursionIds.value = toggleId(excursionIds.value, id, true);
+    } else if (kind === 'spot') {
+      spotIds.value = toggleId(spotIds.value, id, true);
+    }
+  }
+}
 
 function formatSpotScheduled(spotId: number): string {
   const dates = links.getSpotScheduledDates(spotId);
@@ -130,6 +253,15 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
 
 <template>
   <div class="diary-entity-pickers">
+    <QuickRecommendationBar
+      v-if="quickRecommendationItems.length > 0"
+      title="Empfehlungen für diesen Tag"
+      :items="quickRecommendationItems"
+      @toggle="toggleQuickRecommendation"
+      @dismiss="dismissQuickRecommendation"
+      @accept-all="acceptAllQuickRecommendations"
+    />
+
     <CollapsibleFieldset
       v-if="excursionsStore.excursions.length"
       v-model="showExcursionPicker"

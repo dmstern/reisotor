@@ -400,8 +400,8 @@ watch(
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-sm);
-  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
-  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border-divider));
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border-divider));
   @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
 }
 
@@ -423,7 +423,7 @@ watch(
 }
 
 .picker-recommended-icon {
-  color: var(--color-warning-dark);
+  color: var(--color-primary);
 }
 
 .picker-day-group {

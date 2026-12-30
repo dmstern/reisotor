@@ -415,7 +415,7 @@ function scoreExcursions(
   return results;
 }
 
-function expandDateRange(startDate: string, endDate?: string | null): string[] {
+export function expandDateRange(startDate: string, endDate?: string | null): string[] {
   if (!startDate) {
     return [];
   }

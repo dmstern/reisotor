@@ -16,12 +16,14 @@ import { formatDate } from '../../utils/dateFormat';
 import { spotCategoryMeta } from '../../utils/spotCategory';
 import {
   computePhotoEntityRecommendations,
+  expandDateRange,
   type PhotoEntityRecommendation,
 } from '../../utils/photoLinkRecommendations';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
 import AppIcon from '../AppIcon.vue';
 import Modal from '../Modal.vue';
+import Alert from '../primitives/Alert.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
@@ -30,6 +32,9 @@ import DropdownMenuItem from '../primitives/DropdownMenuItem.vue';
 import EmptyState from '../primitives/EmptyState.vue';
 import Input from '../primitives/Input.vue';
 import LoadingSpinner from '../primitives/LoadingSpinner.vue';
+import QuickRecommendationBar, {
+  type QuickRecommendationItem,
+} from '../primitives/QuickRecommendationBar.vue';
 
 const MAX_VISIBLE_PILLS = 8;
 
@@ -85,6 +90,112 @@ const modalTitle = computed(() =>
 const targetPhotos = computed(() => {
   const idSet = new Set(props.photoIds);
   return photosStore.photos.filter((photo) => idSet.has(photo.id));
+});
+
+const trustedPhotoDates = computed(() => {
+  const dates = new Set<string>();
+
+  for (const photo of targetPhotos.value) {
+    if (photo.date_source !== 'upload' && photo.effective_date) {
+      dates.add(photo.effective_date);
+    }
+  }
+
+  return Array.from(dates).sort();
+});
+
+const trustedPhotoDatesSet = computed(() => new Set(trustedPhotoDates.value));
+
+function formatCompactDates(dates: string[]): string {
+  if (dates.length === 1) {
+    return formatDate(dates[0]);
+  }
+
+  if (dates.length === 2) {
+    return `${formatDate(dates[0], { includeYear: false })}, ${formatDate(dates[1], { includeYear: false })}`;
+  }
+
+  return `${formatDate(dates[0], { includeYear: false })}, ${formatDate(dates[1], { includeYear: false })}, +${dates.length - 2}`;
+}
+
+function formatFullDates(dates: string[], prefix: 'Geplant' | 'Vom'): string {
+  if (dates.length === 1) {
+    return prefix === 'Vom' ? `vom ${formatDate(dates[0])}` : `geplant am ${formatDate(dates[0])}`;
+  }
+
+  const joined = dates.map((entryDate) => formatDate(entryDate, { includeYear: false })).join(', ');
+  return prefix === 'Vom' ? `vom ${joined}` : `geplant (${joined})`;
+}
+
+interface MismatchMeta {
+  hasDateMismatch: boolean;
+  mismatchBadge: string;
+  mismatchFull: string;
+}
+
+function computeMismatchMeta(dates: string[], prefix: 'Geplant' | 'Vom'): MismatchMeta {
+  if (trustedPhotoDatesSet.value.size === 0 || dates.length === 0) {
+    return { hasDateMismatch: false, mismatchBadge: '', mismatchFull: '' };
+  }
+
+  const uniqueDates = Array.from(new Set(dates.filter(Boolean))).sort();
+
+  if (
+    uniqueDates.length === 0 ||
+    uniqueDates.some((date) => trustedPhotoDatesSet.value.has(date))
+  ) {
+    return { hasDateMismatch: false, mismatchBadge: '', mismatchFull: '' };
+  }
+
+  let badge = `Geplant (${formatCompactDates(uniqueDates)})`;
+
+  if (prefix === 'Vom') {
+    badge = `Vom ${formatCompactDates(uniqueDates)}`;
+  } else if (uniqueDates.length === 1) {
+    badge = `Geplant am ${formatDate(uniqueDates[0])}`;
+  }
+
+  return {
+    hasDateMismatch: true,
+    mismatchBadge: badge,
+    mismatchFull: formatFullDates(uniqueDates, prefix),
+  };
+}
+
+const spotDatesMap = computed(() => {
+  const map = new Map<number, string[]>();
+
+  for (const spot of spotsStore.spots) {
+    if (spot.trip_id !== props.tripId) {
+      continue;
+    }
+
+    const dates = new Set<string>();
+
+    for (const entry of spot.dates ?? []) {
+      if (entry.date) {
+        dates.add(entry.date);
+      }
+    }
+
+    map.set(spot.id, Array.from(dates));
+  }
+
+  for (const excursion of excursionsStore.excursions) {
+    if (excursion.trip_id !== props.tripId || !excursion.date) {
+      continue;
+    }
+
+    for (const spotId of excursion.spot_ids ?? []) {
+      const list = map.get(spotId);
+
+      if (list && !list.includes(excursion.date)) {
+        list.push(excursion.date);
+      }
+    }
+  }
+
+  return map;
 });
 
 const initialKeySet = computed(() => {
@@ -149,8 +260,15 @@ const visibleRecommendations = computed(() =>
     .slice(0, MAX_VISIBLE_PILLS)
 );
 
-const unacceptedRecommendations = computed(() =>
-  visibleRecommendations.value.filter((rec) => !isEntitySelected(rec.domain, rec.entityId))
+const quickRecommendationItems = computed<QuickRecommendationItem[]>(() =>
+  visibleRecommendations.value.map((rec) => ({
+    key: rec.key,
+    label: rec.label,
+    reason: rec.reason,
+    icon: recommendationIcon(rec),
+    iconGroup: recommendationIconGroup(rec),
+    accepted: isEntitySelected(rec.domain, rec.entityId),
+  }))
 );
 
 const queryLower = computed(() => searchQuery.value.trim().toLowerCase());
@@ -184,7 +302,8 @@ const diaryOptions = computed(() => {
         entry.title?.trim() || (dateText ? `Eintrag vom ${dateText}` : 'Tagebucheintrag');
       const label = entry.is_draft ? `${rawTitle} (Entwurf)` : rawTitle;
       const recommendation = recommendationResult.value.byKey.get(`diary:${entry.id}`);
-      return { id: entry.id, label, sub: dateText, recommendation };
+      const mismatch = computeMismatchMeta(entry.date ? [entry.date] : [], 'Vom');
+      return { id: entry.id, label, sub: dateText, recommendation, ...mismatch };
     })
     .filter((item) => matchesQuery(item.label, item.sub));
   return sortByRecommendation(items);
@@ -193,13 +312,17 @@ const diaryOptions = computed(() => {
 const spotOptions = computed(() => {
   const items = spotsStore.spots
     .filter((spot) => spot.trip_id === props.tripId)
-    .map((spot) => ({
-      id: spot.id,
-      label: spot.title,
-      category: spot.category,
-      sub: spot.address || '',
-      recommendation: recommendationResult.value.byKey.get(`spots:${spot.id}`),
-    }))
+    .map((spot) => {
+      const mismatch = computeMismatchMeta(spotDatesMap.value.get(spot.id) ?? [], 'Geplant');
+      return {
+        id: spot.id,
+        label: spot.title,
+        category: spot.category,
+        sub: spot.address || '',
+        recommendation: recommendationResult.value.byKey.get(`spots:${spot.id}`),
+        ...mismatch,
+      };
+    })
     .filter((item) => matchesQuery(item.label, item.sub));
   return sortByRecommendation(items);
 });
@@ -210,7 +333,8 @@ const ideaOptions = computed(() => {
     .map((ex) => {
       const dateText = ex.date ? formatDate(ex.date, { includeYear: false }) : '';
       const recommendation = recommendationResult.value.byKey.get(`ideas:${ex.id}`);
-      return { id: ex.id, label: ex.title, sub: dateText, recommendation };
+      const mismatch = computeMismatchMeta(ex.date ? [ex.date] : [], 'Geplant');
+      return { id: ex.id, label: ex.title, sub: dateText, recommendation, ...mismatch };
     })
     .filter((item) => matchesQuery(item.label, item.sub));
   return sortByRecommendation(items);
@@ -223,7 +347,8 @@ const scheduleOptions = computed(() => {
       const dateText = item.date ? formatDate(item.date, { includeYear: false }) : '';
       const sub = [dateText, item.time].filter(Boolean).join(' · ');
       const recommendation = recommendationResult.value.byKey.get(`schedule:${item.id}`);
-      return { id: item.id, label: item.title, sub, recommendation };
+      const mismatch = computeMismatchMeta(expandDateRange(item.date, item.end_date), 'Geplant');
+      return { id: item.id, label: item.title, sub, recommendation, ...mismatch };
     })
     .filter((item) => matchesQuery(item.label, item.sub));
   return sortByRecommendation(items);
@@ -242,6 +367,74 @@ const noteOptions = computed(() => {
     })
     .filter((item) => matchesQuery(item.label));
   return sortByRecommendation(items);
+});
+
+const mismatchedSelectedItems = computed(() => {
+  if (trustedPhotoDatesSet.value.size === 0) {
+    return [];
+  }
+
+  const list: Array<{ key: string; label: string; mismatchFull: string }> = [];
+
+  for (const id of selectedDiaryIds.value) {
+    const entry = diaryStore.entries.find((item) => item.id === id);
+
+    if (!entry?.date) {
+      continue;
+    }
+
+    const mismatch = computeMismatchMeta([entry.date], 'Vom');
+
+    if (mismatch.hasDateMismatch) {
+      const dateText = formatDate(entry.date, { includeYear: false });
+      const label = entry.title?.trim() || `Eintrag vom ${dateText}`;
+      list.push({ key: `diary:${id}`, label, mismatchFull: mismatch.mismatchFull });
+    }
+  }
+
+  for (const id of selectedSpotIds.value) {
+    const spot = spotsStore.spots.find((item) => item.id === id);
+
+    if (!spot) {
+      continue;
+    }
+
+    const mismatch = computeMismatchMeta(spotDatesMap.value.get(spot.id) ?? [], 'Geplant');
+
+    if (mismatch.hasDateMismatch) {
+      list.push({ key: `spots:${id}`, label: spot.title, mismatchFull: mismatch.mismatchFull });
+    }
+  }
+
+  for (const id of selectedIdeaIds.value) {
+    const ex = excursionsStore.excursions.find((item) => item.id === id);
+
+    if (!ex?.date) {
+      continue;
+    }
+
+    const mismatch = computeMismatchMeta([ex.date], 'Geplant');
+
+    if (mismatch.hasDateMismatch) {
+      list.push({ key: `ideas:${id}`, label: ex.title, mismatchFull: mismatch.mismatchFull });
+    }
+  }
+
+  for (const id of selectedScheduleIds.value) {
+    const item = scheduleStore.items.find((entry) => entry.id === id);
+
+    if (!item?.date) {
+      continue;
+    }
+
+    const mismatch = computeMismatchMeta(expandDateRange(item.date, item.end_date), 'Geplant');
+
+    if (mismatch.hasDateMismatch) {
+      list.push({ key: `schedule:${id}`, label: item.title, mismatchFull: mismatch.mismatchFull });
+    }
+  }
+
+  return list;
 });
 
 const hasAnyOptions = computed(
@@ -300,11 +493,23 @@ function setEntitySelected(domain: PhotoLinkDomain, entityId: number, checked: b
   }
 }
 
-function toggleRecommendation(rec: PhotoEntityRecommendation) {
+function toggleRecommendationByKey(key: string) {
+  const rec = visibleRecommendations.value.find((item) => item.key === key);
+
+  if (!rec) {
+    return;
+  }
+
   setEntitySelected(rec.domain, rec.entityId, !isEntitySelected(rec.domain, rec.entityId));
 }
 
-function dismissRecommendation(rec: PhotoEntityRecommendation) {
+function dismissRecommendationByKey(key: string) {
+  const rec = visibleRecommendations.value.find((item) => item.key === key);
+
+  if (!rec) {
+    return;
+  }
+
   const next = new Set(dismissedKeys.value);
   next.add(rec.key);
   dismissedKeys.value = next;
@@ -312,8 +517,10 @@ function dismissRecommendation(rec: PhotoEntityRecommendation) {
 }
 
 function acceptAllRecommendations() {
-  for (const rec of unacceptedRecommendations.value) {
-    setEntitySelected(rec.domain, rec.entityId, true);
+  for (const rec of visibleRecommendations.value) {
+    if (!isEntitySelected(rec.domain, rec.entityId)) {
+      setEntitySelected(rec.domain, rec.entityId, true);
+    }
   }
 }
 
@@ -598,86 +805,18 @@ function handleClose() {
         aria-label="Objekte durchsuchen"
       />
 
-      <section
-        v-if="!loading && !queryLower && visibleRecommendations.length > 0"
-        class="recommendations-box"
-        aria-label="Smarte Empfehlungen"
-      >
-        <div class="recommendations-header">
-          <span class="recommendations-title">
-            <AppIcon
-              :icon="ACTION_ICONS.sparkles"
-              :size="15"
-              group="actions"
-              class="recommendations-title-icon"
-            />
-            <span>{{
-              isSingleMode
-                ? 'Empfehlungen für dieses Foto'
-                : `Empfehlungen für ${photoIds.length} Fotos`
-            }}</span>
-          </span>
-          <Button
-            v-if="unacceptedRecommendations.length > 0"
-            type="button"
-            variant="ghost"
-            size="sm"
-            :icon="ACTION_ICONS.check"
-            class="recommendations-accept-all"
-            @click="acceptAllRecommendations"
-          >
-            {{
-              unacceptedRecommendations.length > 1
-                ? `Alle ${unacceptedRecommendations.length} übernehmen`
-                : 'Übernehmen'
-            }}
-          </Button>
-        </div>
-
-        <div class="recommendations-pills">
-          <div
-            v-for="rec in visibleRecommendations"
-            :key="rec.key"
-            class="rec-pill"
-            :class="isEntitySelected(rec.domain, rec.entityId) ? 'is-accepted' : 'has-dismiss'"
-          >
-            <button
-              type="button"
-              class="rec-pill-main"
-              :aria-pressed="isEntitySelected(rec.domain, rec.entityId)"
-              :title="`${rec.label} (${rec.reason})`"
-              @click="toggleRecommendation(rec)"
-            >
-              <AppIcon
-                :icon="
-                  isEntitySelected(rec.domain, rec.entityId)
-                    ? ACTION_ICONS.check
-                    : recommendationIcon(rec)
-                "
-                :size="14"
-                :group="
-                  isEntitySelected(rec.domain, rec.entityId)
-                    ? 'actions'
-                    : recommendationIconGroup(rec)
-                "
-                class="rec-pill-icon"
-              />
-              <span class="rec-pill-label">{{ rec.label }}</span>
-              <span class="rec-pill-reason">{{ rec.reason }}</span>
-            </button>
-            <button
-              v-if="!isEntitySelected(rec.domain, rec.entityId)"
-              type="button"
-              class="rec-pill-dismiss"
-              :aria-label="`Vorschlag ${rec.label} ablehnen`"
-              title="Vorschlag ablehnen"
-              @click="dismissRecommendation(rec)"
-            >
-              <AppIcon :icon="ACTION_ICONS.close" :size="12" group="actions" />
-            </button>
-          </div>
-        </div>
-      </section>
+      <QuickRecommendationBar
+        v-if="!loading && !queryLower && quickRecommendationItems.length > 0"
+        :title="
+          isSingleMode
+            ? 'Empfehlungen für dieses Foto'
+            : `Empfehlungen für ${photoIds.length} Fotos`
+        "
+        :items="quickRecommendationItems"
+        @toggle="toggleRecommendationByKey"
+        @dismiss="dismissRecommendationByKey"
+        @accept-all="acceptAllRecommendations"
+      />
 
       <div v-if="loading" class="link-loading" role="status" aria-live="polite">
         <LoadingSpinner size="md" />
@@ -716,15 +855,25 @@ function handleClose() {
               }"
               @update:checked="selectedDiaryIds = toggleInList(selectedDiaryIds, item.id, $event)"
             >
-              <template v-if="item.recommendation || item.sub" #trailing>
+              <template v-if="item.recommendation || item.hasDateMismatch || item.sub" #trailing>
                 <Badge
                   v-if="item.recommendation"
-                  variant="warning"
+                  variant="primary"
                   size="sm"
                   class="rec-inline-badge"
                 >
                   <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
                   {{ item.recommendation.reason }}
+                </Badge>
+                <Badge
+                  v-else-if="item.hasDateMismatch"
+                  variant="warning"
+                  size="sm"
+                  :title="item.mismatchFull"
+                  class="rec-inline-badge"
+                >
+                  <AppIcon :icon="ACTION_ICONS.warning" :size="12" group="actions" />
+                  {{ item.mismatchBadge }}
                 </Badge>
                 <span v-else-if="item.sub" class="entity-meta">{{ item.sub }}</span>
               </template>
@@ -759,10 +908,25 @@ function handleClose() {
               }"
               @update:checked="selectedSpotIds = toggleInList(selectedSpotIds, item.id, $event)"
             >
-              <template v-if="item.recommendation" #trailing>
-                <Badge variant="warning" size="sm" class="rec-inline-badge">
+              <template v-if="item.recommendation || item.hasDateMismatch" #trailing>
+                <Badge
+                  v-if="item.recommendation"
+                  variant="primary"
+                  size="sm"
+                  class="rec-inline-badge"
+                >
                   <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
                   {{ item.recommendation.reason }}
+                </Badge>
+                <Badge
+                  v-else-if="item.hasDateMismatch"
+                  variant="warning"
+                  size="sm"
+                  :title="item.mismatchFull"
+                  class="rec-inline-badge"
+                >
+                  <AppIcon :icon="ACTION_ICONS.warning" :size="12" group="actions" />
+                  {{ item.mismatchBadge }}
                 </Badge>
               </template>
             </DropdownMenuItem>
@@ -793,15 +957,25 @@ function handleClose() {
               }"
               @update:checked="selectedIdeaIds = toggleInList(selectedIdeaIds, item.id, $event)"
             >
-              <template v-if="item.recommendation || item.sub" #trailing>
+              <template v-if="item.recommendation || item.hasDateMismatch || item.sub" #trailing>
                 <Badge
                   v-if="item.recommendation"
-                  variant="warning"
+                  variant="primary"
                   size="sm"
                   class="rec-inline-badge"
                 >
                   <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
                   {{ item.recommendation.reason }}
+                </Badge>
+                <Badge
+                  v-else-if="item.hasDateMismatch"
+                  variant="warning"
+                  size="sm"
+                  :title="item.mismatchFull"
+                  class="rec-inline-badge"
+                >
+                  <AppIcon :icon="ACTION_ICONS.warning" :size="12" group="actions" />
+                  {{ item.mismatchBadge }}
                 </Badge>
                 <span v-else-if="item.sub" class="entity-meta">{{ item.sub }}</span>
               </template>
@@ -837,15 +1011,25 @@ function handleClose() {
                 selectedScheduleIds = toggleInList(selectedScheduleIds, item.id, $event)
               "
             >
-              <template v-if="item.recommendation || item.sub" #trailing>
+              <template v-if="item.recommendation || item.hasDateMismatch || item.sub" #trailing>
                 <Badge
                   v-if="item.recommendation"
-                  variant="warning"
+                  variant="primary"
                   size="sm"
                   class="rec-inline-badge"
                 >
                   <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
                   {{ item.recommendation.reason }}
+                </Badge>
+                <Badge
+                  v-else-if="item.hasDateMismatch"
+                  variant="warning"
+                  size="sm"
+                  :title="item.mismatchFull"
+                  class="rec-inline-badge"
+                >
+                  <AppIcon :icon="ACTION_ICONS.warning" :size="12" group="actions" />
+                  {{ item.mismatchBadge }}
                 </Badge>
                 <span v-else-if="item.sub" class="entity-meta">{{ item.sub }}</span>
               </template>
@@ -878,7 +1062,7 @@ function handleClose() {
               @update:checked="selectedNoteIds = toggleInList(selectedNoteIds, item.id, $event)"
             >
               <template v-if="item.recommendation" #trailing>
-                <Badge variant="warning" size="sm" class="rec-inline-badge">
+                <Badge variant="primary" size="sm" class="rec-inline-badge">
                   <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
                   {{ item.recommendation.reason }}
                 </Badge>
@@ -887,6 +1071,28 @@ function handleClose() {
           </div>
         </CollapsibleFieldset>
       </div>
+
+      <Alert
+        v-if="mismatchedSelectedItems.length > 0"
+        variant="warning"
+        size="sm"
+        :icon="ACTION_ICONS.warning"
+        class="link-mismatch-alert"
+        data-testid="photo-link-date-mismatch-alert"
+      >
+        <div class="mismatch-alert-content">
+          <span class="mismatch-alert-header">{{
+            trustedPhotoDates.length === 1
+              ? `Folgende ausgewählte Objekte haben ein anderes Datum als das Foto (${formatDate(trustedPhotoDates[0])}):`
+              : 'Folgende ausgewählte Objekte liegen an anderen Tagen als die ausgewählten Fotos:'
+          }}</span>
+          <ul class="mismatch-list">
+            <li v-for="item in mismatchedSelectedItems" :key="item.key">
+              <strong>{{ item.label }}</strong> ({{ item.mismatchFull }})
+            </li>
+          </ul>
+        </div>
+      </Alert>
 
       <ButtonGroup align="end" no-margin class="link-footer">
         <Button type="button" variant="secondary" :disabled="saving" @click="handleClose">
@@ -913,162 +1119,6 @@ function handleClose() {
   gap: var(--space-md);
 }
 
-.recommendations-box {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
-  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
-  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border-divider));
-  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
-}
-
-.recommendations-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-}
-
-.recommendations-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.recommendations-title-icon {
-  color: var(--color-warning-dark);
-}
-
-.recommendations-accept-all {
-  flex-shrink: 0;
-}
-
-.recommendations-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-}
-
-.rec-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  max-width: 100%;
-  min-width: 0;
-  border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 42%, var(--color-border-divider));
-  background: var(--color-badge-warning-bg, var(--color-warning-tint));
-  color: var(--color-warning-dark);
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast),
-    transform var(--transition-fast);
-}
-
-.rec-pill.has-dismiss {
-  @include concentric-pill(
-    $padding-block: var(--space-2xs),
-    $padding-inline: var(--space-sm),
-    $circle-end: true
-  );
-}
-
-.rec-pill.is-accepted {
-  @include concentric-pill($padding-block: var(--space-2xs), $padding-inline: var(--space-sm));
-  background: var(--color-primary-tint);
-  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border-divider));
-  color: var(--color-primary-dark);
-}
-
-.rec-pill-main {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  cursor: pointer;
-  text-align: left;
-  min-height: 22px;
-}
-
-.rec-pill-main:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: 2px;
-  border-radius: var(--radius-pill);
-}
-
-.rec-pill-icon {
-  flex-shrink: 0;
-}
-
-.rec-pill-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 180px;
-}
-
-.rec-pill-reason {
-  font-weight: 500;
-  opacity: 0.78;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.rec-pill-reason::before {
-  content: '·';
-  margin-right: var(--space-1);
-}
-
-.rec-pill-dismiss {
-  @include touch-target($expand: true);
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: inherit;
-  opacity: 0.75;
-  cursor: pointer;
-  padding: 0;
-  transition:
-    background-color var(--transition-fast),
-    opacity var(--transition-fast),
-    transform var(--transition-fast);
-}
-
-@include can-hover {
-  .rec-pill:hover {
-    transform: translateY(-1px);
-  }
-
-  .rec-pill-dismiss:hover {
-    opacity: 1;
-    background: color-mix(in srgb, currentColor 16%, transparent);
-  }
-}
-
-.rec-pill-dismiss:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
-  outline-offset: 1px;
-}
-
 .link-loading {
   display: flex;
   align-items: center;
@@ -1083,7 +1133,7 @@ function handleClose() {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  max-height: 50vh;
+  max-height: 48vh;
   overflow-y: auto;
   padding-right: var(--space-2xs);
 }
@@ -1095,7 +1145,7 @@ function handleClose() {
 }
 
 .is-recommended-row {
-  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
 }
 
 .rec-inline-badge {
@@ -1108,16 +1158,31 @@ function handleClose() {
   white-space: nowrap;
 }
 
+.link-mismatch-alert {
+  margin: 0;
+}
+
+.mismatch-alert-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
+}
+
+.mismatch-alert-header {
+  font-weight: 600;
+}
+
+.mismatch-list {
+  margin: 0;
+  padding-left: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
 .link-footer {
   padding-top: var(--space-xs);
   @include divider-engraved('top');
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rec-pill,
-  .rec-pill-dismiss {
-    transition: none;
-    transform: none;
-  }
 }
 </style>
