@@ -20,13 +20,12 @@ import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
 import AppIcon from '../AppIcon.vue';
 import Modal from '../Modal.vue';
-import Alert from '../primitives/Alert.vue';
+import DateMismatchAlert, { type DateMismatchItem } from '../DateMismatchAlert.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
 import Checkbox from '../primitives/Checkbox.vue';
 import EmptyState from '../primitives/EmptyState.vue';
-import IconButton from '../primitives/IconButton.vue';
 import Input from '../primitives/Input.vue';
 import LoadingSpinner from '../primitives/LoadingSpinner.vue';
 import Select from '../primitives/Select.vue';
@@ -212,6 +211,23 @@ const mismatchDisplayRows = computed(() => {
     }));
 });
 
+const mismatchAlertItems = computed<DateMismatchItem[]>(() =>
+  mismatchDisplayRows.value.map((row) => ({
+    key: row.key,
+    label: row.label,
+    meta: row.meta,
+    removeLabel: `${row.label} abwählen`,
+  }))
+);
+
+function removeMismatchRowByKey(key: string) {
+  const row = mismatchDisplayRows.value.find((item) => item.key === key);
+
+  if (row) {
+    unselectPhotoIds(row.photoIds);
+  }
+}
+
 function unselectPhotoIds(idsToRemove: number[]) {
   const removeSet = new Set(idsToRemove);
   selectedIds.value = selectedIds.value.filter((id) => !removeSet.has(id));
@@ -264,8 +280,14 @@ const recommendedDayGroups = computed<PhotoDayGroup[]>(() => {
     return [];
   }
 
-  return dayGroups.value.filter((group) => contextDatesSet.value.has(group.date));
+  return dayGroups.value.filter(
+    (group) => contextDatesSet.value.has(group.date) && selectableInGroup(group).length > 0
+  );
 });
+
+function selectCountLabel(count: number): string {
+  return count > 1 ? `Alle ${count} auswählen` : 'Auswählen';
+}
 
 function isRecommendedDay(date: string): boolean {
   return contextDatesSet.value.has(date);
@@ -654,7 +676,7 @@ watch(
                 :icon="ACTION_ICONS.check"
                 @click="selectAllInGroup(recommendedDayGroups[0])"
               >
-                Alle {{ unselectedInGroupIds(recommendedDayGroups[0]).length }} auswählen
+                {{ selectCountLabel(unselectedInGroupIds(recommendedDayGroups[0]).length) }}
               </Button>
               <Button
                 type="button"
@@ -686,7 +708,7 @@ watch(
                 :icon="ACTION_ICONS.check"
                 @click="selectAllRecommendedDays"
               >
-                Alle {{ unselectedRecommendedDayPhotoIds.length }} auswählen
+                {{ selectCountLabel(unselectedRecommendedDayPhotoIds.length) }}
               </Button>
             </div>
             <div class="picker-recommended-day-chips">
@@ -729,7 +751,7 @@ watch(
                 :icon="ACTION_ICONS.check"
                 @click="selectAllGpsFallback"
               >
-                Alle {{ unselectedGpsFallbackIds.length }} auswählen
+                {{ selectCountLabel(unselectedGpsFallbackIds.length) }}
               </Button>
             </div>
             <div class="picker-grid">
@@ -802,59 +824,24 @@ watch(
         </div>
       </template>
 
-      <Alert
-        v-if="visibleMismatchedPhotos.length > 0"
-        variant="warning"
-        size="sm"
-        :icon="ACTION_ICONS.warning"
-        dismissible
-        dismiss-label="Datums-Hinweis ausblenden"
-        class="picker-mismatch-alert"
+      <DateMismatchAlert
+        v-if="mismatchAlertItems.length > 0"
+        :header="
+          contextDates.length === 1
+            ? `Folgende ausgewählte Fotos haben ein anderes Datum als dieses Objekt (${formatDate(contextDates[0])}):`
+            : 'Folgende ausgewählte Fotos haben ein anderes Datum als dieses Objekt:'
+        "
+        :items="mismatchAlertItems"
+        :remove-all-label="
+          visibleMismatchedPhotos.length > 1
+            ? `Alle ${visibleMismatchedPhotos.length} Fotos abwählen`
+            : 'Foto abwählen'
+        "
         data-testid="photo-picker-date-mismatch-alert"
+        @remove="removeMismatchRowByKey"
+        @remove-all="unselectAllMismatchedPhotos"
         @dismiss="handleDismissMismatchAlert"
-      >
-        <div class="mismatch-alert-content">
-          <span class="mismatch-alert-header">{{
-            contextDates.length === 1
-              ? `Folgende ausgewählte Fotos haben ein anderes Datum (${formatDate(contextDates[0])}):`
-              : 'Folgende ausgewählte Fotos haben ein anderes Datum als dieses Objekt:'
-          }}</span>
-          <ul class="mismatch-list">
-            <li v-for="row in mismatchDisplayRows" :key="row.key">
-              <div class="mismatch-item-row">
-                <span>
-                  <strong>{{ row.label }}</strong>
-                  <template v-if="row.meta"> ({{ row.meta }})</template>
-                </span>
-                <IconButton
-                  variant="ghost"
-                  size="xs"
-                  :icon="ACTION_ICONS.close"
-                  :title="`${row.label} abwählen`"
-                  :aria-label="`${row.label} abwählen`"
-                  class="mismatch-item-remove"
-                  @click="unselectPhotoIds(row.photoIds)"
-                />
-              </div>
-            </li>
-          </ul>
-          <div class="mismatch-alert-actions">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              :icon="ACTION_ICONS.close"
-              @click="unselectAllMismatchedPhotos"
-            >
-              {{
-                visibleMismatchedPhotos.length > 1
-                  ? `Alle ${visibleMismatchedPhotos.length} Fotos abwählen`
-                  : 'Foto abwählen'
-              }}
-            </Button>
-          </div>
-        </div>
-      </Alert>
+      />
 
       <ButtonGroup align="end" no-margin class="picker-footer">
         <Button type="button" variant="secondary" @click="handleClose">Abbrechen</Button>
@@ -1047,48 +1034,6 @@ watch(
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(116px, 100%), 1fr));
   gap: var(--space-xs);
-}
-
-.picker-mismatch-alert {
-  margin: 0;
-}
-
-.mismatch-alert-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  font-size: var(--font-size-xs);
-}
-
-.mismatch-alert-header {
-  font-weight: 600;
-}
-
-.mismatch-list {
-  margin: 0;
-  padding-left: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
-}
-
-.mismatch-item-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs);
-}
-
-.mismatch-item-remove {
-  flex-shrink: 0;
-  color: inherit;
-}
-
-.mismatch-alert-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  margin-top: var(--space-2xs);
 }
 
 .picker-footer {

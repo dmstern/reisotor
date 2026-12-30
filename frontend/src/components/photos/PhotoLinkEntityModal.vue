@@ -28,14 +28,13 @@ import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
 import AppIcon from '../AppIcon.vue';
 import Modal from '../Modal.vue';
-import Alert from '../primitives/Alert.vue';
+import DateMismatchAlert, { type DateMismatchItem } from '../DateMismatchAlert.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
 import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
 import DropdownMenuItem from '../primitives/DropdownMenuItem.vue';
 import EmptyState from '../primitives/EmptyState.vue';
-import IconButton from '../primitives/IconButton.vue';
 import Input from '../primitives/Input.vue';
 import LoadingSpinner from '../primitives/LoadingSpinner.vue';
 import QuickRecommendationBar, {
@@ -487,8 +486,21 @@ const visibleMismatchedSelectedItems = computed(() =>
   )
 );
 
-function unselectMismatchedItem(item: { domain: PhotoLinkDomain; entityId: number }) {
-  setEntitySelected(item.domain, item.entityId, false);
+const mismatchAlertItems = computed<DateMismatchItem[]>(() =>
+  visibleMismatchedSelectedItems.value.map((item) => ({
+    key: item.key,
+    label: item.label,
+    meta: item.mismatchFull,
+    removeLabel: `Verknüpfung zu ${item.label} aufheben`,
+  }))
+);
+
+function removeMismatchByKey(key: string) {
+  const item = visibleMismatchedSelectedItems.value.find((entry) => entry.key === key);
+
+  if (item) {
+    setEntitySelected(item.domain, item.entityId, false);
+  }
 }
 
 function unselectAllMismatched() {
@@ -1156,58 +1168,24 @@ function handleClose() {
         </CollapsibleFieldset>
       </div>
 
-      <Alert
-        v-if="visibleMismatchedSelectedItems.length > 0"
-        variant="warning"
-        size="sm"
-        :icon="ACTION_ICONS.warning"
-        dismissible
-        dismiss-label="Datums-Hinweis ausblenden"
-        class="link-mismatch-alert"
+      <DateMismatchAlert
+        v-if="mismatchAlertItems.length > 0"
+        :header="
+          trustedPhotoDates.length === 1
+            ? `Folgende ausgewählte Objekte haben ein anderes Datum als das Foto (${formatDate(trustedPhotoDates[0])}):`
+            : 'Folgende ausgewählte Objekte liegen an anderen Tagen als die ausgewählten Fotos:'
+        "
+        :items="mismatchAlertItems"
+        :remove-all-label="
+          mismatchAlertItems.length > 1
+            ? `Alle ${mismatchAlertItems.length} Verknüpfungen aufheben`
+            : 'Verknüpfung aufheben'
+        "
         data-testid="photo-link-date-mismatch-alert"
+        @remove="removeMismatchByKey"
+        @remove-all="unselectAllMismatched"
         @dismiss="handleDismissMismatchAlert"
-      >
-        <div class="mismatch-alert-content">
-          <span class="mismatch-alert-header">{{
-            trustedPhotoDates.length === 1
-              ? `Folgende ausgewählte Objekte haben ein anderes Datum als das Foto (${formatDate(trustedPhotoDates[0])}):`
-              : 'Folgende ausgewählte Objekte liegen an anderen Tagen als die ausgewählten Fotos:'
-          }}</span>
-          <ul class="mismatch-list">
-            <li v-for="item in visibleMismatchedSelectedItems" :key="item.key">
-              <div class="mismatch-item-row">
-                <span>
-                  <strong>{{ item.label }}</strong> ({{ item.mismatchFull }})
-                </span>
-                <IconButton
-                  variant="ghost"
-                  size="xs"
-                  :icon="ACTION_ICONS.close"
-                  :title="`Verknüpfung zu ${item.label} aufheben`"
-                  :aria-label="`Verknüpfung zu ${item.label} aufheben`"
-                  class="mismatch-item-remove"
-                  @click="unselectMismatchedItem(item)"
-                />
-              </div>
-            </li>
-          </ul>
-          <div class="mismatch-alert-actions">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              :icon="ACTION_ICONS.close"
-              @click="unselectAllMismatched"
-            >
-              {{
-                visibleMismatchedSelectedItems.length > 1
-                  ? `Alle ${visibleMismatchedSelectedItems.length} Verknüpfungen aufheben`
-                  : 'Verknüpfung aufheben'
-              }}
-            </Button>
-          </div>
-        </div>
-      </Alert>
+      />
 
       <ButtonGroup align="end" no-margin class="link-footer">
         <Button type="button" variant="secondary" :disabled="saving" @click="handleClose">
@@ -1271,48 +1249,6 @@ function handleClose() {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   white-space: nowrap;
-}
-
-.link-mismatch-alert {
-  margin: 0;
-}
-
-.mismatch-alert-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  font-size: var(--font-size-xs);
-}
-
-.mismatch-alert-header {
-  font-weight: 600;
-}
-
-.mismatch-list {
-  margin: 0;
-  padding-left: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
-}
-
-.mismatch-item-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs);
-}
-
-.mismatch-item-remove {
-  flex-shrink: 0;
-  color: inherit;
-}
-
-.mismatch-alert-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  margin-top: var(--space-2xs);
 }
 
 .link-footer {

@@ -1459,7 +1459,6 @@ function enrichCreatedNote(
   created.created_at = now;
   created.updated_at = null;
   created.is_draft = body?.is_draft ? 1 : 0;
-  syncDemoDiaryEntryPhotos(Number(created.trip_id ?? body?.trip_id ?? 1), _id, created.images);
 }
 
 function enrichCreatedAttachment(

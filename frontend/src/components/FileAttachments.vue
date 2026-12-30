@@ -17,7 +17,7 @@ import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
 import { useScheduleStore } from '../stores/schedule';
 import { usePhotosStore } from '../stores/photos';
-import type { PhotoRecommendContext } from '../utils/photoLinkRecommendations';
+import { expandDateRange, type PhotoRecommendContext } from '../utils/photoLinkRecommendations';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import AttachmentPreviewModal from './AttachmentPreviewModal.vue';
 import AttachmentThumbnails from './AttachmentThumbnails.vue';
@@ -145,10 +145,14 @@ const photoRecommendContext = computed<PhotoRecommendContext | undefined>(() => 
       return undefined;
     }
 
+    const linkedSpot =
+      item.spot_id != null ? spotsStore.spots.find((spot) => spot.id === item.spot_id) : undefined;
+    const hasOwnCoords = typeof item.lat === 'number' && typeof item.lng === 'number';
+
     return {
-      dates: item.date ? [item.date] : [],
-      lat: item.lat,
-      lng: item.lng,
+      dates: expandDateRange(item.date, item.end_date),
+      lat: hasOwnCoords ? item.lat : linkedSpot?.lat,
+      lng: hasOwnCoords ? item.lng : linkedSpot?.lng,
     };
   }
 

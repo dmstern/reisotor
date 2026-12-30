@@ -219,7 +219,6 @@ const unacceptedCount = computed(() => props.items.filter((item) => !item.accept
 }
 
 .quick-rec-pill__dismiss {
-  @include touch-target($expand: true);
   width: 22px;
   height: 22px;
   flex-shrink: 0;
@@ -237,6 +236,21 @@ const unacceptedCount = computed(() => props.items.filter((item) => !item.accept
     background-color var(--transition-fast),
     opacity var(--transition-fast),
     transform var(--transition-fast);
+}
+
+@media (pointer: coarse) {
+  .quick-rec-bar__pills {
+    gap: var(--space-sm);
+  }
+
+  .quick-rec-pill__main {
+    min-height: 36px;
+  }
+
+  .quick-rec-pill__dismiss {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 @include can-hover {

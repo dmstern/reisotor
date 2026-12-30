@@ -18,13 +18,11 @@ import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { formatDate } from '../utils/dateFormat';
 import AppIcon from './AppIcon.vue';
-import Alert from './primitives/Alert.vue';
+import DateMismatchAlert, { type DateMismatchItem } from './DateMismatchAlert.vue';
 import Badge from './primitives/Badge.vue';
-import Button from './primitives/Button.vue';
 import Checkbox from './primitives/Checkbox.vue';
 import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
-import IconButton from './primitives/IconButton.vue';
 import QuickRecommendationBar, {
   type QuickRecommendationItem,
 } from './primitives/QuickRecommendationBar.vue';
@@ -278,12 +276,34 @@ const visibleMismatchCount = computed(
   () => visibleMismatchedExcursions.value.length + visibleMismatchedSpots.value.length
 );
 
-function unselectMismatchedExcursion(excursionId: number) {
-  excursionIds.value = toggleId(excursionIds.value, excursionId, false);
-}
+const mismatchAlertItems = computed<DateMismatchItem[]>(() => [
+  ...visibleMismatchedExcursions.value.map((ex) => ({
+    key: `ex-${ex.id}`,
+    label: ex.title,
+    meta: `geplant am ${formatDate(ex.date!)}`,
+    removeLabel: `Zuordnung zu ${ex.title} aufheben`,
+  })),
+  ...visibleMismatchedSpots.value.map((spot) => ({
+    key: `spot-${spot.id}`,
+    label: spot.title,
+    meta: formatSpotScheduledFull(spot.id),
+    removeLabel: `Zuordnung zu ${spot.title} aufheben`,
+  })),
+]);
 
-function unselectMismatchedSpot(spotId: number) {
-  spotIds.value = toggleId(spotIds.value, spotId, false);
+const EX_KEY_PREFIX = 'ex-';
+const SPOT_KEY_PREFIX = 'spot-';
+
+function removeMismatchByKey(key: string) {
+  if (key.startsWith(EX_KEY_PREFIX)) {
+    excursionIds.value = toggleId(
+      excursionIds.value,
+      Number(key.slice(EX_KEY_PREFIX.length)),
+      false
+    );
+  } else if (key.startsWith(SPOT_KEY_PREFIX)) {
+    spotIds.value = toggleId(spotIds.value, Number(key.slice(SPOT_KEY_PREFIX.length)), false);
+  }
 }
 
 function unselectAllMismatched() {
@@ -440,88 +460,39 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
       </div>
     </CollapsibleFieldset>
 
-    <Alert
+    <DateMismatchAlert
       v-if="hasDateMismatch"
-      variant="warning"
-      size="sm"
-      :icon="ACTION_ICONS.warning"
-      dismissible
-      dismiss-label="Datums-Hinweis ausblenden"
-      class="diary-mismatch-alert"
+      header="Folgende ausgewählte Elemente sind für andere Tage geplant:"
+      :items="mismatchAlertItems"
+      :remove-all-label="
+        visibleMismatchCount > 1
+          ? `Alle ${visibleMismatchCount} Zuordnungen aufheben`
+          : 'Zuordnung aufheben'
+      "
       data-testid="diary-date-mismatch-alert"
+      @remove="removeMismatchByKey"
+      @remove-all="unselectAllMismatched"
       @dismiss="handleDismissMismatchAlert"
     >
-      <div class="mismatch-alert-content">
-        <span class="mismatch-alert-header"
-          >Folgende ausgewählte Elemente sind für andere Tage geplant:</span
+      <template #item-extra="{ item }">
+        <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+        <label
+          v-if="item.key.startsWith(SPOT_KEY_PREFIX)"
+          :for="`diary-move-${item.key}`"
+          class="mismatch-opt-in-label"
         >
-        <ul class="mismatch-list">
-          <li v-for="ex in visibleMismatchedExcursions" :key="`ex-${ex.id}`">
-            <div class="mismatch-item-row">
-              <span>
-                <strong>{{ ex.title }}</strong> (geplant am {{ formatDate(ex.date!) }})
-              </span>
-              <IconButton
-                variant="ghost"
-                size="xs"
-                :icon="ACTION_ICONS.close"
-                :title="`Zuordnung zu ${ex.title} aufheben`"
-                :aria-label="`Zuordnung zu ${ex.title} aufheben`"
-                class="mismatch-item-remove"
-                @click="unselectMismatchedExcursion(ex.id)"
-              />
-            </div>
-          </li>
-          <li
-            v-for="spot in visibleMismatchedSpots"
-            :key="`spot-${spot.id}`"
-            class="mismatch-spot-item"
-          >
-            <div class="mismatch-item-row">
-              <div class="mismatch-spot-info">
-                <strong>{{ spot.title }}</strong> ({{ formatSpotScheduledFull(spot.id) }})
-              </div>
-              <IconButton
-                variant="ghost"
-                size="xs"
-                :icon="ACTION_ICONS.close"
-                :title="`Zuordnung zu ${spot.title} aufheben`"
-                :aria-label="`Zuordnung zu ${spot.title} aufheben`"
-                class="mismatch-item-remove"
-                @click="unselectMismatchedSpot(spot.id)"
-              />
-            </div>
-            <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-            <label :for="`diary-move-spot-${spot.id}`" class="mismatch-opt-in-label">
-              <Checkbox
-                :id="`diary-move-spot-${spot.id}`"
-                :value="spot.id"
-                v-model="moveSpotIds"
-                size="sm"
-              />
-              <span class="mismatch-opt-in-text">
-                Geplantes Datum im Reiseplan auf den {{ formatDate(date) }} verschieben
-              </span>
-            </label>
-          </li>
-        </ul>
-        <div class="mismatch-alert-actions">
-          <Button
-            type="button"
-            variant="ghost"
+          <Checkbox
+            :id="`diary-move-${item.key}`"
+            :value="Number(item.key.slice(SPOT_KEY_PREFIX.length))"
+            v-model="moveSpotIds"
             size="sm"
-            :icon="ACTION_ICONS.close"
-            @click="unselectAllMismatched"
-          >
-            {{
-              visibleMismatchCount > 1
-                ? `Alle ${visibleMismatchCount} Zuordnungen aufheben`
-                : 'Zuordnung aufheben'
-            }}
-          </Button>
-        </div>
-      </div>
-    </Alert>
+          />
+          <span class="mismatch-opt-in-text">
+            Geplantes Datum im Reiseplan auf den {{ formatDate(date) }} verschieben
+          </span>
+        </label>
+      </template>
+    </DateMismatchAlert>
   </div>
 </template>
 
@@ -539,54 +510,6 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
   flex-direction: column;
   gap: var(--space-2xs);
   min-width: 0;
-}
-
-.diary-mismatch-alert {
-  margin: 0;
-}
-
-.mismatch-alert-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  font-size: var(--font-size-xs);
-}
-
-.mismatch-alert-header {
-  font-weight: 600;
-}
-
-.mismatch-list {
-  margin: 0;
-  padding-left: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.mismatch-spot-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-
-.mismatch-item-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs);
-}
-
-.mismatch-item-remove {
-  flex-shrink: 0;
-  color: inherit;
-}
-
-.mismatch-alert-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  margin-top: var(--space-2xs);
 }
 
 .mismatch-opt-in-label {
