@@ -123,41 +123,45 @@ const heroStyle = computed(() => {
         </Button>
       </div>
     </div>
-    <p v-if="trip?.destination" class="hero-location">
-      <AppIcon :icon="FORM_FIELD_ICONS.location" :size="14" group="formFields" />
-      {{ trip.destination }}
-    </p>
-    <p v-if="trip">{{ formatTripDateRange(trip.start_date, trip.end_date) }}</p>
-    <p v-if="departureCountdown?.phase === 'days'" class="countdown">
-      Noch
-      <span class="nobr"
-        >{{ departureCountdown.days }}&nbsp;{{
-          departureCountdown.days === 1 ? 'Tag' : 'Tage'
-        }}</span
-      >
-      bis zur Abreise 🎒
-    </p>
-    <p v-else-if="departureCountdown?.phase === 'hours'" class="countdown">
-      Noch
-      <span class="nobr"
-        >{{ departureCountdown.hours }}&nbsp;{{
-          departureCountdown.hours === 1 ? 'Stunde' : 'Stunden'
-        }}</span
-      >
-      bis zur Abreise 🎒
-    </p>
-    <p v-else-if="vacationPhase?.phase === 'arrived'" class="countdown">
-      Der Urlaub hat begonnen! 🌴
-    </p>
-    <p v-else-if="vacationPhase?.phase === 'ongoing'" class="countdown">
-      Genießt euren Urlaub! Noch
-      <span class="nobr"
-        >{{ vacationPhase.daysLeft }}&nbsp;{{ vacationPhase.daysLeft === 1 ? 'Tag' : 'Tage' }}</span
-      >
-      🏖️
-    </p>
-    <p v-else-if="vacationPhase?.phase === 'lastDay'" class="countdown">Letzter Urlaubstag 🌅</p>
-    <p v-else-if="isTripOver" class="countdown">Der Urlaub ist vorbei 👋</p>
+    <div class="hero-details">
+      <p v-if="trip?.destination" class="hero-location">
+        <AppIcon :icon="FORM_FIELD_ICONS.location" :size="14" group="formFields" />
+        {{ trip.destination }}
+      </p>
+      <p v-if="trip">{{ formatTripDateRange(trip.start_date, trip.end_date) }}</p>
+      <p v-if="departureCountdown?.phase === 'days'" class="countdown">
+        Noch
+        <span class="nobr"
+          >{{ departureCountdown.days }}&nbsp;{{
+            departureCountdown.days === 1 ? 'Tag' : 'Tage'
+          }}</span
+        >
+        bis zur Abreise 🎒
+      </p>
+      <p v-else-if="departureCountdown?.phase === 'hours'" class="countdown">
+        Noch
+        <span class="nobr"
+          >{{ departureCountdown.hours }}&nbsp;{{
+            departureCountdown.hours === 1 ? 'Stunde' : 'Stunden'
+          }}</span
+        >
+        bis zur Abreise 🎒
+      </p>
+      <p v-else-if="vacationPhase?.phase === 'arrived'" class="countdown">
+        Der Urlaub hat begonnen! 🌴
+      </p>
+      <p v-else-if="vacationPhase?.phase === 'ongoing'" class="countdown">
+        Genießt euren Urlaub! Noch
+        <span class="nobr"
+          >{{ vacationPhase.daysLeft }}&nbsp;{{
+            vacationPhase.daysLeft === 1 ? 'Tag' : 'Tage'
+          }}</span
+        >
+        🏖️
+      </p>
+      <p v-else-if="vacationPhase?.phase === 'lastDay'" class="countdown">Letzter Urlaubstag 🌅</p>
+      <p v-else-if="isTripOver" class="countdown">Der Urlaub ist vorbei 👋</p>
+    </div>
   </header>
 </template>
 
@@ -181,6 +185,13 @@ const heroStyle = computed(() => {
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
+}
+
+.hero-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
 }
 
 .hero.has-image {
@@ -266,14 +277,30 @@ const heroStyle = computed(() => {
 }
 
 @include container-app-main-down('mobile') {
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-sm);
+  }
+
   .hero-header {
-    flex-direction: column;
-    align-items: stretch;
+    display: contents;
+  }
+
+  .hero-title-group {
+    grid-column: 1 / -1;
+  }
+
+  .hero-details {
+    grid-column: 1;
+    grid-row: 2;
   }
 
   .banner-actions {
+    grid-column: 2;
+    grid-row: 2;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: flex-end;
   }
 }
 
