@@ -150,6 +150,72 @@ function getBaselineBuffer(
   }
 }
 
+interface MapBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Begrenzt Karten-Boxen auf die Bildfläche und entfernt leere Rechtecke.
+ */
+function normalizeMapBoxes(boxes: MapBox[], width: number, height: number): MapBox[] {
+  return boxes
+    .map((box) => {
+      const x = Math.max(0, Math.min(width, Math.round(box.x)));
+      const y = Math.max(0, Math.min(height, Math.round(box.y)));
+      const right = Math.max(0, Math.min(width, Math.round(box.x + box.width)));
+      const bottom = Math.max(0, Math.min(height, Math.round(box.y + box.height)));
+      return { x, y, width: right - x, height: bottom - y };
+    })
+    .filter((box) => box.width > 0 && box.height > 0);
+}
+
+/**
+ * Gleicht die Pixel innerhalb der aktuellen Karten-Boxen in img2 an img1 an,
+ * damit Kachel-/Canvas-Rauschen dort 0 Diff erzeugt. UI-Overlays (Drawer/Sheet, Header,
+ * Navbar, Modals, Floating-Controls), die über der vollflächigen Karte liegen, werden
+ * wieder aus der Maske ausgespart, damit echte UI-Fixes dort weiterhin als Diff auffallen.
+ * Layout-Änderungen, die die Karte verschieben oder vergrößern/verkleinern, fallen dadurch
+ * außerhalb der Maske weiterhin auf. Gibt die Anzahl der maskierten Pixel zurück.
+ */
+function maskMapRegions(img1: PNG, img2: PNG, mapBoxes: MapBox[], overlayBoxes: MapBox[]): number {
+  const mask = new Uint8Array(img1.width * img1.height);
+
+  const paintBox = (box: MapBox, value: 0 | 1) => {
+    for (let y = box.y; y < box.y + box.height; y++) {
+      for (let x = box.x; x < box.x + box.width; x++) {
+        mask[y * img1.width + x] = value;
+      }
+    }
+  };
+
+  for (const box of mapBoxes) {
+    paintBox(box, 1);
+  }
+
+  // Overlays zuletzt ausschneiden, damit ihre Pixel nie angeglichen werden.
+  for (const box of overlayBoxes) {
+    paintBox(box, 0);
+  }
+
+  let maskedPixels = 0;
+
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] === 1) {
+      maskedPixels++;
+      const idx = i * 4;
+      img2.data[idx] = img1.data[idx];
+      img2.data[idx + 1] = img1.data[idx + 1];
+      img2.data[idx + 2] = img1.data[idx + 2];
+      img2.data[idx + 3] = img1.data[idx + 3];
+    }
+  }
+
+  return maskedPixels;
+}
+
 async function saveScreenshotIfChanged(
   page: Page,
   screenshotPath: string,
@@ -159,9 +225,14 @@ async function saveScreenshotIfChanged(
   await waitForMapTiles(page);
   await page.evaluate(() => document.fonts?.ready).catch(() => {});
 
+  const { fullPage = false, maxDiffPixels } = options;
+
   // Sicherheitsnetz: Falls Leaflet-Karten auf der Seite gerendert werden, darf NIEMALS ein Screenshot
   // mit unvollständigen, noch ladenden oder fehlenden Kacheln gespeichert werden.
-  const mapCheck = await page.evaluate(() => {
+  // Koordinaten: Bei fullPage-Screenshots sind Dokument-Koordinaten nötig (inkl. Scroll-Offset,
+  // da Playwright die ganze Seite ab scrollY=0 aufnimmt); bei Viewport-Screenshots gelten
+  // Viewport-Koordinaten (ohne Scroll-Offset), da page.screenshot nur den sichtbaren Ausschnitt liefert.
+  const mapCheck = await page.evaluate((isFullPage: boolean) => {
     const visibleContainers = Array.from(
       document.querySelectorAll<HTMLElement>('.leaflet-container')
     ).filter((el) => {
@@ -175,14 +246,83 @@ async function saveScreenshotIfChanged(
       );
     });
 
+    const toBox = (rect: DOMRect) => ({
+      x: rect.left + (isFullPage ? window.scrollX : 0),
+      y: rect.top + (isFullPage ? window.scrollY : 0),
+      width: rect.width,
+      height: rect.height,
+    });
+
+    const isVisibleRect = (rect: DOMRect, style: CSSStyleDeclaration) =>
+      rect.width > 0 &&
+      rect.height > 0 &&
+      style.visibility !== 'hidden' &&
+      style.display !== 'none';
+
+    const mapBoxes = visibleContainers.map((el) => toBox(el.getBoundingClientRect()));
+
+    // App-Chrome und schwebende Panels, die als Overlay über der vollflächigen Karte liegen.
+    const overlayElements = new Set<HTMLElement>(
+      document.querySelectorAll<HTMLElement>(
+        ['.app-header', '.navbar', '.drawer-panel', '.drawer-tab', '.modal', '.spots-col'].join(',')
+      )
+    );
+
+    // Generisch alle opaken Flächen außerhalb der Karte einsammeln (Floating-Buttons,
+    // Filter-Pills etc.), damit nicht jeder neue Overlay-Baustein manuell ergänzt werden muss.
+    const viewportArea = window.innerWidth * window.innerHeight;
+
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+      if (el.closest('.leaflet-container')) {
+        continue;
+      }
+
+      const style = window.getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+
+      if (!isVisibleRect(rect, style)) {
+        continue;
+      }
+
+      const alphaParts = style.backgroundColor.match(/[\d.]+/g);
+      const alpha =
+        alphaParts && alphaParts.length === 4
+          ? Number.parseFloat(alphaParts[3])
+          : alphaParts
+            ? 1
+            : 0;
+
+      if (alpha < 0.9) {
+        continue;
+      }
+
+      // Vollflächige Hintergründe/Wrapper überspringen (sonst würde die ganze Karten-Maske
+      // wieder gelöscht); echte Chrome-Panels sind bereits über die Selektor-Liste erfasst.
+      if (rect.width * rect.height >= 0.9 * viewportArea) {
+        continue;
+      }
+
+      overlayElements.add(el);
+    }
+
+    const overlayBoxes = Array.from(overlayElements)
+      .map((el) => {
+        const rect = el.getBoundingClientRect();
+        const style = window.getComputedStyle(el);
+        return isVisibleRect(rect, style) ? toBox(rect) : null;
+      })
+      .filter((box): box is NonNullable<typeof box> => box !== null);
+
     if (visibleContainers.length === 0) {
-      return { hasMap: false };
+      return { hasMap: false, mapBoxes, overlayBoxes: [] };
     }
 
     for (const container of visibleContainers) {
       if (container.hasAttribute('data-tiles-loading')) {
         return {
           hasMap: true,
+          mapBoxes,
+          overlayBoxes,
           error: 'Leaflet-Kartenkacheln laden noch (data-tiles-loading)!',
         };
       }
@@ -194,6 +334,8 @@ async function saveScreenshotIfChanged(
       if (tiles.length === 0) {
         return {
           hasMap: true,
+          mapBoxes,
+          overlayBoxes,
           error: 'Sichtbare Leaflet-Karte hat 0 Kacheln (Kartenmaterial nicht gerendert)!',
         };
       }
@@ -209,14 +351,16 @@ async function saveScreenshotIfChanged(
       if (hasIncomplete) {
         return {
           hasMap: true,
+          mapBoxes,
+          overlayBoxes,
           error:
             'Nicht alle Leaflet-Kartenkacheln wurden vollständig geladen/gerendert oder sind noch transparent!',
         };
       }
     }
 
-    return { hasMap: true };
-  });
+    return { hasMap: true, mapBoxes, overlayBoxes };
+  }, fullPage);
 
   if (mapCheck.hasMap && mapCheck.error) {
     throw new Error(
@@ -225,11 +369,12 @@ async function saveScreenshotIfChanged(
   }
 
   // Differenzierte Toleranzen:
-  // - Karten-Views (Leaflet OSM-Kacheln, Canvas-Routen, Marker): 2.0% (~41.400 px Full HD, ~6.500 px Mobile)
-  //   um unvermeidbares Subpixel- und Kachel-Rendering-Rauschen zu ignorieren.
-  // - Reine UI-Seiten: Ausbalancierte 0.6% (~12.400 px Full HD) bzw. 0.3% (~987 px Mobile),
-  //   damit echte Umbrüche, Text-/Icon-Fixes und Abstände sofort erfasst werden.
-  const { fullPage = false, maxDiffPixels } = options;
+  // - Karten-Views mit ermittelbarer Map-Box: Die aktuelle Karten-Region wird in beiden Bildern
+  //   maskiert (0 Diff durch Kachel-/Canvas-Rauschen), UI-Overlays werden ausgespart. Für die
+  //   verbleibende Fläche gilt die UI-Toleranz (0.3% mobil / 0.6% Desktop, min. 150 px mobil),
+  //   damit auch kleine UI-Fixes auf Karten-Views sofort erfasst werden.
+  // - Karten-Views ohne ermittelbare Map-Box (Fallback): 2.0% der Gesamtfläche (mobil min. 800 px).
+  // - Reine UI-Seiten: Ausbalancierte 0.6% (~12.400 px Full HD) bzw. 0.3% (~987 px Mobile, min. 300 px).
   const newBuffer = await page.screenshot({ fullPage, animations: 'disabled', caret: 'hide' });
   const hasMap = Boolean(mapCheck.hasMap);
 
@@ -276,6 +421,19 @@ async function saveScreenshotIfChanged(
           newBuffer,
         });
       } else {
+        const totalPixels = img1.width * img1.height;
+        const mapMaskBoxes = normalizeMapBoxes(mapCheck.mapBoxes ?? [], img1.width, img1.height);
+        const overlayMaskBoxes = normalizeMapBoxes(
+          mapCheck.overlayBoxes ?? [],
+          img1.width,
+          img1.height
+        );
+        const useMapMask = hasMap && mapMaskBoxes.length > 0;
+        const maskedPixels = useMapMask
+          ? maskMapRegions(img1, img2, mapMaskBoxes, overlayMaskBoxes)
+          : 0;
+        const comparedPixels = totalPixels - maskedPixels;
+
         const diff = new PNG({ width: img1.width, height: img1.height });
         const numDiffPixels = pixelmatch(img1.data, img2.data, diff.data, img1.width, img1.height, {
           threshold: 0.2,
@@ -283,13 +441,17 @@ async function saveScreenshotIfChanged(
 
         const effectiveMaxDiff =
           maxDiffPixels ??
-          (hasMap
+          (useMapMask
             ? img1.width <= 500
-              ? Math.max(800, Math.round(img1.width * img1.height * 0.02))
-              : Math.round(img1.width * img1.height * 0.02)
-            : img1.width <= 500
-              ? Math.max(300, Math.round(img1.width * img1.height * 0.003))
-              : Math.round(img1.width * img1.height * 0.006));
+              ? Math.max(150, Math.round(comparedPixels * 0.003))
+              : Math.round(comparedPixels * 0.006)
+            : hasMap
+              ? img1.width <= 500
+                ? Math.max(800, Math.round(totalPixels * 0.02))
+                : Math.round(totalPixels * 0.02)
+              : img1.width <= 500
+                ? Math.max(300, Math.round(totalPixels * 0.003))
+                : Math.round(totalPixels * 0.006));
 
         if (numDiffPixels > 0 && process.env.FORCE_SCREENSHOTS) {
           fs.writeFileSync(screenshotPath, newBuffer);
@@ -317,9 +479,12 @@ async function saveScreenshotIfChanged(
           baseName: path.basename(screenshotPath),
           status: result.status,
           diffPixels: numDiffPixels,
-          totalPixels: img1.width * img1.height,
+          totalPixels,
+          comparedPixels,
           effectiveMaxDiff,
           hasMap,
+          mapMaskBoxes: useMapMask ? mapMaskBoxes : undefined,
+          mapOverlayBoxes: useMapMask ? overlayMaskBoxes : undefined,
           width: img1.width,
           height: img1.height,
           existingBuffer,
