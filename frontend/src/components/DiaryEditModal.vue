@@ -1,24 +1,26 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
-import type { DiaryEntry, DiaryImage } from '../api/types';
+import { computed, ref, watch } from 'vue';
+import type { DiaryEntry, DiaryImage, TripPhoto } from '../api/types';
 import { useAuthStore } from '../stores/auth';
+import { useTripStore } from '../stores/trip';
 import { useDiaryEditForm } from '../composables/useDiaryEditForm';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
-import PremiumBadge from './PremiumBadge.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { toggleDiaryImageGuestVisibility } from '../utils/guestVisibility';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
+import FileDropZone from './primitives/FileDropZone.vue';
 import ToggleSwitchCard from './primitives/ToggleSwitchCard.vue';
 import RichTextEditor from './RichTextEditor.vue';
-import UploadProgressBar from './UploadProgressBar.vue';
 import AttachmentThumbnails from './AttachmentThumbnails.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
 import DiaryEntityPicker from './DiaryEntityPicker.vue';
+import TripPhotoPickerModal from './photos/TripPhotoPickerModal.vue';
 
 const props = defineProps<{
   entry: DiaryEntry | null;
@@ -45,6 +47,8 @@ const emit = defineEmits<{
 }>();
 
 const auth = useAuthStore();
+const tripStore = useTripStore();
+const showPhotoPicker = ref(false);
 
 const editFormLogic = useDiaryEditForm({
   onEntryUpdated: (updated) => {
@@ -87,16 +91,35 @@ const {
 const {
   uploading: editUploading,
   uploadError: editUploadError,
-  fileInputRef: editFileInputRef,
   uploadCurrent: editUploadCurrent,
   uploadTotal: editUploadTotal,
   uploadFileName: editUploadFileName,
   uploadPercent: editUploadPercent,
+  uploadFiles: uploadEditFiles,
   abortUpload: abortEditUpload,
-  onFilesSelected: handleEditFilesSelected,
 } = editFormLogic.upload;
 
-const onEditFilesSelected = (e: Event) => handleEditFilesSelected(e, editForm.value);
+const handleEditSelectFiles = (files: File[]) => uploadEditFiles(files, editForm.value);
+
+const effectiveTripId = computed(() => editingEntry.value?.trip_id ?? tripStore.currentTripId ?? 0);
+
+function diaryImageUrl(img: DiaryImage): string {
+  return typeof img === 'string' ? img : img.url;
+}
+
+function onAlbumPhotosSelected(photos: TripPhoto[]) {
+  const existingUrls = new Set(editForm.value.images.map(diaryImageUrl));
+
+  for (const photo of photos) {
+    if (!existingUrls.has(photo.url)) {
+      editForm.value.images.push({
+        url: photo.url,
+        original_name: photo.original_name,
+      });
+      existingUrls.add(photo.url);
+    }
+  }
+}
 
 function closeEdit() {
   internalCloseEditForm();
@@ -148,13 +171,8 @@ defineExpose({
 
 const { openAccountTierModal } = useAccountTierModal();
 
-function handleUploadClick() {
-  if (auth.user?.restricted) {
-    openAccountTierModal('uploads');
-    return;
-  }
-
-  editFileInputRef.value?.click();
+function handleRestrictedUpload() {
+  openAccountTierModal('uploads');
 }
 
 const isEditMode = computed(() => editingEntry.value !== null && !editingEntry.value.is_draft);
@@ -248,38 +266,36 @@ const isGuestVisibleModified = computed(() => {
         />
       </FormField>
 
-      <div class="upload-control">
-        <input
-          v-if="!auth.user?.restricted"
-          ref="editFileInputRef"
-          type="file"
-          class="file-input-hidden"
-          accept="image/*,.heic,.heif"
-          multiple
-          aria-label="Bilder auswählen"
-          :disabled="editUploading"
-          @change="onEditFilesSelected"
-        />
-        <UploadProgressBar
-          v-if="editUploading"
-          :current="editUploadCurrent"
-          :total="editUploadTotal"
-          :progress-percent="editUploadPercent"
-          :filename="editUploadFileName"
-          @cancel="abortEditUpload"
-        />
-        <Button
-          v-else
-          type="button"
-          variant="secondary"
-          size="md"
-          :icon="FORM_FIELD_ICONS.image"
-          @click="handleUploadClick"
-        >
-          Bilder hinzufügen
-          <PremiumBadge v-if="auth.user?.restricted" feature="uploads" as="span" :stop="false" />
-        </Button>
-      </div>
+      <FileDropZone
+        accept="image/*,.heic,.heif"
+        multiple
+        :restricted="Boolean(auth.user?.restricted)"
+        :uploading="editUploading"
+        :upload-current="editUploadCurrent"
+        :upload-total="editUploadTotal"
+        :upload-percent="editUploadPercent"
+        :upload-filename="editUploadFileName"
+        button-label="Bilder hinzufügen"
+        :button-icon="FORM_FIELD_ICONS.image"
+        drop-hint="Bilder hierher ziehen oder auswählen"
+        input-aria-label="Bilder auswählen"
+        @select="handleEditSelectFiles"
+        @cancel="abortEditUpload"
+        @restricted-click="handleRestrictedUpload"
+      >
+        <template v-if="!tripStore.isGuestView && effectiveTripId > 0" #actions>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            :icon="SECTION_ICON_DEFS.photos"
+            icon-group="navigation"
+            @click="showPhotoPicker = true"
+          >
+            Aus Foto-Album
+          </Button>
+        </template>
+      </FileDropZone>
       <p v-if="editUploadError" class="hint error">{{ editUploadError }}</p>
 
       <AttachmentThumbnails
@@ -353,6 +369,16 @@ const isGuestVisibleModified = computed(() => {
         </Button>
       </ButtonGroup>
     </form>
+
+    <TripPhotoPickerModal
+      v-if="!tripStore.isGuestView && effectiveTripId > 0"
+      v-model="showPhotoPicker"
+      :trip-id="effectiveTripId"
+      :multiple="true"
+      :already-selected-urls="editForm.images.map(diaryImageUrl)"
+      :recommend-context="editForm.date ? { dates: [editForm.date] } : undefined"
+      @select="onAlbumPhotosSelected"
+    />
   </Modal>
 </template>
 
@@ -361,15 +387,6 @@ const isGuestVisibleModified = computed(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-}
-
-.file-input-hidden {
-  display: none;
-}
-
-.upload-control {
-  display: flex;
-  align-items: center;
 }
 
 .hint {

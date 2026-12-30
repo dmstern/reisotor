@@ -42,9 +42,12 @@ export function buildDefaultImageSearchQuery(context?: ImageSearchContext): stri
 
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
+import type { TripPhoto } from '../api/types';
 import type { IconDef } from '../utils/icon';
 import type { IconGroup } from '../stores/iconStyle';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
+import { useTripStore } from '../stores/trip';
 import AppIcon from './AppIcon.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
@@ -53,6 +56,7 @@ import LoadingSpinner from './primitives/LoadingSpinner.vue';
 import ImageUrlInput from './ImageUrlInput.vue';
 import Input from './primitives/Input.vue';
 import Modal from './Modal.vue';
+import TripPhotoPickerModal from './photos/TripPhotoPickerModal.vue';
 import { api } from '../api/client';
 import { imageDisplayUrl } from '../utils/imageDisplayUrl';
 
@@ -96,9 +100,26 @@ const emit = defineEmits<{
   (e: 'reset'): void;
 }>();
 
+const tripStore = useTripStore();
 const showModal = ref(false);
+const showPhotoPicker = ref(false);
 const isUploading = ref(false);
 const imageUrlInputRef = ref<InstanceType<typeof ImageUrlInput> | null>(null);
+
+const canPickFromAlbum = computed(
+  () => !tripStore.isGuestView && typeof props.tripId === 'number' && props.tripId > 0
+);
+
+function onAlbumPhotoSelected(selected: TripPhoto[]) {
+  const first = selected[0];
+
+  if (!first) {
+    return;
+  }
+
+  emit('update:modelValue', first.url);
+  searchMessage.value = null;
+}
 
 const suggestions = ref<string[]>([]);
 const currentIndex = ref<number>(-1);
@@ -663,6 +684,20 @@ function handleModalClose(visible: boolean) {
           @update:model-value="(val) => emit('update:modelValue', val)"
         />
 
+        <Button
+          v-if="canPickFromAlbum"
+          type="button"
+          variant="secondary"
+          size="md"
+          :icon="SECTION_ICON_DEFS.photos"
+          icon-group="navigation"
+          class="album-picker-btn"
+          :disabled="isUploading || isSearching"
+          @click="showPhotoPicker = true"
+        >
+          Aus Foto-Album wählen
+        </Button>
+
         <ButtonGroup no-margin align="stretch" class="actions-row">
           <Button
             v-if="modelValue"
@@ -693,6 +728,16 @@ function handleModalClose(visible: boolean) {
         </ButtonGroup>
       </div>
     </Modal>
+
+    <TripPhotoPickerModal
+      v-if="canPickFromAlbum && tripId"
+      v-model="showPhotoPicker"
+      :trip-id="tripId"
+      :multiple="false"
+      :already-selected-urls="modelValue ? [modelValue] : []"
+      disabled-label="Aktuelles Titelbild"
+      @select="onAlbumPhotoSelected"
+    />
   </div>
 </template>
 
@@ -942,5 +987,9 @@ function handleModalClose(visible: boolean) {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   font-style: italic;
+}
+
+.album-picker-btn {
+  width: 100%;
 }
 </style>

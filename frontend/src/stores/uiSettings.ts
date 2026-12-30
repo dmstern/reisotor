@@ -7,7 +7,9 @@ import { useNavConfigStore, sanitizeNavEntries, type NavConfigEntry } from './na
 import {
   useDashboardConfigStore,
   sanitizeDashboardEntries,
+  sanitizeDashboardWeatherWidth,
   type DashboardConfigEntry,
+  type DashboardWeatherWidth,
 } from './dashboardConfig';
 import {
   useCalendarSettingsStore,
@@ -308,6 +310,8 @@ export interface StoredAppSettings {
   customMobileNav?: boolean;
   navConfigMobile?: NavConfigEntry[];
   dashboardConfig?: DashboardConfigEntry[];
+  dashboardWeatherWidth?: DashboardWeatherWidth;
+  dashboardWeatherVisible?: boolean;
   calendarSettings?: {
     weekStart?: WeekStart;
     dateFormat?: DateFormatOption;
@@ -379,6 +383,8 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
           customMobileNav: navCfgStore.customMobile,
           navConfigMobile: navCfgStore.mobileEntries,
           dashboardConfig: dashCfgStore.entries,
+          dashboardWeatherWidth: dashCfgStore.weatherWidth,
+          dashboardWeatherVisible: dashCfgStore.weatherVisible,
           calendarSettings: {
             weekStart: calSettingsStore.weekStart,
             dateFormat: calSettingsStore.dateFormat,
@@ -390,6 +396,23 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
         } satisfies StoredAppSettings,
       })
       .catch(() => {});
+  }
+
+  function applyStoredDashboardSettings(
+    stored: Partial<StoredAppSettings>,
+    dashCfgStore: ReturnType<typeof useDashboardConfigStore>
+  ) {
+    if (Array.isArray(stored.dashboardConfig)) {
+      dashCfgStore.entries = sanitizeDashboardEntries(stored.dashboardConfig);
+    }
+
+    if (stored.dashboardWeatherWidth !== undefined) {
+      dashCfgStore.weatherWidth = sanitizeDashboardWeatherWidth(stored.dashboardWeatherWidth);
+    }
+
+    if (typeof stored.dashboardWeatherVisible === 'boolean') {
+      dashCfgStore.weatherVisible = stored.dashboardWeatherVisible;
+    }
   }
 
   async function load(force = false) {
@@ -469,9 +492,7 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
         navCfgStore.mobileEntries = sanitizeNavEntries(stored.navConfigMobile, 'mobile');
       }
 
-      if (Array.isArray(stored.dashboardConfig)) {
-        dashCfgStore.entries = sanitizeDashboardEntries(stored.dashboardConfig);
-      }
+      applyStoredDashboardSettings(stored, dashCfgStore);
 
       if (stored.calendarSettings) {
         if (
@@ -606,6 +627,14 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
     () => dashCfgStore.entries,
     () => persist(),
     { deep: true }
+  );
+  watch(
+    () => dashCfgStore.weatherWidth,
+    () => persist()
+  );
+  watch(
+    () => dashCfgStore.weatherVisible,
+    () => persist()
   );
   watch(
     () => calSettingsStore.weekStart,

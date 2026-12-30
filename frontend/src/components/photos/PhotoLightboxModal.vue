@@ -3,6 +3,7 @@ import { computed, nextTick, ref, toRef, watch } from 'vue';
 import type { PhotoLink, PhotoLinkDomain, TripPhoto } from '../../api/types';
 import type { AttachmentPreviewItem } from '../../utils/attachment';
 import type { IconDef } from '../../utils/icon';
+import { useDiaryStore } from '../../stores/diary';
 import { usePhotosStore } from '../../stores/photos';
 import { useDrawersStore } from '../../stores/drawers';
 import { useToast } from '../../composables/useToast';
@@ -18,9 +19,11 @@ import SocialRow from '../SocialRow.vue';
 import Accordion from '../primitives/Accordion.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
+import IconButton from '../primitives/IconButton.vue';
 import LinkedEntityButton from '../primitives/LinkedEntityButton.vue';
 import PagerButton from '../primitives/PagerButton.vue';
 import Textarea from '../primitives/Textarea.vue';
+import PhotoLinkEntityModal from './PhotoLinkEntityModal.vue';
 import PhotoMetaCard from './PhotoMetaCard.vue';
 
 const MAX_CAPTION_LENGTH = 1000;
@@ -56,10 +59,14 @@ const emit = defineEmits<{
   (e: 'remove', photoId: number): void;
 }>();
 
+const diaryStore = useDiaryStore();
 const photosStore = usePhotosStore();
 const drawers = useDrawersStore();
 const { showToast } = useToast();
 const { notifyError } = useErrorNotifier();
+
+const showLinkModal = ref(false);
+const unlinkingKey = ref<string | null>(null);
 
 const visibilitySaveQueue = createLatestWinsSaveQueue<{ id: number; guest_visible: boolean }>();
 const downloadedSaveQueue = createLatestWinsSaveQueue<{
@@ -129,7 +136,7 @@ const {
       emit('update:modelValue', false);
     }
   },
-  shouldIgnoreKeydown: () => isBehindAnotherDialog() || isTypingInInput(),
+  shouldIgnoreKeydown: () => showLinkModal.value || isBehindAnotherDialog() || isTypingInInput(),
 });
 
 const {
@@ -176,6 +183,7 @@ watch(
       resetHeightState();
       cancelCaptionEdit();
       commentsOpen.value = false;
+      showLinkModal.value = false;
     }
   }
 );
@@ -192,6 +200,7 @@ watch(
     editingCaption.value = false;
     captionDraft.value = '';
     commentsOpen.value = false;
+    showLinkModal.value = false;
   }
 );
 
@@ -368,7 +377,7 @@ function handleRemoveCurrent() {
   emit('remove', currentPhoto.value.id);
 }
 
-// Objekt-Querverweise
+// Objekt-Querverweise & Zuordnen / Lösen
 function linkIcon(domain: PhotoLinkDomain): IconDef {
   return LINK_META[domain].icon;
 }
@@ -402,6 +411,36 @@ function onLinkClick(link: PhotoLink) {
 
   if (link.domain === 'schedule') {
     drawers.openCalendar(link.date ?? undefined);
+  }
+}
+
+async function handleUnlink(link: PhotoLink) {
+  const photo = currentPhoto.value;
+
+  if (!photo || props.isGuestView) {
+    return;
+  }
+
+  const key = `${link.domain}:${link.entity_id}`;
+
+  if (unlinkingKey.value === key) {
+    return;
+  }
+
+  unlinkingKey.value = key;
+
+  try {
+    await photosStore.unlinkPhoto(photo.id, link.domain, link.entity_id);
+
+    if (link.domain === 'diary') {
+      void diaryStore.load();
+    }
+
+    showToast({ message: 'Verknüpfung gelöst.', type: 'info' });
+  } catch (err) {
+    notifyError(err, 'Verknüpfung konnte nicht gelöst werden');
+  } finally {
+    unlinkingKey.value = null;
   }
 }
 
@@ -693,18 +732,45 @@ async function handleToggleCommentLike(commentId: number) {
       />
 
       <!-- Klickbare Objekt-Querverweise -->
-      <section v-if="currentPhoto.links.length > 0" class="linked-section">
-        <h3 class="section-heading">Verknüpfte Objekte</h3>
-        <div class="linked-chips">
-          <LinkedEntityButton
+      <section v-if="currentPhoto.links.length > 0 || !isGuestView" class="linked-section">
+        <div class="linked-header">
+          <h3 class="section-heading">Verknüpfte Objekte</h3>
+          <Button
+            v-if="!isGuestView"
+            type="button"
+            variant="secondary"
+            size="sm"
+            :icon="ACTION_ICONS.link"
+            @click="showLinkModal = true"
+          >
+            Objekt zuordnen
+          </Button>
+        </div>
+        <div v-if="currentPhoto.links.length > 0" class="linked-chips">
+          <div
             v-for="link in currentPhoto.links"
             :key="`${link.domain}-${link.entity_id}`"
-            :label="linkLabel(link)"
-            :icon="linkIcon(link.domain)"
-            icon-group="navigation"
-            :to="linkTo(link)"
-            @click="onLinkClick(link)"
-          />
+            class="linked-chip-item"
+          >
+            <LinkedEntityButton
+              :label="linkLabel(link)"
+              :icon="linkIcon(link.domain)"
+              icon-group="navigation"
+              :to="linkTo(link)"
+              @click="onLinkClick(link)"
+            />
+            <IconButton
+              v-if="!isGuestView"
+              variant="ghost"
+              size="xs"
+              :icon="ACTION_ICONS.close"
+              :disabled="unlinkingKey === `${link.domain}:${link.entity_id}`"
+              :title="`Verknüpfung zu ${linkLabel(link)} lösen`"
+              :aria-label="`Verknüpfung zu ${linkLabel(link)} lösen`"
+              class="linked-chip-unlink"
+              @click="handleUnlink(link)"
+            />
+          </div>
         </div>
       </section>
 
@@ -732,6 +798,14 @@ async function handleToggleCommentLike(commentId: number) {
         </Accordion>
       </section>
     </div>
+
+    <PhotoLinkEntityModal
+      v-if="currentPhoto && !isGuestView"
+      v-model="showLinkModal"
+      :trip-id="tripId"
+      :photo-ids="[currentPhoto.id]"
+      :initial-links="currentPhoto.links"
+    />
   </Modal>
 </template>
 
@@ -931,6 +1005,14 @@ async function handleToggleCommentLike(commentId: number) {
   gap: var(--space-sm);
 }
 
+.linked-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
 .section-heading {
   margin: 0;
   font-size: var(--font-size-xs);
@@ -944,6 +1026,19 @@ async function handleToggleCommentLike(commentId: number) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
+}
+
+.linked-chip-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.linked-chip-unlink {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
 }
 
 .lightbox-social {

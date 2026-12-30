@@ -1,23 +1,35 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { Excursion, Spot } from '../api/types';
+import { useAuthStore } from '../stores/auth';
+import { useTripStore } from '../stores/trip';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
 import { useDiaryEntityLinks } from '../composables/useDiaryEntityLinks';
+import { useToast } from '../composables/useToast';
+import {
+  addDismissedMismatchKeys,
+  loadDismissedMismatchKeys,
+  removeDismissedMismatchKeys,
+} from '../utils/dismissedMismatchAlerts';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { formatDate } from '../utils/dateFormat';
 import AppIcon from './AppIcon.vue';
-import Alert from './primitives/Alert.vue';
+import DateMismatchAlert, { type DateMismatchItem } from './DateMismatchAlert.vue';
 import Badge from './primitives/Badge.vue';
 import Checkbox from './primitives/Checkbox.vue';
 import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
+import QuickRecommendationBar, {
+  type QuickRecommendationItem,
+} from './primitives/QuickRecommendationBar.vue';
 
 const BADGE_ICON_SIZE = 13;
 const SPOT_ICON_SIZE = 14;
+const DISMISS_TOAST_DURATION_MS = 8000;
 
 const props = defineProps<{
   date: string;
@@ -27,12 +39,47 @@ const excursionIds = defineModel<number[]>('excursionIds', { default: () => [] }
 const spotIds = defineModel<number[]>('spotIds', { default: () => [] });
 const moveSpotIds = defineModel<number[]>('moveSpotIds', { default: () => [] });
 
+const auth = useAuthStore();
+const tripStore = useTripStore();
 const excursionsStore = useExcursionsStore();
 const spotsStore = useSpotsStore();
 const links = useDiaryEntityLinks();
+const { showToast } = useToast();
 
 const showExcursionPicker = ref(excursionIds.value.length > 0);
 const showSpotPicker = ref(spotIds.value.length > 0);
+const dismissedKeys = ref<Set<string>>(new Set());
+const initialLinkedKeys = ref<Set<string>>(new Set());
+const dismissedMismatchKeys = ref<Set<string>>(loadDismissedMismatchKeys(auth.user?.id));
+
+function mismatchCaseKey(kind: 'ex' | 'spot', id: number): string {
+  return `diary-link:${tripStore.currentTripId ?? 0}:${props.date}|${kind}:${id}`;
+}
+
+function captureInitialLinks() {
+  const keys = new Set<string>();
+
+  for (const id of excursionIds.value) {
+    keys.add(`idea:${id}`);
+  }
+
+  for (const id of spotIds.value) {
+    keys.add(`spot:${id}`);
+  }
+
+  initialLinkedKeys.value = keys;
+}
+
+captureInitialLinks();
+
+watch(
+  () => props.date,
+  () => {
+    dismissedKeys.value = new Set();
+    dismissedMismatchKeys.value = loadDismissedMismatchKeys(auth.user?.id);
+    captureInitialLinks();
+  }
+);
 
 // Wenn initial IDs vorhanden sind (z. B. beim Bearbeiten), Fieldsets automatisch öffnen
 watch(
@@ -62,6 +109,100 @@ watch(
 
 const excursions = computed(() => links.pickerExcursions(props.date));
 const spots = computed(() => links.pickerSpots(props.date));
+
+const quickRecommendationItems = computed<QuickRecommendationItem[]>(() => {
+  if (!props.date) {
+    return [];
+  }
+
+  const items: QuickRecommendationItem[] = [];
+
+  for (const ex of excursionsStore.excursions) {
+    if (ex.date !== props.date) {
+      continue;
+    }
+
+    const key = `idea:${ex.id}`;
+
+    if (initialLinkedKeys.value.has(key) || dismissedKeys.value.has(key)) {
+      continue;
+    }
+
+    items.push({
+      key,
+      label: ex.title,
+      reason: 'Geplant am Tag',
+      icon: SECTION_ICON_DEFS.excursions,
+      iconGroup: 'navigation',
+      accepted: excursionIds.value.includes(ex.id),
+    });
+  }
+
+  for (const spot of spotsStore.spots) {
+    if (!links.spotAlreadyPlanned(spot.id, props.date)) {
+      continue;
+    }
+
+    const key = `spot:${spot.id}`;
+
+    if (initialLinkedKeys.value.has(key) || dismissedKeys.value.has(key)) {
+      continue;
+    }
+
+    items.push({
+      key,
+      label: spot.title,
+      reason: 'Geplant am Tag',
+      icon: spotCategoryMeta(spot.category).tabler,
+      iconGroup: 'categories',
+      accepted: spotIds.value.includes(spot.id),
+    });
+  }
+
+  return items;
+});
+
+function toggleQuickRecommendation(key: string) {
+  const [kind, rawId] = key.split(':');
+  const id = Number(rawId);
+
+  if (kind === 'idea') {
+    excursionIds.value = toggleId(excursionIds.value, id, !excursionIds.value.includes(id));
+  } else if (kind === 'spot') {
+    spotIds.value = toggleId(spotIds.value, id, !spotIds.value.includes(id));
+  }
+}
+
+function dismissQuickRecommendation(key: string) {
+  const next = new Set(dismissedKeys.value);
+  next.add(key);
+  dismissedKeys.value = next;
+  const [kind, rawId] = key.split(':');
+  const id = Number(rawId);
+
+  if (kind === 'idea') {
+    excursionIds.value = toggleId(excursionIds.value, id, false);
+  } else if (kind === 'spot') {
+    spotIds.value = toggleId(spotIds.value, id, false);
+  }
+}
+
+function acceptAllQuickRecommendations() {
+  for (const item of quickRecommendationItems.value) {
+    if (item.accepted) {
+      continue;
+    }
+
+    const [kind, rawId] = item.key.split(':');
+    const id = Number(rawId);
+
+    if (kind === 'idea') {
+      excursionIds.value = toggleId(excursionIds.value, id, true);
+    } else if (kind === 'spot') {
+      spotIds.value = toggleId(spotIds.value, id, true);
+    }
+  }
+}
 
 function formatSpotScheduled(spotId: number): string {
   const dates = links.getSpotScheduledDates(spotId);
@@ -115,9 +256,92 @@ const mismatchedSpots = computed(() => {
     .filter((spot): spot is Spot => !!spot && links.spotDateMismatch(spot.id, props.date));
 });
 
+const visibleMismatchedExcursions = computed(() =>
+  mismatchedExcursions.value.filter(
+    (ex) => !dismissedMismatchKeys.value.has(mismatchCaseKey('ex', ex.id))
+  )
+);
+
+const visibleMismatchedSpots = computed(() =>
+  mismatchedSpots.value.filter(
+    (spot) => !dismissedMismatchKeys.value.has(mismatchCaseKey('spot', spot.id))
+  )
+);
+
 const hasDateMismatch = computed(() => {
-  return mismatchedExcursions.value.length > 0 || mismatchedSpots.value.length > 0;
+  return visibleMismatchedExcursions.value.length > 0 || visibleMismatchedSpots.value.length > 0;
 });
+
+const visibleMismatchCount = computed(
+  () => visibleMismatchedExcursions.value.length + visibleMismatchedSpots.value.length
+);
+
+const mismatchAlertItems = computed<DateMismatchItem[]>(() => [
+  ...visibleMismatchedExcursions.value.map((ex) => ({
+    key: `ex-${ex.id}`,
+    label: ex.title,
+    meta: `geplant am ${formatDate(ex.date!)}`,
+    removeLabel: `Zuordnung zu ${ex.title} aufheben`,
+  })),
+  ...visibleMismatchedSpots.value.map((spot) => ({
+    key: `spot-${spot.id}`,
+    label: spot.title,
+    meta: formatSpotScheduledFull(spot.id),
+    removeLabel: `Zuordnung zu ${spot.title} aufheben`,
+  })),
+]);
+
+const EX_KEY_PREFIX = 'ex-';
+const SPOT_KEY_PREFIX = 'spot-';
+
+function removeMismatchByKey(key: string) {
+  if (key.startsWith(EX_KEY_PREFIX)) {
+    excursionIds.value = toggleId(
+      excursionIds.value,
+      Number(key.slice(EX_KEY_PREFIX.length)),
+      false
+    );
+  } else if (key.startsWith(SPOT_KEY_PREFIX)) {
+    spotIds.value = toggleId(spotIds.value, Number(key.slice(SPOT_KEY_PREFIX.length)), false);
+  }
+}
+
+function unselectAllMismatched() {
+  const removeExIds = new Set(visibleMismatchedExcursions.value.map((ex) => ex.id));
+  const removeSpotIds = new Set(visibleMismatchedSpots.value.map((spot) => spot.id));
+
+  if (removeExIds.size > 0) {
+    excursionIds.value = excursionIds.value.filter((id) => !removeExIds.has(id));
+  }
+
+  if (removeSpotIds.size > 0) {
+    spotIds.value = spotIds.value.filter((id) => !removeSpotIds.has(id));
+  }
+}
+
+function handleDismissMismatchAlert() {
+  const keysToDismiss = [
+    ...visibleMismatchedExcursions.value.map((ex) => mismatchCaseKey('ex', ex.id)),
+    ...visibleMismatchedSpots.value.map((spot) => mismatchCaseKey('spot', spot.id)),
+  ];
+
+  if (keysToDismiss.length === 0) {
+    return;
+  }
+
+  dismissedMismatchKeys.value = addDismissedMismatchKeys(keysToDismiss, auth.user?.id);
+  showToast({
+    message: 'Datums-Hinweis für diese Zuordnung ausgeblendet.',
+    type: 'info',
+    duration: DISMISS_TOAST_DURATION_MS,
+    action: {
+      label: 'Wieder anzeigen',
+      onClick: () => {
+        dismissedMismatchKeys.value = removeDismissedMismatchKeys(keysToDismiss, auth.user?.id);
+      },
+    },
+  });
+}
 
 function toggleId(list: number[], id: number, checked: boolean): number[] {
   if (checked) {
@@ -130,6 +354,15 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
 
 <template>
   <div class="diary-entity-pickers">
+    <QuickRecommendationBar
+      v-if="quickRecommendationItems.length > 0"
+      title="Empfehlungen für diesen Tag"
+      :items="quickRecommendationItems"
+      @toggle="toggleQuickRecommendation"
+      @dismiss="dismissQuickRecommendation"
+      @accept-all="acceptAllQuickRecommendations"
+    />
+
     <CollapsibleFieldset
       v-if="excursionsStore.excursions.length"
       v-model="showExcursionPicker"
@@ -227,42 +460,39 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
       </div>
     </CollapsibleFieldset>
 
-    <Alert
+    <DateMismatchAlert
       v-if="hasDateMismatch"
-      variant="warning"
-      size="sm"
-      :icon="ACTION_ICONS.warning"
-      class="diary-mismatch-alert"
+      header="Folgende ausgewählte Elemente sind für andere Tage geplant:"
+      :items="mismatchAlertItems"
+      :remove-all-label="
+        visibleMismatchCount > 1
+          ? `Alle ${visibleMismatchCount} Zuordnungen aufheben`
+          : 'Zuordnung aufheben'
+      "
       data-testid="diary-date-mismatch-alert"
+      @remove="removeMismatchByKey"
+      @remove-all="unselectAllMismatched"
+      @dismiss="handleDismissMismatchAlert"
     >
-      <div class="mismatch-alert-content">
-        <span class="mismatch-alert-header"
-          >Folgende ausgewählte Elemente sind für andere Tage geplant:</span
+      <template #item-extra="{ item }">
+        <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+        <label
+          v-if="item.key.startsWith(SPOT_KEY_PREFIX)"
+          :for="`diary-move-${item.key}`"
+          class="mismatch-opt-in-label"
         >
-        <ul class="mismatch-list">
-          <li v-for="ex in mismatchedExcursions" :key="`ex-${ex.id}`">
-            <strong>{{ ex.title }}</strong> (geplant am {{ formatDate(ex.date!) }})
-          </li>
-          <li v-for="spot in mismatchedSpots" :key="`spot-${spot.id}`" class="mismatch-spot-item">
-            <div class="mismatch-spot-info">
-              <strong>{{ spot.title }}</strong> ({{ formatSpotScheduledFull(spot.id) }})
-            </div>
-            <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-            <label :for="`diary-move-spot-${spot.id}`" class="mismatch-opt-in-label">
-              <Checkbox
-                :id="`diary-move-spot-${spot.id}`"
-                :value="spot.id"
-                v-model="moveSpotIds"
-                size="sm"
-              />
-              <span class="mismatch-opt-in-text">
-                Geplantes Datum im Reiseplan auf den {{ formatDate(date) }} verschieben
-              </span>
-            </label>
-          </li>
-        </ul>
-      </div>
-    </Alert>
+          <Checkbox
+            :id="`diary-move-${item.key}`"
+            :value="Number(item.key.slice(SPOT_KEY_PREFIX.length))"
+            v-model="moveSpotIds"
+            size="sm"
+          />
+          <span class="mismatch-opt-in-text">
+            Geplantes Datum im Reiseplan auf den {{ formatDate(date) }} verschieben
+          </span>
+        </label>
+      </template>
+    </DateMismatchAlert>
   </div>
 </template>
 
@@ -280,35 +510,6 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
   flex-direction: column;
   gap: var(--space-2xs);
   min-width: 0;
-}
-
-.diary-mismatch-alert {
-  margin: 0;
-}
-
-.mismatch-alert-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  font-size: var(--font-size-xs);
-}
-
-.mismatch-alert-header {
-  font-weight: 600;
-}
-
-.mismatch-list {
-  margin: 0;
-  padding-left: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.mismatch-spot-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
 }
 
 .mismatch-opt-in-label {

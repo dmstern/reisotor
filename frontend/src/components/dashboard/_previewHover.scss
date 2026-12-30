@@ -25,7 +25,7 @@ $preview-duration-fast: 0.32s;
 $preview-duration: 0.42s;
 $preview-duration-slow: 0.52s;
 
-$tile-interactive-selector: '.tile:not(.is-customizing):not(.is-editing):not(.is-dragging):not([data-customizing="true"])';
+$tile-interactive-selector: '.tile:not(.is-customizing):not(.is-editing):not(.is-dragging):not(.is-dropping):not([data-customizing="true"])';
 
 /// Federnde Transform-Transition mit Fallback für Browser ohne `linear()`.
 @mixin preview-spring-transform($duration: $preview-duration, $delay: 0ms) {

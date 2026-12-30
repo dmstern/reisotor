@@ -5,6 +5,11 @@ import type { DailyWeather } from '../../utils/weather';
 import { useTripStore } from '../../stores/trip';
 import { useHomeCurrencyStore } from '../../stores/homeCurrency';
 import { useUiSettingsStore } from '../../stores/uiSettings';
+import {
+  DASHBOARD_WEATHER_WIDTH_OPTIONS,
+  DEFAULT_WEATHER_WIDTH,
+  type DashboardWeatherWidth,
+} from '../../stores/dashboardConfig';
 import { useDashboardWeather } from '../../composables/useDashboardWeather';
 import { useRegionInfo } from '../../composables/useRegionInfo';
 import { ACTION_ICONS } from '../../utils/actionIcons';
@@ -14,14 +19,33 @@ import AppIcon from '../AppIcon.vue';
 import Alert from '../primitives/Alert.vue';
 import DetailRow from '../primitives/DetailRow.vue';
 import HorizontalScroller from '../primitives/HorizontalScroller.vue';
+import IconButton from '../primitives/IconButton.vue';
 import LoadingSpinner from '../primitives/LoadingSpinner.vue';
+import SegmentedToggle from '../SegmentedToggle.vue';
 import WeatherDayDetailDialog from '../WeatherDayDetailDialog.vue';
 import DashboardWeatherTodayRow from './DashboardWeatherTodayRow.vue';
 import DashboardWeatherDayItem from './DashboardWeatherDayItem.vue';
 
-const props = defineProps<{
-  trip: Trip;
-  isTripOver?: boolean;
+const props = withDefaults(
+  defineProps<{
+    trip: Trip;
+    isTripOver?: boolean;
+    inGrid?: boolean;
+    customizing?: boolean;
+    weatherWidth?: DashboardWeatherWidth;
+  }>(),
+  {
+    isTripOver: false,
+    inGrid: false,
+    customizing: false,
+    weatherWidth: DEFAULT_WEATHER_WIDTH,
+  }
+);
+
+const emit = defineEmits<{
+  (e: 'forecast-days-change', count: number): void;
+  (e: 'update:weatherWidth', value: DashboardWeatherWidth): void;
+  (e: 'hide'): void;
 }>();
 
 const tripStore = useTripStore();
@@ -127,6 +151,20 @@ function setupTodayAutoScroll(
 setupTodayAutoScroll(vacationScrollerRef, vacationForecastDays);
 setupTodayAutoScroll(homeScrollerRef, homeForecastDays);
 
+const maxForecastDays = computed(() =>
+  props.isTripOver
+    ? vacationForecastDays.value.length
+    : Math.max(vacationForecastDays.value.length, homeForecastDays.value.length)
+);
+
+watch(
+  maxForecastDays,
+  (count) => {
+    emit('forecast-days-change', count);
+  },
+  { immediate: true }
+);
+
 onMounted(() => {
   loadWeather();
   loadHomeWeather();
@@ -135,62 +173,91 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="card weather-card">
+  <section
+    class="card weather-card"
+    :class="{ 'is-in-grid': inGrid, 'is-customizing': customizing }"
+  >
+    <div v-if="customizing" class="tile-hide-anchor">
+      <IconButton
+        variant="danger"
+        shape="circle"
+        size="xs"
+        :icon="ACTION_ICONS.minus"
+        class="tile-hide-btn"
+        title="Wetter-Widget ausblenden"
+        aria-label="Wetter-Widget ausblenden"
+        @pointerdown.stop
+        @click.stop="emit('hide')"
+      />
+    </div>
     <div class="weather-header">
-      <h3><AppIcon :icon="ACTION_ICONS.sun" :size="16" group="actions" /> Wetter</h3>
-      <template v-if="trip.lat != null && trip.lng != null">
-        <p
-          v-if="weatherLoading && !weatherDays"
-          class="hint weather-loading-hint"
-          role="status"
-          aria-live="polite"
-        >
-          <LoadingSpinner size="sm" decorative />
-          <span>Lädt …</span>
-        </p>
-        <Alert
-          v-else-if="weatherError"
-          variant="danger"
+      <div class="weather-title-row">
+        <h3><AppIcon :icon="ACTION_ICONS.sun" :size="16" group="actions" /> Wetter</h3>
+        <SegmentedToggle
+          v-if="customizing"
+          class="weather-width-toggle"
           size="sm"
-          reportable
-          :description="weatherError"
-          error-context="Wetterdaten laden"
+          auto-width
+          :model-value="weatherWidth"
+          :options="[...DASHBOARD_WEATHER_WIDTH_OPTIONS]"
+          @update:model-value="(val) => emit('update:weatherWidth', val as DashboardWeatherWidth)"
         />
-        <template v-else>
-          <!-- Nach Urlaubsende (isTripOver): Falls ein Heimatort mit Koordinaten
+      </div>
+      <div class="weather-header-body" :class="{ 'is-paused': customizing }">
+        <template v-if="trip.lat != null && trip.lng != null">
+          <p
+            v-if="weatherLoading && !weatherDays"
+            class="hint weather-loading-hint"
+            role="status"
+            aria-live="polite"
+          >
+            <LoadingSpinner size="sm" decorative />
+            <span>Lädt …</span>
+          </p>
+          <Alert
+            v-else-if="weatherError"
+            variant="danger"
+            size="sm"
+            reportable
+            :description="weatherError"
+            error-context="Wetterdaten laden"
+          />
+          <template v-else>
+            <!-- Nach Urlaubsende (isTripOver): Falls ein Heimatort mit Koordinaten
                hinterlegt ist, wird das heutige Wetter zuhause angezeigt (Nutzer:innen sind wieder
                daheim), und das Reiseziel-Wetter transparent als "Heute am Reiseziel" ausgewiesen.
                Vor/während des Urlaubs wird nur das Reiseziel transparent benannt. -->
-          <DashboardWeatherTodayRow
-            v-if="isTripOver && home && todayHomeWeather"
-            :weather="todayHomeWeather"
-            :label="`Heute ${homeLocationLabel}`"
-            :icon="ACTION_ICONS.home"
-            :alert="getDayAlert(todayHomeWeather)"
-            @click="
-              openWeatherDayDialog(todayHomeWeather, {
-                lat: home.lat,
-                lng: home.lng,
-                label: homeSpot?.title || 'Zuhause',
-                type: 'home',
-              })
-            "
-          />
+            <DashboardWeatherTodayRow
+              v-if="isTripOver && home && todayHomeWeather"
+              :weather="todayHomeWeather"
+              :label="`Heute ${homeLocationLabel}`"
+              :icon="ACTION_ICONS.home"
+              :alert="getDayAlert(todayHomeWeather)"
+              @click="
+                openWeatherDayDialog(todayHomeWeather, {
+                  lat: home.lat,
+                  lng: home.lng,
+                  label: homeSpot?.title || 'Zuhause',
+                  type: 'home',
+                })
+              "
+            />
 
-          <DashboardWeatherTodayRow
-            v-if="todayWeather"
-            :weather="todayWeather"
-            :label="`Heute ${isTripOver ? overDestinationLabel : destinationLocationLabel}`"
-            :icon="isTripOver ? ACTION_ICONS.vacation : undefined"
-            :alert="getDayAlert(todayWeather)"
-            @click="openWeatherDayDialog(todayWeather)"
-          />
+            <DashboardWeatherTodayRow
+              v-if="todayWeather"
+              :weather="todayWeather"
+              :label="`Heute ${isTripOver ? overDestinationLabel : destinationLocationLabel}`"
+              :icon="isTripOver ? ACTION_ICONS.vacation : undefined"
+              :alert="getDayAlert(todayWeather)"
+              @click="openWeatherDayDialog(todayWeather)"
+            />
+          </template>
         </template>
-      </template>
-      <p v-else class="hint">
-        Hinterlege beim Urlaub einen Maps-Link, um hier die Wettervorhersage für die Urlaubstage zu
-        sehen.
-      </p>
+        <p v-else class="hint">
+          Hinterlege beim Urlaub einen Maps-Link, um hier die Wettervorhersage für die Urlaubstage
+          zu sehen.
+        </p>
+      </div>
     </div>
 
     <div
@@ -198,6 +265,7 @@ onMounted(() => {
         trip.lat != null && trip.lng != null && !(weatherLoading && !weatherDays) && !weatherError
       "
       class="weather-section"
+      :class="{ 'is-paused': customizing }"
     >
       <h4 class="weather-section-label">
         <AppIcon
@@ -255,7 +323,7 @@ onMounted(() => {
       </button>
     </div>
 
-    <div v-if="!isTripOver" class="weather-section">
+    <div v-if="!isTripOver" class="weather-section" :class="{ 'is-paused': customizing }">
       <h4 class="weather-section-label">
         <AppIcon :icon="ACTION_ICONS.home" :size="14" group="actions" /> Wetter zuhause
       </h4>
@@ -321,6 +389,7 @@ onMounted(() => {
         (regionInfo && (regionInfo.languages.length || regionInfo.currency || regionInfo.advisory))
       "
       class="weather-section"
+      :class="{ 'is-paused': customizing }"
     >
       <h4 class="weather-section-label">
         <AppIcon :icon="ACTION_ICONS.region" :size="14" group="actions" /> Reiseregion
@@ -410,16 +479,64 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .weather-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
   margin-bottom: var(--space-xl);
+  min-width: 0;
+}
+
+.weather-card.is-in-grid {
+  margin-bottom: 0;
+  height: 100%;
+}
+
+.weather-card.is-customizing {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
 }
 
 .weather-header {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+}
+
+.weather-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.weather-card.is-customizing .weather-title-row {
+  padding-right: var(--space-md);
+}
+
+.weather-header-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.weather-width-toggle {
+  flex-shrink: 0;
+}
+
+.tile-hide-anchor {
+  position: absolute;
+  top: calc(-1 * var(--space-md));
+  right: calc(-1 * var(--space-md));
+  z-index: var(--z-card-elevated);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.is-paused {
+  pointer-events: none;
+  user-select: none;
 }
 
 .weather-card h3 {
