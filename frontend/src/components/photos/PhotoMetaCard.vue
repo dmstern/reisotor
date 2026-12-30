@@ -516,6 +516,11 @@ function onShowLocationOnMap() {
   .meta-main {
     flex-direction: column;
     align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .meta-details {
+    flex: 0 0 auto;
   }
 
   .meta-actions {
