@@ -36,6 +36,8 @@ const props = withDefaults(
     variant?: 'field' | 'card' | 'row';
     /** Größe des inneren ToggleSwitch */
     size?: 'sm' | 'md' | 'lg';
+    /** Semantische Akzentfarbe des Schalters im aktiven Zustand */
+    tone?: 'primary' | 'warning' | 'success';
     /** Entfernt den äußeren vertikalen Abstand (z. B. in Flex-Gap-Formularen) */
     noMargin?: boolean;
   }>(),
@@ -54,6 +56,7 @@ const props = withDefaults(
     iconGroup: 'actions',
     variant: 'card',
     size: 'md',
+    tone: 'primary',
     noMargin: false,
   }
 );
@@ -105,6 +108,7 @@ function onChange(val: boolean) {
     class="toggle-switch-card"
     :class="[
       `toggle-switch-card--${variant}`,
+      tone !== 'primary' ? `toggle-switch-card--tone-${tone}` : undefined,
       {
         'toggle-switch-card--no-margin': noMargin,
         'is-active': modelValue,
@@ -150,6 +154,7 @@ function onChange(val: boolean) {
         :id="switchId"
         :name="name"
         :size="size"
+        :tone="tone"
         :model-value="modelValue"
         :disabled="disabled"
         :aria-label="ariaLabel || label || undefined"
@@ -274,6 +279,24 @@ function onChange(val: boolean) {
   color: var(--color-primary);
 }
 
+.toggle-switch-card--tone-warning.is-active .toggle-switch-card__icon {
+  color: var(--color-warning-dark);
+}
+
+.toggle-switch-card--row.toggle-switch-card--tone-warning:hover:not(.is-disabled)
+  .toggle-switch-card__label {
+  color: var(--color-warning-dark);
+}
+
+.toggle-switch-card--tone-success.is-active .toggle-switch-card__icon {
+  color: var(--color-success-dark, var(--color-success));
+}
+
+.toggle-switch-card--row.toggle-switch-card--tone-success:hover:not(.is-disabled)
+  .toggle-switch-card__label {
+  color: var(--color-success-dark, var(--color-success));
+}
+
 .toggle-switch-card:first-child {
   margin-top: 0;
 }
@@ -304,6 +327,7 @@ function onChange(val: boolean) {
 .toggle-switch-card__icon {
   flex-shrink: 0;
   color: var(--color-text);
+  transition: color 0.15s ease;
 }
 
 .toggle-switch-card__label {
@@ -394,6 +418,7 @@ function onChange(val: boolean) {
 
 @media (prefers-reduced-motion: reduce) {
   .toggle-switch-card,
+  .toggle-switch-card__icon,
   .toggle-switch-card__label {
     transition: none !important;
     transform: none !important;

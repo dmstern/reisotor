@@ -293,6 +293,7 @@ function onShowLocationOnMap() {
       <ToggleSwitchCard
         variant="row"
         size="md"
+        tone="warning"
         no-margin
         :model-value="Boolean(photo.guest_visible)"
         :icon="photo.guest_visible ? ACTION_ICONS.guestVisible : ACTION_ICONS.guestHidden"
@@ -302,6 +303,7 @@ function onShowLocationOnMap() {
       <ToggleSwitchCard
         variant="row"
         size="md"
+        tone="success"
         no-margin
         :model-value="photo.downloaded"
         :icon="photo.downloaded ? ACTION_ICONS.done : ACTION_ICONS.download"
