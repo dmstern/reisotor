@@ -997,3 +997,22 @@ export interface UploadPhotoPayload {
 export interface UploadPhotoResponse extends TripPhoto {
   duplicate: boolean;
 }
+
+export interface PhotoComment {
+  id: number;
+  photo_id: number;
+  author_id: number;
+  content: string;
+  created_at: string;
+  updated_at?: string | null;
+  author_username?: string | null;
+  author_avatar?: string | null;
+  like_count?: number;
+  liked?: number | boolean;
+}
+
+export interface UpdatePhotoPayload {
+  caption?: string | null;
+  taken_at?: string | null;
+  guest_visible?: boolean;
+}

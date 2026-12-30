@@ -14,6 +14,7 @@ const props = withDefaults(
     ariaLabelledby?: string;
     ariaDescribedby?: string;
     size?: 'sm' | 'md' | 'lg';
+    tone?: 'primary' | 'warning' | 'success';
   }>(),
   {
     modelValue: false,
@@ -24,6 +25,7 @@ const props = withDefaults(
     ariaLabelledby: undefined,
     ariaDescribedby: undefined,
     size: 'md',
+    tone: 'primary',
   }
 );
 
@@ -60,6 +62,7 @@ function onToggle() {
     class="toggle-switch"
     :class="[
       `toggle-switch--${size}`,
+      tone !== 'primary' ? `toggle-switch--tone-${tone}` : undefined,
       {
         'is-active': modelValue,
         'is-disabled': disabled,
@@ -134,6 +137,38 @@ function onToggle() {
     var(--color-primary-dark) 100%
   );
   border-color: var(--color-button-edge);
+}
+
+.toggle-switch--tone-warning.is-active {
+  background: linear-gradient(
+    180deg,
+    var(--color-warning) 0%,
+    color-mix(in srgb, var(--color-warning) 82%, black) 100%
+  );
+}
+
+.toggle-switch--tone-warning.is-active:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, white 6%, var(--color-warning)) 0%,
+    color-mix(in srgb, var(--color-warning) 82%, black) 100%
+  );
+}
+
+.toggle-switch--tone-success.is-active {
+  background: linear-gradient(
+    180deg,
+    var(--color-success) 0%,
+    color-mix(in srgb, var(--color-success) 82%, black) 100%
+  );
+}
+
+.toggle-switch--tone-success.is-active:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, white 6%, var(--color-success)) 0%,
+    color-mix(in srgb, var(--color-success) 82%, black) 100%
+  );
 }
 
 .toggle-switch__thumb {

@@ -15,14 +15,11 @@ import { isImageFile } from '../utils/fileUpload';
 import { isGuestVisible } from '../utils/guestVisibility';
 import { isTripAdmin } from '../utils/tripRoles';
 import { hashHighlightId } from '../utils/hashHighlight';
-import { createLatestWinsSaveQueue } from '../utils/richTextChecklist';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
-import type { AttachmentPreviewItem } from '../utils/attachment';
 import AppIcon from '../components/AppIcon.vue';
 import ViewLoadingState from '../components/ViewLoadingState.vue';
 import UploadProgressBar from '../components/UploadProgressBar.vue';
-import AttachmentPreviewModal from '../components/AttachmentPreviewModal.vue';
 import Modal from '../components/Modal.vue';
 import Badge from '../components/primitives/Badge.vue';
 import Button from '../components/primitives/Button.vue';
@@ -32,6 +29,7 @@ import EmptyState from '../components/primitives/EmptyState.vue';
 import PhotosToolbar from '../components/photos/PhotosToolbar.vue';
 import PhotoGridTile from '../components/photos/PhotoGridTile.vue';
 import PhotoBulkActionBar from '../components/photos/PhotoBulkActionBar.vue';
+import PhotoLightboxModal from '../components/photos/PhotoLightboxModal.vue';
 
 const DEFERRED_GROUP_START_INDEX = 2;
 const UNDO_TOAST_DURATION_MS = 60_000;
@@ -653,26 +651,15 @@ watch(showDeleteConfirmModal, (open) => {
   }
 });
 
-// Interim-Vorschau (volle Social-Lightbox folgt in Phase 3)
+// Foto-Lightbox (inkl. Social, EXIF/Karte, Metadaten & Objekt-Querverweise)
 const previewOpen = ref(false);
 const previewIndex = ref(0);
 const previewPhotoIds = ref<number[]>([]);
-const visibilitySaveQueue = createLatestWinsSaveQueue<{ id: number; guest_visible: boolean }>();
 
 const previewPhotos = computed<TripPhoto[]>(() =>
   previewPhotoIds.value
-    .map((id) => photosStore.photos.find((photo) => photo.id === id))
+    .map((id) => visiblePhotos.value.find((photo) => photo.id === id))
     .filter((photo): photo is TripPhoto => photo != null)
-);
-
-const previewItems = computed<AttachmentPreviewItem[]>(() =>
-  previewPhotos.value.map((photo) => ({
-    url: photo.url,
-    original_name: photo.caption?.trim() || photo.original_name,
-    mime_type: photo.mime_type,
-    size_bytes: photo.size_bytes,
-    guest_visible: Boolean(photo.guest_visible),
-  }))
 );
 
 function openPhotoPreview(photo: TripPhoto) {
@@ -685,52 +672,6 @@ function openPhotoPreview(photo: TripPhoto) {
   previewPhotoIds.value = filteredPhotos.value.map((item) => item.id);
   previewIndex.value = idx;
   previewOpen.value = true;
-}
-
-function canDeletePreviewAt(index: number): boolean {
-  const photo = previewPhotos.value[index];
-  return Boolean(photo && canDeletePhoto(photo));
-}
-
-function handlePreviewRemove(index: number) {
-  const photo = previewPhotos.value[index];
-
-  if (!photo) {
-    return;
-  }
-
-  requestDeleteByIds([photo.id], false);
-}
-
-async function handlePreviewToggleGuestVisibility(index: number) {
-  const photo = previewPhotos.value[index];
-
-  if (!photo || isGuestView.value) {
-    return;
-  }
-
-  const nextVisible = !photo.guest_visible;
-  const previousFlag = photo.guest_visible ? 1 : 0;
-
-  photosStore.photos = photosStore.photos.map((item) =>
-    item.id === photo.id ? { ...item, guest_visible: nextVisible ? 1 : 0 } : item
-  );
-
-  await visibilitySaveQueue.enqueue(String(photo.id), {
-    captureSnapshot: () => ({ id: photo.id, guest_visible: previousFlag === 1 }),
-    persist: () => photosStore.setGuestVisible(photo.id, nextVisible),
-    onCommitted: (result) => {
-      photosStore.photos = photosStore.photos.map((item) =>
-        item.id === result.id ? { ...item, guest_visible: result.guest_visible ? 1 : 0 } : item
-      );
-    },
-    onRollback: (snapshot) => {
-      photosStore.photos = photosStore.photos.map((item) =>
-        item.id === snapshot.id ? { ...item, guest_visible: snapshot.guest_visible ? 1 : 0 } : item
-      );
-      showToast({ message: 'Gast-Sichtbarkeit konnte nicht gespeichert werden.', type: 'error' });
-    },
-  });
 }
 
 // Hash-Scroll (#photo-<id>)
@@ -982,17 +923,15 @@ onUnmounted(() => {
       @delete-selected="requestDeleteSelected"
     />
 
-    <AttachmentPreviewModal
+    <PhotoLightboxModal
       v-model="previewOpen"
-      :attachments="previewItems"
+      :photos="previewPhotos"
       :initial-index="previewIndex"
-      :editable="!isGuestView"
-      :can-remove="canDeletePreviewAt"
-      :confirm-remove="true"
-      remove-disabled-title="Nur eigene Fotos oder als Trip-Admin löschbar"
-      :show-guest-visibility-toggle="!isGuestView"
-      @remove="handlePreviewRemove"
-      @toggle-guest-visibility="handlePreviewToggleGuestVisibility"
+      :trip-id="tripId"
+      :is-guest-view="isGuestView"
+      :current-user-id="currentUserId"
+      :can-delete="canDeletePhoto"
+      @remove="(photoId) => requestDeleteByIds([photoId], false)"
     />
 
     <Modal

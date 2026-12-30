@@ -73,8 +73,8 @@ const { currentMetadata, hasExifMetadata, formatExifDateTime, onShowLocationOnMa
           class="exif-actions"
         >
           <Button
-            variant="secondary"
-            size="sm"
+            variant="tonal"
+            size="md"
             class="btn-show-map"
             :icon="FORM_FIELD_ICONS.maps"
             @click="onShowLocationOnMap"
@@ -85,8 +85,8 @@ const { currentMetadata, hasExifMetadata, formatExifDateTime, onShowLocationOnMa
             :lat="currentMetadata.latitude"
             :lng="currentMetadata.longitude"
             :title="currentAttachment?.original_name || 'Foto-Standort'"
-            size="sm"
-            variant="secondary"
+            size="md"
+            variant="tonal"
           />
         </div>
       </div>

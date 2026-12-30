@@ -145,6 +145,7 @@ function toggle() {
 .collapsible-fieldset legend {
   padding: 0;
   margin: 0;
+  max-width: 100%;
 }
 
 .collapsible-toggle {
@@ -153,6 +154,7 @@ function toggle() {
   color: var(--color-text);
   border-width: var(--border-width);
   border-color: var(--color-border-strong);
+  max-width: 100%;
 }
 
 .collapsible-fieldset.is-disabled legend {
@@ -163,6 +165,7 @@ function toggle() {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .picker-count {

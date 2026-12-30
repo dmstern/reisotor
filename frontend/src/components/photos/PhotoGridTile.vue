@@ -151,8 +151,8 @@ function onSelectClick(event: MouseEvent) {
           title="Heruntergeladen"
           aria-label="Heruntergeladen"
         >
-          <AppIcon :icon="ACTION_ICONS.download" :size="12" group="actions" />
-          <span class="status-pill-text">Geladen</span>
+          <AppIcon :icon="ACTION_ICONS.done" :size="12" group="actions" />
+          <span class="status-pill-text">Heruntergeladen</span>
         </span>
         <span
           v-if="!isGuestView && photo.guest_visible"
@@ -355,6 +355,7 @@ function onSelectClick(event: MouseEvent) {
   color: #ffffff;
   background: rgba(0, 0, 0, 0.56);
   backdrop-filter: blur(6px);
+  max-width: 100%;
 }
 
 .status-pill--downloaded {
@@ -371,6 +372,9 @@ function onSelectClick(event: MouseEvent) {
 
 .status-pill-text {
   display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @include media-up('tablet-sm') {

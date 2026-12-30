@@ -131,7 +131,7 @@ const downloadHint = computed(() => {
   }
 
   if (props.downloadFilter === 'downloaded') {
-    return 'Geladen';
+    return 'Heruntergeladen';
   }
 
   return 'Neu';
