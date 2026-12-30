@@ -131,7 +131,7 @@ const downloadHint = computed(() => {
   }
 
   if (props.downloadFilter === 'downloaded') {
-    return 'Geladen';
+    return 'Heruntergeladen';
   }
 
   return 'Neu';
@@ -222,7 +222,7 @@ const filterSections = computed<FilterDropdownSection[]>(() => {
         {
           value: 'downloaded',
           label: 'Heruntergeladen',
-          icon: ACTION_ICONS.done,
+          icon: ACTION_ICONS.downloaded,
           iconGroup: 'actions',
           selected: props.downloadFilter === 'downloaded',
         },
