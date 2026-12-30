@@ -124,7 +124,9 @@ const percent = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .shopping-preview-stage {
   position: relative;
   width: 100%;
@@ -136,7 +138,8 @@ const percent = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .paper-bag {
@@ -149,7 +152,7 @@ const percent = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
+  @include preview-spring-transform($preview-duration-fast);
 }
 
 /* Griffe */
@@ -159,6 +162,8 @@ const percent = computed(() => {
   width: 56px;
   height: 16px;
   z-index: 1;
+  transform-origin: center bottom;
+  @include preview-spring-transform($preview-duration-fast, 30ms);
 }
 
 .bag-handle-svg {
@@ -185,7 +190,7 @@ const percent = computed(() => {
   flex-direction: column;
   z-index: 2;
   transform: rotate(-1deg);
-  transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
+  @include preview-spring-transform($preview-duration, 40ms);
 }
 
 :root[data-theme='dark'] .receipt {
@@ -372,6 +377,7 @@ const percent = computed(() => {
   align-items: center;
   justify-content: center;
   z-index: 3;
+  @include preview-spring-transform($preview-duration-fast);
 }
 
 :root[data-theme='dark'] .bag-front {
@@ -410,6 +416,7 @@ const percent = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  @include preview-spring-transform($preview-duration-fast, 50ms);
 }
 
 .bag-badge-icon {
@@ -418,13 +425,25 @@ const percent = computed(() => {
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .receipt,
-.shopping-preview-stage:hover .receipt {
-  transform: rotate(-1deg) translateY(-5px);
-}
+@include tile-hover-motion('.shopping-preview-stage') {
+  .paper-bag {
+    transform: translateY(-2px);
+  }
 
-:deep(.tile:hover) .paper-bag,
-.shopping-preview-stage:hover .paper-bag {
-  transform: translateY(-2px);
+  .receipt {
+    transform: rotate(0.5deg) translateY(-9px) scale(1.02);
+  }
+
+  .bag-handles {
+    transform: translateY(-2px) scaleY(1.1);
+  }
+
+  .bag-front {
+    transform: rotate(-1deg);
+  }
+
+  .bag-badge {
+    transform: scale(1.14);
+  }
 }
 </style>

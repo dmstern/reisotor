@@ -92,7 +92,9 @@ const secondPreviewText = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .notes-preview-stage {
   position: relative;
   width: 100%;
@@ -104,7 +106,8 @@ const secondPreviewText = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .sticky-note {
@@ -115,9 +118,7 @@ const secondPreviewText = computed(() => {
   box-shadow:
     0 4px 10px rgba(0, 0, 0, 0.12),
     0 1px 3px rgba(0, 0, 0, 0.08);
-  transition:
-    transform 0.25s cubic-bezier(0.34, 1.4, 0.64, 1),
-    box-shadow 0.2s ease;
+  @include preview-spring-and(box-shadow, 0.24s, $preview-duration);
 }
 
 .back-note-4 {
@@ -125,6 +126,7 @@ const secondPreviewText = computed(() => {
   border: 1px solid color-mix(in srgb, var(--color-like-border) 45%, transparent);
   transform: rotate(-10deg) translate(-8px, 4px);
   z-index: 1;
+  transition-delay: 125ms, 0ms;
 }
 
 .back-note-3 {
@@ -132,6 +134,7 @@ const secondPreviewText = computed(() => {
   border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
   transform: rotate(9deg) translate(7px, 2px);
   z-index: 2;
+  transition-delay: 95ms, 0ms;
 }
 
 .back-note-2 {
@@ -139,6 +142,7 @@ const secondPreviewText = computed(() => {
   border: 1px solid var(--color-travel-border);
   transform: rotate(-6deg) translate(-4px, 2px);
   z-index: 3;
+  transition-delay: 65ms, 0ms;
 }
 
 .back-note-1 {
@@ -146,6 +150,7 @@ const secondPreviewText = computed(() => {
   border: 1px solid var(--color-tour-border);
   transform: rotate(5deg) translate(3px, -1px);
   z-index: 4;
+  transition-delay: 35ms, 0ms;
 }
 
 .top-note {
@@ -191,6 +196,7 @@ const secondPreviewText = computed(() => {
   line-height: 1.2;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
   z-index: 6;
+  @include preview-spring-transform($preview-duration-fast, 60ms);
 }
 
 :root[data-theme='dark'] .overflow-badge {
@@ -219,6 +225,7 @@ const secondPreviewText = computed(() => {
   border-right: 1px dashed rgba(0, 0, 0, 0.15);
   backdrop-filter: blur(1px);
   z-index: 4;
+  @include preview-spring-transform($preview-duration-fast, 30ms);
 }
 
 :root[data-theme='dark'] .washi-tape {
@@ -245,6 +252,8 @@ const secondPreviewText = computed(() => {
     linear-gradient(315deg, transparent 50%, #fde047 50%);
   border-top-left-radius: 3px;
   box-shadow: -1px -1px 3px rgba(0, 0, 0, 0.12);
+  transform-origin: bottom right;
+  @include preview-spring-transform($preview-duration, 50ms);
 }
 
 :root[data-theme='dark'] .curl-corner {
@@ -338,11 +347,40 @@ const secondPreviewText = computed(() => {
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .top-note,
-.notes-preview-stage:hover .top-note {
-  transform: translateY(-3px) rotate(1deg);
-  box-shadow:
-    0 8px 18px rgba(0, 0, 0, 0.16),
-    0 2px 4px rgba(0, 0, 0, 0.1);
+@include tile-hover-motion('.notes-preview-stage') {
+  .top-note {
+    transform: translateY(-5px) rotate(1.5deg) scale(1.03);
+    box-shadow:
+      0 8px 18px rgba(0, 0, 0, 0.16),
+      0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+
+  .curl-corner {
+    transform: scale(1.38);
+  }
+
+  .washi-tape {
+    transform: translateX(-50%) rotate(-1.5deg);
+  }
+
+  .back-note-1 {
+    transform: rotate(9deg) translate(9px, -3px);
+  }
+
+  .back-note-2 {
+    transform: rotate(-10deg) translate(-10px, 3px);
+  }
+
+  .back-note-3 {
+    transform: rotate(14deg) translate(13px, 4px);
+  }
+
+  .back-note-4 {
+    transform: rotate(-15deg) translate(-14px, 6px);
+  }
+
+  .overflow-badge {
+    transform: scale(1.12) translateY(-1px);
+  }
 }
 </style>

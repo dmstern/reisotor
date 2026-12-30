@@ -1,0 +1,74 @@
+// Gemeinsame Motion-Tokens & Hover-Mixins für alle 13 Dashboard-Kachel-Vorschauen.
+// Ersetzt `:deep(.tile:hover)` durch den direkten Eltern-Selektor `.tile:...:hover .child`
+// (ohne `:global(...)`), damit Vue 3 `[data-v-...]` exakt nur am Kind-Selektor ergänzt.
+// Schützt Touch-Geräte (`@media (hover: hover)`), respektiert `prefers-reduced-motion`
+// per Opt-in und bleibt kompatibel mit dem Customize-/Jiggle-Modus (PR 2).
+
+$preview-ease-fallback: cubic-bezier(0.22, 1.08, 0.36, 1);
+$preview-ease-spring: linear(
+  0,
+  0.008 1%,
+  0.032 2.5%,
+  0.12 5.5%,
+  0.42 13%,
+  0.72 22%,
+  0.91 32%,
+  0.99 42%,
+  1.024 52%,
+  1.028 58%,
+  1.02 68%,
+  1.009 79%,
+  1.003 89%,
+  1
+);
+$preview-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+
+$preview-duration-fast: 0.38s;
+$preview-duration: 0.5s;
+$preview-duration-slow: 0.6s;
+
+$tile-interactive-selector: '.tile:not(.is-customizing):not(.is-editing):not(.is-dragging):not(.is-dropping):not([data-customizing="true"])';
+
+/// Federnde Transform-Transition mit Fallback für Browser ohne `linear()`.
+@mixin preview-spring-transform($duration: $preview-duration, $delay: 0ms) {
+  transition: transform $duration $preview-ease-fallback $delay;
+  transition-timing-function: $preview-ease-spring;
+}
+
+/// Federnde Transform-Transition kombiniert mit einer glatten Zweiteigenschaft
+/// (niemals für `opacity` die spring-Kurve verwenden).
+@mixin preview-spring-and(
+  $extra-prop,
+  $extra-duration: 0.26s,
+  $duration: $preview-duration,
+  $delay: 0ms
+) {
+  transition:
+    transform $duration $preview-ease-fallback $delay,
+    #{$extra-prop} $extra-duration $preview-ease-smooth;
+  transition-timing-function: $preview-ease-spring, $preview-ease-smooth;
+}
+
+/// Wendet Hover-Bewegungen opt-in nur bei `prefers-reduced-motion: no-preference`,
+/// echtem Hover (`@media (hover: hover)`) oder `:focus-visible` an und pausiert
+/// sie im Customize-/Drag-Modus. Optionales `$stage-selector` erhält die Vorschau
+/// in Storybook ohne `.tile`-Wrapper.
+@mixin tile-hover-motion($stage-selector: null) {
+  @media (prefers-reduced-motion: no-preference) {
+    @media (hover: hover) {
+      #{$tile-interactive-selector}:hover {
+        @content;
+      }
+
+      @if $stage-selector {
+        #{$stage-selector}:hover {
+          @content;
+        }
+      }
+    }
+
+    #{$tile-interactive-selector}:focus-visible {
+      @content;
+    }
+  }
+}

@@ -286,7 +286,9 @@ const fleetLayoutClass = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .suitcase-preview-stage {
   position: relative;
   width: 96px;
@@ -296,7 +298,8 @@ const fleetLayoutClass = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .suitcase {
@@ -305,7 +308,7 @@ const fleetLayoutClass = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
+  @include preview-spring-transform($preview-duration);
 }
 
 /* Teleskopgriff */
@@ -317,6 +320,7 @@ const fleetLayoutClass = computed(() => {
   justify-content: space-between;
   margin-bottom: -1px;
   z-index: 1;
+  @include preview-spring-transform($preview-duration-fast, 30ms);
 }
 
 .handle-bar {
@@ -596,6 +600,7 @@ const fleetLayoutClass = computed(() => {
     rgba(255, 255, 255, 0) 100%
   );
   transform: rotate(35deg);
+  transition: transform 0.55s $preview-ease-smooth;
 }
 
 /* Kofferanhänger (Luggage Tag) */
@@ -607,7 +612,9 @@ const fleetLayoutClass = computed(() => {
   flex-direction: column;
   align-items: center;
   transform: rotate(18deg);
+  transform-origin: center top;
   z-index: 6;
+  @include preview-spring-transform($preview-duration, 65ms);
 }
 
 .tag-loop {
@@ -657,14 +664,64 @@ const fleetLayoutClass = computed(() => {
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .suitcase,
-.suitcase-preview-stage:hover .suitcase {
-  transform: translateY(-3px) rotate(3deg);
+@include tile-hover-motion('.suitcase-preview-stage') {
+  .suitcase {
+    transform: translateY(-5px) rotate(3deg);
+  }
+
+  .telescope-handle {
+    transform: translateY(-4px);
+  }
+
+  .luggage-tag {
+    transform: rotate(6deg) translateY(-1px);
+  }
+
+  .glass-glare {
+    transform: translate(18px, 12px) rotate(35deg);
+  }
+
+  .member-suitcase-item:nth-child(odd) .suitcase {
+    transform: translateY(-5px) rotate(-2.5deg);
+  }
+
+  .member-suitcase-item:nth-child(even) .suitcase {
+    transform: translateY(-5px) rotate(2.5deg);
+  }
+
+  .member-tag-card {
+    transform: rotate(2deg) translateY(-2px);
+  }
 }
 
-:deep(.tile:hover) .telescope-handle,
-.suitcase-preview-stage:hover .telescope-handle {
-  transform: translateY(-3px);
+.member-suitcase-item:nth-child(2) .suitcase,
+.member-suitcase-item:nth-child(2) .telescope-handle,
+.member-suitcase-item:nth-child(2) .member-tag-card {
+  transition-delay: 45ms;
+}
+
+.member-suitcase-item:nth-child(3) .suitcase,
+.member-suitcase-item:nth-child(3) .telescope-handle,
+.member-suitcase-item:nth-child(3) .member-tag-card {
+  transition-delay: 90ms;
+}
+
+.member-suitcase-item:nth-child(4) .suitcase,
+.member-suitcase-item:nth-child(4) .telescope-handle,
+.member-suitcase-item:nth-child(4) .member-tag-card {
+  transition-delay: 135ms;
+}
+
+.member-suitcase-item:nth-child(5) .suitcase,
+.member-suitcase-item:nth-child(5) .telescope-handle,
+.member-suitcase-item:nth-child(5) .member-tag-card {
+  transition-delay: 180ms;
+}
+
+.member-suitcase-item:nth-child(6) .suitcase,
+.member-suitcase-item:nth-child(6) .telescope-handle,
+.member-suitcase-item:nth-child(6) .member-tag-card {
+  transition-delay: 225ms;
 }
 
 /* Mehrere Mitreisenden-Koffer (Fleet-Modus) */
@@ -901,7 +958,7 @@ const fleetLayoutClass = computed(() => {
   overflow: hidden;
   transform: rotate(-8deg);
   transform-origin: calc(100% - 5px) 45%;
-  transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
+  @include preview-spring-transform($preview-duration, 65ms);
 }
 
 :root[data-theme='dark'] .member-tag-card {
@@ -916,11 +973,6 @@ const fleetLayoutClass = computed(() => {
     color: #0f172a;
     border-color: #94a3b8;
   }
-}
-
-:deep(.tile:hover) .member-tag-card,
-.suitcase-preview-stage:hover .member-tag-card {
-  transform: rotate(-3deg) translateY(-1px);
 }
 
 .fleet-3 .member-tag-card,

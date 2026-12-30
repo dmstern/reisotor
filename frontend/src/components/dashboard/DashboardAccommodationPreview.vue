@@ -39,6 +39,7 @@ const title = computed(() => {
           :src="photoUrl"
           class="photo-img"
           alt=""
+          draggable="false"
           @error="imageFailed = true"
         />
 
@@ -63,7 +64,9 @@ const title = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .polaroid-preview-stage {
   position: relative;
   width: 90px;
@@ -73,7 +76,8 @@ const title = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .polaroid-card {
@@ -92,10 +96,8 @@ const title = computed(() => {
   display: flex;
   flex-direction: column;
   transform: rotate(-2.5deg);
-  transform-origin: center bottom;
-  transition:
-    transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1),
-    box-shadow 0.22s ease;
+  transform-origin: 75% 4px;
+  @include preview-spring-and(box-shadow, 0.26s, $preview-duration);
 }
 
 :root[data-theme='dark'] .polaroid-card {
@@ -147,6 +149,7 @@ const title = computed(() => {
   z-index: 5;
   border-left: 1px dashed rgba(0, 0, 0, 0.15);
   border-right: 1px dashed rgba(0, 0, 0, 0.15);
+  @include preview-spring-transform($preview-duration-fast, 30ms);
 }
 
 :root[data-theme='dark'] .washi-tape {
@@ -168,6 +171,8 @@ const title = computed(() => {
   height: 100%;
   object-fit: cover;
   display: block;
+  pointer-events: none;
+  transition: transform 0.45s $preview-ease-smooth;
 }
 
 .photo-illustration {
@@ -190,12 +195,14 @@ const title = computed(() => {
   background: #fef08a;
   box-shadow: 0 0 10px #fef08a;
   opacity: 0.85;
+  @include preview-spring-transform($preview-duration, 50ms);
 }
 
 .hotel-icon {
   color: #ffffff;
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.4));
   z-index: 2;
+  @include preview-spring-transform($preview-duration-fast, 40ms);
 }
 
 .photo-empty {
@@ -212,6 +219,7 @@ const title = computed(() => {
 .empty-icon {
   color: var(--color-text-muted);
   opacity: 0.6;
+  @include preview-spring-transform($preview-duration-fast, 40ms);
 }
 
 .empty-label {
@@ -250,11 +258,32 @@ const title = computed(() => {
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .polaroid-card,
-.polaroid-preview-stage:hover .polaroid-card {
-  transform: translateY(-3px) rotate(0deg) scale(1.04);
-  box-shadow:
-    0 8px 18px rgba(0, 0, 0, 0.2),
-    0 2px 5px rgba(0, 0, 0, 0.12);
+@include tile-hover-motion('.polaroid-preview-stage') {
+  .polaroid-card {
+    transform: translateY(-4px) rotate(1.5deg) scale(1.04);
+    box-shadow:
+      0 8px 18px rgba(0, 0, 0, 0.2),
+      0 2px 5px rgba(0, 0, 0, 0.12);
+  }
+
+  .washi-tape {
+    transform: rotate(1deg) translateY(-1px);
+  }
+
+  .photo-img {
+    transform: scale(1.09);
+  }
+
+  .sun-glow {
+    transform: translate(-2px, -3px) scale(1.24);
+  }
+
+  .hotel-icon {
+    transform: translateY(-2px) scale(1.08);
+  }
+
+  .empty-icon {
+    transform: scale(1.15) rotate(-6deg);
+  }
 }
 </style>

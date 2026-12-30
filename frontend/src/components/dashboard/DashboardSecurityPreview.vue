@@ -15,6 +15,7 @@ defineProps<{
         <span class="ring ring-outer" />
         <span class="ring ring-mid" />
         <span class="ring ring-inner" />
+        <span class="ring ring-ping" />
         <span class="crosshair crosshair-h" />
         <span class="crosshair crosshair-v" />
       </div>
@@ -36,7 +37,9 @@ defineProps<{
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .security-preview-stage {
   position: relative;
   width: 90px;
@@ -46,7 +49,8 @@ defineProps<{
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .radar-dish {
@@ -83,17 +87,28 @@ defineProps<{
   width: 66px;
   height: 66px;
   box-shadow: 0 0 8px rgba(234, 88, 12, 0.2);
+  @include preview-spring-and(border-color, 0.26s, $preview-duration);
 }
 
 .ring-mid {
   width: 44px;
   height: 44px;
+  @include preview-spring-and(border-color, 0.26s, $preview-duration, 40ms);
 }
 
 .ring-inner {
   width: 22px;
   height: 22px;
   background: rgba(234, 88, 12, 0.15);
+}
+
+.ring-ping {
+  width: 66px;
+  height: 66px;
+  border: 2px solid rgba(234, 88, 12, 0.72);
+  opacity: 0;
+  transform: scale(0.35);
+  pointer-events: none;
 }
 
 .crosshair {
@@ -125,7 +140,8 @@ defineProps<{
     rgba(234, 88, 12, 0.4) 60deg,
     rgba(234, 88, 12, 0) 65deg
   );
-  animation: radar-spin 3s linear infinite;
+  opacity: 0.35;
+  transition: opacity 0.32s $preview-ease-smooth;
   pointer-events: none;
 }
 
@@ -143,8 +159,13 @@ defineProps<{
   position: relative;
   z-index: 2;
   margin-top: -6px;
-  transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.2));
+  --robot-scanner-opacity: 0;
+  @include preview-spring-transform($preview-duration);
+
+  @media (prefers-reduced-motion: no-preference) {
+    --robot-animation-play-state: paused;
+  }
 }
 
 :root[data-theme='dark'] .robot-wrap {
@@ -169,6 +190,7 @@ defineProps<{
   align-items: center;
   gap: 3px;
   z-index: 3;
+  @include preview-spring-transform($preview-duration-fast, 50ms);
 }
 
 :root[data-theme='dark'] .status-pill {
@@ -187,7 +209,6 @@ defineProps<{
   border-radius: var(--radius-full);
   background: #ea580c;
   box-shadow: 0 0 4px #ea580c;
-  animation: pulse-dot 1.5s ease-in-out infinite;
 }
 
 @keyframes pulse-dot {
@@ -220,8 +241,49 @@ defineProps<{
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .robot-wrap,
-.security-preview-stage:hover .robot-wrap {
-  transform: translateY(-3px) scale(1.06);
+@keyframes security-radar-ping {
+  0% {
+    opacity: 0.78;
+    transform: scale(0.35);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+
+@include tile-hover-motion('.security-preview-stage') {
+  .robot-wrap {
+    transform: translateY(-6px) rotate(-4deg) scale(1.1);
+    --robot-animation-play-state: running;
+    --robot-scanner-opacity: 1;
+  }
+
+  .radar-sweep {
+    opacity: 1;
+    animation: radar-spin 2.4s linear infinite;
+  }
+
+  .status-dot {
+    animation: pulse-dot 1.4s ease-in-out infinite;
+  }
+
+  .ring-outer {
+    transform: scale(1.08);
+    border-color: rgba(234, 88, 12, 0.72);
+  }
+
+  .ring-mid {
+    transform: scale(1.06);
+    border-color: rgba(234, 88, 12, 0.6);
+  }
+
+  .ring-ping {
+    animation: security-radar-ping 0.75s $preview-ease-smooth forwards;
+  }
+
+  .status-pill {
+    transform: translateY(1px) scale(1.08);
+  }
 }
 </style>

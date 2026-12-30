@@ -91,7 +91,9 @@ function entryColor(entry: CalendarEntry): string {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .calendar-preview-stage {
   position: relative;
   width: 100%;
@@ -103,7 +105,8 @@ function entryColor(entry: CalendarEntry): string {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .desk-calendar {
@@ -151,9 +154,7 @@ function entryColor(entry: CalendarEntry): string {
   z-index: 2;
   transform: rotate(-1deg);
   transform-origin: center top;
-  transition:
-    transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1),
-    box-shadow 0.22s ease;
+  @include preview-spring-and(box-shadow, 0.26s, $preview-duration);
 }
 
 :root[data-theme='dark'] .calendar-sheet {
@@ -200,6 +201,7 @@ function entryColor(entry: CalendarEntry): string {
   border-radius: var(--radius-pill);
   color: #ffffff;
   line-height: var(--line-height-tight);
+  @include preview-spring-transform($preview-duration-fast, 40ms);
 }
 
 .weekday-text {
@@ -271,6 +273,7 @@ function entryColor(entry: CalendarEntry): string {
   height: 11px;
   border-radius: var(--radius-pill);
   flex-shrink: 0;
+  @include preview-spring-transform($preview-duration-fast, 60ms);
 }
 
 .calendar-entry-title {
@@ -384,6 +387,8 @@ function entryColor(entry: CalendarEntry): string {
     linear-gradient(315deg, transparent 50%, #e2e8f0 50%);
   border-top-left-radius: 3px;
   pointer-events: none;
+  transform-origin: bottom right;
+  @include preview-spring-transform($preview-duration, 50ms);
 }
 
 :root[data-theme='dark'] .sheet-curl {
@@ -410,6 +415,7 @@ function entryColor(entry: CalendarEntry): string {
   border-radius: 0 0 4px 4px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   z-index: 1;
+  @include preview-spring-transform($preview-duration-fast);
 }
 
 :root[data-theme='dark'] .calendar-stand {
@@ -423,11 +429,28 @@ function entryColor(entry: CalendarEntry): string {
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .calendar-sheet,
-.calendar-preview-stage:hover .calendar-sheet {
-  transform: rotate(0deg) translateY(-3px) scale(1.02);
-  box-shadow:
-    0 10px 20px rgba(0, 0, 0, 0.2),
-    0 2px 4px rgba(0, 0, 0, 0.1);
+@include tile-hover-motion('.calendar-preview-stage') {
+  .calendar-sheet {
+    transform: rotate(0deg) rotateX(10deg) translateY(-4px) scale(1.02);
+    box-shadow:
+      0 10px 20px rgba(0, 0, 0, 0.2),
+      0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+
+  .sheet-curl {
+    transform: scale(1.45);
+  }
+
+  .header-day-badge {
+    transform: scale(1.09);
+  }
+
+  .calendar-entry-row:first-child .calendar-entry-bar {
+    transform: scaleY(1.24);
+  }
+
+  .calendar-stand {
+    transform: translateY(1px);
+  }
 }
 </style>

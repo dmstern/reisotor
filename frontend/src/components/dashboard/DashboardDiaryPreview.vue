@@ -98,7 +98,9 @@ const previewDate = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .diary-preview-stage {
   position: relative;
   width: 100%;
@@ -110,7 +112,8 @@ const previewDate = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .book-cover {
@@ -125,9 +128,7 @@ const previewDate = computed(() => {
     0 5px 14px rgba(0, 0, 0, 0.22),
     0 2px 4px rgba(0, 0, 0, 0.12);
   transform: rotateX(10deg) rotateZ(-1deg);
-  transition:
-    transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1),
-    box-shadow 0.22s ease;
+  @include preview-spring-and(box-shadow, 0.26s, $preview-duration);
 }
 
 :root[data-theme='dark'] .book-cover {
@@ -154,6 +155,7 @@ const previewDate = computed(() => {
   background: #fefce8;
   border-radius: var(--radius-2xs);
   overflow: visible;
+  perspective: 420px;
   box-shadow: inset 0 0 4px rgba(0, 0, 0, 0.12);
 }
 
@@ -177,12 +179,14 @@ const previewDate = computed(() => {
   flex-direction: column;
   position: relative;
   overflow: hidden;
+  @include preview-spring-transform($preview-duration-slow);
 }
 
 .page-left {
   background: linear-gradient(90deg, #fefce8 85%, #fef08a 100%);
   border-top-left-radius: 4px;
   border-bottom-left-radius: 4px;
+  transform-origin: right center;
 }
 
 :root[data-theme='dark'] .page-left {
@@ -200,6 +204,7 @@ const previewDate = computed(() => {
   border-top-right-radius: 4px;
   border-bottom-right-radius: 4px;
   padding: 7px 6px 6px 11px;
+  transform-origin: left center;
 }
 
 :root[data-theme='dark'] .page-right {
@@ -241,7 +246,9 @@ const previewDate = computed(() => {
   border-radius: 1px;
   box-shadow: 1px 1px 3px rgba(0, 0, 0, 0.25);
   transform: rotate(2deg);
+  transform-origin: top center;
   z-index: 3;
+  @include preview-spring-transform($preview-duration, 45ms);
 }
 
 /* Reisestempel */
@@ -257,6 +264,7 @@ const previewDate = computed(() => {
   transform: rotate(-10deg);
   color: #e11d48;
   margin-bottom: 6px;
+  @include preview-spring-transform($preview-duration-fast, 75ms);
 }
 
 :root[data-theme='dark'] .travel-stamp {
@@ -349,16 +357,28 @@ const previewDate = computed(() => {
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .book-cover,
-.diary-preview-stage:hover .book-cover {
-  transform: rotateX(6deg) rotateZ(0deg) translateY(-3px) scale(1.03);
-  box-shadow:
-    0 10px 22px rgba(0, 0, 0, 0.28),
-    0 3px 6px rgba(0, 0, 0, 0.16);
-}
+@include tile-hover-motion('.diary-preview-stage') {
+  .book-cover {
+    transform: rotateX(3deg) rotateZ(0.5deg) translateY(-4px) scale(1.04);
+    box-shadow:
+      0 10px 22px rgba(0, 0, 0, 0.28),
+      0 3px 6px rgba(0, 0, 0, 0.16);
+  }
 
-:deep(.tile:hover) .bookmark-ribbon,
-.diary-preview-stage:hover .bookmark-ribbon {
-  transform: rotate(8deg) translateY(1px);
+  .page-left {
+    transform: rotateY(7deg);
+  }
+
+  .page-right {
+    transform: rotateY(-7deg);
+  }
+
+  .bookmark-ribbon {
+    transform: rotate(11deg) translateY(3px);
+  }
+
+  .travel-stamp {
+    transform: rotate(-4deg) scale(1.12);
+  }
 }
 </style>

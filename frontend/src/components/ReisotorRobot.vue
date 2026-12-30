@@ -887,7 +887,7 @@ function onAnimationEnd(event: AnimationEvent) {
 }
 
 .robot.scanning .scanner-group {
-  opacity: 1;
+  opacity: var(--robot-scanner-opacity, 1);
 }
 
 .scan-cone {
@@ -1479,6 +1479,15 @@ function onAnimationEnd(event: AnimationEvent) {
   }
 }
 
+/* Optionaler Pause-Hook für Eltern (z. B. Dashboard-Kachel: Scan nur bei Hover).
+   `!important` ist nötig, weil die spezifischeren `animation`-Shorthands der Phasen
+   (`.robot.scanning …`) `animation-play-state` sonst wieder auf `running` zurücksetzen.
+   Default `running` lässt alle anderen Einsatzorte unverändert. */
+.robot-stage,
+.robot-stage * {
+  animation-play-state: var(--robot-animation-play-state, running) !important;
+}
+
 /* ==========================================================================
    6. Reduzierte Bewegung (Barrierefreiheit & Vestibuläre Sicherheit)
    ========================================================================== */
@@ -1510,6 +1519,7 @@ function onAnimationEnd(event: AnimationEvent) {
     animation-duration: 0.01s !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
+    animation-play-state: running !important;
     transition-duration: 0.01s !important;
   }
 }

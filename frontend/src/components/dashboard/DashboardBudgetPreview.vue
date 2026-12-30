@@ -72,7 +72,9 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .wallet-preview-stage {
   position: relative;
   width: 90px;
@@ -82,7 +84,8 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .wallet {
@@ -91,6 +94,7 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
   display: flex;
   flex-direction: column;
   align-items: center;
+  @include preview-spring-transform($preview-duration-fast);
 }
 
 /* Geldscheine */
@@ -113,7 +117,7 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
   align-items: flex-start;
   padding: 1px 3px;
   box-sizing: border-box;
-  transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
+  @include preview-spring-transform($preview-duration);
 }
 
 .bill-cyan {
@@ -128,6 +132,7 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
   border: 1px solid #15803d;
   right: 2px;
   transform: rotate(5deg);
+  transition-delay: 55ms;
 }
 
 .bill-num {
@@ -152,6 +157,7 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
   align-items: center;
   justify-content: center;
   z-index: 3;
+  @include preview-spring-transform($preview-duration, 95ms);
 }
 
 .coin-symbol {
@@ -221,7 +227,7 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  transition: transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1);
+  @include preview-spring-transform($preview-duration-fast, 35ms);
 }
 
 .wallet.is-over .credit-card {
@@ -248,6 +254,7 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
   justify-content: center;
   box-shadow: 0 2px 6px rgba(220, 38, 38, 0.45);
   z-index: 4;
+  @include preview-spring-transform($preview-duration-fast, 40ms);
 }
 
 .chip {
@@ -277,18 +284,69 @@ const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingR
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .bill-cyan,
-.wallet-preview-stage:hover .bill-cyan {
-  transform: rotate(-12deg) translateY(-4px);
+@keyframes wallet-over-shake {
+  0%,
+  100% {
+    transform: translateY(-2px) rotate(0deg);
+  }
+  20% {
+    transform: translateY(-3px) rotate(-4deg);
+  }
+  45% {
+    transform: translateY(-3px) rotate(4deg);
+  }
+  70% {
+    transform: translateY(-2px) rotate(-2deg);
+  }
 }
 
-:deep(.tile:hover) .bill-green,
-.wallet-preview-stage:hover .bill-green {
-  transform: rotate(10deg) translateY(-4px);
+@keyframes wallet-wave-pulse {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scaleY(1);
+  }
+  45% {
+    opacity: 1;
+    transform: scaleY(1.22);
+  }
 }
 
-:deep(.tile:hover) .credit-card,
-.wallet-preview-stage:hover .credit-card {
-  transform: translateY(-2px);
+@include tile-hover-motion('.wallet-preview-stage') {
+  .wallet {
+    transform: translateY(-2px) rotate(-1deg);
+  }
+
+  .bill-cyan {
+    transform: translate(-5px, -11px) rotate(-17deg) scale(1.04);
+  }
+
+  .bill-green {
+    transform: translate(5px, -13px) rotate(14deg) scale(1.04);
+  }
+
+  .coin {
+    transform: translate(3px, -12px) rotate(22deg) scale(1.12);
+  }
+
+  .credit-card {
+    transform: translateY(-4px);
+  }
+
+  .wave-1 {
+    animation: wallet-wave-pulse 0.8s ease-out;
+  }
+
+  .wave-2 {
+    animation: wallet-wave-pulse 0.8s ease-out 0.12s;
+  }
+
+  .wallet.is-over {
+    animation: wallet-over-shake 0.45s ease-in-out;
+  }
+
+  .wallet-over-badge {
+    transform: scale(1.22) rotate(8deg);
+  }
 }
 </style>

@@ -17,6 +17,7 @@ const previewTodos = computed(() =>
 );
 
 const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_PREVIEW_ITEMS));
+const firstOpenIndex = computed(() => previewTodos.value.findIndex((item) => !item.done));
 </script>
 
 <template>
@@ -34,13 +35,33 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
         <template v-if="previewTodos.length">
           <div class="todo-list-preview">
             <div
-              v-for="item in previewTodos"
+              v-for="(item, index) in previewTodos"
               :key="item.id"
               class="todo-row"
-              :class="{ 'is-done': item.done }"
+              :class="{ 'is-done': item.done, 'is-hover-target': index === firstOpenIndex }"
             >
-              <span class="todo-box">{{ item.done ? '✓' : '□' }}</span>
-              <span class="todo-text">{{ item.title }}</span>
+              <span class="todo-box">
+                <span class="todo-box-glyph">{{ item.done ? '✓' : '□' }}</span>
+                <svg
+                  v-if="index === firstOpenIndex"
+                  class="todo-hover-check"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2.2 6.4 L4.9 9.1 L9.8 3.2"
+                    pathLength="1"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </span>
+              <span class="todo-text">
+                <span class="todo-text-inner">{{ item.title }}</span>
+              </span>
             </div>
           </div>
           <div v-if="remainingCount > 0" class="todo-more">+{{ remainingCount }} weitere</div>
@@ -55,7 +76,9 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .todo-preview-stage {
   position: relative;
   width: 100%;
@@ -67,7 +90,8 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .clipboard-board {
@@ -86,9 +110,7 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
   display: flex;
   flex-direction: column;
   transform: rotate(1deg);
-  transition:
-    transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1),
-    box-shadow 0.22s ease;
+  @include preview-spring-and(box-shadow, 0.26s, $preview-duration);
 }
 
 :root[data-theme='dark'] .clipboard-board {
@@ -119,6 +141,7 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
   flex-direction: column;
   align-items: center;
   z-index: 5;
+  @include preview-spring-transform($preview-duration-fast);
 }
 
 .clip-bracket {
@@ -176,15 +199,61 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
 }
 
 .todo-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 0.66rem;
   color: #94a3b8;
   font-weight: 700;
   width: 11px;
+  height: 11px;
   flex-shrink: 0;
+}
+
+.todo-box-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition:
+    transform $preview-duration-fast $preview-ease-fallback,
+    opacity 0.18s $preview-ease-smooth;
+  transition-timing-function: $preview-ease-spring, $preview-ease-smooth;
+}
+
+.todo-hover-check {
+  position: absolute;
+  inset: 0;
+  width: 11px;
+  height: 11px;
+  color: #10b981;
+  opacity: 0;
+  transform: scale(0.75);
+  transition:
+    opacity 0.18s $preview-ease-smooth 60ms,
+    transform $preview-duration-fast $preview-ease-fallback 60ms;
+  transition-timing-function: $preview-ease-smooth, $preview-ease-spring;
+}
+
+.todo-hover-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.32s $preview-ease-smooth 80ms;
 }
 
 .todo-row.is-done .todo-box {
   color: #10b981;
+}
+
+.todo-row.is-done:nth-child(2) .todo-box-glyph {
+  transition-delay: 40ms;
+}
+.todo-row.is-done:nth-child(3) .todo-box-glyph {
+  transition-delay: 80ms;
+}
+.todo-row.is-done:nth-child(4) .todo-box-glyph {
+  transition-delay: 120ms;
 }
 
 .todo-text {
@@ -196,6 +265,27 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
   text-overflow: ellipsis;
   flex: 1;
   min-width: 0;
+}
+
+.todo-text-inner {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  transition: opacity 0.24s $preview-ease-smooth 150ms;
+}
+
+.todo-row.is-hover-target .todo-text-inner::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 54%;
+  height: 1.25px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.28s $preview-ease-smooth 170ms;
+  pointer-events: none;
 }
 
 :root[data-theme='dark'] .todo-text {
@@ -232,6 +322,8 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
 .todo-empty-box {
   font-size: 0.64rem;
   color: var(--color-text-muted);
+  display: inline-block;
+  @include preview-spring-transform($preview-duration-fast, 40ms);
 }
 
 .todo-empty-text {
@@ -241,11 +333,46 @@ const remainingCount = computed(() => Math.max(0, props.todos.length - MAX_TODO_
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .clipboard-board,
-.todo-preview-stage:hover .clipboard-board {
-  transform: rotate(0deg) translateY(-3px) scale(1.03);
-  box-shadow:
-    0 8px 18px rgba(0, 0, 0, 0.25),
-    0 2px 4px rgba(0, 0, 0, 0.12);
+@include tile-hover-motion('.todo-preview-stage') {
+  .clipboard-board {
+    transform: rotate(0deg) translateY(-4px) scale(1.03);
+    box-shadow:
+      0 8px 18px rgba(0, 0, 0, 0.25),
+      0 2px 4px rgba(0, 0, 0, 0.12);
+  }
+
+  .metal-clip {
+    transform: translateX(-50%) translateY(-1.5px);
+  }
+
+  .todo-row.is-hover-target .todo-box-glyph {
+    opacity: 0.15;
+    transform: scale(0.7);
+  }
+
+  .todo-row.is-hover-target .todo-hover-check {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+
+  .todo-row.is-hover-target .todo-hover-check path {
+    stroke-dashoffset: 0;
+  }
+
+  .todo-row.is-hover-target .todo-text-inner {
+    opacity: 0.58;
+  }
+
+  .todo-row.is-hover-target .todo-text-inner::after {
+    transform: scaleX(1);
+  }
+
+  .todo-list-preview:not(:has(.is-hover-target)) .todo-row.is-done .todo-box-glyph {
+    transform: scale(1.2);
+  }
+
+  .todo-empty-box {
+    transform: scale(1.18);
+  }
 }
 </style>

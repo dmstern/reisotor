@@ -133,6 +133,8 @@ function onTileClick(event: MouseEvent) {
 </template>
 
 <style lang="scss" scoped>
+@use './previewHover' as *;
+
 .tile {
   position: relative;
   text-decoration: none;
@@ -149,9 +151,34 @@ function onTileClick(event: MouseEvent) {
   min-width: 0;
 }
 
-.tile:not(.is-customizing):hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px var(--tile-shadow, var(--shadow-md));
+@media (hover: hover) {
+  #{$tile-interactive-selector}:hover {
+    box-shadow: 0 8px 24px var(--tile-shadow, var(--shadow-md));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (hover: hover) {
+    #{$tile-interactive-selector}:hover {
+      transform: translateY(-2px);
+
+      .tile-icon {
+        transform: translateX(-50%) translateY(-3px) scale(1.07);
+      }
+    }
+  }
+
+  #{$tile-interactive-selector}:focus-visible {
+    transform: translateY(-2px);
+
+    .tile-icon {
+      transform: translateX(-50%) translateY(-3px) scale(1.07);
+    }
+  }
+
+  #{$tile-interactive-selector}:active {
+    transform: translateY(0) scale(0.99);
+  }
 }
 
 .tile:focus-visible {
@@ -271,6 +298,7 @@ function onTileClick(event: MouseEvent) {
   font-size: var(--font-size-xl);
   padding: var(--space-sm);
   backdrop-filter: blur(2px);
+  @include preview-spring-transform($preview-duration-fast);
 }
 
 .tile h3 {
@@ -286,6 +314,10 @@ function onTileClick(event: MouseEvent) {
 .tile > :deep([class*='-preview-stage']),
 .tile-customize-content > :deep([class*='-preview-stage']) {
   margin: auto;
+}
+
+.tile-customize-content > :deep([class*='-preview-stage']) {
+  pointer-events: none;
 }
 
 .tile > :deep(p),
@@ -315,6 +347,7 @@ function onTileClick(event: MouseEvent) {
   }
 
   .tile,
+  .tile-icon,
   .tile.is-shifting,
   .tile.is-dropping {
     transition: none;
