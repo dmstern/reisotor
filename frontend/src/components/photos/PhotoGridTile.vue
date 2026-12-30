@@ -151,7 +151,7 @@ function onSelectClick(event: MouseEvent) {
           title="Heruntergeladen"
           aria-label="Heruntergeladen"
         >
-          <AppIcon :icon="ACTION_ICONS.downloaded" :size="12" group="actions" />
+          <AppIcon :icon="ACTION_ICONS.download" :size="12" group="actions" />
           <span class="status-pill-text">Heruntergeladen</span>
         </span>
         <span

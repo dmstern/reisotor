@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
                 <Button
                   variant="secondary"
                   size="md"
-                  :icon="ACTION_ICONS.downloaded"
+                  :icon="ACTION_ICONS.download"
                   :disabled="busy"
                   :active="openMenu === 'download'"
                   class="dropdown__button bulk-dropdown-trigger"
@@ -401,7 +401,7 @@ onBeforeUnmount(() => {
               >
                 <DropdownMenuItem
                   label="Heruntergeladen"
-                  :icon="ACTION_ICONS.downloaded"
+                  :icon="ACTION_ICONS.download"
                   :active="!hasAnyNotDownloaded"
                   :disabled="busy || !hasAnyNotDownloaded"
                   :trailing-icon="!hasAnyNotDownloaded ? ACTION_ICONS.check : undefined"
@@ -568,7 +568,7 @@ onBeforeUnmount(() => {
               <Button
                 variant="secondary"
                 size="md"
-                :icon="ACTION_ICONS.downloaded"
+                :icon="ACTION_ICONS.download"
                 :disabled="busy"
                 :active="openMenu === 'download'"
                 class="dropdown__button bulk-dropdown-trigger"
@@ -597,7 +597,7 @@ onBeforeUnmount(() => {
             >
               <DropdownMenuItem
                 label="Heruntergeladen"
-                :icon="ACTION_ICONS.downloaded"
+                :icon="ACTION_ICONS.download"
                 :active="!hasAnyNotDownloaded"
                 :disabled="busy || !hasAnyNotDownloaded"
                 :trailing-icon="!hasAnyNotDownloaded ? ACTION_ICONS.check : undefined"

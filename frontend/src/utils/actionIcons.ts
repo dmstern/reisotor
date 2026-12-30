@@ -46,7 +46,6 @@ import {
   IconBinocularsFilled,
   IconDownload,
   IconDownloadFilled,
-  IconCloudCheck,
   IconBroadcast,
   IconFilter,
   IconFilterFilled,
@@ -199,7 +198,6 @@ export type ActionIconKey =
   | 'orientationNorth'
   | 'orientationHeading'
   | 'download'
-  | 'downloaded'
   | 'shareLocation'
   | 'filter'
   | 'fitAll'
@@ -365,7 +363,6 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
     filled: IconBinocularsFilled,
   },
   download: { id: 'download', emoji: '⬇️', outline: IconDownload, filled: IconDownloadFilled },
-  downloaded: { id: 'cloud-check', emoji: '✅', outline: IconCloudCheck },
   shareLocation: { id: 'broadcast', emoji: '📡', outline: IconBroadcast },
   filter: { id: 'filter', emoji: '🔎', outline: IconFilter, filled: IconFilterFilled },
   fitAll: { id: 'arrows-maximize', emoji: '🔍', outline: IconArrowsMaximize },
