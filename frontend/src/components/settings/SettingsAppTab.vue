@@ -288,6 +288,7 @@ const {
 
 .dashboard-weather-config__toggle {
   margin: 0;
+  padding: 0;
 }
 
 .dashboard-weather-config__width {
@@ -296,7 +297,7 @@ const {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding-top: var(--space-sm);
+  padding-top: var(--space-md);
   @include divider-engraved('top');
 }
 

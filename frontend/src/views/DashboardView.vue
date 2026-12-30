@@ -84,6 +84,7 @@ const {
   isCustomizing,
   justMovedKey,
   liveAnnouncement,
+  announce,
   enterCustomizing,
   stopCustomizing,
   toggleCustomizing,
@@ -229,17 +230,25 @@ const hiddenRestoreItems = computed(() => {
   return items;
 });
 
-function restoreHiddenItem(item: { key: string; isWeather?: boolean }) {
+function restoreHiddenItem(item: { key: string; label: string; isWeather?: boolean }) {
   if (item.isWeather) {
     dashboardConfig.setWeatherVisible(true);
+    announce(`${item.label} wieder eingeblendet.`);
     return;
   }
 
   dashboardConfig.setVisible(item.key, true);
+  announce(`${item.label} wieder eingeblendet.`);
 }
 
 function hideWeatherWidget() {
   dashboardConfig.setWeatherVisible(false);
+  announce('Wetter-Widget ausgeblendet.');
+}
+
+function handleResetDashboard() {
+  resetDashboard();
+  announce('Dashboard auf Standard zurückgesetzt.');
 }
 
 function tileCustomizeProps(key: string) {
@@ -497,9 +506,10 @@ onMounted(async () => {
     </template>
 
     <template v-else>
-      <div
+      <Card
         v-if="isCustomizing"
-        class="customize-toolbar card"
+        variant="elevated"
+        class="customize-toolbar"
         role="region"
         aria-label="Dashboard anpassen"
       >
@@ -515,7 +525,7 @@ onMounted(async () => {
             size="sm"
             :icon="ACTION_ICONS.restore"
             :disabled="isDashboardDefault"
-            @click="resetDashboard"
+            @click="handleResetDashboard"
           >
             Zurücksetzen
           </Button>
@@ -529,7 +539,7 @@ onMounted(async () => {
             Fertig
           </Button>
         </div>
-      </div>
+      </Card>
 
       <div
         v-if="isCustomizing && hiddenRestoreItems.length > 0"
@@ -930,7 +940,7 @@ onMounted(async () => {
 
 .customize-toolbar {
   position: sticky;
-  top: var(--space-sm);
+  top: calc(var(--app-header-height, 56px) + var(--navbar-offset, 0px) + var(--space-sm));
   z-index: var(--z-sticky);
   display: flex;
   flex-wrap: wrap;
@@ -938,16 +948,15 @@ onMounted(async () => {
   justify-content: space-between;
   gap: var(--space-sm);
   margin-bottom: var(--space-md);
+  --card-padding: var(--space-sm) var(--space-md);
   padding: var(--space-sm) var(--space-md);
   border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
-  box-shadow: var(--shadow-md);
-  backdrop-filter: blur(var(--glass-blur, 8px));
 }
 
 .customize-toolbar__info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2xs);
   min-width: 0;
 }
 
@@ -975,7 +984,7 @@ onMounted(async () => {
   gap: var(--space-xs);
   margin-bottom: var(--space-md);
   padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-md);
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm));
   background: color-mix(in srgb, var(--color-surface) 80%, var(--color-primary-tint));
   border: 1px dashed var(--color-border-strong);
 }

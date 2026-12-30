@@ -93,18 +93,19 @@ function onTileClick(event: MouseEvent) {
     @keydown="emit('tile-keydown', $event)"
     @contextmenu="customizing ? $event.preventDefault() : undefined"
   >
-    <IconButton
-      v-if="customizing"
-      variant="danger"
-      shape="circle"
-      size="xs"
-      :icon="ACTION_ICONS.minus"
-      class="tile-hide-btn"
-      :title="`${title} ausblenden`"
-      :aria-label="`${title} ausblenden`"
-      @pointerdown.stop
-      @click.stop="emit('hide')"
-    />
+    <div v-if="customizing" class="tile-hide-anchor">
+      <IconButton
+        variant="danger"
+        shape="circle"
+        size="xs"
+        :icon="ACTION_ICONS.minus"
+        class="tile-hide-btn"
+        :title="`${title} ausblenden`"
+        :aria-label="`${title} ausblenden`"
+        @pointerdown.stop
+        @click.stop="emit('hide')"
+      />
+    </div>
     <span v-if="customizing" class="tile-drag-handle" aria-hidden="true">
       <AppIcon :icon="ACTION_ICONS.dragHandle" :size="14" group="actions" />
     </span>
@@ -128,7 +129,7 @@ function onTileClick(event: MouseEvent) {
   </component>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .tile {
   position: relative;
   text-decoration: none;
@@ -194,30 +195,27 @@ function onTileClick(event: MouseEvent) {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 35%, transparent);
   transform: scale(0.97);
+  animation: none;
 }
 
 .tile.is-just-moved {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 40%, transparent);
 }
 
-.tile-hide-btn {
+.tile-hide-anchor {
   position: absolute;
-  top: -10px;
-  right: -10px;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
-  border-radius: var(--radius-pill);
-  border: 2px solid var(--color-surface);
+  top: calc(-1 * var(--space-md));
+  right: calc(-1 * var(--space-md));
   z-index: var(--z-card-elevated);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 2px var(--color-surface);
 }
 
 .tile-drag-handle {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: var(--space-sm);
+  left: var(--space-sm);
+  @include touch-target(44px, $position: null);
   display: inline-flex;
   align-items: center;
   justify-content: center;

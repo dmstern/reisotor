@@ -398,6 +398,23 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
       .catch(() => {});
   }
 
+  function applyStoredDashboardSettings(
+    stored: Partial<StoredAppSettings>,
+    dashCfgStore: ReturnType<typeof useDashboardConfigStore>
+  ) {
+    if (Array.isArray(stored.dashboardConfig)) {
+      dashCfgStore.entries = sanitizeDashboardEntries(stored.dashboardConfig);
+    }
+
+    if (stored.dashboardWeatherWidth !== undefined) {
+      dashCfgStore.weatherWidth = sanitizeDashboardWeatherWidth(stored.dashboardWeatherWidth);
+    }
+
+    if (typeof stored.dashboardWeatherVisible === 'boolean') {
+      dashCfgStore.weatherVisible = stored.dashboardWeatherVisible;
+    }
+  }
+
   async function load(force = false) {
     if (loaded.value && !force) {
       return;
@@ -475,17 +492,7 @@ export const useUiSettingsStore = defineStore('uiSettings', () => {
         navCfgStore.mobileEntries = sanitizeNavEntries(stored.navConfigMobile, 'mobile');
       }
 
-      if (Array.isArray(stored.dashboardConfig)) {
-        dashCfgStore.entries = sanitizeDashboardEntries(stored.dashboardConfig);
-      }
-
-      if (stored.dashboardWeatherWidth !== undefined) {
-        dashCfgStore.weatherWidth = sanitizeDashboardWeatherWidth(stored.dashboardWeatherWidth);
-      }
-
-      if (typeof stored.dashboardWeatherVisible === 'boolean') {
-        dashCfgStore.weatherVisible = stored.dashboardWeatherVisible;
-      }
+      applyStoredDashboardSettings(stored, dashCfgStore);
 
       if (stored.calendarSettings) {
         if (

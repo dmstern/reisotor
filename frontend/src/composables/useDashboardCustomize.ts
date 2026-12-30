@@ -53,7 +53,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
 
   let pointerSession: PointerSession | null = null;
   let flashTimer: ReturnType<typeof setTimeout> | null = null;
-  let suppressClickUntil = 0;
+  let suppressClickTimer: ReturnType<typeof setTimeout> | null = null;
 
   function announce(message: string) {
     liveAnnouncement.value = '';
@@ -85,7 +85,14 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     window.removeEventListener('pointermove', onWindowPointerMove);
     window.removeEventListener('pointerup', onWindowPointerUp);
     window.removeEventListener('pointercancel', onWindowPointerCancel);
+    window.removeEventListener('touchmove', onWindowTouchMove);
     window.removeEventListener('scroll', onWindowScroll, true);
+  }
+
+  function onWindowTouchMove(event: TouchEvent) {
+    if (pointerSession?.mode === 'dragging' && event.cancelable) {
+      event.preventDefault();
+    }
   }
 
   function releasePointerCaptureSafely(el: HTMLElement, pointerId: number) {
@@ -302,10 +309,21 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   }
 
   function onGlobalClickCapture(event: MouseEvent) {
-    if (Date.now() < suppressClickUntil) {
-      event.preventDefault();
-      event.stopPropagation();
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function suppressNextClicks() {
+    if (suppressClickTimer === null) {
+      window.addEventListener('click', onGlobalClickCapture, true);
+    } else {
+      clearTimeout(suppressClickTimer);
     }
+
+    suppressClickTimer = setTimeout(() => {
+      suppressClickTimer = null;
+      window.removeEventListener('click', onGlobalClickCapture, true);
+    }, CLICK_SUPPRESS_MS);
   }
 
   function enterCustomizing(triggerVibrate = false) {
@@ -375,7 +393,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
         }
 
         endPointerSession();
-        suppressClickUntil = Date.now() + CLICK_SUPPRESS_MS;
+        suppressNextClicks();
         enterCustomizing(true);
       }, LONG_PRESS_DURATION_MS);
 
@@ -402,6 +420,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     window.addEventListener('pointermove', onWindowPointerMove, { passive: false });
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('pointercancel', onWindowPointerCancel);
+    window.addEventListener('touchmove', onWindowTouchMove, { passive: false });
     window.addEventListener('scroll', onWindowScroll, true);
 
     if (session.pointerType !== 'mouse' && isHandle) {
@@ -456,6 +475,12 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
 
   function onTileKeyDown(key: string, event: KeyboardEvent) {
     if (!isCustomizing.value) {
+      return;
+    }
+
+    const target = event.target instanceof Element ? event.target : null;
+
+    if (target?.closest('.tile-hide-btn')) {
       return;
     }
 
@@ -515,13 +540,8 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   watch(isCustomizing, (active) => {
     if (active) {
       window.addEventListener('keydown', onGlobalKeyDown);
-      window.addEventListener('click', onGlobalClickCapture, true);
     } else {
       window.removeEventListener('keydown', onGlobalKeyDown);
-
-      if (Date.now() >= suppressClickUntil) {
-        window.removeEventListener('click', onGlobalClickCapture, true);
-      }
     }
   });
 
@@ -534,6 +554,12 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   onUnmounted(() => {
     endPointerSession();
     window.removeEventListener('keydown', onGlobalKeyDown);
+
+    if (suppressClickTimer !== null) {
+      clearTimeout(suppressClickTimer);
+      suppressClickTimer = null;
+    }
+
     window.removeEventListener('click', onGlobalClickCapture, true);
 
     if (flashTimer !== null) {
@@ -546,6 +572,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     activeDrag,
     justMovedKey,
     liveAnnouncement,
+    announce,
     enterCustomizing,
     stopCustomizing,
     toggleCustomizing,

@@ -152,7 +152,9 @@ setupTodayAutoScroll(vacationScrollerRef, vacationForecastDays);
 setupTodayAutoScroll(homeScrollerRef, homeForecastDays);
 
 const maxForecastDays = computed(() =>
-  Math.max(vacationForecastDays.value.length, homeForecastDays.value.length)
+  props.isTripOver
+    ? vacationForecastDays.value.length
+    : Math.max(vacationForecastDays.value.length, homeForecastDays.value.length)
 );
 
 watch(
@@ -175,18 +177,19 @@ onMounted(() => {
     class="card weather-card"
     :class="{ 'is-in-grid': inGrid, 'is-customizing': customizing }"
   >
-    <IconButton
-      v-if="customizing"
-      variant="danger"
-      shape="circle"
-      size="xs"
-      :icon="ACTION_ICONS.minus"
-      class="tile-hide-btn"
-      title="Wetter-Widget ausblenden"
-      aria-label="Wetter-Widget ausblenden"
-      @pointerdown.stop
-      @click.stop="emit('hide')"
-    />
+    <div v-if="customizing" class="tile-hide-anchor">
+      <IconButton
+        variant="danger"
+        shape="circle"
+        size="xs"
+        :icon="ACTION_ICONS.minus"
+        class="tile-hide-btn"
+        title="Wetter-Widget ausblenden"
+        aria-label="Wetter-Widget ausblenden"
+        @pointerdown.stop
+        @click.stop="emit('hide')"
+      />
+    </div>
     <div class="weather-header">
       <div class="weather-title-row">
         <h3><AppIcon :icon="ACTION_ICONS.sun" :size="16" group="actions" /> Wetter</h3>
@@ -506,6 +509,9 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+}
+
+.weather-card.is-customizing .weather-title-row {
   padding-right: var(--space-md);
 }
 
@@ -519,18 +525,13 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-.tile-hide-btn {
+.tile-hide-anchor {
   position: absolute;
-  top: -10px;
-  right: -10px;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
-  border-radius: var(--radius-pill);
-  border: 2px solid var(--color-surface);
+  top: calc(-1 * var(--space-md));
+  right: calc(-1 * var(--space-md));
   z-index: var(--z-card-elevated);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 2px var(--color-surface);
 }
 
 .is-paused {
