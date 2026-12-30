@@ -3789,6 +3789,20 @@ onUnmounted(() => {
   min-width: 0;
 }
 
+.add-button {
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.add-button__label {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 @include container-spots-col-down('mobile') {
   .spots-col :deep(.sheet-handle-actions) {
     gap: var(--space-1);
@@ -3813,20 +3827,6 @@ onUnmounted(() => {
     width: var(--control-height-xs, 30px);
     min-width: var(--control-height-xs, 30px);
   }
-}
-
-.add-button {
-  gap: var(--space-1);
-  white-space: nowrap;
-}
-
-.add-button__label {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
 }
 
 /* Gleicher Rec-Ton wie TrackRecordingIndicator.vue's .recording-pill, damit "läuft gerade" app-weit

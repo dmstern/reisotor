@@ -265,6 +265,18 @@ const heroStyle = computed(() => {
   }
 }
 
+@include container-app-main-down('mobile') {
+  .hero-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .banner-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 .hero .countdown {
   margin-top: var(--space-sm);
   color: var(--color-accent);

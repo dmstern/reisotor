@@ -6,6 +6,7 @@ import { compressImage, isHeicFile } from '../utils/imageCompression';
 import { readAsDataUrl, isImageFile } from '../utils/fileUpload';
 import Button from './primitives/Button.vue';
 import Alert from './primitives/Alert.vue';
+import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import FileDropZone from './primitives/FileDropZone.vue';
 import PolaroidStack from './primitives/PolaroidStack.vue';
 import AppIcon from './AppIcon.vue';
@@ -75,6 +76,15 @@ const props = withDefaults(
 );
 
 const attachments = ref<Attachment[]>(props.initialAttachments ?? []);
+const attachmentsOpen = ref(attachments.value.length > 0);
+watch(
+  () => attachments.value.length,
+  (len) => {
+    if (len > 0) {
+      attachmentsOpen.value = true;
+    }
+  }
+);
 const uploading = ref(false);
 const currentFile = ref(1);
 const totalFiles = ref(0);
@@ -435,63 +445,72 @@ async function onAlbumPhotosSelected(selected: TripPhoto[]) {
 
     <!-- Im regulären Ansichtsmodus: verspielter Polaroid-Stapel mit Büroklammer -->
     <template v-else>
-      <h4 class="heading">Anhänge</h4>
-      <!-- Im Ansichtsmodus: verspielter Polaroid-Stapel mit Büroklammer -->
-      <div v-if="!editable && attachments.length" class="attachments-polaroid-wrap">
-        <PolaroidStack :items="attachments" clipped @click="(idx) => openPreview(idx)" />
-      </div>
-      <!-- Im Bearbeiten-Modus: Thumbnails mit Direkt-Löschen-Badges -->
-      <AttachmentThumbnails
-        v-else-if="attachments.length"
-        :items="attachments"
-        :editable="editable"
-        remove-title="Anhang löschen"
-        remove-aria-label="Anhang löschen"
-        @click="openPreview"
-        @remove="(index) => remove(attachments[index])"
-      />
-
-      <FileDropZone
-        v-if="editable"
-        accept="image/*,.heic,.heif,application/pdf"
-        multiple
-        :restricted="Boolean(auth.user?.restricted)"
-        :uploading="uploading"
-        :upload-current="currentFile"
-        :upload-total="totalFiles"
-        :upload-percent="progressPercent"
-        :upload-filename="currentFileName"
-        button-label="Datei hinzufügen"
-        :button-icon="ACTION_ICONS.filePlus"
-        drop-hint="Bilder oder PDFs hierher ziehen oder auswählen"
-        input-aria-label="Datei auswählen"
-        @select="uploadFiles"
-        @cancel="abortUpload"
-        @restricted-click="handleRestrictedUpload"
+      <template v-if="!editable">
+        <h4 class="heading">Anhänge</h4>
+        <div v-if="attachments.length" class="attachments-polaroid-wrap">
+          <PolaroidStack :items="attachments" clipped @click="(idx) => openPreview(idx)" />
+        </div>
+      </template>
+      <!-- Im Bearbeiten-Modus: einklappbares Fieldset, damit der Dialog nicht überladen wirkt -->
+      <CollapsibleFieldset
+        v-else
+        label="Anhänge"
+        :icon="ACTION_ICONS.attachment"
+        :count="attachments.length || undefined"
+        v-model="attachmentsOpen"
       >
-        <template v-if="canPickFromAlbum" #actions>
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            :icon="SECTION_ICON_DEFS.photos"
-            icon-group="navigation"
-            :disabled="linkingFromAlbum"
-            @click="showPhotoPicker = true"
-          >
-            Aus Foto-Album
-          </Button>
-        </template>
-      </FileDropZone>
-      <Alert
-        v-if="error"
-        variant="danger"
-        size="sm"
-        reportable
-        :description="error"
-        error-context="Datei-Anhang"
-        class="error"
-      />
+        <!-- Thumbnails mit Direkt-Löschen-Badges -->
+        <AttachmentThumbnails
+          v-if="attachments.length"
+          :items="attachments"
+          :editable="editable"
+          remove-title="Anhang löschen"
+          remove-aria-label="Anhang löschen"
+          @click="openPreview"
+          @remove="(index) => remove(attachments[index])"
+        />
+
+        <FileDropZone
+          accept="image/*,.heic,.heif,application/pdf"
+          multiple
+          :restricted="Boolean(auth.user?.restricted)"
+          :uploading="uploading"
+          :upload-current="currentFile"
+          :upload-total="totalFiles"
+          :upload-percent="progressPercent"
+          :upload-filename="currentFileName"
+          button-label="Datei hinzufügen"
+          :button-icon="ACTION_ICONS.filePlus"
+          drop-hint="Bilder oder PDFs hierher ziehen oder auswählen"
+          input-aria-label="Datei auswählen"
+          @select="uploadFiles"
+          @cancel="abortUpload"
+          @restricted-click="handleRestrictedUpload"
+        >
+          <template v-if="canPickFromAlbum" #actions>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              :icon="SECTION_ICON_DEFS.photos"
+              icon-group="navigation"
+              :disabled="linkingFromAlbum"
+              @click="showPhotoPicker = true"
+            >
+              Aus Foto-Album
+            </Button>
+          </template>
+        </FileDropZone>
+        <Alert
+          v-if="error"
+          variant="danger"
+          size="sm"
+          reportable
+          :description="error"
+          error-context="Datei-Anhang"
+          class="error"
+        />
+      </CollapsibleFieldset>
     </template>
 
     <AttachmentPreviewModal
@@ -545,5 +564,17 @@ async function onAlbumPhotosSelected(selected: TripPhoto[]) {
 
 .error {
   margin-top: var(--space-sm);
+}
+
+@include media-down('mobile') {
+  :deep(.drop-actions) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  :deep(.drop-actions .btn) {
+    width: 100%;
+    justify-content: center;
+  }
 }
 </style>

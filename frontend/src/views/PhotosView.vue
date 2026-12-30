@@ -774,9 +774,11 @@ onUnmounted(() => {
           :icon="ACTION_ICONS.download"
           :loading="downloadingNewFromOthers"
           class="new-photos-btn"
+          title="Alle neuen Fotos von anderen herunterladen"
           @click="downloadNewFromOthers"
         >
-          <span>Alle neuen Fotos von anderen herunterladen</span>
+          <span class="new-photos-label-full">Alle neuen Fotos von anderen herunterladen</span>
+          <span class="new-photos-label-short">Neue Fotos von anderen</span>
           <Badge variant="primary" size="sm">{{ newFromOthersCount }}</Badge>
         </Button>
 
@@ -1026,6 +1028,10 @@ onUnmounted(() => {
   max-width: 100%;
 }
 
+.new-photos-label-short {
+  display: none;
+}
+
 .sr-only-input {
   display: none;
 }
@@ -1162,6 +1168,14 @@ onUnmounted(() => {
   .new-photos-btn {
     width: 100%;
     justify-content: center;
+  }
+
+  .new-photos-label-full {
+    display: none;
+  }
+
+  .new-photos-label-short {
+    display: inline;
   }
 }
 </style>

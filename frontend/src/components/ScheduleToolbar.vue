@@ -225,6 +225,18 @@ defineEmits<{
     margin-inline-start: 0;
     flex-shrink: 1;
     flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .jump-row {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+  }
+
+  .jump-row .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
   }
 
   .granularity-wrap {
