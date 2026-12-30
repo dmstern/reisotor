@@ -68,6 +68,7 @@ const loading = ref(false);
 const selectedIds = ref<number[]>([]);
 const lastSelectedId = ref<number | null>(null);
 const dismissedMismatchKeys = ref<Set<string>>(new Set());
+const pickerGroupsRef = ref<HTMLElement | null>(null);
 
 const trip = computed(
   () => tripStore.trips.find((item) => item.id === props.tripId) ?? tripStore.currentTrip
@@ -266,22 +267,66 @@ const recommendedDayGroups = computed<PhotoDayGroup[]>(() => {
   return dayGroups.value.filter((group) => contextDatesSet.value.has(group.date));
 });
 
-const otherDayGroups = computed<PhotoDayGroup[]>(() => {
-  if (recommendedDayGroups.value.length === 0) {
-    return dayGroups.value;
+function isRecommendedDay(date: string): boolean {
+  return contextDatesSet.value.has(date);
+}
+
+function unselectedInGroupIds(group: PhotoDayGroup): number[] {
+  return selectableInGroup(group)
+    .map((photo) => photo.id)
+    .filter((id) => !selectedIds.value.includes(id));
+}
+
+function selectAllInGroup(group: PhotoDayGroup) {
+  if (!props.multiple) {
+    return;
   }
 
-  return dayGroups.value.filter((group) => !contextDatesSet.value.has(group.date));
-});
+  const toAdd = unselectedInGroupIds(group);
 
-const orderedDayGroups = computed<PhotoDayGroup[]>(() => [
-  ...recommendedDayGroups.value,
-  ...otherDayGroups.value,
-]);
+  if (toAdd.length === 0) {
+    return;
+  }
 
-const orderedSelectablePhotos = computed(() =>
-  orderedDayGroups.value.flatMap((group) => selectableInGroup(group))
+  selectedIds.value = [...selectedIds.value, ...toAdd];
+}
+
+const unselectedRecommendedDayPhotoIds = computed(() =>
+  recommendedDayGroups.value.flatMap((group) => unselectedInGroupIds(group))
 );
+
+function selectAllRecommendedDays() {
+  if (!props.multiple || unselectedRecommendedDayPhotoIds.value.length === 0) {
+    return;
+  }
+
+  const nextSet = new Set([...selectedIds.value, ...unselectedRecommendedDayPhotoIds.value]);
+  selectedIds.value = Array.from(nextSet);
+}
+
+function scrollToDayGroup(date: string) {
+  const container = pickerGroupsRef.value;
+
+  if (!container) {
+    return;
+  }
+
+  const target = Array.from(container.querySelectorAll<HTMLElement>('[data-day-date]')).find(
+    (el) => el.dataset.dayDate === date
+  );
+
+  if (!target) {
+    return;
+  }
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  target.scrollIntoView({
+    behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    block: 'start',
+  });
+}
 
 const gpsFallbackRecommendedPhotos = computed(() =>
   recommendedDayGroups.value.length === 0 ? recommendedPhotos.value : []
@@ -329,7 +374,7 @@ function togglePhoto(photo: TripPhoto, shiftKey = false) {
   }
 
   if (shiftKey && lastSelectedId.value != null && lastSelectedId.value !== photo.id) {
-    const flat = orderedSelectablePhotos.value;
+    const flat = selectableFilteredPhotos.value;
     const startIdx = flat.findIndex((item) => item.id === lastSelectedId.value);
     const endIdx = flat.findIndex((item) => item.id === photo.id);
 
@@ -583,13 +628,13 @@ watch(
         </Button>
       </EmptyState>
 
-      <div v-else class="picker-groups">
+      <template v-else>
         <section
-          v-if="gpsFallbackRecommendedPhotos.length > 0"
-          class="picker-recommended"
-          aria-label="Passende Fotos"
+          v-if="recommendedDayGroups.length > 0"
+          class="picker-recommended-banner"
+          aria-label="Empfohlene Tage"
         >
-          <div class="picker-recommended-header">
+          <div v-if="recommendedDayGroups.length === 1" class="picker-recommended-row">
             <span class="picker-recommended-title">
               <AppIcon
                 :icon="ACTION_ICONS.sparkles"
@@ -597,118 +642,165 @@ watch(
                 group="actions"
                 class="picker-recommended-icon"
               />
-              <span>Passende Fotos</span>
+              <span>Empfohlen: {{ recommendedDayGroups[0].label }}</span>
+              <span class="picker-day-count">({{ recommendedDayGroups[0].photos.length }})</span>
             </span>
-            <Button
-              v-if="multiple && unselectedGpsFallbackIds.length > 0"
-              type="button"
-              variant="ghost"
-              size="sm"
-              :icon="ACTION_ICONS.check"
-              @click="selectAllGpsFallback"
-            >
-              Alle {{ unselectedGpsFallbackIds.length }} auswählen
-            </Button>
+            <div class="picker-recommended-actions">
+              <Button
+                v-if="multiple && unselectedInGroupIds(recommendedDayGroups[0]).length > 0"
+                type="button"
+                variant="ghost"
+                size="sm"
+                :icon="ACTION_ICONS.check"
+                @click="selectAllInGroup(recommendedDayGroups[0])"
+              >
+                Alle {{ unselectedInGroupIds(recommendedDayGroups[0]).length }} auswählen
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                :icon="ACTION_ICONS.chevronDown"
+                @click="scrollToDayGroup(recommendedDayGroups[0].date)"
+              >
+                Zum Tag springen
+              </Button>
+            </div>
           </div>
-          <div class="picker-grid">
-            <PhotoGridTile
-              v-for="photo in gpsFallbackRecommendedPhotos"
-              :key="`rec-${photo.id}`"
-              :photo="photo"
-              :selection-mode="true"
-              :selected="selectedIds.includes(photo.id)"
-              :disabled="isPhotoDisabled(photo)"
-              :disabled-label="disabledLabel"
-              :current-user-id="currentUserId"
-              @open="(picked) => togglePhoto(picked, false)"
-              @toggle-select="togglePhoto"
-            />
-          </div>
+          <template v-else>
+            <div class="picker-recommended-row">
+              <span class="picker-recommended-title">
+                <AppIcon
+                  :icon="ACTION_ICONS.sparkles"
+                  :size="15"
+                  group="actions"
+                  class="picker-recommended-icon"
+                />
+                <span>Empfohlene Tage</span>
+              </span>
+              <Button
+                v-if="multiple && unselectedRecommendedDayPhotoIds.length > 0"
+                type="button"
+                variant="ghost"
+                size="sm"
+                :icon="ACTION_ICONS.check"
+                @click="selectAllRecommendedDays"
+              >
+                Alle {{ unselectedRecommendedDayPhotoIds.length }} auswählen
+              </Button>
+            </div>
+            <div class="picker-recommended-day-chips">
+              <Button
+                v-for="group in recommendedDayGroups"
+                :key="`jump-${group.date}`"
+                type="button"
+                variant="ghost"
+                size="sm"
+                :icon="ACTION_ICONS.chevronDown"
+                @click="scrollToDayGroup(group.date)"
+              >
+                {{ group.label }} ({{ group.photos.length }})
+              </Button>
+            </div>
+          </template>
         </section>
 
-        <section
-          v-for="group in recommendedDayGroups"
-          :key="`rec-day-${group.date}`"
-          class="picker-day-group picker-day-group--recommended"
-          :aria-label="`Empfohlener Tag: ${group.label}`"
-        >
-          <div class="picker-day-header">
-            <Checkbox
-              v-if="multiple && selectableInGroup(group).length > 0"
-              size="sm"
-              :checked="isDayAllSelected(group)"
-              :indeterminate="isDayPartiallySelected(group)"
-              :aria-label="`Alle Fotos vom ${group.label} auswählen`"
-              @change="toggleSelectDay(group)"
-            />
-            <AppIcon
-              :icon="ACTION_ICONS.sparkles"
-              :size="15"
-              group="actions"
-              class="picker-recommended-icon"
-            />
-            <h3 class="picker-day-title">{{ group.label }}</h3>
-            <Badge variant="primary" size="sm">Empfohlen</Badge>
-            <Badge v-if="group.tripDayLabel" variant="default" size="sm">
-              {{ group.tripDayLabel }}
-            </Badge>
-            <span class="picker-day-count">{{ group.photos.length }}</span>
-          </div>
-          <div class="picker-grid">
-            <PhotoGridTile
-              v-for="photo in group.photos"
-              :key="photo.id"
-              :photo="photo"
-              :selection-mode="true"
-              :selected="selectedIds.includes(photo.id)"
-              :disabled="isPhotoDisabled(photo)"
-              :disabled-label="disabledLabel"
-              :current-user-id="currentUserId"
-              @open="(picked) => togglePhoto(picked, false)"
-              @toggle-select="togglePhoto"
-            />
-          </div>
-        </section>
+        <div ref="pickerGroupsRef" class="picker-groups">
+          <section
+            v-if="gpsFallbackRecommendedPhotos.length > 0"
+            class="picker-recommended"
+            aria-label="Passende Fotos"
+          >
+            <div class="picker-recommended-header">
+              <span class="picker-recommended-title">
+                <AppIcon
+                  :icon="ACTION_ICONS.sparkles"
+                  :size="15"
+                  group="actions"
+                  class="picker-recommended-icon"
+                />
+                <span>Passende Fotos</span>
+              </span>
+              <Button
+                v-if="multiple && unselectedGpsFallbackIds.length > 0"
+                type="button"
+                variant="ghost"
+                size="sm"
+                :icon="ACTION_ICONS.check"
+                @click="selectAllGpsFallback"
+              >
+                Alle {{ unselectedGpsFallbackIds.length }} auswählen
+              </Button>
+            </div>
+            <div class="picker-grid">
+              <PhotoGridTile
+                v-for="photo in gpsFallbackRecommendedPhotos"
+                :key="`rec-${photo.id}`"
+                :photo="photo"
+                :selection-mode="true"
+                :selected="selectedIds.includes(photo.id)"
+                :disabled="isPhotoDisabled(photo)"
+                :disabled-label="disabledLabel"
+                :current-user-id="currentUserId"
+                @open="(picked) => togglePhoto(picked, false)"
+                @toggle-select="togglePhoto"
+              />
+            </div>
+          </section>
 
-        <div
-          v-if="recommendedDayGroups.length > 0 && otherDayGroups.length > 0"
-          class="picker-other-days-divider"
-        >
-          <span>Weitere Tage</span>
+          <section
+            v-for="group in dayGroups"
+            :key="group.date"
+            :data-day-date="group.date"
+            class="picker-day-group"
+            :class="{ 'picker-day-group--recommended': isRecommendedDay(group.date) }"
+          >
+            <div class="picker-day-header">
+              <Checkbox
+                v-if="multiple && selectableInGroup(group).length > 0"
+                size="sm"
+                :checked="isDayAllSelected(group)"
+                :indeterminate="isDayPartiallySelected(group)"
+                :aria-label="`Alle Fotos vom ${group.label} auswählen`"
+                @change="toggleSelectDay(group)"
+              />
+              <AppIcon
+                v-if="isRecommendedDay(group.date)"
+                :icon="ACTION_ICONS.sparkles"
+                :size="15"
+                group="actions"
+                class="picker-recommended-icon"
+              />
+              <h3 class="picker-day-title">{{ group.label }}</h3>
+              <Badge v-if="isRecommendedDay(group.date)" variant="primary" size="sm"
+                >Empfohlen</Badge
+              >
+              <Badge
+                v-if="group.tripDayLabel"
+                :variant="isRecommendedDay(group.date) ? 'default' : 'primary'"
+                size="sm"
+              >
+                {{ group.tripDayLabel }}
+              </Badge>
+              <span class="picker-day-count">{{ group.photos.length }}</span>
+            </div>
+            <div class="picker-grid">
+              <PhotoGridTile
+                v-for="photo in group.photos"
+                :key="photo.id"
+                :photo="photo"
+                :selection-mode="true"
+                :selected="selectedIds.includes(photo.id)"
+                :disabled="isPhotoDisabled(photo)"
+                :disabled-label="disabledLabel"
+                :current-user-id="currentUserId"
+                @open="(picked) => togglePhoto(picked, false)"
+                @toggle-select="togglePhoto"
+              />
+            </div>
+          </section>
         </div>
-
-        <section v-for="group in otherDayGroups" :key="group.date" class="picker-day-group">
-          <div class="picker-day-header">
-            <Checkbox
-              v-if="multiple && selectableInGroup(group).length > 0"
-              size="sm"
-              :checked="isDayAllSelected(group)"
-              :indeterminate="isDayPartiallySelected(group)"
-              :aria-label="`Alle Fotos vom ${group.label} auswählen`"
-              @change="toggleSelectDay(group)"
-            />
-            <h3 class="picker-day-title">{{ group.label }}</h3>
-            <Badge v-if="group.tripDayLabel" variant="primary" size="sm">
-              {{ group.tripDayLabel }}
-            </Badge>
-            <span class="picker-day-count">{{ group.photos.length }}</span>
-          </div>
-          <div class="picker-grid">
-            <PhotoGridTile
-              v-for="photo in group.photos"
-              :key="photo.id"
-              :photo="photo"
-              :selection-mode="true"
-              :selected="selectedIds.includes(photo.id)"
-              :disabled="isPhotoDisabled(photo)"
-              :disabled-label="disabledLabel"
-              :current-user-id="currentUserId"
-              @open="(picked) => togglePhoto(picked, false)"
-              @toggle-select="togglePhoto"
-            />
-          </div>
-        </section>
-      </div>
+      </template>
 
       <Alert
         v-if="visibleMismatchedPhotos.length > 0"
@@ -859,28 +951,37 @@ watch(
   gap: var(--space-xs);
 }
 
-.picker-day-group--recommended {
-  padding: var(--space-sm);
+.picker-recommended-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
   background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
   border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border-divider));
   @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
 }
 
-.picker-other-days-divider {
+.picker-recommended-row {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--color-text-muted);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
 
-  &::before,
-  &::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: var(--color-border-divider);
-  }
+.picker-recommended-actions,
+.picker-recommended-day-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+
+.picker-day-group--recommended {
+  padding: var(--space-sm);
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border-divider));
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
 }
 
 .picker-selection-bar {
