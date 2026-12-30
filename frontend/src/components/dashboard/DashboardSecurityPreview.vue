@@ -140,11 +140,9 @@ defineProps<{
     rgba(234, 88, 12, 0.4) 60deg,
     rgba(234, 88, 12, 0) 65deg
   );
+  opacity: 0.35;
+  transition: opacity 0.32s $preview-ease-smooth;
   pointer-events: none;
-
-  @media (prefers-reduced-motion: no-preference) {
-    animation: radar-spin 3s linear infinite;
-  }
 }
 
 @keyframes radar-spin {
@@ -162,6 +160,8 @@ defineProps<{
   z-index: 2;
   margin-top: -6px;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.2));
+  --robot-animation-play-state: paused;
+  --robot-scanner-opacity: 0;
   @include preview-spring-transform($preview-duration);
 }
 
@@ -206,10 +206,6 @@ defineProps<{
   border-radius: var(--radius-full);
   background: #ea580c;
   box-shadow: 0 0 4px #ea580c;
-
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pulse-dot 1.5s ease-in-out infinite;
-  }
 }
 
 @keyframes pulse-dot {
@@ -256,6 +252,17 @@ defineProps<{
 @include tile-hover-motion('.security-preview-stage') {
   .robot-wrap {
     transform: translateY(-6px) rotate(-4deg) scale(1.1);
+    --robot-animation-play-state: running;
+    --robot-scanner-opacity: 1;
+  }
+
+  .radar-sweep {
+    opacity: 1;
+    animation: radar-spin 2.4s linear infinite;
+  }
+
+  .status-dot {
+    animation: pulse-dot 1.4s ease-in-out infinite;
   }
 
   .ring-outer {

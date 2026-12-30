@@ -887,7 +887,7 @@ function onAnimationEnd(event: AnimationEvent) {
 }
 
 .robot.scanning .scanner-group {
-  opacity: 1;
+  opacity: var(--robot-scanner-opacity, 1);
 }
 
 .scan-cone {
@@ -1477,6 +1477,11 @@ function onAnimationEnd(event: AnimationEvent) {
     transform: translateY(-38px) scale(1.15);
     opacity: 0;
   }
+}
+
+.robot-stage,
+.robot-stage * {
+  animation-play-state: var(--robot-animation-play-state, running);
 }
 
 /* ==========================================================================
