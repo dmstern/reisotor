@@ -381,15 +381,23 @@ export const usePhotosStore = defineStore('photos', () => {
     return result!;
   }
 
-  async function setGuestVisible(photoId: number, guestVisible: boolean) {
+  async function setGuestVisible(
+    photoId: number,
+    guestVisible: boolean,
+    options?: { applyToStore?: boolean }
+  ) {
     const res = await api.patch<{ id: number; guest_visible: boolean }>(
       `/photos/${photoId}/guest-visibility`,
       { guest_visible: guestVisible }
     );
-    const nextVal = res.guest_visible ? 1 : 0;
-    photos.value = photos.value.map((photo) =>
-      photo.id === photoId ? { ...photo, guest_visible: nextVal } : photo
-    );
+
+    if (options?.applyToStore !== false) {
+      const nextVal = res.guest_visible ? 1 : 0;
+      photos.value = photos.value.map((photo) =>
+        photo.id === photoId ? { ...photo, guest_visible: nextVal } : photo
+      );
+    }
+
     notifyPhotosChanged();
     return res;
   }
@@ -409,16 +417,24 @@ export const usePhotosStore = defineStore('photos', () => {
     return res;
   }
 
-  async function setDownloaded(photoId: number, downloaded: boolean) {
+  async function setDownloaded(
+    photoId: number,
+    downloaded: boolean,
+    options?: { applyToStore?: boolean }
+  ) {
     const res = await api.put<{ id: number; downloaded: boolean; downloaded_at: string | null }>(
       `/photos/${photoId}/downloaded`,
       { downloaded }
     );
-    photos.value = photos.value.map((photo) =>
-      photo.id === photoId
-        ? { ...photo, downloaded: res.downloaded, downloaded_at: res.downloaded_at }
-        : photo
-    );
+
+    if (options?.applyToStore !== false) {
+      photos.value = photos.value.map((photo) =>
+        photo.id === photoId
+          ? { ...photo, downloaded: res.downloaded, downloaded_at: res.downloaded_at }
+          : photo
+      );
+    }
+
     return res;
   }
 

@@ -112,7 +112,7 @@ function formatCommentDate(dateStr?: string): string {
             size="sm"
             class="comment-edit-input"
             :modified="editDraft !== c.content"
-            @keydown.escape="cancelEdit"
+            @keydown.escape.stop="cancelEdit"
           />
           <div class="comment-edit-actions">
             <Button type="button" variant="secondary" size="sm" @click="cancelEdit">

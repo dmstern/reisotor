@@ -33,10 +33,12 @@ const props = withDefaults(
     currentIndex: number;
     isGuestView?: boolean;
     savingDate?: boolean;
+    dateSaveSeq?: number;
   }>(),
   {
     isGuestView: false,
     savingDate: false,
+    dateSaveSeq: 0,
   }
 );
 
@@ -49,7 +51,7 @@ const drawers = useDrawersStore();
 
 const editingDate = ref(false);
 const dateDraft = ref('');
-const dateInputRef = ref<{ $el?: HTMLInputElement } | HTMLInputElement | null>(null);
+const dateInputRef = ref<InstanceType<typeof Input> | null>(null);
 
 watch(
   () => props.photo.id,
@@ -60,11 +62,10 @@ watch(
 );
 
 watch(
-  () => props.photo.effective_timestamp,
+  () => props.dateSaveSeq,
   () => {
-    if (editingDate.value && !props.savingDate) {
-      editingDate.value = false;
-    }
+    editingDate.value = false;
+    dateDraft.value = '';
   }
 );
 
@@ -132,9 +133,7 @@ function startDateEdit() {
   );
   editingDate.value = true;
   void nextTick(() => {
-    const raw = dateInputRef.value;
-    const el = (raw && '$el' in raw && raw.$el ? raw.$el : raw) as HTMLInputElement | null;
-    el?.focus?.();
+    dateInputRef.value?.focus();
   });
 }
 
@@ -436,11 +435,17 @@ function onShowLocationOnMap() {
 
 .meta-file-info {
   margin: 0;
-  padding-top: var(--space-sm);
+  padding-top: var(--space-md);
   @include divider-engraved('top');
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   word-break: break-all;
+}
+
+@include container-down('modal', 'tablet-sm') {
+  .meta-actions {
+    width: 100%;
+  }
 }
 
 @include container-down('modal', 'mobile') {
@@ -450,24 +455,17 @@ function onShowLocationOnMap() {
   }
 
   .meta-actions {
-    width: 100%;
     justify-content: flex-start;
   }
 }
 
-@include container-down('tablet-sm') {
-  .meta-actions {
-    width: 100%;
-  }
-}
-
-@include container-down('mobile-compact') {
+@include container-down('modal', 'mobile-compact') {
   .meta-actions {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .meta-actions :deep(.btn-show-map),
+  .meta-actions .btn-show-map,
   .meta-actions :deep(.maps-picker),
   .meta-actions :deep(.maps-picker .btn) {
     width: 100%;

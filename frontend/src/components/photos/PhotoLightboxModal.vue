@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRef, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import type { PhotoLink, PhotoLinkDomain, TripPhoto } from '../../api/types';
 import type { AttachmentPreviewItem } from '../../utils/attachment';
 import type { IconDef } from '../../utils/icon';
@@ -13,7 +12,6 @@ import { useAttachmentHeight } from '../../composables/useAttachmentHeight';
 import { createLatestWinsSaveQueue } from '../../utils/richTextChecklist';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
-import { MEDIA_QUERIES } from '../../tokens/breakpoints';
 import AppIcon from '../AppIcon.vue';
 import Comments, { type CommentItem } from '../Comments.vue';
 import GuestVisibilityBadge from '../GuestVisibilityBadge.vue';
@@ -59,7 +57,6 @@ const emit = defineEmits<{
   (e: 'remove', photoId: number): void;
 }>();
 
-const router = useRouter();
 const photosStore = usePhotosStore();
 const drawers = useDrawersStore();
 const { showToast } = useToast();
@@ -239,6 +236,7 @@ async function saveCaption() {
 
 // Manuelle Datums-Korrektur
 const savingDate = ref(false);
+const dateSaveSeq = ref(0);
 
 async function handleSaveDate(takenAt: string | null) {
   const photo = currentPhoto.value;
@@ -251,6 +249,7 @@ async function handleSaveDate(takenAt: string | null) {
 
   try {
     await photosStore.updatePhoto(photo.id, { taken_at: takenAt });
+    dateSaveSeq.value += 1;
     showToast({
       message:
         takenAt === null ? 'Datum auf automatischen Wert zurückgesetzt.' : 'Datum aktualisiert.',
@@ -280,7 +279,7 @@ async function handleToggleGuestVisibility() {
 
   await visibilitySaveQueue.enqueue(String(photo.id), {
     captureSnapshot: () => ({ id: photo.id, guest_visible: previousFlag === 1 }),
-    persist: () => photosStore.setGuestVisible(photo.id, nextVisible),
+    persist: () => photosStore.setGuestVisible(photo.id, nextVisible, { applyToStore: false }),
     onCommitted: (result) => {
       photosStore.photos = photosStore.photos.map((item) =>
         item.id === result.id ? { ...item, guest_visible: result.guest_visible ? 1 : 0 } : item
@@ -340,7 +339,7 @@ async function handleToggleDownloaded() {
       downloaded: prevDownloaded,
       downloaded_at: prevDownloadedAt,
     }),
-    persist: () => photosStore.setDownloaded(photo.id, nextDownloaded),
+    persist: () => photosStore.setDownloaded(photo.id, nextDownloaded, { applyToStore: false }),
     onCommitted: (result) => {
       photosStore.photos = photosStore.photos.map((item) =>
         item.id === result.id
@@ -391,7 +390,7 @@ function linkTo(link: PhotoLink): string | undefined {
   }
 
   if (link.domain === 'notes') {
-    return `/trip/${props.tripId}/notes#note-${link.entity_id}`;
+    return `/trip/${props.tripId}/notes`;
   }
 
   return undefined;
@@ -401,16 +400,7 @@ function onLinkClick(link: PhotoLink) {
   emit('update:modelValue', false);
 
   if (link.domain === 'schedule') {
-    const isDesktop =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia(MEDIA_QUERIES.desktop).matches;
-
-    if (isDesktop) {
-      drawers.openCalendar(link.date ?? undefined);
-    } else {
-      void router.push(`/trip/${props.tripId}/calendar`);
-    }
+    drawers.openCalendar(link.date ?? undefined);
   }
 }
 
@@ -754,6 +744,7 @@ async function handleToggleCommentLike(commentId: number) {
         :current-index="currentIndex"
         :is-guest-view="isGuestView"
         :saving-date="savingDate"
+        :date-save-seq="dateSaveSeq"
         @save-date="handleSaveDate"
         @close-lightbox="emit('update:modelValue', false)"
       />
