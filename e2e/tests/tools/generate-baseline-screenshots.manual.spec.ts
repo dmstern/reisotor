@@ -150,6 +150,61 @@ function getBaselineBuffer(
   }
 }
 
+interface MapBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Begrenzt Karten-Boxen auf die Bildfläche und entfernt leere Rechtecke.
+ */
+function normalizeMapBoxes(boxes: MapBox[], width: number, height: number): MapBox[] {
+  return boxes
+    .map((box) => {
+      const x = Math.max(0, Math.min(width, Math.round(box.x)));
+      const y = Math.max(0, Math.min(height, Math.round(box.y)));
+      const right = Math.max(0, Math.min(width, Math.round(box.x + box.width)));
+      const bottom = Math.max(0, Math.min(height, Math.round(box.y + box.height)));
+      return { x, y, width: right - x, height: bottom - y };
+    })
+    .filter((box) => box.width > 0 && box.height > 0);
+}
+
+/**
+ * Gleicht die Pixel innerhalb der aktuellen Karten-Boxen in img2 an img1 an,
+ * damit Kachel-/Canvas-Rauschen dort 0 Diff erzeugt. Layout-Änderungen, die die Karte
+ * verschieben oder vergrößern/verkleinern, fallen dadurch außerhalb der Maske weiterhin auf.
+ * Gibt die Anzahl der maskierten Pixel zurück.
+ */
+function maskMapRegions(img1: PNG, img2: PNG, boxes: MapBox[]): number {
+  const mask = new Uint8Array(img1.width * img1.height);
+
+  for (const box of boxes) {
+    for (let y = box.y; y < box.y + box.height; y++) {
+      for (let x = box.x; x < box.x + box.width; x++) {
+        mask[y * img1.width + x] = 1;
+      }
+    }
+  }
+
+  let maskedPixels = 0;
+
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] === 1) {
+      maskedPixels++;
+      const idx = i * 4;
+      img2.data[idx] = img1.data[idx];
+      img2.data[idx + 1] = img1.data[idx + 1];
+      img2.data[idx + 2] = img1.data[idx + 2];
+      img2.data[idx + 3] = img1.data[idx + 3];
+    }
+  }
+
+  return maskedPixels;
+}
+
 async function saveScreenshotIfChanged(
   page: Page,
   screenshotPath: string,
@@ -175,14 +230,25 @@ async function saveScreenshotIfChanged(
       );
     });
 
+    const mapBoxes = visibleContainers.map((el) => {
+      const rect = el.getBoundingClientRect();
+      return {
+        x: rect.left + window.scrollX,
+        y: rect.top + window.scrollY,
+        width: rect.width,
+        height: rect.height,
+      };
+    });
+
     if (visibleContainers.length === 0) {
-      return { hasMap: false };
+      return { hasMap: false, mapBoxes };
     }
 
     for (const container of visibleContainers) {
       if (container.hasAttribute('data-tiles-loading')) {
         return {
           hasMap: true,
+          mapBoxes,
           error: 'Leaflet-Kartenkacheln laden noch (data-tiles-loading)!',
         };
       }
@@ -194,6 +260,7 @@ async function saveScreenshotIfChanged(
       if (tiles.length === 0) {
         return {
           hasMap: true,
+          mapBoxes,
           error: 'Sichtbare Leaflet-Karte hat 0 Kacheln (Kartenmaterial nicht gerendert)!',
         };
       }
@@ -209,13 +276,14 @@ async function saveScreenshotIfChanged(
       if (hasIncomplete) {
         return {
           hasMap: true,
+          mapBoxes,
           error:
             'Nicht alle Leaflet-Kartenkacheln wurden vollständig geladen/gerendert oder sind noch transparent!',
         };
       }
     }
 
-    return { hasMap: true };
+    return { hasMap: true, mapBoxes };
   });
 
   if (mapCheck.hasMap && mapCheck.error) {
@@ -225,10 +293,11 @@ async function saveScreenshotIfChanged(
   }
 
   // Differenzierte Toleranzen:
-  // - Karten-Views (Leaflet OSM-Kacheln, Canvas-Routen, Marker): 2.0% (~41.400 px Full HD, ~6.500 px Mobile)
-  //   um unvermeidbares Subpixel- und Kachel-Rendering-Rauschen zu ignorieren.
-  // - Reine UI-Seiten: Ausbalancierte 0.6% (~12.400 px Full HD) bzw. 0.3% (~987 px Mobile),
-  //   damit echte Umbrüche, Text-/Icon-Fixes und Abstände sofort erfasst werden.
+  // - Karten-Views mit ermittelbarer Map-Box: Die aktuelle Karten-Region wird in beiden Bildern
+  //   maskiert (0 Diff durch Kachel-/Canvas-Rauschen). Für die verbleibende Fläche gilt die
+  //   UI-Toleranz (0.3% mobil / 0.6% Desktop, min. 300 px), damit kleine UI-Fixes sofort erfasst werden.
+  // - Karten-Views ohne ermittelbare Map-Box (Fallback): 2.0% der Gesamtfläche (mobil min. 800 px).
+  // - Reine UI-Seiten: Ausbalancierte 0.6% (~12.400 px Full HD) bzw. 0.3% (~987 px Mobile).
   const { fullPage = false, maxDiffPixels } = options;
   const newBuffer = await page.screenshot({ fullPage, animations: 'disabled', caret: 'hide' });
   const hasMap = Boolean(mapCheck.hasMap);
@@ -276,6 +345,12 @@ async function saveScreenshotIfChanged(
           newBuffer,
         });
       } else {
+        const totalPixels = img1.width * img1.height;
+        const mapMaskBoxes = normalizeMapBoxes(mapCheck.mapBoxes ?? [], img1.width, img1.height);
+        const useMapMask = hasMap && mapMaskBoxes.length > 0;
+        const maskedPixels = useMapMask ? maskMapRegions(img1, img2, mapMaskBoxes) : 0;
+        const comparedPixels = totalPixels - maskedPixels;
+
         const diff = new PNG({ width: img1.width, height: img1.height });
         const numDiffPixels = pixelmatch(img1.data, img2.data, diff.data, img1.width, img1.height, {
           threshold: 0.2,
@@ -283,13 +358,17 @@ async function saveScreenshotIfChanged(
 
         const effectiveMaxDiff =
           maxDiffPixels ??
-          (hasMap
+          (useMapMask
             ? img1.width <= 500
-              ? Math.max(800, Math.round(img1.width * img1.height * 0.02))
-              : Math.round(img1.width * img1.height * 0.02)
-            : img1.width <= 500
-              ? Math.max(300, Math.round(img1.width * img1.height * 0.003))
-              : Math.round(img1.width * img1.height * 0.006));
+              ? Math.max(300, Math.round(comparedPixels * 0.003))
+              : Math.round(comparedPixels * 0.006)
+            : hasMap
+              ? img1.width <= 500
+                ? Math.max(800, Math.round(totalPixels * 0.02))
+                : Math.round(totalPixels * 0.02)
+              : img1.width <= 500
+                ? Math.max(300, Math.round(totalPixels * 0.003))
+                : Math.round(totalPixels * 0.006));
 
         if (numDiffPixels > 0 && process.env.FORCE_SCREENSHOTS) {
           fs.writeFileSync(screenshotPath, newBuffer);
@@ -317,9 +396,11 @@ async function saveScreenshotIfChanged(
           baseName: path.basename(screenshotPath),
           status: result.status,
           diffPixels: numDiffPixels,
-          totalPixels: img1.width * img1.height,
+          totalPixels,
+          comparedPixels,
           effectiveMaxDiff,
           hasMap,
+          mapMaskBoxes: useMapMask ? mapMaskBoxes : undefined,
           width: img1.width,
           height: img1.height,
           existingBuffer,

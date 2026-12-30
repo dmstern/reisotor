@@ -316,7 +316,7 @@ npm run generate:screenshots
 Nach jedem Lauf wird automatisch ein interaktiver HTML-Diff-Report unter `e2e/.tmp/screenshot-diffs/index.html` erzeugt (inkl. klickbarem Pfad im Terminal):
 
 - **3-Spalten-Vergleich:** _Vorher (Baseline)_ | _Pixel-Diff (rote Markierungen via pixelmatch)_ | _Nachher (Neu)_.
-- **Feine UI- vs. robuste Karten-Toleranzen:** Erkennt dynamisch Leaflet-Kartenflächen (~2.0% Toleranz gegen OSM-Kachelrauschen) und prüft reguläre UI-Komponenten pixelgenau (~0.3% – 0.6% Toleranz für Text- und Layout-Änderungen).
+- **Karten-Maskierung & feine UI-Toleranzen:** Maskiert dynamisch erkannte Leaflet-Kartenregionen beim Vergleich (damit OSM-Kachelrauschen 0 Diff erzeugt und Layout-Verschiebungen der Karte trotzdem auffallen) und prüft die verbleibende UI-Fläche mit ~0.3% – 0.6% Toleranz für kleine Text-, Icon- und Abstands-Fixes. Fallback ohne ermittelbare Karten-Box: ~2.0% Gesamttoleranz.
 - **Git-HEAD-Fallback:** Funktioniert auch, wenn Screenshots vorab lokal gelöscht wurden (zieht das Referenzbild automatisch direkt aus Git `HEAD`).
 - **Diffs erzwingen:** Mit `FORCE_SCREENSHOTS=1 npm run generate:screenshots` können alle Änderungen bedingungslos als neue Baseline übernommen werden.
 

@@ -6,8 +6,10 @@ export interface ScreenshotComparisonEntry {
   status: 'created' | 'updated' | 'unchanged';
   diffPixels: number;
   totalPixels: number;
+  comparedPixels?: number;
   effectiveMaxDiff: number;
   hasMap: boolean;
+  mapMaskBoxes?: Array<{ x: number; y: number; width: number; height: number }>;
   width: number;
   height: number;
   existingBuffer?: Buffer;
@@ -296,10 +298,13 @@ export function generateScreenshotHtmlReport(): string | null {
             entry.totalPixels > 0
               ? ((entry.diffPixels / entry.totalPixels) * 100).toFixed(3)
               : '0.000';
+          const comparedBase = entry.comparedPixels ?? entry.totalPixels;
           const maxPct =
-            entry.totalPixels > 0
-              ? ((entry.effectiveMaxDiff / entry.totalPixels) * 100).toFixed(2)
-              : '0.00';
+            comparedBase > 0 ? ((entry.effectiveMaxDiff / comparedBase) * 100).toFixed(2) : '0.00';
+          const hasMapMask = (entry.mapMaskBoxes?.length ?? 0) > 0;
+          const maskedPixels = hasMapMask ? entry.totalPixels - comparedBase : 0;
+          const maskedPct =
+            entry.totalPixels > 0 ? ((maskedPixels / entry.totalPixels) * 100).toFixed(1) : '0.0';
           const statusClass =
             entry.status === 'updated'
               ? 'updated'
@@ -317,7 +322,13 @@ export function generateScreenshotHtmlReport(): string | null {
           <span class="diff-title">${entry.baseName}</span>
           <div class="badges">
             <span class="badge ${entry.hasMap ? 'badge-map' : 'badge-ui'}">
-              ${entry.hasMap ? 'Karte (2.0%)' : 'UI (0.3% / 0.6%)'}
+              ${
+                hasMapMask
+                  ? 'Karte maskiert · UI-Toleranz'
+                  : entry.hasMap
+                    ? 'Karte (2.0% Fallback)'
+                    : 'UI (0.3% / 0.6%)'
+              }
             </span>
             <span class="badge badge-${statusClass}">
               ${
@@ -339,7 +350,14 @@ export function generateScreenshotHtmlReport(): string | null {
             entry.status === 'created'
               ? `<span><strong>Status:</strong> Erstaufnahme (Baseline neu angelegt)</span>`
               : `<span><strong>Diff:</strong> ${entry.diffPixels.toLocaleString('de-DE')} px (${diffPct} %)</span>
-          <span><strong>Toleranz:</strong> ${entry.effectiveMaxDiff.toLocaleString('de-DE')} px (${maxPct} %)</span>`
+          <span><strong>Toleranz:</strong> ${entry.effectiveMaxDiff.toLocaleString('de-DE')} px (${maxPct} % ${hasMapMask ? 'der Nicht-Karten-Fläche' : 'der Gesamtfläche'})</span>`
+          }
+          ${
+            entry.status !== 'created' && entry.hasMap
+              ? hasMapMask
+                ? `<span><strong>Karten-Maske:</strong> ${entry.mapMaskBoxes!.length} Box(en), ${maskedPixels.toLocaleString('de-DE')} px (${maskedPct} %) maskiert → Karte im Diff-Bild neutralisiert</span>`
+                : `<span><strong>Karten-Maske:</strong> Keine Box ermittelbar → 2 %-Fallback aktiv</span>`
+              : ''
           }
         </div>
 
