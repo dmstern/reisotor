@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { createApp, h, nextTick, type Component } from 'vue';
+import { createApp, h, nextTick, ref, type Component } from 'vue';
 import { createPinia } from 'pinia';
 import { useDrawersStore } from '../stores/drawers';
 import AttachmentPreviewModal from './AttachmentPreviewModal.vue';
@@ -317,6 +317,98 @@ describe('AttachmentPreviewModal', () => {
     }
 
     expect(content?.className).toContain('preview-content');
+    cleanUp();
+  });
+
+  it('deaktiviert den Löschen-Button bei canRemove=false mit removeDisabledTitle', async () => {
+    const removed: number[] = [];
+    const { cleanUp } = mountTestApp(AttachmentPreviewModal, {
+      modelValue: true,
+      attachments: ['https://example.com/pic.jpg'],
+      editable: true,
+      canRemove: () => false,
+      removeDisabledTitle: 'Nicht löschbar',
+      onRemove: (idx: number) => removed.push(idx),
+    });
+    await nextTick();
+    const deleteBtn = document.querySelector('.btn--danger') as HTMLButtonElement;
+    expect(deleteBtn).toBeTruthy();
+    expect(deleteBtn.disabled).toBe(true);
+    expect(deleteBtn.getAttribute('title')).toBe('Nicht löschbar');
+    deleteBtn.click();
+    await nextTick();
+    expect(removed).toEqual([]);
+    cleanUp();
+  });
+
+  it('emittiert remove bei confirmRemove=true ohne automatisches Schließen und schließt erst einmalig bei leerer Liste', async () => {
+    const pinia = createPinia();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const attachments = ref(['https://example.com/pic1.jpg', 'https://example.com/pic2.jpg']);
+    const modelValue = ref(true);
+    const removed: number[] = [];
+    const modelUpdates: boolean[] = [];
+
+    const app = createApp({
+      render: () =>
+        h(AttachmentPreviewModal, {
+          modelValue: modelValue.value,
+          attachments: attachments.value,
+          initialIndex: 1,
+          editable: true,
+          confirmRemove: true,
+          'onUpdate:modelValue': (val: boolean) => {
+            modelUpdates.push(val);
+            modelValue.value = val;
+          },
+          onRemove: (idx: number) => removed.push(idx),
+        }),
+    });
+    app.use(pinia);
+    app.mount(container);
+    await nextTick();
+
+    const deleteBtn = document.querySelector('.btn--danger') as HTMLButtonElement;
+    expect(deleteBtn).toBeTruthy();
+    deleteBtn.click();
+    await nextTick();
+
+    expect(removed).toEqual([1]);
+    expect(modelUpdates).toEqual([]);
+    expect(document.body.innerHTML).toContain('2 von 2');
+
+    attachments.value = [];
+    await nextTick();
+    expect(modelUpdates).toEqual([false]);
+
+    app.unmount();
+    container.remove();
+    document.body.innerHTML = '';
+  });
+
+  it('ignoriert Pfeiltasten-Navigation, wenn der Fokus in einem überlagerten Dialog liegt', async () => {
+    const { cleanUp } = mountTestApp(AttachmentPreviewModal, {
+      modelValue: true,
+      attachments: ['https://example.com/pic1.jpg', 'https://example.com/pic2.jpg'],
+    });
+    await nextTick();
+
+    const overlayDialog = document.createElement('div');
+    overlayDialog.setAttribute('role', 'dialog');
+    const overlayButton = document.createElement('button');
+    overlayDialog.appendChild(overlayButton);
+    document.body.appendChild(overlayDialog);
+    overlayButton.focus();
+
+    const track = document.querySelector('.slider-track') as HTMLElement;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await nextTick();
+
+    expect(track.style.transform).toBe('translateX(calc(-100% + 0px))');
+    expect(document.body.innerHTML).toContain('1 von 2');
+
+    overlayDialog.remove();
     cleanUp();
   });
 });

@@ -72,8 +72,26 @@ const {
   items: normalizedAttachments,
   initialIndex: toRef(props, 'initialIndex'),
   isOpen: toRef(props, 'modelValue'),
-  onClose: () => emit('update:modelValue', false),
+  onClose: () => {
+    if (props.modelValue) {
+      emit('update:modelValue', false);
+    }
+  },
+  shouldIgnoreKeydown: () => isBehindAnotherDialog(),
 });
+
+function isBehindAnotherDialog(): boolean {
+  if (typeof document === 'undefined') {
+    return false;
+  }
+
+  const activeDialog =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement.closest('[role="dialog"]')
+      : null;
+  const ownDialog = previewContentRef.value?.closest('[role="dialog"]') ?? null;
+  return Boolean(activeDialog && ownDialog && activeDialog !== ownDialog);
+}
 
 const {
   previewContentRef,
@@ -140,21 +158,6 @@ const removeButtonTitle = computed(() => {
 
   return 'Anhang löschen';
 });
-
-watch(
-  () => normalizedAttachments.value.length,
-  (len) => {
-    if (len === 0 && props.modelValue) {
-      emit('update:modelValue', false);
-      return;
-    }
-
-    if (len > 0 && currentIndex.value >= len) {
-      resetAnimationState();
-      currentIndex.value = len - 1;
-    }
-  }
-);
 
 function onRemoveCurrent() {
   if (!canRemoveCurrent.value) {

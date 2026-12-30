@@ -659,17 +659,20 @@ const previewIndex = ref(0);
 const previewPhotoIds = ref<number[]>([]);
 const visibilitySaveQueue = createLatestWinsSaveQueue<{ id: number; guest_visible: boolean }>();
 
-const previewItems = computed<AttachmentPreviewItem[]>(() =>
+const previewPhotos = computed<TripPhoto[]>(() =>
   previewPhotoIds.value
     .map((id) => photosStore.photos.find((photo) => photo.id === id))
     .filter((photo): photo is TripPhoto => photo != null)
-    .map((photo) => ({
-      url: photo.url,
-      original_name: photo.caption?.trim() || photo.original_name,
-      mime_type: photo.mime_type,
-      size_bytes: photo.size_bytes,
-      guest_visible: Boolean(photo.guest_visible),
-    }))
+);
+
+const previewItems = computed<AttachmentPreviewItem[]>(() =>
+  previewPhotos.value.map((photo) => ({
+    url: photo.url,
+    original_name: photo.caption?.trim() || photo.original_name,
+    mime_type: photo.mime_type,
+    size_bytes: photo.size_bytes,
+    guest_visible: Boolean(photo.guest_visible),
+  }))
 );
 
 function openPhotoPreview(photo: TripPhoto) {
@@ -685,24 +688,22 @@ function openPhotoPreview(photo: TripPhoto) {
 }
 
 function canDeletePreviewAt(index: number): boolean {
-  const id = previewPhotoIds.value[index];
-  const photo = id != null ? photosStore.photos.find((item) => item.id === id) : undefined;
+  const photo = previewPhotos.value[index];
   return Boolean(photo && canDeletePhoto(photo));
 }
 
 function handlePreviewRemove(index: number) {
-  const id = previewPhotoIds.value[index];
+  const photo = previewPhotos.value[index];
 
-  if (id == null) {
+  if (!photo) {
     return;
   }
 
-  requestDeleteByIds([id], false);
+  requestDeleteByIds([photo.id], false);
 }
 
 async function handlePreviewToggleGuestVisibility(index: number) {
-  const id = previewPhotoIds.value[index];
-  const photo = id != null ? photosStore.photos.find((item) => item.id === id) : undefined;
+  const photo = previewPhotos.value[index];
 
   if (!photo || isGuestView.value) {
     return;
@@ -994,16 +995,30 @@ onUnmounted(() => {
       @toggle-guest-visibility="handlePreviewToggleGuestVisibility"
     />
 
-    <Modal v-model="showDeleteConfirmModal" title="Verknüpfte Fotos löschen?" size="sm">
-      <p class="confirm-text">
+    <Modal
+      v-model="showDeleteConfirmModal"
+      :title="
+        pendingDeleteIds.length === 1 ? 'Verknüpftes Foto löschen?' : 'Verknüpfte Fotos löschen?'
+      "
+      size="sm"
+    >
+      <p v-if="!pendingDeleteFromBulk" class="confirm-text">
+        Dieses Foto ist noch mit Tagebucheinträgen, Spots, Terminen, Notizen oder Touren verknüpft
+        und wird dort ausgeblendet. Es bleibt 30 Tage im Papierkorb wiederherstellbar.
+      </p>
+      <p v-else class="confirm-text">
         {{
           linkedPendingDeleteCount === 1
             ? '1 ausgewähltes Foto ist'
             : `${linkedPendingDeleteCount} ausgewählte Fotos sind`
         }}
         noch mit Tagebucheinträgen, Spots, Terminen, Notizen oder Touren verknüpft und
-        {{ linkedPendingDeleteCount === 1 ? 'wird' : 'werden' }} dort ausgeblendet. Alle gelöschten
-        Fotos bleiben 30 Tage im Papierkorb wiederherstellbar.
+        {{ linkedPendingDeleteCount === 1 ? 'wird' : 'werden' }} dort ausgeblendet.
+        {{
+          pendingDeleteIds.length === 1
+            ? 'Das gelöschte Foto bleibt 30 Tage im Papierkorb wiederherstellbar.'
+            : 'Alle gelöschten Fotos bleiben 30 Tage im Papierkorb wiederherstellbar.'
+        }}
       </p>
       <ButtonGroup align="end">
         <Button variant="secondary" @click="cancelPendingDelete">Abbrechen</Button>
