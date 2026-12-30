@@ -282,7 +282,7 @@ function onDragEnter(event: DragEvent) {
 }
 
 function onDragOver(event: DragEvent) {
-  if (!hasFilesTransfer(event) || isGuestView.value || uploadRestricted.value || uploading.value) {
+  if (!hasFilesTransfer(event) || isGuestView.value || uploadRestricted.value) {
     return;
   }
 
@@ -298,6 +298,10 @@ function onDragLeave(event: DragEvent) {
 }
 
 function onDrop(event: DragEvent) {
+  if (!hasFilesTransfer(event)) {
+    return;
+  }
+
   event.preventDefault();
   dragDepth.value = 0;
 
