@@ -7,6 +7,7 @@ const props = withDefaults(
   defineProps<{
     modelValue?: unknown;
     checked?: unknown;
+    indeterminate?: boolean;
     value?: unknown;
     trueValue?: boolean | string | number;
     falseValue?: boolean | string | number;
@@ -22,6 +23,7 @@ const props = withDefaults(
     falseValue: false,
     disabled: false,
     required: false,
+    indeterminate: false,
     size: 'md',
   }
 );
@@ -76,6 +78,7 @@ function onChange(event: Event) {
     :name="name"
     type="checkbox"
     :checked="isChecked"
+    :indeterminate="indeterminate"
     :value="value"
     :disabled="disabled"
     :required="required"
@@ -140,6 +143,34 @@ function onChange(event: Event) {
     0 1px 2px rgba(0, 0, 0, 0.15);
 }
 
+.checkbox:indeterminate {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, white 10%, var(--color-primary)) 0%,
+    var(--color-primary) 100%
+  );
+  border-color: var(--color-button-edge, var(--color-primary));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.checkbox:indeterminate::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 16px;
+  height: 16px;
+  background-color: var(--color-primary-contrast, #ffffff);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 8h9'/%3E%3C/svg%3E");
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  pointer-events: none;
+}
+
 .checkbox:checked::after {
   content: '';
   position: absolute;
@@ -162,6 +193,16 @@ function onChange(event: Event) {
 }
 
 .checkbox--lg:checked::after {
+  width: 18px;
+  height: 18px;
+}
+
+.checkbox--sm:indeterminate::after {
+  width: 14px;
+  height: 14px;
+}
+
+.checkbox--lg:indeterminate::after {
   width: 18px;
   height: 18px;
 }

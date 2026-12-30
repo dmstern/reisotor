@@ -299,6 +299,8 @@ export function isQueueablePath(path: string): boolean {
     cleanPath.startsWith('/push') ||
     cleanPath.startsWith('/trip-activity') ||
     cleanPath.startsWith('/weather') ||
+    cleanPath.startsWith('/photos/download-zip') ||
+    cleanPath.startsWith('/photos/bulk') ||
     cleanPath.includes('/routes/directions')
   ) {
     return false;

@@ -73,6 +73,8 @@ describe('useNavConfigStore', () => {
     expect(store.getEffectiveEntries(false)).toEqual(store.mobileEntries);
     expect(store.getEffectiveEntries(true).find((e) => e.key === 'travel')?.visible).toBe(true);
     expect(store.getEffectiveEntries(false).find((e) => e.key === 'travel')?.visible).toBe(false);
+    expect(store.getEffectiveEntries(true).find((e) => e.key === 'photos')?.visible).toBe(true);
+    expect(store.getEffectiveEntries(false).find((e) => e.key === 'photos')?.visible).toBe(true);
     expect(store.getEffectiveEntries(true).find((e) => e.key === 'notes')?.visible).toBe(true);
     expect(store.getEffectiveEntries(false).find((e) => e.key === 'notes')?.visible).toBe(false);
   });

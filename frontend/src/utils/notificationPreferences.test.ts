@@ -7,8 +7,9 @@ import {
 } from './notificationPreferences';
 
 describe('notificationPreferences utils', () => {
-  it('includes version in NOTIFICATION_DOMAINS', () => {
+  it('includes version and photos in NOTIFICATION_DOMAINS', () => {
     expect(NOTIFICATION_DOMAINS).toContain('version');
+    expect(NOTIFICATION_DOMAINS).toContain('photos');
   });
 
   it('matches presets correctly when activity_updates is true or omitted', () => {

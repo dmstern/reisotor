@@ -22,10 +22,11 @@ export interface UseAttachmentSliderOptions {
   isOpen: Ref<boolean> | ComputedRef<boolean>;
   onClose?: () => void;
   onIndexChange?: (newIndex: number) => void;
+  shouldIgnoreKeydown?: () => boolean;
 }
 
 export function useAttachmentSlider(options: UseAttachmentSliderOptions) {
-  const { items, initialIndex, isOpen, onClose, onIndexChange } = options;
+  const { items, initialIndex, isOpen, onClose, onIndexChange, shouldIgnoreKeydown } = options;
 
   const currentIndex = ref(initialIndex ? initialIndex.value : 0);
 
@@ -162,7 +163,13 @@ export function useAttachmentSlider(options: UseAttachmentSliderOptions) {
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (!isOpen.value || items.value.length <= 1 || isAnimating.value) {
+    if (
+      !isOpen.value ||
+      items.value.length <= 1 ||
+      isAnimating.value ||
+      e.defaultPrevented ||
+      shouldIgnoreKeydown?.()
+    ) {
       return;
     }
 

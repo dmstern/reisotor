@@ -24,6 +24,7 @@ function tripDataPaths(tripId: number, isGuest = false): string[] {
       `/spots?trip_id=${tripId}`,
       `/spots/likes?trip_id=${tripId}`,
       `/spots/comments?trip_id=${tripId}`,
+      `/photos?trip_id=${tripId}`,
     ];
   }
 
@@ -47,6 +48,7 @@ function tripDataPaths(tripId: number, isGuest = false): string[] {
     `/spots?trip_id=${tripId}`,
     `/spots/likes?trip_id=${tripId}`,
     `/spots/comments?trip_id=${tripId}`,
+    `/photos?trip_id=${tripId}`,
     `/trips/${tripId}/members`,
   ];
 }

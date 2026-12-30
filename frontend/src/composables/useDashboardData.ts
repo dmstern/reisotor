@@ -18,6 +18,7 @@ import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
 import { useTracksStore } from '../stores/tracks';
 import { useBudgetStore } from '../stores/budget';
+import { usePhotosStore } from '../stores/photos';
 import { deriveTravelItems } from '../utils/deriveTravelItems';
 
 export interface UseDashboardDataReturn {
@@ -44,6 +45,7 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
   const spotsStore = useSpotsStore();
   const tracksStore = useTracksStore();
   const budgetStore = useBudgetStore();
+  const photosStore = usePhotosStore();
   const liveSync = useLiveSyncStore();
 
   const tripId = tripIdOverride ?? (tripStore.currentTripId as number);
@@ -79,6 +81,7 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
           spotsStore.load(),
           excursionsStore.load(),
           tracksStore.load(),
+          photosStore.load(tripId),
         ]);
         diaryEntries.value = diaryRes;
       } else {
@@ -104,6 +107,7 @@ export function useDashboardData(tripIdOverride?: number): UseDashboardDataRetur
           excursionsStore.load(),
           tracksStore.load(),
           budgetStore.load(),
+          photosStore.load(tripId),
         ]);
         schedule.value = scheduleRes;
         todos.value = todosRes;

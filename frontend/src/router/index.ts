@@ -191,6 +191,11 @@ const router = createRouter({
       component: () => import('../views/DiaryView.vue'),
     },
     {
+      path: '/trip/:tripId/photos',
+      name: 'photos',
+      component: () => import('../views/PhotosView.vue'),
+    },
+    {
       path: '/trip/:tripId/trash',
       name: 'trash',
       component: () => import('../views/TrashView.vue'),
@@ -245,6 +250,7 @@ const router = createRouter({
     { path: '/budget', name: 'legacy-budget', component: () => import('../views/BudgetView.vue') },
     { path: '/notes', name: 'legacy-notes', component: () => import('../views/NotesView.vue') },
     { path: '/diary', name: 'legacy-diary', component: () => import('../views/DiaryView.vue') },
+    { path: '/photos', name: 'legacy-photos', component: () => import('../views/PhotosView.vue') },
     { path: '/trash', name: 'legacy-trash', component: () => import('../views/TrashView.vue') },
   ],
 });

@@ -41,6 +41,7 @@ export const DASHBOARD_TILES: DashboardTileDef[] = [
   { key: 'travel', label: 'Reise', icon: SECTION_ICON_DEFS.travel },
   { key: 'accommodation', label: 'Unterkunft', icon: ACCOMMODATION_ICON },
   { key: 'diary', label: 'Tagebuch', icon: SECTION_ICON_DEFS.diary },
+  { key: 'photos', label: 'Fotos', icon: SECTION_ICON_DEFS.photos },
   { key: 'notes', label: 'Notizen', icon: SECTION_ICON_DEFS.notes },
   { key: 'securityCheck', label: 'Sicherheits-Check', icon: SECURITY_CHECK_ICON },
   { key: 'trash', label: 'Papierkorb', icon: ACTION_ICONS.delete },

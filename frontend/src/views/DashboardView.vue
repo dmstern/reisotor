@@ -10,11 +10,13 @@ import { useDashboardConfigStore } from '../stores/dashboardConfig';
 import { useSpotsStore } from '../stores/spots';
 import { useExcursionsStore } from '../stores/excursions';
 import { useTracksStore } from '../stores/tracks';
+import { usePhotosStore } from '../stores/photos';
 import { useToast } from '../composables/useToast';
 import { isGuestVisible } from '../utils/guestVisibility';
 import {
   WIDGET_COLORS,
   EXCURSIONS_TILE_COLOR,
+  PHOTOS_TILE_COLOR,
   SECURITY_TILE_COLOR,
   TRASH_TILE_COLOR,
 } from '../utils/widgetColors';
@@ -35,6 +37,7 @@ import DashboardNotesPreview from '../components/dashboard/DashboardNotesPreview
 import DashboardTrashPreview from '../components/dashboard/DashboardTrashPreview.vue';
 import DashboardAccommodationPreview from '../components/dashboard/DashboardAccommodationPreview.vue';
 import DashboardDiaryPreview from '../components/dashboard/DashboardDiaryPreview.vue';
+import DashboardPhotosPreview from '../components/dashboard/DashboardPhotosPreview.vue';
 import DashboardSuitcasePreview from '../components/dashboard/DashboardSuitcasePreview.vue';
 import DashboardShoppingPreview from '../components/dashboard/DashboardShoppingPreview.vue';
 import DashboardTodoPreview from '../components/dashboard/DashboardTodoPreview.vue';
@@ -56,6 +59,7 @@ const dashboardConfig = useDashboardConfigStore();
 const spotsStore = useSpotsStore();
 const excursionsStore = useExcursionsStore();
 const tracksStore = useTracksStore();
+const photosStore = usePhotosStore();
 const router = useRouter();
 const { showToast } = useToast();
 
@@ -135,9 +139,27 @@ const guestTracksCount = computed(() =>
     : tracksStore.tracks.length
 );
 
+const guestPhotos = computed(() =>
+  tripStore.guestPreview
+    ? photosStore.photos.filter((photo) => isGuestVisible(photo.guest_visible))
+    : photosStore.photos
+);
+
+const newPhotosFromOthersCount = computed(() => {
+  const myId = auth.user?.id;
+
+  if (myId == null) {
+    return 0;
+  }
+
+  return photosStore.photos.filter((photo) => photo.uploaded_by !== myId && !photo.downloaded)
+    .length;
+});
+
 const hasAnyGuestContent = computed(
   () =>
     guestDiaryEntries.value.length > 0 ||
+    guestPhotos.value.length > 0 ||
     guestSpotsCount.value > 0 ||
     guestExcursionsCount.value > 0 ||
     guestTracksCount.value > 0
@@ -220,8 +242,8 @@ onMounted(async () => {
           <AppIcon :icon="ACTION_ICONS.show" :size="28" group="actions" />
           <strong>Noch keine Inhalte für Gäste freigegeben</strong>
           <p>
-            Sobald die Reisegruppe Tagebucheinträge, Spots, Touren oder Tracks freigibt, erscheinen
-            sie hier.
+            Sobald die Reisegruppe Tagebucheinträge, Fotos, Spots, Touren oder Tracks freigibt,
+            erscheinen sie hier.
           </p>
         </EmptyState>
       </Card>
@@ -244,6 +266,19 @@ onMounted(async () => {
             >
           </p>
           <p v-else>Noch keine freigegebenen Einträge</p>
+        </DashboardTile>
+
+        <DashboardTile
+          :to="`/trip/${tripId}/photos`"
+          :color="PHOTOS_TILE_COLOR"
+          :icon="SECTION_ICON_DEFS.photos"
+          title="Fotos"
+        >
+          <DashboardPhotosPreview :photos="guestPhotos" />
+          <p v-if="guestPhotos.length">
+            {{ guestPhotos.length }} {{ guestPhotos.length === 1 ? 'Foto' : 'Fotos' }}
+          </p>
+          <p v-else>Noch keine freigegebenen Fotos</p>
         </DashboardTile>
 
         <DashboardTile
@@ -473,6 +508,25 @@ onMounted(async () => {
             >
           </p>
           <p v-else>Noch nichts geschrieben</p>
+        </DashboardTile>
+
+        <!-- Fotos -->
+        <DashboardTile
+          v-else-if="key === 'photos'"
+          :to="`/trip/${tripId}/photos`"
+          :color="PHOTOS_TILE_COLOR"
+          :icon="SECTION_ICON_DEFS.photos"
+          title="Fotos"
+        >
+          <DashboardPhotosPreview :photos="photosStore.photos" />
+          <p v-if="photosStore.photos.length">
+            {{ photosStore.photos.length }}
+            {{ photosStore.photos.length === 1 ? 'Foto' : 'Fotos'
+            }}<span v-if="newPhotosFromOthersCount > 0">
+              · {{ newPhotosFromOthersCount }} neu von anderen</span
+            >
+          </p>
+          <p v-else>Noch keine Fotos hochgeladen</p>
         </DashboardTile>
 
         <!-- Notizen -->

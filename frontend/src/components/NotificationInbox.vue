@@ -120,6 +120,7 @@ const DOMAIN_EMOJI: Record<string, string> = {
   travel: '✈️',
   budget: '🐷',
   diary: '📔',
+  photos: '📷',
   notes: '📝',
   members: '👥',
   departure: '✈️',

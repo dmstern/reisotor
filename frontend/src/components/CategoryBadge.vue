@@ -60,7 +60,7 @@ const meta = computed(() => {
 <style scoped>
 .category-badge {
   --category-badge-bg: color-mix(in srgb, var(--category-color) 12%, var(--color-surface, #ffffff));
-  --category-badge-text: color-mix(in srgb, var(--category-color) 78%, #0f172a);
+  --category-badge-text: color-mix(in srgb, var(--category-color) 52%, #0f172a);
 
   font-size: var(--font-size-xs);
   max-width: 120px;

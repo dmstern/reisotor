@@ -15,6 +15,8 @@ import {
   IconPigMoney,
   IconNotebook,
   IconNotes,
+  IconPhoto,
+  IconPhotoFilled,
 } from '@tabler/icons-vue';
 import type { IconDef } from './icon';
 
@@ -33,6 +35,7 @@ export type SectionKey =
   | 'travel'
   | 'budget'
   | 'diary'
+  | 'photos'
   | 'notes';
 
 export const SECTION_ICONS: Record<SectionKey, string> = {
@@ -48,6 +51,7 @@ export const SECTION_ICONS: Record<SectionKey, string> = {
   travel: '✈️',
   budget: '🐷',
   diary: '📔',
+  photos: '📷',
   notes: '📝',
 };
 
@@ -86,5 +90,11 @@ export const SECTION_ICON_DEFS: Record<SectionKey, IconDef> = {
   travel: { id: 'plane', emoji: SECTION_ICONS.travel, outline: IconPlane, filled: IconPlaneFilled },
   budget: { id: 'pig-money', emoji: SECTION_ICONS.budget, outline: IconPigMoney },
   diary: { id: 'notebook', emoji: SECTION_ICONS.diary, outline: IconNotebook },
+  photos: {
+    id: 'photo',
+    emoji: SECTION_ICONS.photos,
+    outline: IconPhoto,
+    filled: IconPhotoFilled,
+  },
   notes: { id: 'notes', emoji: SECTION_ICONS.notes, outline: IconNotes },
 };

@@ -97,9 +97,14 @@ const statusLabel = computed(() => {
 .upload-progress-container {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-md);
+  padding: var(--space-md);
   @include surface-sunken-box;
+  @include concentric-parent(
+    $radius: calc(var(--control-radius-sm) + var(--space-md) + var(--border-width)),
+    $inset: var(--space-md),
+    $border: var(--border-width)
+  );
   margin-top: var(--space-2);
 }
 
@@ -111,7 +116,7 @@ const statusLabel = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-md);
   flex-wrap: wrap;
 }
 
