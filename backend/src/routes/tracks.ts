@@ -80,6 +80,18 @@ function isTrackVisible(
   return track.user_id === userId || track.visibility === 'shared' || track.visibility === 'guests';
 }
 
+function isExcursionInTrip(excursionId: number, tripId: number): boolean {
+  if (!Number.isFinite(excursionId)) {
+    return false;
+  }
+
+  return Boolean(
+    db
+      .prepare('SELECT 1 FROM ideas WHERE id = ? AND trip_id = ? AND deleted_at IS NULL')
+      .get(excursionId, tripId)
+  );
+}
+
 export const tracksRoutes: FastifyPluginAsync = async (app) => {
   const selectTrackByIdStmt = db.prepare(
     `SELECT location_tracks.*, users.username as author_username, users.avatar as author_avatar
@@ -129,6 +141,14 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
 
     if (!requireTripParticipant(reply, trip_id, req.session.userId)) {
       return;
+    }
+
+    if (
+      excursion_id !== undefined &&
+      excursion_id !== null &&
+      !isExcursionInTrip(Number(excursion_id), trip_id)
+    ) {
+      return reply.code(400).send({ error: 'Ungültige Tour' });
     }
 
     const startedAt = new Date().toISOString();
@@ -349,6 +369,14 @@ export const tracksRoutes: FastifyPluginAsync = async (app) => {
 
     const excursionId =
       req.body.excursion_id !== undefined ? req.body.excursion_id : track.excursion_id;
+
+    if (
+      req.body.excursion_id !== undefined &&
+      req.body.excursion_id !== null &&
+      !isExcursionInTrip(Number(req.body.excursion_id), track.trip_id)
+    ) {
+      return reply.code(400).send({ error: 'Ungültige Tour' });
+    }
 
     let startedAt = track.started_at;
     let endedAt = track.ended_at;
