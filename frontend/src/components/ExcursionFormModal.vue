@@ -18,11 +18,10 @@ import DateMismatchAlert, { type DateMismatchItem } from './DateMismatchAlert.vu
 import QuickRecommendationBar, {
   type QuickRecommendationItem,
 } from './primitives/QuickRecommendationBar.vue';
-import { useAuthStore } from '../stores/auth';
 import { useDiaryStore } from '../stores/diary';
 import { useTripStore } from '../stores/trip';
 import { useEntityRemindersStore } from '../stores/entityReminders';
-import { useToast } from '../composables/useToast';
+import { useDismissedMismatchAlerts } from '../composables/useDismissedMismatchAlerts';
 import type { EntityReminderRule } from '../api/types';
 import RichTextEditor from './RichTextEditor.vue';
 import TrackShareWarningModal from './TrackShareWarningModal.vue';
@@ -43,11 +42,6 @@ import {
   trackHasDateMismatch,
   trackMatchesDate,
 } from '../utils/dateMismatch';
-import {
-  addDismissedMismatchKeys,
-  loadDismissedMismatchKeys,
-  removeDismissedMismatchKeys,
-} from '../utils/dismissedMismatchAlerts';
 import { formatDurationShort } from '../utils/trackGeometry';
 import { getTrackTitle } from '../utils/trackTitles';
 import { TRAVEL_ROLE_OPTIONS, TRAVEL_ROLE_META } from '../utils/travelRole';
@@ -70,21 +64,25 @@ const emit = defineEmits<{
   (e: 'create-spot'): void;
 }>();
 
-const auth = useAuthStore();
 const diaryStore = useDiaryStore();
 const spotsStore = useSpotsStore();
 const tracksStore = useTracksStore();
 const tripStore = useTripStore();
 const entityRemindersStore = useEntityRemindersStore();
-const { showToast } = useToast();
+const {
+  isDismissed,
+  dismiss: dismissMismatchAlerts,
+  reload: reloadDismissedMismatchKeys,
+} = useDismissedMismatchAlerts();
 const draftReminders = ref<EntityReminderRule[] | null>(null);
 const usersRef = toRef(props, 'users');
 
 const BADGE_ICON_SIZE = 12;
-const DISMISS_TOAST_DURATION_MS = 8000;
 const REC_SPOT_PREFIX = 'spot:';
 const REC_TRACK_PREFIX = 'track:';
 const REC_DIARY_PREFIX = 'diary:';
+
+type LinkKind = 'spot' | 'track' | 'diary';
 
 const tracksToShareOnSave = ref(new Set<number>());
 const showTrackShareWarningModal = ref(false);
@@ -175,7 +173,43 @@ const tourFormDoneTitle = computed(() => {
 
 const dismissedRecKeys = ref<Set<string>>(new Set());
 const initialLinkedKeys = ref<Set<string>>(new Set());
-const dismissedMismatchKeys = ref<Set<string>>(loadDismissedMismatchKeys(auth.user?.id));
+
+function parseLinkKey(key: string): { kind: LinkKind; id: number } | null {
+  if (key.startsWith(REC_SPOT_PREFIX)) {
+    return { kind: 'spot', id: Number(key.slice(REC_SPOT_PREFIX.length)) };
+  }
+
+  if (key.startsWith(REC_TRACK_PREFIX)) {
+    return { kind: 'track', id: Number(key.slice(REC_TRACK_PREFIX.length)) };
+  }
+
+  if (key.startsWith(REC_DIARY_PREFIX)) {
+    return { kind: 'diary', id: Number(key.slice(REC_DIARY_PREFIX.length)) };
+  }
+
+  return null;
+}
+
+function removeTrackId(trackId: number) {
+  activeExcursionForm.value.track_ids = activeExcursionForm.value.track_ids.filter(
+    (id) => id !== trackId
+  );
+  tracksToShareOnSave.value.delete(trackId);
+}
+
+function unlinkItem(kind: LinkKind, id: number) {
+  if (kind === 'spot') {
+    toggleSpotId(id, false);
+    return;
+  }
+
+  if (kind === 'track') {
+    removeTrackId(id);
+    return;
+  }
+
+  toggleDiaryId(id, false);
+}
 
 function captureInitialLinks() {
   const keys = new Set<string>();
@@ -197,7 +231,7 @@ function captureInitialLinks() {
 
 function resetRecommendationState() {
   dismissedRecKeys.value = new Set();
-  dismissedMismatchKeys.value = loadDismissedMismatchKeys(auth.user?.id);
+  reloadDismissedMismatchKeys();
   captureInitialLinks();
 }
 
@@ -264,17 +298,27 @@ watch(
   }
 );
 
-watch(
-  () => auth.user?.id,
-  (userId) => {
-    dismissedMismatchKeys.value = loadDismissedMismatchKeys(userId);
-  }
-);
-
-const sortedSelectableTracks = computed(() => {
+const trackDateStatusById = computed(() => {
   const tourDate = activeExcursionForm.value.date;
+  const map = new Map<number, 'match' | 'mismatch'>();
 
   if (!tourDate) {
+    return map;
+  }
+
+  for (const track of selectableTracksForTour.value) {
+    if (trackMatchesDate(track, tourDate)) {
+      map.set(track.id, 'match');
+    } else if (trackHasDateMismatch(track, tourDate)) {
+      map.set(track.id, 'mismatch');
+    }
+  }
+
+  return map;
+});
+
+const sortedSelectableTracks = computed(() => {
+  if (!activeExcursionForm.value.date) {
     return selectableTracksForTour.value;
   }
 
@@ -282,7 +326,7 @@ const sortedSelectableTracks = computed(() => {
   const remaining: LocationTrack[] = [];
 
   for (const track of selectableTracksForTour.value) {
-    if (trackMatchesDate(track, tourDate)) {
+    if (trackDateStatusById.value.get(track.id) === 'match') {
       matching.push(track);
     } else {
       remaining.push(track);
@@ -368,15 +412,19 @@ const quickRecommendationItems = computed<QuickRecommendationItem[]>(() => {
 });
 
 function toggleQuickRecommendation(key: string) {
-  if (key.startsWith(REC_SPOT_PREFIX)) {
-    const spotId = Number(key.slice(REC_SPOT_PREFIX.length));
-    toggleSpotId(spotId, !activeExcursionForm.value.spot_ids.includes(spotId));
+  const parsed = parseLinkKey(key);
+
+  if (!parsed) {
     return;
   }
 
-  if (key.startsWith(REC_TRACK_PREFIX)) {
-    const trackId = Number(key.slice(REC_TRACK_PREFIX.length));
-    const track = selectableTracksForTour.value.find((candidate) => candidate.id === trackId);
+  if (parsed.kind === 'spot') {
+    toggleSpotId(parsed.id, !activeExcursionForm.value.spot_ids.includes(parsed.id));
+    return;
+  }
+
+  if (parsed.kind === 'track') {
+    const track = selectableTracksForTour.value.find((candidate) => candidate.id === parsed.id);
 
     if (track) {
       onToggleTourTrack(track);
@@ -385,34 +433,20 @@ function toggleQuickRecommendation(key: string) {
     return;
   }
 
-  if (key.startsWith(REC_DIARY_PREFIX)) {
-    const diaryId = Number(key.slice(REC_DIARY_PREFIX.length));
-    toggleDiaryId(diaryId, !activeExcursionForm.value.diary_ids.includes(diaryId));
-  }
+  toggleDiaryId(parsed.id, !activeExcursionForm.value.diary_ids.includes(parsed.id));
 }
 
 function dismissQuickRecommendation(key: string) {
+  const parsed = parseLinkKey(key);
+
+  if (!parsed) {
+    return;
+  }
+
   const next = new Set(dismissedRecKeys.value);
   next.add(key);
   dismissedRecKeys.value = next;
-
-  if (key.startsWith(REC_SPOT_PREFIX)) {
-    toggleSpotId(Number(key.slice(REC_SPOT_PREFIX.length)), false);
-    return;
-  }
-
-  if (key.startsWith(REC_TRACK_PREFIX)) {
-    const trackId = Number(key.slice(REC_TRACK_PREFIX.length));
-    activeExcursionForm.value.track_ids = activeExcursionForm.value.track_ids.filter(
-      (id) => id !== trackId
-    );
-    tracksToShareOnSave.value.delete(trackId);
-    return;
-  }
-
-  if (key.startsWith(REC_DIARY_PREFIX)) {
-    toggleDiaryId(Number(key.slice(REC_DIARY_PREFIX.length)), false);
-  }
+  unlinkItem(parsed.kind, parsed.id);
 }
 
 function acceptAllQuickRecommendations() {
@@ -423,14 +457,19 @@ function acceptAllQuickRecommendations() {
       continue;
     }
 
-    if (item.key.startsWith(REC_SPOT_PREFIX)) {
-      toggleSpotId(Number(item.key.slice(REC_SPOT_PREFIX.length)), true);
+    const parsed = parseLinkKey(item.key);
+
+    if (!parsed) {
       continue;
     }
 
-    if (item.key.startsWith(REC_TRACK_PREFIX)) {
-      const trackId = Number(item.key.slice(REC_TRACK_PREFIX.length));
-      const track = selectableTracksForTour.value.find((candidate) => candidate.id === trackId);
+    if (parsed.kind === 'spot') {
+      toggleSpotId(parsed.id, true);
+      continue;
+    }
+
+    if (parsed.kind === 'track') {
+      const track = selectableTracksForTour.value.find((candidate) => candidate.id === parsed.id);
 
       if (!track) {
         continue;
@@ -448,9 +487,7 @@ function acceptAllQuickRecommendations() {
       continue;
     }
 
-    if (item.key.startsWith(REC_DIARY_PREFIX)) {
-      toggleDiaryId(Number(item.key.slice(REC_DIARY_PREFIX.length)), true);
-    }
+    toggleDiaryId(parsed.id, true);
   }
 
   if (pendingPrivateTrack) {
@@ -458,7 +495,7 @@ function acceptAllQuickRecommendations() {
   }
 }
 
-function mismatchCaseKey(kind: 'spot' | 'track' | 'diary', id: number): string {
+function mismatchCaseKey(kind: LinkKind, id: number): string {
   return `tour-link:${tripStore.currentTripId ?? 0}:${editingExcursion.value ?? 'new'}:${activeExcursionForm.value.date}|${kind}:${id}`;
 }
 
@@ -543,21 +580,15 @@ const mismatchedDiaryEntries = computed<DiaryEntry[]>(() => {
 });
 
 const visibleMismatchedSpots = computed(() =>
-  mismatchedSpots.value.filter(
-    (spot) => !dismissedMismatchKeys.value.has(mismatchCaseKey('spot', spot.id))
-  )
+  mismatchedSpots.value.filter((spot) => !isDismissed(mismatchCaseKey('spot', spot.id)))
 );
 
 const visibleMismatchedTracks = computed(() =>
-  mismatchedTracks.value.filter(
-    (track) => !dismissedMismatchKeys.value.has(mismatchCaseKey('track', track.id))
-  )
+  mismatchedTracks.value.filter((track) => !isDismissed(mismatchCaseKey('track', track.id)))
 );
 
 const visibleMismatchedDiaryEntries = computed(() =>
-  mismatchedDiaryEntries.value.filter(
-    (entry) => !dismissedMismatchKeys.value.has(mismatchCaseKey('diary', entry.id))
-  )
+  mismatchedDiaryEntries.value.filter((entry) => !isDismissed(mismatchCaseKey('diary', entry.id)))
 );
 
 const visibleMismatchCount = computed(
@@ -592,28 +623,18 @@ const mismatchAlertItems = computed<DateMismatchItem[]>(() => [
 ]);
 
 function removeMismatchByKey(key: string) {
-  if (key.startsWith(REC_SPOT_PREFIX)) {
-    toggleSpotId(Number(key.slice(REC_SPOT_PREFIX.length)), false);
+  const parsed = parseLinkKey(key);
+
+  if (!parsed) {
     return;
   }
 
-  if (key.startsWith(REC_TRACK_PREFIX)) {
-    const trackId = Number(key.slice(REC_TRACK_PREFIX.length));
-    activeExcursionForm.value.track_ids = activeExcursionForm.value.track_ids.filter(
-      (id) => id !== trackId
-    );
-    tracksToShareOnSave.value.delete(trackId);
-    return;
-  }
-
-  if (key.startsWith(REC_DIARY_PREFIX)) {
-    toggleDiaryId(Number(key.slice(REC_DIARY_PREFIX.length)), false);
-  }
+  unlinkItem(parsed.kind, parsed.id);
 }
 
 function unselectAllMismatched() {
   const removeSpotIds = new Set(visibleMismatchedSpots.value.map((spot) => spot.id));
-  const removeTrackIds = new Set(visibleMismatchedTracks.value.map((track) => track.id));
+  const removeTrackIds = visibleMismatchedTracks.value.map((track) => track.id);
   const removeDiaryIds = new Set(visibleMismatchedDiaryEntries.value.map((entry) => entry.id));
 
   if (removeSpotIds.size > 0) {
@@ -622,14 +643,8 @@ function unselectAllMismatched() {
     cleanupLegsForSpots(nextSpotIds);
   }
 
-  if (removeTrackIds.size > 0) {
-    activeExcursionForm.value.track_ids = activeExcursionForm.value.track_ids.filter(
-      (id) => !removeTrackIds.has(id)
-    );
-
-    for (const trackId of removeTrackIds) {
-      tracksToShareOnSave.value.delete(trackId);
-    }
+  for (const trackId of removeTrackIds) {
+    removeTrackId(trackId);
   }
 
   if (removeDiaryIds.size > 0) {
@@ -646,22 +661,7 @@ function handleDismissMismatchAlert() {
     ...visibleMismatchedDiaryEntries.value.map((entry) => mismatchCaseKey('diary', entry.id)),
   ];
 
-  if (keysToDismiss.length === 0) {
-    return;
-  }
-
-  dismissedMismatchKeys.value = addDismissedMismatchKeys(keysToDismiss, auth.user?.id);
-  showToast({
-    message: 'Datums-Hinweis für diese Zuordnung ausgeblendet.',
-    type: 'info',
-    duration: DISMISS_TOAST_DURATION_MS,
-    action: {
-      label: 'Wieder anzeigen',
-      onClick: () => {
-        dismissedMismatchKeys.value = removeDismissedMismatchKeys(keysToDismiss, auth.user?.id);
-      },
-    },
-  });
+  dismissMismatchAlerts(keysToDismiss);
 }
 
 function handleClose() {
@@ -955,19 +955,12 @@ defineExpose({
                 </template>
               </template>
               <template
-                v-if="
-                  (activeExcursionForm.date &&
-                    (trackMatchesDate(trk, activeExcursionForm.date) ||
-                      trackHasDateMismatch(trk, activeExcursionForm.date))) ||
-                  trk.visibility === 'private'
-                "
+                v-if="trackDateStatusById.has(trk.id) || trk.visibility === 'private'"
                 #trailing
               >
                 <span class="excursion-track-trailing">
                   <Badge
-                    v-if="
-                      activeExcursionForm.date && trackMatchesDate(trk, activeExcursionForm.date)
-                    "
+                    v-if="trackDateStatusById.get(trk.id) === 'match'"
                     variant="primary"
                     size="sm"
                   >
@@ -979,10 +972,7 @@ defineExpose({
                     Empfohlen – gleicher Tag
                   </Badge>
                   <Badge
-                    v-else-if="
-                      activeExcursionForm.date &&
-                      trackHasDateMismatch(trk, activeExcursionForm.date)
-                    "
+                    v-else-if="trackDateStatusById.get(trk.id) === 'mismatch'"
                     variant="warning"
                     size="sm"
                     :title="formatDatesFull(getTrackDates(trk), 'Aufgezeichnet')"

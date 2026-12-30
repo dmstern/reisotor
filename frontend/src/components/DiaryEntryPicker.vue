@@ -1,15 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import type { DiaryEntry } from '../api/types';
-import { useAuthStore } from '../stores/auth';
 import { useDiaryStore } from '../stores/diary';
 import { useTripStore } from '../stores/trip';
-import { useToast } from '../composables/useToast';
-import {
-  addDismissedMismatchKeys,
-  loadDismissedMismatchKeys,
-  removeDismissedMismatchKeys,
-} from '../utils/dismissedMismatchAlerts';
+import { useDismissedMismatchAlerts } from '../composables/useDismissedMismatchAlerts';
 import { isDateInRanges, type DateRange } from '../utils/dateMismatch';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
@@ -24,7 +18,6 @@ import QuickRecommendationBar, {
 } from './primitives/QuickRecommendationBar.vue';
 
 const BADGE_ICON_SIZE = 13;
-const DISMISS_TOAST_DURATION_MS = 8000;
 
 const props = withDefaults(
   defineProps<{
@@ -46,15 +39,17 @@ const props = withDefaults(
 
 const modelValue = defineModel<number[]>({ default: () => [] });
 
-const auth = useAuthStore();
 const diaryStore = useDiaryStore();
 const tripStore = useTripStore();
-const { showToast } = useToast();
+const {
+  isDismissed,
+  dismiss: dismissMismatchAlerts,
+  reload: reloadDismissedMismatchKeys,
+} = useDismissedMismatchAlerts();
 
 const expanded = ref(modelValue.value.length > 0);
 const initialLinkedIds = ref<Set<number>>(new Set(modelValue.value));
 const dismissedRecIds = ref<Set<number>>(new Set());
-const dismissedMismatchKeys = ref<Set<string>>(loadDismissedMismatchKeys(auth.user?.id));
 
 onMounted(() => {
   if (!diaryStore.loaded) {
@@ -90,16 +85,9 @@ const referenceDateSet = computed(() => new Set(normalizedDates.value));
 
 watch([normalizedDatesKey, () => props.mismatchScope], () => {
   dismissedRecIds.value = new Set();
-  dismissedMismatchKeys.value = loadDismissedMismatchKeys(auth.user?.id);
+  reloadDismissedMismatchKeys();
   initialLinkedIds.value = new Set(modelValue.value);
 });
-
-watch(
-  () => auth.user?.id,
-  (userId) => {
-    dismissedMismatchKeys.value = loadDismissedMismatchKeys(userId);
-  }
-);
 
 function compareEntriesNewestFirst(first: DiaryEntry, second: DiaryEntry): number {
   if (first.date !== second.date) {
@@ -242,9 +230,7 @@ const mismatchedSelectedEntries = computed(() => {
 });
 
 const visibleMismatchedEntries = computed(() =>
-  mismatchedSelectedEntries.value.filter(
-    (entry) => !dismissedMismatchKeys.value.has(mismatchCaseKey(entry.id))
-  )
+  mismatchedSelectedEntries.value.filter((entry) => !isDismissed(mismatchCaseKey(entry.id)))
 );
 
 const mismatchAlertHeader = computed(() =>
@@ -283,24 +269,7 @@ function unselectAllMismatched() {
 }
 
 function handleDismissMismatchAlert() {
-  const keysToDismiss = visibleMismatchedEntries.value.map((entry) => mismatchCaseKey(entry.id));
-
-  if (keysToDismiss.length === 0) {
-    return;
-  }
-
-  dismissedMismatchKeys.value = addDismissedMismatchKeys(keysToDismiss, auth.user?.id);
-  showToast({
-    message: 'Datums-Hinweis für diese Zuordnung ausgeblendet.',
-    type: 'info',
-    duration: DISMISS_TOAST_DURATION_MS,
-    action: {
-      label: 'Wieder anzeigen',
-      onClick: () => {
-        dismissedMismatchKeys.value = removeDismissedMismatchKeys(keysToDismiss, auth.user?.id);
-      },
-    },
-  });
+  dismissMismatchAlerts(visibleMismatchedEntries.value.map((entry) => mismatchCaseKey(entry.id)));
 }
 </script>
 
