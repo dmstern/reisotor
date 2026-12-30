@@ -92,6 +92,7 @@ const hasEnteredCustomize = ref(false);
 const {
   isCustomizing,
   activeDrag,
+  settlingKey,
   dropSlot,
   justMovedKey,
   liveAnnouncement,
@@ -400,6 +401,7 @@ function tileCustomizeProps(key: string) {
     tileKey: key,
     customizing: isCustomizing.value,
     dragging: isDraggingTile(key),
+    settling: settlingKey.value === key,
     shifting: isShiftingTile(key),
     dropTarget: isDropTargetTile(key),
     justMoved: justMovedKey.value === key,
@@ -768,7 +770,8 @@ onMounted(async () => {
           ref="cardsGridRef"
           tag="div"
           class="grid cards"
-          :animate-height="!activeDrag"
+          :name="activeDrag || settlingKey ? 'dashboard-drag-none' : 'list'"
+          :animate-height="!activeDrag && !settlingKey"
           :class="{
             'animate-cascade-children': !isCustomizing && !hasEnteredCustomize,
             'is-customizing': isCustomizing,
@@ -1031,6 +1034,11 @@ onMounted(async () => {
   user-select: none;
   -webkit-user-select: none;
   cursor: grabbing;
+}
+
+.cards.is-settling-reorder > :deep(.list-move),
+.cards.is-settling-reorder > :deep(.dashboard-drag-none-move) {
+  transition: none !important;
 }
 
 .weather-grid-slot {

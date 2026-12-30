@@ -3,6 +3,9 @@ import { useDashboardConfigStore } from '../stores/dashboardConfig';
 import { DASHBOARD_TILES } from '../utils/dashboardTiles';
 
 const LONG_PRESS_DURATION_MS = 500;
+const SETTLE_DURATION_MS = 340;
+const SETTLE_CLEANUP_BUFFER_MS = 20;
+const SETTLE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const TOUCH_DRAG_HOLD_MS = 150;
 const SCROLL_CANCEL_PX = 8;
 const MOUSE_DRAG_THRESHOLD_PX = 6;
@@ -63,16 +66,30 @@ function getTileLabel(key: string): string {
   return DASHBOARD_TILES.find((tile) => tile.key === key)?.label ?? key;
 }
 
+function setTileTransformImmediate(el: HTMLElement, transform: string) {
+  el.style.transition = 'none';
+  el.style.transform = transform;
+}
+
+function clearTileTransformImmediate(el: HTMLElement) {
+  el.style.transition = '';
+  el.style.transform = '';
+}
+
 export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   const dashboardConfig = useDashboardConfigStore();
   const isCustomizing = ref(false);
   const activeDrag = ref<ActiveDragState | null>(null);
+  const settlingKey = ref<string | null>(null);
   const justMovedKey = ref<string | null>(null);
   const liveAnnouncement = ref('');
 
   let pointerSession: PointerSession | null = null;
   let flashTimer: ReturnType<typeof setTimeout> | null = null;
+  let settleTimer: ReturnType<typeof setTimeout> | null = null;
   let suppressClickTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastPointerClientX = 0;
+  let lastPointerClientY = 0;
 
   function announce(message: string) {
     liveAnnouncement.value = '';
@@ -91,6 +108,13 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
       justMovedKey.value = null;
       flashTimer = null;
     }, JUST_MOVED_FLASH_MS);
+  }
+
+  function clearSettleTimer() {
+    if (settleTimer !== null) {
+      clearTimeout(settleTimer);
+      settleTimer = null;
+    }
   }
 
   function clearSessionTimer() {
@@ -136,7 +160,19 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   }
 
   function cancelDrag(announceCancellation = false) {
+    const session = pointerSession;
+    const currentDrag = activeDrag.value;
     endPointerSession();
+
+    if (currentDrag && session?.mode === 'dragging') {
+      void settleDraggedTile(session, currentDrag, false);
+
+      if (announceCancellation) {
+        announce('Verschieben abgebrochen.');
+      }
+
+      return;
+    }
 
     if (activeDrag.value) {
       activeDrag.value = null;
@@ -180,17 +216,19 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   }
 
   function findTargetIndex(
-    clientX: number,
-    clientY: number,
+    hitX: number,
+    hitY: number,
     fromIndex: number,
     snapshots: TileSlotSnapshot[]
   ): number {
+    // Trefferprüfung gegen die festen ursprünglichen Slot-Rechtecke (mit leichtem Padding),
+    // damit ein Pointer zwischen zwei Kacheln sauber auf die nächste Kachel fällt.
     for (const entry of snapshots) {
       if (
-        clientX >= entry.rect.left &&
-        clientX <= entry.rect.right &&
-        clientY >= entry.rect.top &&
-        clientY <= entry.rect.bottom
+        hitX >= entry.rect.left &&
+        hitX <= entry.rect.right &&
+        hitY >= entry.rect.top &&
+        hitY <= entry.rect.bottom
       ) {
         return entry.index;
       }
@@ -202,7 +240,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     for (const entry of snapshots) {
       const centerX = entry.rect.left + entry.rect.width / 2;
       const centerY = entry.rect.top + entry.rect.height / 2;
-      const dist = Math.hypot(clientX - centerX, clientY - centerY);
+      const dist = Math.hypot(hitX - centerX, hitY - centerY);
 
       if (dist < closestDistance) {
         closestDistance = dist;
@@ -224,6 +262,11 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
       return offsets;
     }
 
+    // Apple-Prinzip: Die gezogene Kachel verlässt ihren Slot (fromIndex) und macht Platz.
+    // Bewegt sich die Kachel nach rechts/unten (targetIndex > fromIndex), rücken alle Kacheln
+    // dazwischen (fromIndex + 1 .. targetIndex) um einen Slot nach links/oben (j -> j - 1).
+    // Bewegt sie sich nach links/oben (targetIndex < fromIndex), rücken alle Kacheln
+    // dazwischen (targetIndex .. fromIndex - 1) um einen Slot nach rechts/unten (j -> j + 1).
     if (targetIndex > fromIndex) {
       for (let j = fromIndex + 1; j <= targetIndex; j++) {
         offsets[snapshots[j].key] = {
@@ -256,6 +299,9 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
       return null;
     }
 
+    lastPointerClientX = clientX;
+    lastPointerClientY = clientY;
+
     const scrollDx = window.scrollX - session.initialScrollX;
     const scrollDy = window.scrollY - session.initialScrollY;
     const offsetX = clientX - session.startClientX + scrollDx;
@@ -282,12 +328,145 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     };
   }
 
+  function queryTileEl(key: string): HTMLElement | null {
+    return (
+      options.gridEl.value?.querySelector<HTMLElement>(`[data-dashboard-tile-key="${key}"]`) ?? null
+    );
+  }
+
+  async function settleDraggedTile(
+    session: PointerSession,
+    currentDrag: ActiveDragState,
+    commit: boolean
+  ) {
+    clearSettleTimer();
+
+    const gridEl = options.gridEl.value;
+    const shouldMove = commit && currentDrag.fromKey !== currentDrag.targetKey;
+    const fromSlot = session.snapshots[session.fromIndex];
+    const draggedElBefore = queryTileEl(currentDrag.fromKey);
+    const draggedRectBefore = draggedElBefore?.getBoundingClientRect() ?? null;
+
+    // 1. Alle Geschwister-Kacheln stehen visuell bereits exakt auf ihren Ziel-Slots.
+    //    Vor dem DOM-Reorder ihre aktuellen Screen-Offsets einfrieren, damit Vue TransitionGroup
+    //    keinen gegenläufigen FLIP-Sprung (vom alten Layout-Slot zum neuen Slot) auslöst!
+    if (shouldMove) {
+      for (const snap of session.snapshots) {
+        if (snap.key === currentDrag.fromKey) {
+          continue;
+        }
+
+        const el = queryTileEl(snap.key);
+
+        if (el) {
+          setTileTransformImmediate(el, 'translate3d(0px, 0px, 0px)');
+        }
+      }
+
+      if (gridEl) {
+        gridEl.classList.add('is-settling-reorder');
+      }
+
+      settlingKey.value = currentDrag.fromKey;
+      activeDrag.value = null;
+      dashboardConfig.moveKeyToKey(currentDrag.fromKey, currentDrag.targetKey);
+      triggerMovedFlash(currentDrag.fromKey);
+
+      const visibleKeys = dashboardConfig.entries.filter((e) => e.visible).map((e) => e.key);
+      const newPos = visibleKeys.indexOf(currentDrag.fromKey) + 1;
+      announce(`${getTileLabel(currentDrag.fromKey)} auf Position ${newPos} verschoben.`);
+
+      await nextTick();
+
+      // 2. Gezogene Kachel von ihrer tatsächlichen Loslass-Position weich in den neuen Slot gleiten lassen.
+      const draggedElAfter = queryTileEl(currentDrag.fromKey);
+
+      if (draggedElAfter && draggedRectBefore) {
+        const rectAfter = draggedElAfter.getBoundingClientRect();
+        const deltaX =
+          draggedRectBefore.left +
+          draggedRectBefore.width / 2 -
+          (rectAfter.left + rectAfter.width / 2);
+        const deltaY =
+          draggedRectBefore.top +
+          draggedRectBefore.height / 2 -
+          (rectAfter.top + rectAfter.height / 2);
+
+        setTileTransformImmediate(
+          draggedElAfter,
+          `translate3d(${deltaX}px, ${deltaY}px, 0) scale(1.03)`
+        );
+        // Layout-Flush damit die anschließende Transition garantiert bei deltaX/deltaY startet.
+        void draggedElAfter.offsetWidth;
+        draggedElAfter.style.transition = `transform ${SETTLE_DURATION_MS}ms ${SETTLE_EASING}, box-shadow ${SETTLE_DURATION_MS}ms ${SETTLE_EASING}`;
+        draggedElAfter.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
+      }
+
+      // Geschwister sofort freigeben (liegen exakt auf ihren finalen Grid-Slots, kein Nachspringen!).
+      for (const snap of session.snapshots) {
+        if (snap.key === currentDrag.fromKey) {
+          continue;
+        }
+
+        const el = queryTileEl(snap.key);
+
+        if (el) {
+          clearTileTransformImmediate(el);
+        }
+      }
+
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        const el = queryTileEl(currentDrag.fromKey);
+
+        if (el) {
+          clearTileTransformImmediate(el);
+        }
+
+        settlingKey.value = null;
+        options.gridEl.value?.classList.remove('is-settling-reorder');
+      }, SETTLE_DURATION_MS + SETTLE_CLEANUP_BUFFER_MS);
+
+      return;
+    }
+
+    // Drop auf eigenem Slot oder Abbruch (Esc/Cancel): Kachel weich zurück in ihren Slot gleiten lassen.
+    if (draggedElBefore && fromSlot) {
+      if (gridEl) {
+        gridEl.classList.add('is-settling-reorder');
+      }
+
+      settlingKey.value = currentDrag.fromKey;
+      const startTransform = `translate3d(${currentDrag.offsetX}px, ${currentDrag.offsetY}px, 0) scale(1.03)`;
+      setTileTransformImmediate(draggedElBefore, startTransform);
+      activeDrag.value = null;
+      await nextTick();
+      void draggedElBefore.offsetWidth;
+      draggedElBefore.style.transition = `transform ${SETTLE_DURATION_MS}ms ${SETTLE_EASING}, box-shadow ${SETTLE_DURATION_MS}ms ${SETTLE_EASING}`;
+      draggedElBefore.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
+
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        clearTileTransformImmediate(draggedElBefore);
+        settlingKey.value = null;
+        options.gridEl.value?.classList.remove('is-settling-reorder');
+      }, SETTLE_DURATION_MS + SETTLE_CLEANUP_BUFFER_MS);
+      return;
+    }
+
+    activeDrag.value = null;
+  }
+
   function activateDragging(clientX: number, clientY: number) {
     if (!pointerSession) {
       return;
     }
 
     clearSessionTimer();
+    clearSettleTimer();
+    settlingKey.value = null;
+    options.gridEl.value?.classList.remove('is-settling-reorder');
+
     pointerSession.mode = 'dragging';
     pointerSession.initialScrollX = window.scrollX;
     pointerSession.initialScrollY = window.scrollY;
@@ -314,7 +493,11 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
 
     if (pointerSession.mode !== 'dragging') {
       endPointerSession();
+      return;
     }
+
+    // Beim Scrollen während aktivem Drag Offset & Treffer-Slot live nachführen.
+    activeDrag.value = buildActiveDragState(pointerSession, lastPointerClientX, lastPointerClientY);
   }
 
   function onWindowPointerMove(event: PointerEvent) {
@@ -361,15 +544,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     endPointerSession();
 
     if (session.mode === 'dragging' && currentDrag) {
-      activeDrag.value = null;
-
-      if (currentDrag.fromKey !== currentDrag.targetKey) {
-        dashboardConfig.moveKeyToKey(currentDrag.fromKey, currentDrag.targetKey);
-        triggerMovedFlash(currentDrag.fromKey);
-        const visibleKeys = dashboardConfig.entries.filter((e) => e.visible).map((e) => e.key);
-        const newPos = visibleKeys.indexOf(currentDrag.fromKey) + 1;
-        announce(`${getTileLabel(currentDrag.fromKey)} auf Position ${newPos} verschoben.`);
-      }
+      void settleDraggedTile(session, currentDrag, true);
     }
   }
 
@@ -665,6 +840,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
 
   onUnmounted(() => {
     endPointerSession();
+    clearSettleTimer();
     window.removeEventListener('keydown', onGlobalKeyDown);
 
     if (suppressClickTimer !== null) {
@@ -682,6 +858,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   return {
     isCustomizing,
     activeDrag,
+    settlingKey,
     dropSlot,
     justMovedKey,
     liveAnnouncement,

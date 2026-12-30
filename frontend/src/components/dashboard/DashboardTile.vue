@@ -16,6 +16,7 @@ const props = withDefaults(
     tileKey?: string;
     customizing?: boolean;
     dragging?: boolean;
+    settling?: boolean;
     shifting?: boolean;
     dropTarget?: boolean;
     justMoved?: boolean;
@@ -26,6 +27,7 @@ const props = withDefaults(
     tileKey: undefined,
     customizing: false,
     dragging: false,
+    settling: false,
     shifting: false,
     dropTarget: false,
     justMoved: false,
@@ -86,6 +88,7 @@ function onTileClick(event: MouseEvent) {
       'tile-btn': !customizing && !isLink,
       'is-customizing': customizing,
       'is-dragging': dragging,
+      'is-settling': settling,
       'is-shifting': shifting,
       'is-drop-target': dropTarget,
       'is-just-moved': justMoved,
@@ -194,6 +197,12 @@ function onTileClick(event: MouseEvent) {
   animation: none;
 }
 
+.tile.is-settling {
+  z-index: var(--z-card-elevated);
+  rotate: 0deg;
+  animation: none;
+}
+
 .tile.is-shifting {
   transition:
     transform 0.28s var(--ease-out-expo),
@@ -206,7 +215,6 @@ function onTileClick(event: MouseEvent) {
   border-style: solid;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 35%, transparent);
-  transform: scale(0.97);
   animation: none;
 }
 
@@ -307,7 +315,8 @@ function onTileClick(event: MouseEvent) {
   }
 
   .tile,
-  .tile.is-shifting {
+  .tile.is-shifting,
+  .tile.is-settling {
     transition: none;
   }
 }
