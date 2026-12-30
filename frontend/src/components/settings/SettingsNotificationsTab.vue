@@ -7,6 +7,7 @@ import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
 import Divider from '../primitives/Divider.vue';
 import Select from '../primitives/Select.vue';
 import SegmentedToggle from '../SegmentedToggle.vue';
+import AppIcon from '../AppIcon.vue';
 import SettingsCardHeader from './SettingsCardHeader.vue';
 import SettingsRemindersCard from './SettingsRemindersCard.vue';
 import { usePushSettings } from '../../composables/usePushSettings';
@@ -170,7 +171,12 @@ onMounted(() => {
                 class="notification-domain-row"
               >
                 <div class="domain-info">
-                  <span class="domain-icon">{{ NOTIFICATION_DOMAIN_META[domain].icon }}</span>
+                  <AppIcon
+                    :icon="NOTIFICATION_DOMAIN_META[domain].icon"
+                    group="navigation"
+                    :size="18"
+                    class="domain-icon"
+                  />
                   <span class="domain-label">{{ NOTIFICATION_DOMAIN_META[domain].label }}</span>
                 </div>
                 <div
@@ -344,10 +350,8 @@ onMounted(() => {
 }
 
 .domain-icon {
-  width: 1.4em;
-  text-align: center;
-  font-size: var(--font-size-lg);
   flex-shrink: 0;
+  color: var(--color-text-muted);
 }
 
 .domain-label {
