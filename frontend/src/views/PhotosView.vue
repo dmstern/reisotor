@@ -704,12 +704,14 @@ onUnmounted(() => {
     @dragleave="onDragLeave"
     @drop="onDrop"
   >
-    <div v-if="isDragActive" class="drop-overlay" aria-hidden="true">
-      <div class="drop-overlay-card">
-        <AppIcon :icon="ACTION_ICONS.photoPlus" :size="36" group="actions" />
-        <strong>Fotos hier ablegen zum Hochladen</strong>
+    <Transition name="drop-overlay-fade">
+      <div v-if="isDragActive" class="drop-overlay" aria-hidden="true">
+        <div class="drop-overlay-card">
+          <AppIcon :icon="ACTION_ICONS.photoPlus" :size="36" group="actions" />
+          <strong>Fotos hier ablegen zum Hochladen</strong>
+        </div>
       </div>
-    </div>
+    </Transition>
 
     <div class="header">
       <div class="title-wrap">
@@ -1032,6 +1034,39 @@ onUnmounted(() => {
   font-size: var(--font-size-lg);
   text-align: center;
   padding: var(--space-xl);
+}
+
+.drop-overlay-fade-enter-active,
+.drop-overlay-fade-leave-active {
+  transition:
+    opacity var(--duration-base, 200ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--duration-base, 200ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.drop-overlay-fade-enter-active .drop-overlay-card,
+.drop-overlay-fade-leave-active .drop-overlay-card {
+  transition: transform var(--duration-base, 200ms)
+    var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.drop-overlay-fade-enter-from,
+.drop-overlay-fade-leave-to {
+  opacity: 0;
+  transform: scale(0.985);
+}
+
+.drop-overlay-fade-enter-from .drop-overlay-card,
+.drop-overlay-fade-leave-to .drop-overlay-card {
+  transform: scale(0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-overlay-fade-enter-active,
+  .drop-overlay-fade-leave-active,
+  .drop-overlay-fade-enter-active .drop-overlay-card,
+  .drop-overlay-fade-leave-active .drop-overlay-card {
+    transition: none;
+  }
 }
 
 .confirm-text {
