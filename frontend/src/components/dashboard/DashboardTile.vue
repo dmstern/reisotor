@@ -16,6 +16,7 @@ const props = withDefaults(
     tileKey?: string;
     customizing?: boolean;
     dragging?: boolean;
+    shifting?: boolean;
     dropTarget?: boolean;
     justMoved?: boolean;
     dragTransform?: string;
@@ -25,6 +26,7 @@ const props = withDefaults(
     tileKey: undefined,
     customizing: false,
     dragging: false,
+    shifting: false,
     dropTarget: false,
     justMoved: false,
     dragTransform: undefined,
@@ -84,6 +86,7 @@ function onTileClick(event: MouseEvent) {
       'tile-btn': !customizing && !isLink,
       'is-customizing': customizing,
       'is-dragging': dragging,
+      'is-shifting': shifting,
       'is-drop-target': dropTarget,
       'is-just-moved': justMoved,
     }"
@@ -186,8 +189,17 @@ function onTileClick(event: MouseEvent) {
   box-shadow: var(--shadow-lg);
   cursor: grabbing;
   pointer-events: none;
+  rotate: 0deg;
   transition: none;
   animation: none;
+}
+
+.tile.is-shifting {
+  transition:
+    transform 0.28s var(--ease-out-expo),
+    box-shadow var(--transition-fast),
+    border-color var(--transition-fast),
+    opacity var(--transition-fast);
 }
 
 .tile.is-drop-target {
@@ -280,10 +292,10 @@ function onTileClick(event: MouseEvent) {
 
 @keyframes dashboard-tile-jiggle {
   from {
-    transform: rotate(-0.85deg);
+    rotate: -0.85deg;
   }
   to {
-    transform: rotate(0.85deg);
+    rotate: 0.85deg;
   }
 }
 
@@ -294,7 +306,8 @@ function onTileClick(event: MouseEvent) {
     border-style: dashed;
   }
 
-  .tile {
+  .tile,
+  .tile.is-shifting {
     transition: none;
   }
 }

@@ -1,4 +1,4 @@
-import { nextTick, onUnmounted, ref, watch, type Ref } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch, type Ref } from 'vue';
 import { useDashboardConfigStore } from '../stores/dashboardConfig';
 import { DASHBOARD_TILES } from '../utils/dashboardTiles';
 
@@ -10,16 +10,32 @@ const JUST_MOVED_FLASH_MS = 520;
 const CLICK_SUPPRESS_MS = 400;
 const HAPTIC_VIBRATE_MS = 15;
 
-interface ActiveDragState {
-  fromKey: string;
-  targetKey: string;
-  offsetX: number;
-  offsetY: number;
+export interface DropSlotRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
-interface TileRectSnapshot {
+interface ActiveDragState {
+  fromKey: string;
+  fromIndex: number;
+  targetKey: string;
+  targetIndex: number;
+  offsetX: number;
+  offsetY: number;
+  tileOffsets: Record<string, { x: number; y: number }>;
+  dropSlot: DropSlotRect;
+}
+
+interface TileSlotSnapshot {
   key: string;
+  index: number;
   rect: DOMRect;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
 interface PointerSession {
@@ -27,11 +43,14 @@ interface PointerSession {
   pointerId: number;
   pointerType: string;
   fromKey: string;
+  fromIndex: number;
   startClientX: number;
   startClientY: number;
+  initialScrollX: number;
+  initialScrollY: number;
   sourceEl: HTMLElement;
   timer: ReturnType<typeof setTimeout> | null;
-  snapshots: TileRectSnapshot[];
+  snapshots: TileSlotSnapshot[];
 }
 
 export interface UseDashboardCustomizeOptions {
@@ -128,7 +147,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     }
   }
 
-  function measureTileSnapshots(): TileRectSnapshot[] {
+  function measureTileSnapshots(): TileSlotSnapshot[] {
     if (!options.gridEl.value) {
       return [];
     }
@@ -137,20 +156,35 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
       options.gridEl.value.querySelectorAll<HTMLElement>('[data-dashboard-tile-key]')
     );
 
-    return elements
-      .map((el) => ({
-        key: el.dataset.dashboardTileKey ?? '',
+    const snapshots: TileSlotSnapshot[] = [];
+
+    for (const el of elements) {
+      const key = el.dataset.dashboardTileKey ?? '';
+
+      if (!key) {
+        continue;
+      }
+
+      snapshots.push({
+        key,
+        index: snapshots.length,
         rect: el.getBoundingClientRect(),
-      }))
-      .filter((entry) => Boolean(entry.key));
+        left: el.offsetLeft,
+        top: el.offsetTop,
+        width: el.offsetWidth,
+        height: el.offsetHeight,
+      });
+    }
+
+    return snapshots;
   }
 
-  function findTargetKey(
+  function findTargetIndex(
     clientX: number,
     clientY: number,
-    fromKey: string,
-    snapshots: TileRectSnapshot[]
-  ): string {
+    fromIndex: number,
+    snapshots: TileSlotSnapshot[]
+  ): number {
     for (const entry of snapshots) {
       if (
         clientX >= entry.rect.left &&
@@ -158,11 +192,11 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
         clientY >= entry.rect.top &&
         clientY <= entry.rect.bottom
       ) {
-        return entry.key;
+        return entry.index;
       }
     }
 
-    let closestKey = fromKey;
+    let closestIndex = fromIndex;
     let closestDistance = Number.POSITIVE_INFINITY;
 
     for (const entry of snapshots) {
@@ -172,11 +206,80 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
 
       if (dist < closestDistance) {
         closestDistance = dist;
-        closestKey = entry.key;
+        closestIndex = entry.index;
       }
     }
 
-    return closestKey;
+    return closestIndex;
+  }
+
+  function computeSiblingOffsets(
+    snapshots: TileSlotSnapshot[],
+    fromIndex: number,
+    targetIndex: number
+  ): Record<string, { x: number; y: number }> {
+    const offsets: Record<string, { x: number; y: number }> = {};
+
+    if (targetIndex === fromIndex) {
+      return offsets;
+    }
+
+    if (targetIndex > fromIndex) {
+      for (let j = fromIndex + 1; j <= targetIndex; j++) {
+        offsets[snapshots[j].key] = {
+          x: snapshots[j - 1].left - snapshots[j].left,
+          y: snapshots[j - 1].top - snapshots[j].top,
+        };
+      }
+
+      return offsets;
+    }
+
+    for (let j = targetIndex; j < fromIndex; j++) {
+      offsets[snapshots[j].key] = {
+        x: snapshots[j + 1].left - snapshots[j].left,
+        y: snapshots[j + 1].top - snapshots[j].top,
+      };
+    }
+
+    return offsets;
+  }
+
+  function buildActiveDragState(
+    session: PointerSession,
+    clientX: number,
+    clientY: number
+  ): ActiveDragState | null {
+    const fromSlot = session.snapshots[session.fromIndex];
+
+    if (!fromSlot) {
+      return null;
+    }
+
+    const scrollDx = window.scrollX - session.initialScrollX;
+    const scrollDy = window.scrollY - session.initialScrollY;
+    const offsetX = clientX - session.startClientX + scrollDx;
+    const offsetY = clientY - session.startClientY + scrollDy;
+    const hitX = clientX + scrollDx;
+    const hitY = clientY + scrollDy;
+    const targetIndex = findTargetIndex(hitX, hitY, session.fromIndex, session.snapshots);
+    const targetSlot = session.snapshots[targetIndex] ?? fromSlot;
+
+    return {
+      fromKey: session.fromKey,
+      fromIndex: session.fromIndex,
+      targetKey: targetSlot.key,
+      targetIndex: targetSlot.index,
+      offsetX,
+      offsetY,
+      tileOffsets: computeSiblingOffsets(session.snapshots, session.fromIndex, targetSlot.index),
+      dropSlot: {
+        left: targetSlot.left,
+        top: targetSlot.top,
+        width: targetSlot.width,
+        height: targetSlot.height,
+      },
+    };
   }
 
   function activateDragging(clientX: number, clientY: number) {
@@ -186,7 +289,12 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
 
     clearSessionTimer();
     pointerSession.mode = 'dragging';
+    pointerSession.initialScrollX = window.scrollX;
+    pointerSession.initialScrollY = window.scrollY;
     pointerSession.snapshots = measureTileSnapshots();
+    pointerSession.fromIndex = pointerSession.snapshots.findIndex(
+      (entry) => entry.key === pointerSession?.fromKey
+    );
 
     try {
       pointerSession.sourceEl.setPointerCapture?.(pointerSession.pointerId);
@@ -196,14 +304,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
 
     window.getSelection?.()?.removeAllRanges?.();
 
-    const offsetX = clientX - pointerSession.startClientX;
-    const offsetY = clientY - pointerSession.startClientY;
-    activeDrag.value = {
-      fromKey: pointerSession.fromKey,
-      targetKey: findTargetKey(clientX, clientY, pointerSession.fromKey, pointerSession.snapshots),
-      offsetX,
-      offsetY,
-    };
+    activeDrag.value = buildActiveDragState(pointerSession, clientX, clientY);
   }
 
   function onWindowScroll() {
@@ -247,18 +348,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     }
 
     event.preventDefault();
-    const targetKey = findTargetKey(
-      event.clientX,
-      event.clientY,
-      pointerSession.fromKey,
-      pointerSession.snapshots
-    );
-    activeDrag.value = {
-      fromKey: pointerSession.fromKey,
-      targetKey,
-      offsetX: dx,
-      offsetY: dy,
-    };
+    activeDrag.value = buildActiveDragState(pointerSession, event.clientX, event.clientY);
   }
 
   function onWindowPointerUp(event: PointerEvent) {
@@ -381,8 +471,11 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
         pointerId: event.pointerId,
         pointerType: event.pointerType || 'mouse',
         fromKey: key,
+        fromIndex: -1,
         startClientX: event.clientX,
         startClientY: event.clientY,
+        initialScrollX: window.scrollX,
+        initialScrollY: window.scrollY,
         sourceEl,
         timer: null,
         snapshots: [],
@@ -410,8 +503,11 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
       pointerId: event.pointerId,
       pointerType: event.pointerType || 'mouse',
       fromKey: key,
+      fromIndex: -1,
       startClientX: event.clientX,
       startClientY: event.clientY,
+      initialScrollX: window.scrollX,
+      initialScrollY: window.scrollY,
       sourceEl,
       timer: null,
       snapshots: [],
@@ -518,15 +614,29 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   }
 
   function getDragTransform(key: string): string | undefined {
-    if (!activeDrag.value || activeDrag.value.fromKey !== key) {
+    if (!activeDrag.value) {
       return undefined;
     }
 
-    return `translate3d(${activeDrag.value.offsetX}px, ${activeDrag.value.offsetY}px, 0) scale(1.03)`;
+    if (activeDrag.value.fromKey === key) {
+      return `translate3d(${activeDrag.value.offsetX}px, ${activeDrag.value.offsetY}px, 0) scale(1.03)`;
+    }
+
+    const shift = activeDrag.value.tileOffsets[key];
+
+    if (shift && (shift.x !== 0 || shift.y !== 0)) {
+      return `translate3d(${shift.x}px, ${shift.y}px, 0)`;
+    }
+
+    return undefined;
   }
 
   function isDraggingTile(key: string): boolean {
     return activeDrag.value?.fromKey === key;
+  }
+
+  function isShiftingTile(key: string): boolean {
+    return Boolean(activeDrag.value) && activeDrag.value?.fromKey !== key;
   }
 
   function isDropTargetTile(key: string): boolean {
@@ -536,6 +646,8 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
       activeDrag.value?.targetKey === key
     );
   }
+
+  const dropSlot = computed<DropSlotRect | null>(() => activeDrag.value?.dropSlot ?? null);
 
   watch(isCustomizing, (active) => {
     if (active) {
@@ -570,6 +682,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
   return {
     isCustomizing,
     activeDrag,
+    dropSlot,
     justMovedKey,
     liveAnnouncement,
     announce,
@@ -581,6 +694,7 @@ export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
     hideTile,
     getDragTransform,
     isDraggingTile,
+    isShiftingTile,
     isDropTargetTile,
   };
 }

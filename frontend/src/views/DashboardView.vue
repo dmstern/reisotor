@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, type RouteLocationRaw } from 'vue-router';
+import type { IconDef } from '../utils/icon';
+import type { IconGroup } from '../stores/iconStyle';
 import { api, ApiError } from '../api/client';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
@@ -27,6 +29,8 @@ import ViewLoadingState from '../components/ViewLoadingState.vue';
 import Button from '../components/primitives/Button.vue';
 import Card from '../components/primitives/Card.vue';
 import EmptyState from '../components/primitives/EmptyState.vue';
+import AnimatedList from '../components/primitives/AnimatedList.vue';
+import CollapseTransition from '../components/primitives/CollapseTransition.vue';
 import AppIcon from '../components/AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import DashboardHero from '../components/dashboard/DashboardHero.vue';
@@ -71,7 +75,11 @@ const visibleTileKeys = computed(() =>
 
 const { isDashboardDefault, resetDashboard } = useAppSettingsReset();
 
-const cardsGridRef = ref<HTMLElement | null>(null);
+const cardsGridRef = ref<InstanceType<typeof AnimatedList> | null>(null);
+const cardsGridEl = computed<HTMLElement | null>(() => {
+  const el = cardsGridRef.value?.$el;
+  return el instanceof HTMLElement ? el : null;
+});
 const doneButtonRef = ref<InstanceType<typeof Button> | null>(null);
 const doneButtonEl = computed<HTMLElement | null>(() => {
   const el = doneButtonRef.value?.$el;
@@ -79,9 +87,12 @@ const doneButtonEl = computed<HTMLElement | null>(() => {
 });
 
 const isGuestViewRef = computed(() => tripStore.isGuestView);
+const hasEnteredCustomize = ref(false);
 
 const {
   isCustomizing,
+  activeDrag,
+  dropSlot,
   justMovedKey,
   liveAnnouncement,
   announce,
@@ -93,11 +104,18 @@ const {
   hideTile,
   getDragTransform,
   isDraggingTile,
+  isShiftingTile,
   isDropTargetTile,
 } = useDashboardCustomize({
-  gridEl: cardsGridRef,
+  gridEl: cardsGridEl,
   isGuestView: isGuestViewRef,
   doneButtonEl,
+});
+
+watch(isCustomizing, (active) => {
+  if (active) {
+    hasEnteredCustomize.value = true;
+  }
 });
 
 const gridColumnCount = ref(1);
@@ -111,7 +129,7 @@ const GRID_COLUMN_GAP_PX = 16;
 const GRID_COLUMN_ESTIMATE_PX = 256;
 
 function updateGridColumnCount() {
-  const el = cardsGridRef.value;
+  const el = cardsGridEl.value;
 
   if (!el || typeof window === 'undefined') {
     return;
@@ -136,7 +154,7 @@ function updateGridColumnCount() {
 }
 
 watch(
-  cardsGridRef,
+  cardsGridEl,
   (el) => {
     gridResizeObserver?.disconnect();
     gridResizeObserver = null;
@@ -194,11 +212,132 @@ const weatherSlotStyle = computed(() => {
   };
 });
 
+interface TileMeta {
+  title: string;
+  icon: IconDef;
+  color: string;
+}
+
+const TILE_META: Record<string, TileMeta> = {
+  calendar: {
+    title: 'Kalender',
+    icon: SECTION_ICON_DEFS.calendar,
+    color: WIDGET_COLORS.get('schedule')!,
+  },
+  packing: {
+    title: 'Packliste',
+    icon: SECTION_ICON_DEFS.packing,
+    color: WIDGET_COLORS.get('packing')!,
+  },
+  budget: {
+    title: 'Budget',
+    icon: SECTION_ICON_DEFS.budget,
+    color: WIDGET_COLORS.get('budget')!,
+  },
+  shopping: {
+    title: 'Einkaufsliste',
+    icon: SECTION_ICON_DEFS.shopping,
+    color: WIDGET_COLORS.get('shopping')!,
+  },
+  todo: {
+    title: 'ToDo',
+    icon: SECTION_ICON_DEFS.todo,
+    color: WIDGET_COLORS.get('todo')!,
+  },
+  excursions: {
+    title: 'Karte & Touren',
+    icon: SECTION_ICON_DEFS.excursions,
+    color: EXCURSIONS_TILE_COLOR,
+  },
+  travel: {
+    title: 'Reise',
+    icon: SECTION_ICON_DEFS.travel,
+    color: WIDGET_COLORS.get('travel')!,
+  },
+  accommodation: {
+    title: 'Unterkunft',
+    icon: ACCOMMODATION_ICON,
+    color: WIDGET_COLORS.get('accommodation')!,
+  },
+  diary: {
+    title: 'Tagebuch',
+    icon: SECTION_ICON_DEFS.diary,
+    color: WIDGET_COLORS.get('diary')!,
+  },
+  photos: {
+    title: 'Fotos',
+    icon: SECTION_ICON_DEFS.photos,
+    color: PHOTOS_TILE_COLOR,
+  },
+  notes: {
+    title: 'Notizen',
+    icon: SECTION_ICON_DEFS.notes,
+    color: WIDGET_COLORS.get('notes')!,
+  },
+  securityCheck: {
+    title: 'Sicherheits-Check',
+    icon: SECURITY_CHECK_ICON,
+    color: SECURITY_TILE_COLOR,
+  },
+  trash: {
+    title: 'Papierkorb',
+    icon: ACTION_ICONS.delete,
+    color: TRASH_TILE_COLOR,
+  },
+};
+
+function getTileTo(key: string): RouteLocationRaw | string | undefined {
+  switch (key) {
+    case 'calendar':
+      return undefined;
+    case 'packing':
+      return `/trip/${tripId}/listen?tab=packing`;
+    case 'budget':
+      return `/trip/${tripId}/budget`;
+    case 'shopping':
+      return `/trip/${tripId}/listen?tab=shopping`;
+    case 'todo':
+      return `/trip/${tripId}/listen?tab=todo`;
+    case 'excursions':
+      return `/trip/${tripId}/excursions`;
+    case 'travel':
+      return `/trip/${tripId}/excursions?group=tours&tourRole=arrival,departure,onward`;
+    case 'accommodation':
+      return {
+        path: `/trip/${tripId}/excursions`,
+        query: { category: 'Unterkunft' },
+        hash: currentOrNextAccommodation.value
+          ? `#spot-${currentOrNextAccommodation.value.id}`
+          : undefined,
+      };
+    case 'diary':
+      return `/trip/${tripId}/diary`;
+    case 'photos':
+      return `/trip/${tripId}/photos`;
+    case 'notes':
+      return `/trip/${tripId}/notes`;
+    case 'securityCheck':
+      return '/security-check';
+    case 'trash':
+      return `/trip/${tripId}/trash`;
+    default:
+      return undefined;
+  }
+}
+
+function onTileClick(key: string) {
+  if (key === 'calendar') {
+    drawers.openCalendar();
+  }
+}
+
 const hiddenRestoreItems = computed(() => {
   const items: Array<{
     key: string;
     label: string;
-    icon: (typeof ACTION_ICONS)['sun'];
+    icon: IconDef;
+    iconGroup: IconGroup;
+    color?: string;
     isWeather?: boolean;
   }> = [];
 
@@ -207,6 +346,8 @@ const hiddenRestoreItems = computed(() => {
       key: '__weather__',
       label: 'Wetter',
       icon: ACTION_ICONS.sun,
+      iconGroup: 'actions',
+      color: 'var(--color-accent)',
       isWeather: true,
     });
   }
@@ -217,12 +358,15 @@ const hiddenRestoreItems = computed(() => {
     }
 
     const def = DASHBOARD_TILES.find((tile) => tile.key === entry.key);
+    const meta = TILE_META[entry.key];
 
     if (def) {
       items.push({
         key: def.key,
         label: def.label,
-        icon: def.icon,
+        icon: meta?.icon ?? def.icon,
+        iconGroup: 'navigation',
+        color: meta?.color,
       });
     }
   }
@@ -256,6 +400,7 @@ function tileCustomizeProps(key: string) {
     tileKey: key,
     customizing: isCustomizing.value,
     dragging: isDraggingTile(key),
+    shifting: isShiftingTile(key),
     dropTarget: isDropTargetTile(key),
     justMoved: justMovedKey.value === key,
     dragTransform: getDragTransform(key),
@@ -506,63 +651,85 @@ onMounted(async () => {
     </template>
 
     <template v-else>
-      <Card
-        v-if="isCustomizing"
-        variant="elevated"
-        class="customize-toolbar"
-        role="region"
-        aria-label="Dashboard anpassen"
-      >
-        <div class="customize-toolbar__info">
-          <strong>Dashboard anpassen</strong>
-          <span class="customize-toolbar__hint">
-            Kacheln ziehen oder mit Pfeiltasten sortieren · − blendet aus · Esc beendet
-          </span>
-        </div>
-        <div class="customize-toolbar__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            :icon="ACTION_ICONS.restore"
-            :disabled="isDashboardDefault"
-            @click="handleResetDashboard"
-          >
-            Zurücksetzen
-          </Button>
-          <Button
-            ref="doneButtonRef"
-            variant="primary"
-            size="sm"
-            :icon="ACTION_ICONS.check"
-            @click="stopCustomizing"
-          >
-            Fertig
-          </Button>
-        </div>
-      </Card>
+      <CollapseTransition>
+        <div v-if="isCustomizing" class="customize-bar-sticky">
+          <div class="customize-bar-inner">
+            <Card
+              variant="elevated"
+              class="customize-bar"
+              role="region"
+              aria-label="Dashboard anpassen"
+            >
+              <div class="customize-bar__header">
+                <div class="customize-bar__info">
+                  <strong>Dashboard anpassen</strong>
+                  <span class="customize-bar__hint">
+                    Kacheln ziehen oder mit Pfeiltasten sortieren · − blendet aus · Esc beendet
+                  </span>
+                </div>
+                <div class="customize-bar__actions">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    :icon="ACTION_ICONS.restore"
+                    :disabled="isDashboardDefault"
+                    @click="handleResetDashboard"
+                  >
+                    Zurücksetzen
+                  </Button>
+                  <Button
+                    ref="doneButtonRef"
+                    variant="primary"
+                    size="sm"
+                    :icon="ACTION_ICONS.check"
+                    @click="stopCustomizing"
+                  >
+                    Fertig
+                  </Button>
+                </div>
+              </div>
 
-      <div
-        v-if="isCustomizing && hiddenRestoreItems.length > 0"
-        class="customize-add-bar"
-        role="region"
-        aria-label="Ausgeblendete Elemente hinzufügen"
-      >
-        <span class="customize-add-bar__label">Hinzufügen:</span>
-        <div class="customize-add-bar__chips">
-          <Button
-            v-for="item in hiddenRestoreItems"
-            :key="item.key"
-            variant="secondary"
-            size="xs"
-            shape="pill"
-            :icon="ACTION_ICONS.add"
-            class="customize-add-chip"
-            @click="restoreHiddenItem(item)"
-          >
-            {{ item.label }}
-          </Button>
+              <CollapseTransition>
+                <div
+                  v-if="hiddenRestoreItems.length > 0"
+                  class="customize-bar__add-wrap"
+                  role="region"
+                  aria-label="Ausgeblendete Elemente hinzufügen"
+                >
+                  <div class="customize-bar__add-section">
+                    <span class="customize-bar__add-label">Hinzufügen:</span>
+                    <AnimatedList tag="div" class="customize-bar__chips" :animate-height="false">
+                      <Button
+                        v-for="item in hiddenRestoreItems"
+                        :key="item.key"
+                        variant="secondary"
+                        size="xs"
+                        shape="pill"
+                        class="customize-add-chip"
+                        @click="restoreHiddenItem(item)"
+                      >
+                        <AppIcon
+                          :icon="ACTION_ICONS.add"
+                          :size="13"
+                          group="actions"
+                          class="customize-add-chip__plus"
+                        />
+                        <AppIcon
+                          :icon="item.icon"
+                          :size="15"
+                          :group="item.iconGroup"
+                          :color="item.color"
+                        />
+                        <span>{{ item.label }}</span>
+                      </Button>
+                    </AnimatedList>
+                  </div>
+                </div>
+              </CollapseTransition>
+            </Card>
+          </div>
         </div>
-      </div>
+      </CollapseTransition>
 
       <Card
         v-if="!isCustomizing && !dashboardConfig.weatherVisible && visibleTileKeys.length === 0"
@@ -578,340 +745,227 @@ onMounted(async () => {
         </EmptyState>
       </Card>
 
-      <div
-        v-else
-        ref="cardsGridRef"
-        class="grid cards"
-        :class="{
-          'animate-cascade-children': !isCustomizing,
-          'is-customizing': isCustomizing,
-        }"
-      >
-        <div
-          v-if="trip && dashboardConfig.weatherVisible"
-          class="weather-grid-slot"
-          :class="{ 'is-compact': effectiveWeatherSpan === 'compact' }"
-          :style="weatherSlotStyle"
-        >
-          <DashboardWeatherCard
-            :trip="trip"
-            :is-trip-over="isTripOver"
-            in-grid
-            :customizing="isCustomizing"
-            :weather-width="dashboardConfig.weatherWidth"
-            @forecast-days-change="(count) => (weatherForecastDayCount = count)"
-            @update:weather-width="dashboardConfig.setWeatherWidth"
-            @hide="hideWeatherWidget"
-          />
-        </div>
-
-        <template v-for="key in visibleTileKeys" :key="key">
-          <!-- Kalender: Desktop-Schublade bzw. Mobil-Seite /calendar (siehe drawers.openCalendar()),
-               kein eigener router-link nötig, da die Kachel je nach Breite unterschiedlich navigieren muss -->
-          <DashboardTile
-            v-if="key === 'calendar'"
-            v-bind="tileCustomizeProps(key)"
-            :color="WIDGET_COLORS.get('schedule')!"
-            :icon="SECTION_ICON_DEFS.calendar"
-            title="Kalender"
-            @click="drawers.openCalendar()"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardCalendarPreview :upcoming="upcomingEntries" />
-            <p v-if="upcomingEntries.length">
-              {{ upcomingEntries.length }}
-              {{ upcomingEntries.length === 1 ? 'anstehender Termin' : 'anstehende Termine' }}
-              · nächster {{ formatDate(upcomingEntries[0].date) }}
-            </p>
-            <p v-else>Noch nichts geplant</p>
-          </DashboardTile>
-
-          <!-- Packliste (zusammengefasst) -->
-          <DashboardTile
-            v-else-if="key === 'packing'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/listen?tab=packing`"
-            :color="WIDGET_COLORS.get('packing')!"
-            :icon="SECTION_ICON_DEFS.packing"
-            title="Packliste"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardSuitcasePreview
-              :members="memberPackingLists"
-              :packed="packingTotal.checked"
-              :total="packingTotal.total"
-            />
-            <BudgetMeter
-              label="Gepackt"
-              format="count"
-              :spent="packingTotal.checked"
-              :target="packingTotal.total"
-              :color="WIDGET_COLORS.get('packing')!"
-            />
-          </DashboardTile>
-
-          <!-- Budget -->
-          <DashboardTile
-            v-else-if="key === 'budget'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/budget`"
-            :color="WIDGET_COLORS.get('budget')!"
-            :icon="SECTION_ICON_DEFS.budget"
-            title="Budget"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardBudgetPreview
-              :spent="budgetStore.totalSpent"
-              :target="budgetStore.grandTotal"
-            />
-            <BudgetMeter :spent="budgetStore.totalSpent" :target="budgetStore.grandTotal" />
-          </DashboardTile>
-
-          <!-- Einkaufsliste -->
-          <DashboardTile
-            v-else-if="key === 'shopping'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/listen?tab=shopping`"
-            :color="WIDGET_COLORS.get('shopping')!"
-            :icon="SECTION_ICON_DEFS.shopping"
-            title="Einkaufsliste"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardShoppingPreview
-              :items="shopping"
-              :checked="shoppingProgress.checked"
-              :total="shoppingProgress.total"
-            />
-            <BudgetMeter
-              label="Gekauft"
-              format="count"
-              :spent="shoppingProgress.checked"
-              :target="shoppingProgress.total"
-              :color="WIDGET_COLORS.get('shopping')!"
-            />
-          </DashboardTile>
-
-          <!-- ToDo -->
-          <DashboardTile
-            v-else-if="key === 'todo'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/listen?tab=todo`"
-            :color="WIDGET_COLORS.get('todo')!"
-            :icon="SECTION_ICON_DEFS.todo"
-            title="ToDo"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardTodoPreview
-              :todos="todos"
-              :done="todoProgress.done"
-              :total="todoProgress.total"
-            />
-            <BudgetMeter
-              label="Erledigt"
-              format="count"
-              :spent="todoProgress.done"
-              :target="todoProgress.total"
-              :color="WIDGET_COLORS.get('todo')!"
-            />
-          </DashboardTile>
-
-          <!-- Karte & Touren -->
-          <DashboardTile
-            v-else-if="key === 'excursions'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/excursions`"
-            :color="EXCURSIONS_TILE_COLOR"
-            :icon="SECTION_ICON_DEFS.excursions"
-            title="Karte & Touren"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardMapPreview
-              :spots-count="spotsStore.spots.length"
-              :excursions-count="excursionsStore.excursions.length"
-              :tracks-count="tracksStore.tracks.length"
-            />
-            <p
-              v-if="
-                spotsStore.spots.length ||
-                excursionsStore.excursions.length ||
-                tracksStore.tracks.length
-              "
-            >
-              {{ spotsStore.spots.length }} {{ spotsStore.spots.length === 1 ? 'Spot' : 'Spots' }} ·
-              {{ excursionsStore.excursions.length }}
-              {{ excursionsStore.excursions.length === 1 ? 'Tour' : 'Touren'
-              }}<span v-if="tracksStore.tracks.length > 0">
-                · {{ tracksStore.tracks.length }}
-                {{ tracksStore.tracks.length === 1 ? 'Track' : 'Tracks' }}</span
-              >
-            </p>
-            <p v-else>Noch keine Spots oder Touren</p>
-          </DashboardTile>
-
-          <!-- Reise (Fahrten/Flüge) -->
-          <DashboardTile
-            v-else-if="key === 'travel'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/excursions?group=tours&tourRole=arrival,departure,onward`"
-            :color="WIDGET_COLORS.get('travel')!"
-            :icon="SECTION_ICON_DEFS.travel"
-            title="Reise"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardTravelPreview :next-item="nextTravelItem" :count="travelItems.length" />
-            <p v-if="nextTravelItem">
-              {{ formatDate(nextTravelItem.date!) }} — {{ nextTravelItem.title }}
-            </p>
-            <p v-else-if="travelItems.length">
-              {{ travelItems.length }} {{ travelItems.length === 1 ? 'Eintrag' : 'Einträge' }}
-            </p>
-            <p v-else>Noch nichts eingetragen</p>
-          </DashboardTile>
-
-          <!-- Unterkunft -->
-          <DashboardTile
-            v-else-if="key === 'accommodation'"
-            v-bind="tileCustomizeProps(key)"
-            :to="{
-              path: `/trip/${tripId}/excursions`,
-              query: { category: 'Unterkunft' },
-              hash: currentOrNextAccommodation
-                ? `#spot-${currentOrNextAccommodation.id}`
-                : undefined,
+      <div v-else class="cards-grid-wrap">
+        <Transition name="fade">
+          <div
+            v-if="dropSlot"
+            class="dashboard-drop-indicator"
+            :style="{
+              transform: `translate3d(${dropSlot.left}px, ${dropSlot.top}px, 0)`,
+              width: `${dropSlot.width}px`,
+              height: `${dropSlot.height}px`,
             }"
-            :color="WIDGET_COLORS.get('accommodation')!"
-            :icon="ACCOMMODATION_ICON"
-            title="Unterkunft"
+            aria-hidden="true"
+          >
+            <span class="dashboard-drop-indicator__badge">
+              <AppIcon :icon="ACTION_ICONS.dragHandle" :size="15" group="actions" />
+              Hier ablegen
+            </span>
+          </div>
+        </Transition>
+
+        <AnimatedList
+          ref="cardsGridRef"
+          tag="div"
+          class="grid cards"
+          :animate-height="!activeDrag"
+          :class="{
+            'animate-cascade-children': !isCustomizing && !hasEnteredCustomize,
+            'is-customizing': isCustomizing,
+            'is-dragging-grid': Boolean(activeDrag),
+          }"
+        >
+          <div
+            v-if="trip && dashboardConfig.weatherVisible"
+            key="__weather__"
+            class="weather-grid-slot"
+            :class="{ 'is-compact': effectiveWeatherSpan === 'compact' }"
+            :style="weatherSlotStyle"
+          >
+            <DashboardWeatherCard
+              :trip="trip"
+              :is-trip-over="isTripOver"
+              in-grid
+              :customizing="isCustomizing"
+              :weather-width="dashboardConfig.weatherWidth"
+              @forecast-days-change="(count) => (weatherForecastDayCount = count)"
+              @update:weather-width="dashboardConfig.setWeatherWidth"
+              @hide="hideWeatherWidget"
+            />
+          </div>
+
+          <DashboardTile
+            v-for="key in visibleTileKeys"
+            :key="key"
+            v-bind="tileCustomizeProps(key)"
+            :to="getTileTo(key)"
+            :color="TILE_META[key]?.color ?? WIDGET_COLORS.get('notes')!"
+            :icon="TILE_META[key]?.icon ?? SECTION_ICON_DEFS.notes"
+            :title="TILE_META[key]?.title ?? key"
+            @click="onTileClick(key)"
             @hide="hideTile(key)"
             @tile-pointerdown="onTilePointerDown(key, $event)"
             @tile-keydown="onTileKeyDown(key, $event)"
           >
-            <DashboardAccommodationPreview :accommodation="currentOrNextAccommodation" />
-            <p v-if="currentOrNextAccommodation">
-              {{ currentOrNextAccommodation.title
-              }}<span v-if="currentOrNextAccommodation.start_date">
-                · {{ formatDate(currentOrNextAccommodation.start_date) }}</span
+            <template v-if="key === 'calendar'">
+              <DashboardCalendarPreview :upcoming="upcomingEntries" />
+              <p v-if="upcomingEntries.length">
+                {{ upcomingEntries.length }}
+                {{ upcomingEntries.length === 1 ? 'anstehender Termin' : 'anstehende Termine' }}
+                · nächster {{ formatDate(upcomingEntries[0].date) }}
+              </p>
+              <p v-else>Noch nichts geplant</p>
+            </template>
+
+            <template v-else-if="key === 'packing'">
+              <DashboardSuitcasePreview
+                :members="memberPackingLists"
+                :packed="packingTotal.checked"
+                :total="packingTotal.total"
+              />
+              <BudgetMeter
+                label="Gepackt"
+                format="count"
+                :spent="packingTotal.checked"
+                :target="packingTotal.total"
+                :color="WIDGET_COLORS.get('packing')!"
+              />
+            </template>
+
+            <template v-else-if="key === 'budget'">
+              <DashboardBudgetPreview
+                :spent="budgetStore.totalSpent"
+                :target="budgetStore.grandTotal"
+              />
+              <BudgetMeter :spent="budgetStore.totalSpent" :target="budgetStore.grandTotal" />
+            </template>
+
+            <template v-else-if="key === 'shopping'">
+              <DashboardShoppingPreview
+                :items="shopping"
+                :checked="shoppingProgress.checked"
+                :total="shoppingProgress.total"
+              />
+              <BudgetMeter
+                label="Gekauft"
+                format="count"
+                :spent="shoppingProgress.checked"
+                :target="shoppingProgress.total"
+                :color="WIDGET_COLORS.get('shopping')!"
+              />
+            </template>
+
+            <template v-else-if="key === 'todo'">
+              <DashboardTodoPreview
+                :todos="todos"
+                :done="todoProgress.done"
+                :total="todoProgress.total"
+              />
+              <BudgetMeter
+                label="Erledigt"
+                format="count"
+                :spent="todoProgress.done"
+                :target="todoProgress.total"
+                :color="WIDGET_COLORS.get('todo')!"
+              />
+            </template>
+
+            <template v-else-if="key === 'excursions'">
+              <DashboardMapPreview
+                :spots-count="spotsStore.spots.length"
+                :excursions-count="excursionsStore.excursions.length"
+                :tracks-count="tracksStore.tracks.length"
+              />
+              <p
+                v-if="
+                  spotsStore.spots.length ||
+                  excursionsStore.excursions.length ||
+                  tracksStore.tracks.length
+                "
               >
-            </p>
-            <p v-else-if="accommodations.length">
-              {{ accommodations.length }} {{ accommodations.length === 1 ? 'Eintrag' : 'Einträge' }}
-            </p>
-            <p v-else>Noch nichts eingetragen</p>
-          </DashboardTile>
+                {{ spotsStore.spots.length }}
+                {{ spotsStore.spots.length === 1 ? 'Spot' : 'Spots' }} ·
+                {{ excursionsStore.excursions.length }}
+                {{ excursionsStore.excursions.length === 1 ? 'Tour' : 'Touren'
+                }}<span v-if="tracksStore.tracks.length > 0">
+                  · {{ tracksStore.tracks.length }}
+                  {{ tracksStore.tracks.length === 1 ? 'Track' : 'Tracks' }}</span
+                >
+              </p>
+              <p v-else>Noch keine Spots oder Touren</p>
+            </template>
 
-          <!-- Tagebuch -->
-          <DashboardTile
-            v-else-if="key === 'diary'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/diary`"
-            :color="WIDGET_COLORS.get('diary')!"
-            :icon="SECTION_ICON_DEFS.diary"
-            title="Tagebuch"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardDiaryPreview :entries="diaryEntries" :latest-entry="latestDiaryEntry" />
-            <p v-if="diaryEntries.length">
-              {{ diaryEntries.length }} {{ diaryEntries.length === 1 ? 'Eintrag' : 'Einträge'
-              }}<span v-if="latestDiaryEntry">
-                · zuletzt {{ formatDate(latestDiaryEntry.date) }}</span
-              >
-            </p>
-            <p v-else>Noch nichts geschrieben</p>
-          </DashboardTile>
+            <template v-else-if="key === 'travel'">
+              <DashboardTravelPreview :next-item="nextTravelItem" :count="travelItems.length" />
+              <p v-if="nextTravelItem">
+                {{ formatDate(nextTravelItem.date!) }} — {{ nextTravelItem.title }}
+              </p>
+              <p v-else-if="travelItems.length">
+                {{ travelItems.length }} {{ travelItems.length === 1 ? 'Eintrag' : 'Einträge' }}
+              </p>
+              <p v-else>Noch nichts eingetragen</p>
+            </template>
 
-          <!-- Fotos -->
-          <DashboardTile
-            v-else-if="key === 'photos'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/photos`"
-            :color="PHOTOS_TILE_COLOR"
-            :icon="SECTION_ICON_DEFS.photos"
-            title="Fotos"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardPhotosPreview :photos="photosStore.photos" />
-            <p v-if="photosStore.photos.length">
-              {{ photosStore.photos.length }}
-              {{ photosStore.photos.length === 1 ? 'Foto' : 'Fotos'
-              }}<span v-if="newPhotosFromOthersCount > 0">
-                · {{ newPhotosFromOthersCount }} neu von anderen</span
-              >
-            </p>
-            <p v-else>Noch keine Fotos hochgeladen</p>
-          </DashboardTile>
+            <template v-else-if="key === 'accommodation'">
+              <DashboardAccommodationPreview :accommodation="currentOrNextAccommodation" />
+              <p v-if="currentOrNextAccommodation">
+                {{ currentOrNextAccommodation.title
+                }}<span v-if="currentOrNextAccommodation.start_date">
+                  · {{ formatDate(currentOrNextAccommodation.start_date) }}</span
+                >
+              </p>
+              <p v-else-if="accommodations.length">
+                {{ accommodations.length }}
+                {{ accommodations.length === 1 ? 'Eintrag' : 'Einträge' }}
+              </p>
+              <p v-else>Noch nichts eingetragen</p>
+            </template>
 
-          <!-- Notizen -->
-          <DashboardTile
-            v-else-if="key === 'notes'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/notes`"
-            :color="WIDGET_COLORS.get('notes')!"
-            :icon="SECTION_ICON_DEFS.notes"
-            title="Notizen"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardNotesPreview :notes="notes" />
-            <p v-if="notes.length">
-              {{ notes.length }} {{ notes.length === 1 ? 'Notiz' : 'Notizen' }}
-            </p>
-            <p v-else>Noch nichts notiert</p>
-          </DashboardTile>
+            <template v-else-if="key === 'diary'">
+              <DashboardDiaryPreview :entries="diaryEntries" :latest-entry="latestDiaryEntry" />
+              <p v-if="diaryEntries.length">
+                {{ diaryEntries.length }} {{ diaryEntries.length === 1 ? 'Eintrag' : 'Einträge'
+                }}<span v-if="latestDiaryEntry">
+                  · zuletzt {{ formatDate(latestDiaryEntry.date) }}</span
+                >
+              </p>
+              <p v-else>Noch nichts geschrieben</p>
+            </template>
 
-          <!-- Sicherheits-Check -->
-          <DashboardTile
-            v-else-if="key === 'securityCheck'"
-            v-bind="tileCustomizeProps(key)"
-            to="/security-check"
-            :color="SECURITY_TILE_COLOR"
-            :icon="SECURITY_CHECK_ICON"
-            title="Sicherheits-Check"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardSecurityPreview :destination="trip?.destination" />
-            <p>Der Reisotor scannt eure Reiseregion 🤖🔍</p>
-          </DashboardTile>
+            <template v-else-if="key === 'photos'">
+              <DashboardPhotosPreview :photos="photosStore.photos" />
+              <p v-if="photosStore.photos.length">
+                {{ photosStore.photos.length }}
+                {{ photosStore.photos.length === 1 ? 'Foto' : 'Fotos'
+                }}<span v-if="newPhotosFromOthersCount > 0">
+                  · {{ newPhotosFromOthersCount }} neu von anderen</span
+                >
+              </p>
+              <p v-else>Noch keine Fotos hochgeladen</p>
+            </template>
 
-          <!-- Papierkorb -->
-          <DashboardTile
-            v-else-if="key === 'trash'"
-            v-bind="tileCustomizeProps(key)"
-            :to="`/trip/${tripId}/trash`"
-            :color="TRASH_TILE_COLOR"
-            :icon="ACTION_ICONS.delete"
-            title="Papierkorb"
-            @hide="hideTile(key)"
-            @tile-pointerdown="onTilePointerDown(key, $event)"
-            @tile-keydown="onTileKeyDown(key, $event)"
-          >
-            <DashboardTrashPreview :count="trashCount" />
-            <p v-if="trashCount > 0">
-              {{ trashCount }} gelöschte{{ trashCount === 1 ? 's Objekt' : ' Objekte' }}
-            </p>
-            <p v-else>Der Papierkorb ist leer</p>
+            <template v-else-if="key === 'notes'">
+              <DashboardNotesPreview :notes="notes" />
+              <p v-if="notes.length">
+                {{ notes.length }} {{ notes.length === 1 ? 'Notiz' : 'Notizen' }}
+              </p>
+              <p v-else>Noch nichts notiert</p>
+            </template>
+
+            <template v-else-if="key === 'securityCheck'">
+              <DashboardSecurityPreview :destination="trip?.destination" />
+              <p>Der Reisotor scannt eure Reiseregion 🤖🔍</p>
+            </template>
+
+            <template v-else-if="key === 'trash'">
+              <DashboardTrashPreview :count="trashCount" />
+              <p v-if="trashCount > 0">
+                {{ trashCount }} gelöschte{{ trashCount === 1 ? 's Objekt' : ' Objekte' }}
+              </p>
+              <p v-else>Der Papierkorb ist leer</p>
+            </template>
           </DashboardTile>
-        </template>
+        </AnimatedList>
       </div>
 
       <span class="sr-only" aria-live="polite" aria-atomic="true">{{ liveAnnouncement }}</span>
@@ -933,73 +987,134 @@ onMounted(async () => {
   column-gap: var(--space-lg);
 }
 
+.cards-grid-wrap {
+  position: relative;
+}
+
+.dashboard-drop-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(var(--radius-md) * var(--squircle-factor, 1));
+  corner-shape: squircle;
+  border: 2px dashed var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary-tint) 65%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  transition:
+    transform 0.24s var(--ease-out-expo),
+    width 0.24s var(--ease-out-expo),
+    height 0.24s var(--ease-out-expo),
+    opacity 0.16s ease;
+}
+
+.dashboard-drop-indicator__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-primary-dark);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+  box-shadow: var(--shadow-xs);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.cards.is-dragging-grid {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
 .weather-grid-slot {
   min-width: 0;
   align-self: stretch;
 }
 
-.customize-toolbar {
+.customize-bar-sticky {
   position: sticky;
   top: calc(var(--app-header-height, 56px) + var(--navbar-offset, 0px) + var(--space-sm));
   z-index: var(--z-sticky);
+}
+
+.customize-bar-inner {
+  padding-bottom: var(--space-md);
+}
+
+.customize-bar {
+  --card-padding: var(--space-md);
+  padding: var(--card-padding);
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+}
+
+.customize-bar__header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  margin-bottom: var(--space-md);
-  --card-padding: var(--space-sm) var(--space-md);
-  padding: var(--space-sm) var(--space-md);
-  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
 }
 
-.customize-toolbar__info {
+.customize-bar__info {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
   min-width: 0;
 }
 
-.customize-toolbar__info strong {
+.customize-bar__info strong {
   color: var(--color-primary-dark);
   font-size: var(--font-size-sm);
 }
 
-.customize-toolbar__hint {
+.customize-bar__hint {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
 }
 
-.customize-toolbar__actions {
+.customize-bar__actions {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   flex-shrink: 0;
 }
 
-.customize-add-bar {
+.customize-bar__add-wrap {
+  min-width: 0;
+}
+
+.customize-bar__add-section {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
-  margin-bottom: var(--space-md);
-  padding: var(--space-xs) var(--space-sm);
-  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm));
-  background: color-mix(in srgb, var(--color-surface) 80%, var(--color-primary-tint));
-  border: 1px dashed var(--color-border-strong);
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  @include divider-engraved('top');
 }
 
-.customize-add-bar__label {
+.customize-bar__add-label {
   font-size: var(--font-size-xs);
   font-weight: 600;
   color: var(--color-text-muted);
   margin-right: var(--space-2xs);
 }
 
-.customize-add-bar__chips {
+.customize-bar__chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
+}
+
+.customize-add-chip__plus {
+  opacity: 0.7;
 }
 
 .sr-only {
@@ -1015,9 +1130,15 @@ onMounted(async () => {
 }
 
 @include container-app-main-down('mobile') {
-  .customize-toolbar__actions {
+  .customize-bar__actions {
     width: 100%;
     justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-drop-indicator {
+    transition: none;
   }
 }
 
