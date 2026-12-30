@@ -5,6 +5,13 @@ import { useAuthStore } from '../../stores/auth';
 import { useTripStore } from '../../stores/trip';
 import { usePhotosStore } from '../../stores/photos';
 import { usePhotosFilter, type PhotoDayGroup } from '../../composables/usePhotosFilter';
+import { useToast } from '../../composables/useToast';
+import { formatDate } from '../../utils/dateFormat';
+import {
+  addDismissedMismatchKeys,
+  loadDismissedMismatchKeys,
+  removeDismissedMismatchKeys,
+} from '../../utils/dismissedMismatchAlerts';
 import {
   computeRecommendedPhotos,
   type PhotoRecommendContext,
@@ -13,11 +20,13 @@ import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
 import AppIcon from '../AppIcon.vue';
 import Modal from '../Modal.vue';
+import Alert from '../primitives/Alert.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
 import Checkbox from '../primitives/Checkbox.vue';
 import EmptyState from '../primitives/EmptyState.vue';
+import IconButton from '../primitives/IconButton.vue';
 import Input from '../primitives/Input.vue';
 import LoadingSpinner from '../primitives/LoadingSpinner.vue';
 import Select from '../primitives/Select.vue';
@@ -47,13 +56,18 @@ const emit = defineEmits<{
   (e: 'select', photos: TripPhoto[]): void;
 }>();
 
+const DISMISS_TOAST_DURATION_MS = 8000;
+const MAX_INDIVIDUAL_MISMATCH_ROWS = 3;
+
 const auth = useAuthStore();
 const tripStore = useTripStore();
 const photosStore = usePhotosStore();
+const { showToast } = useToast();
 
 const loading = ref(false);
 const selectedIds = ref<number[]>([]);
 const lastSelectedId = ref<number | null>(null);
+const dismissedMismatchKeys = ref<Set<string>>(new Set());
 
 const trip = computed(
   () => tripStore.trips.find((item) => item.id === props.tripId) ?? tripStore.currentTrip
@@ -124,6 +138,108 @@ const allSelectableSelected = computed(
 );
 
 const selectedCount = computed(() => selectedIds.value.length);
+
+const contextDates = computed(() =>
+  Array.from(new Set((props.recommendContext?.dates ?? []).filter(Boolean))).sort()
+);
+
+const contextDatesSet = computed(() => new Set(contextDates.value));
+
+function mismatchCaseKey(photoId: number): string {
+  return `photo-picker:${props.tripId}:${contextDates.value.join(',')}|photo:${photoId}`;
+}
+
+const mismatchedSelectedPhotos = computed(() => {
+  if (contextDatesSet.value.size === 0 || selectedIds.value.length === 0) {
+    return [];
+  }
+
+  const byId = new Map(allPhotos.value.map((photo) => [photo.id, photo]));
+  const result: TripPhoto[] = [];
+
+  for (const id of selectedIds.value) {
+    const photo = byId.get(id);
+
+    if (!photo || photo.date_source === 'upload' || !photo.effective_date) {
+      continue;
+    }
+
+    if (!contextDatesSet.value.has(photo.effective_date)) {
+      result.push(photo);
+    }
+  }
+
+  return result;
+});
+
+const visibleMismatchedPhotos = computed(() =>
+  mismatchedSelectedPhotos.value.filter(
+    (photo) => !dismissedMismatchKeys.value.has(mismatchCaseKey(photo.id))
+  )
+);
+
+const mismatchDisplayRows = computed(() => {
+  const photos = visibleMismatchedPhotos.value;
+
+  if (photos.length <= MAX_INDIVIDUAL_MISMATCH_ROWS) {
+    return photos.map((photo) => ({
+      key: `photo:${photo.id}`,
+      label: photo.caption?.trim() || photo.original_name || 'Foto',
+      meta: `vom ${formatDate(photo.effective_date)}`,
+      photoIds: [photo.id],
+    }));
+  }
+
+  const grouped = new Map<string, number[]>();
+
+  for (const photo of photos) {
+    const list = grouped.get(photo.effective_date) ?? [];
+    list.push(photo.id);
+    grouped.set(photo.effective_date, list);
+  }
+
+  return Array.from(grouped.entries())
+    .sort(([leftDate], [rightDate]) => leftDate.localeCompare(rightDate))
+    .map(([date, ids]) => ({
+      key: `date:${date}`,
+      label:
+        ids.length === 1
+          ? `1 Foto vom ${formatDate(date)}`
+          : `${ids.length} Fotos vom ${formatDate(date)}`,
+      meta: '',
+      photoIds: ids,
+    }));
+});
+
+function unselectPhotoIds(idsToRemove: number[]) {
+  const removeSet = new Set(idsToRemove);
+  selectedIds.value = selectedIds.value.filter((id) => !removeSet.has(id));
+}
+
+function unselectAllMismatchedPhotos() {
+  unselectPhotoIds(visibleMismatchedPhotos.value.map((photo) => photo.id));
+}
+
+function handleDismissMismatchAlert() {
+  const keysToDismiss = visibleMismatchedPhotos.value.map((photo) => mismatchCaseKey(photo.id));
+
+  if (keysToDismiss.length === 0) {
+    return;
+  }
+
+  dismissedMismatchKeys.value = addDismissedMismatchKeys(keysToDismiss, auth.user?.id);
+  showToast({
+    message: 'Datums-Hinweis für diese Auswahl ausgeblendet.',
+    type: 'info',
+    duration: DISMISS_TOAST_DURATION_MS,
+    action: {
+      label: 'Wieder anzeigen',
+      onClick: () => {
+        dismissedMismatchKeys.value = removeDismissedMismatchKeys(keysToDismiss, auth.user?.id);
+      },
+    },
+  });
+}
 
 const recommendedMap = computed(() =>
   computeRecommendedPhotos(
@@ -326,6 +442,7 @@ watch(
 
     selectedIds.value = [];
     lastSelectedId.value = null;
+    dismissedMismatchKeys.value = loadDismissedMismatchKeys(auth.user?.id);
     resetFilters();
 
     const needsLoad = !photosStore.loaded || photosStore.loadedTripId !== props.tripId;
@@ -511,6 +628,60 @@ watch(
         </section>
       </div>
 
+      <Alert
+        v-if="visibleMismatchedPhotos.length > 0"
+        variant="warning"
+        size="sm"
+        :icon="ACTION_ICONS.warning"
+        dismissible
+        dismiss-label="Datums-Hinweis ausblenden"
+        class="picker-mismatch-alert"
+        data-testid="photo-picker-date-mismatch-alert"
+        @dismiss="handleDismissMismatchAlert"
+      >
+        <div class="mismatch-alert-content">
+          <span class="mismatch-alert-header">{{
+            contextDates.length === 1
+              ? `Folgende ausgewählte Fotos haben ein anderes Datum (${formatDate(contextDates[0])}):`
+              : 'Folgende ausgewählte Fotos haben ein anderes Datum als dieses Objekt:'
+          }}</span>
+          <ul class="mismatch-list">
+            <li v-for="row in mismatchDisplayRows" :key="row.key">
+              <div class="mismatch-item-row">
+                <span>
+                  <strong>{{ row.label }}</strong>
+                  <template v-if="row.meta"> ({{ row.meta }})</template>
+                </span>
+                <IconButton
+                  variant="ghost"
+                  size="xs"
+                  :icon="ACTION_ICONS.close"
+                  :title="`${row.label} abwählen`"
+                  :aria-label="`${row.label} abwählen`"
+                  class="mismatch-item-remove"
+                  @click="unselectPhotoIds(row.photoIds)"
+                />
+              </div>
+            </li>
+          </ul>
+          <div class="mismatch-alert-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              :icon="ACTION_ICONS.close"
+              @click="unselectAllMismatchedPhotos"
+            >
+              {{
+                visibleMismatchedPhotos.length > 1
+                  ? `Alle ${visibleMismatchedPhotos.length} Fotos abwählen`
+                  : 'Foto abwählen'
+              }}
+            </Button>
+          </div>
+        </div>
+      </Alert>
+
       <ButtonGroup align="end" no-margin class="picker-footer">
         <Button type="button" variant="secondary" @click="handleClose">Abbrechen</Button>
         <Button
@@ -669,6 +840,48 @@ watch(
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(116px, 100%), 1fr));
   gap: var(--space-xs);
+}
+
+.picker-mismatch-alert {
+  margin: 0;
+}
+
+.mismatch-alert-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
+}
+
+.mismatch-alert-header {
+  font-weight: 600;
+}
+
+.mismatch-list {
+  margin: 0;
+  padding-left: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.mismatch-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.mismatch-item-remove {
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.mismatch-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-2xs);
 }
 
 .picker-footer {

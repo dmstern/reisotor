@@ -35,6 +35,7 @@ import ButtonGroup from '../primitives/ButtonGroup.vue';
 import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
 import DropdownMenuItem from '../primitives/DropdownMenuItem.vue';
 import EmptyState from '../primitives/EmptyState.vue';
+import IconButton from '../primitives/IconButton.vue';
 import Input from '../primitives/Input.vue';
 import LoadingSpinner from '../primitives/LoadingSpinner.vue';
 import QuickRecommendationBar, {
@@ -387,7 +388,13 @@ const mismatchedSelectedItems = computed(() => {
     return [];
   }
 
-  const list: Array<{ key: string; label: string; mismatchFull: string }> = [];
+  const list: Array<{
+    key: string;
+    domain: PhotoLinkDomain;
+    entityId: number;
+    label: string;
+    mismatchFull: string;
+  }> = [];
 
   for (const id of selectedDiaryIds.value) {
     const entry = diaryStore.entries.find((item) => item.id === id);
@@ -401,7 +408,13 @@ const mismatchedSelectedItems = computed(() => {
     if (mismatch.hasDateMismatch) {
       const dateText = formatDate(entry.date, { includeYear: false });
       const label = entry.title?.trim() || `Eintrag vom ${dateText}`;
-      list.push({ key: `diary:${id}`, label, mismatchFull: mismatch.mismatchFull });
+      list.push({
+        key: `diary:${id}`,
+        domain: 'diary',
+        entityId: id,
+        label,
+        mismatchFull: mismatch.mismatchFull,
+      });
     }
   }
 
@@ -415,7 +428,13 @@ const mismatchedSelectedItems = computed(() => {
     const mismatch = computeMismatchMeta(spotDatesMap.value.get(spot.id) ?? [], 'Geplant');
 
     if (mismatch.hasDateMismatch) {
-      list.push({ key: `spots:${id}`, label: spot.title, mismatchFull: mismatch.mismatchFull });
+      list.push({
+        key: `spots:${id}`,
+        domain: 'spots',
+        entityId: id,
+        label: spot.title,
+        mismatchFull: mismatch.mismatchFull,
+      });
     }
   }
 
@@ -429,7 +448,13 @@ const mismatchedSelectedItems = computed(() => {
     const mismatch = computeMismatchMeta([ex.date], 'Geplant');
 
     if (mismatch.hasDateMismatch) {
-      list.push({ key: `ideas:${id}`, label: ex.title, mismatchFull: mismatch.mismatchFull });
+      list.push({
+        key: `ideas:${id}`,
+        domain: 'ideas',
+        entityId: id,
+        label: ex.title,
+        mismatchFull: mismatch.mismatchFull,
+      });
     }
   }
 
@@ -443,7 +468,13 @@ const mismatchedSelectedItems = computed(() => {
     const mismatch = computeMismatchMeta(expandDateRange(item.date, item.end_date), 'Geplant');
 
     if (mismatch.hasDateMismatch) {
-      list.push({ key: `schedule:${id}`, label: item.title, mismatchFull: mismatch.mismatchFull });
+      list.push({
+        key: `schedule:${id}`,
+        domain: 'schedule',
+        entityId: id,
+        label: item.title,
+        mismatchFull: mismatch.mismatchFull,
+      });
     }
   }
 
@@ -455,6 +486,16 @@ const visibleMismatchedSelectedItems = computed(() =>
     (item) => !dismissedMismatchKeys.value.has(mismatchCaseKey(item.key))
   )
 );
+
+function unselectMismatchedItem(item: { domain: PhotoLinkDomain; entityId: number }) {
+  setEntitySelected(item.domain, item.entityId, false);
+}
+
+function unselectAllMismatched() {
+  for (const item of visibleMismatchedSelectedItems.value) {
+    setEntitySelected(item.domain, item.entityId, false);
+  }
+}
 
 function handleDismissMismatchAlert() {
   const keysToDismiss = visibleMismatchedSelectedItems.value.map((item) =>
@@ -1134,9 +1175,37 @@ function handleClose() {
           }}</span>
           <ul class="mismatch-list">
             <li v-for="item in visibleMismatchedSelectedItems" :key="item.key">
-              <strong>{{ item.label }}</strong> ({{ item.mismatchFull }})
+              <div class="mismatch-item-row">
+                <span>
+                  <strong>{{ item.label }}</strong> ({{ item.mismatchFull }})
+                </span>
+                <IconButton
+                  variant="ghost"
+                  size="xs"
+                  :icon="ACTION_ICONS.close"
+                  :title="`Verknüpfung zu ${item.label} aufheben`"
+                  :aria-label="`Verknüpfung zu ${item.label} aufheben`"
+                  class="mismatch-item-remove"
+                  @click="unselectMismatchedItem(item)"
+                />
+              </div>
             </li>
           </ul>
+          <div class="mismatch-alert-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              :icon="ACTION_ICONS.close"
+              @click="unselectAllMismatched"
+            >
+              {{
+                visibleMismatchedSelectedItems.length > 1
+                  ? `Alle ${visibleMismatchedSelectedItems.length} Verknüpfungen aufheben`
+                  : 'Verknüpfung aufheben'
+              }}
+            </Button>
+          </div>
         </div>
       </Alert>
 
@@ -1225,6 +1294,25 @@ function handleClose() {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
+}
+
+.mismatch-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.mismatch-item-remove {
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.mismatch-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-2xs);
 }
 
 .link-footer {

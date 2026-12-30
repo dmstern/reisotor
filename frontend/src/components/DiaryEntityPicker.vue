@@ -20,9 +20,11 @@ import { formatDate } from '../utils/dateFormat';
 import AppIcon from './AppIcon.vue';
 import Alert from './primitives/Alert.vue';
 import Badge from './primitives/Badge.vue';
+import Button from './primitives/Button.vue';
 import Checkbox from './primitives/Checkbox.vue';
 import CollapsibleFieldset from './primitives/CollapsibleFieldset.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
+import IconButton from './primitives/IconButton.vue';
 import QuickRecommendationBar, {
   type QuickRecommendationItem,
 } from './primitives/QuickRecommendationBar.vue';
@@ -272,6 +274,31 @@ const hasDateMismatch = computed(() => {
   return visibleMismatchedExcursions.value.length > 0 || visibleMismatchedSpots.value.length > 0;
 });
 
+const visibleMismatchCount = computed(
+  () => visibleMismatchedExcursions.value.length + visibleMismatchedSpots.value.length
+);
+
+function unselectMismatchedExcursion(excursionId: number) {
+  excursionIds.value = toggleId(excursionIds.value, excursionId, false);
+}
+
+function unselectMismatchedSpot(spotId: number) {
+  spotIds.value = toggleId(spotIds.value, spotId, false);
+}
+
+function unselectAllMismatched() {
+  const removeExIds = new Set(visibleMismatchedExcursions.value.map((ex) => ex.id));
+  const removeSpotIds = new Set(visibleMismatchedSpots.value.map((spot) => spot.id));
+
+  if (removeExIds.size > 0) {
+    excursionIds.value = excursionIds.value.filter((id) => !removeExIds.has(id));
+  }
+
+  if (removeSpotIds.size > 0) {
+    spotIds.value = spotIds.value.filter((id) => !removeSpotIds.has(id));
+  }
+}
+
 function handleDismissMismatchAlert() {
   const keysToDismiss = [
     ...visibleMismatchedExcursions.value.map((ex) => mismatchCaseKey('ex', ex.id)),
@@ -430,15 +457,39 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
         >
         <ul class="mismatch-list">
           <li v-for="ex in visibleMismatchedExcursions" :key="`ex-${ex.id}`">
-            <strong>{{ ex.title }}</strong> (geplant am {{ formatDate(ex.date!) }})
+            <div class="mismatch-item-row">
+              <span>
+                <strong>{{ ex.title }}</strong> (geplant am {{ formatDate(ex.date!) }})
+              </span>
+              <IconButton
+                variant="ghost"
+                size="xs"
+                :icon="ACTION_ICONS.close"
+                :title="`Zuordnung zu ${ex.title} aufheben`"
+                :aria-label="`Zuordnung zu ${ex.title} aufheben`"
+                class="mismatch-item-remove"
+                @click="unselectMismatchedExcursion(ex.id)"
+              />
+            </div>
           </li>
           <li
             v-for="spot in visibleMismatchedSpots"
             :key="`spot-${spot.id}`"
             class="mismatch-spot-item"
           >
-            <div class="mismatch-spot-info">
-              <strong>{{ spot.title }}</strong> ({{ formatSpotScheduledFull(spot.id) }})
+            <div class="mismatch-item-row">
+              <div class="mismatch-spot-info">
+                <strong>{{ spot.title }}</strong> ({{ formatSpotScheduledFull(spot.id) }})
+              </div>
+              <IconButton
+                variant="ghost"
+                size="xs"
+                :icon="ACTION_ICONS.close"
+                :title="`Zuordnung zu ${spot.title} aufheben`"
+                :aria-label="`Zuordnung zu ${spot.title} aufheben`"
+                class="mismatch-item-remove"
+                @click="unselectMismatchedSpot(spot.id)"
+              />
             </div>
             <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
             <label :for="`diary-move-spot-${spot.id}`" class="mismatch-opt-in-label">
@@ -454,6 +505,21 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
             </label>
           </li>
         </ul>
+        <div class="mismatch-alert-actions">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            :icon="ACTION_ICONS.close"
+            @click="unselectAllMismatched"
+          >
+            {{
+              visibleMismatchCount > 1
+                ? `Alle ${visibleMismatchCount} Zuordnungen aufheben`
+                : 'Zuordnung aufheben'
+            }}
+          </Button>
+        </div>
       </div>
     </Alert>
   </div>
@@ -502,6 +568,25 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
+}
+
+.mismatch-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.mismatch-item-remove {
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.mismatch-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-2xs);
 }
 
 .mismatch-opt-in-label {
