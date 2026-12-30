@@ -1,0 +1,4 @@
+### Listen, Notizen und Tagebuch
+
+- 🏷️ **Eigene Fotos automatisch als „Eigenes Foto“ markiert**: Selbst hochgeladene Fotos im Foto-Album werden ab sofort automatisch als heruntergeladen geführt und tragen das grüne Badge „Eigenes Foto“. So erscheinen beim Filtern nach noch nicht heruntergeladenen Bildern sofort nur offene Fotos von Mitreisenden – bei Bedarf lässt sich die Markierung in der Detailansicht oder per Mehrfachauswahl weiterhin zurücksetzen.
+- 📸 **Gefülltes Demo-Foto-Album & Landingpage**: Der Demo-Modus und der Beispiel-Urlaub enthalten jetzt ein gefülltes Foto-Album mit zwölf Beispielbildern aus Lissabon und Sintra (inklusive Orten, Verknüpfungen, Likes, Kommentaren und gemischtem Download-Status). Außerdem wird das Foto-Album nun auch als eigener Bereich auf der Projekt-Landingpage vorgestellt.

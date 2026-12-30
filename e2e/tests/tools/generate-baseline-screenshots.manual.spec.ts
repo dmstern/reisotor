@@ -43,6 +43,10 @@ const LANDING_SYNC_MAP: Record<string, string> = {
   'diary-desktop-dark.png': 'screenshot-diary-dark.png',
   'diary-mobile-light.png': 'screenshot-diary-mobile-light.png',
   'diary-mobile-dark.png': 'screenshot-diary-mobile-dark.png',
+  'photos-desktop-light.png': 'screenshot-photos-light.png',
+  'photos-desktop-dark.png': 'screenshot-photos-dark.png',
+  'photos-mobile-light.png': 'screenshot-photos-mobile-light.png',
+  'photos-mobile-dark.png': 'screenshot-photos-mobile-dark.png',
   'spots-desktop-light.png': 'screenshot-spots-light.png',
   'spots-desktop-dark.png': 'screenshot-spots-dark.png',
   'spots-mobile-light.png': 'screenshot-spots-mobile-light.png',
@@ -716,6 +720,7 @@ const VIEWS = [
   { slug: 'budget', path: '/budget' },
   { slug: 'notes', path: '/notes' },
   { slug: 'diary', path: '/diary' },
+  { slug: 'photos', path: '/photos' },
   { slug: 'settings-account', path: '/settings?tab=account' },
   { slug: 'settings-users', path: '/settings?tab=users' },
   { slug: 'settings-app', path: '/settings?tab=app' },
@@ -1098,6 +1103,30 @@ test.describe('Generate Clean Production Baseline Screenshots (Full HD)', () => 
         // Dashboard view specific preparation: wait until mocked region-info (inkl. Reisehinweis) is rendered
         if (view.slug === 'dashboard') {
           await page.locator('.region-details').waitFor({ state: 'visible', timeout: 10_000 });
+        }
+
+        // Photos view specific preparation: wait for photo tiles and loaded images
+        if (view.slug === 'photos') {
+          await page.locator('.photo-tile').first().waitFor({ state: 'visible', timeout: 15_000 });
+          await page
+            .evaluate(async () => {
+              const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('.photo-img'));
+              await Promise.all(
+                imgs.map((img) => {
+                  if (img.complete && img.naturalWidth > 0) {
+                    return Promise.resolve();
+                  }
+
+                  return new Promise<void>((resolve) => {
+                    const done = () => resolve();
+                    img.addEventListener('load', done, { once: true });
+                    img.addEventListener('error', done, { once: true });
+                    setTimeout(done, 5000);
+                  });
+                })
+              );
+            })
+            .catch(() => {});
         }
 
         // Calendar view specific preparation: focus "Urlaub" instead of "Heute" (Requirement: Urlaub focused in August)

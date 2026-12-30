@@ -3174,6 +3174,9 @@ if (!hadTripPhotosTable) {
       const insertLinkStmt = db.prepare(
         'INSERT OR IGNORE INTO trip_photo_links (photo_id, domain, entity_id, created_at) VALUES (?, ?, ?, ?)'
       );
+      const insertDownloadStmt = db.prepare(
+        'INSERT OR IGNORE INTO trip_photo_downloads (photo_id, user_id, downloaded_at) VALUES (?, ?, ?)'
+      );
       const insertUploadStmt = db.prepare(
         'INSERT OR IGNORE INTO uploads (filename, trip_id, uploaded_by, created_at) VALUES (?, ?, ?, ?)'
       );
@@ -3273,6 +3276,11 @@ if (!hadTripPhotosTable) {
                 id: Number(result.lastInsertRowid),
                 guest_visible: shouldBeGuestVisible,
               };
+
+              if (uploadedBy != null) {
+                insertDownloadStmt.run(existing.id, uploadedBy, createdAt);
+              }
+
               insertUploadStmt.run(filename, entry.trip_id, uploadedBy, createdAt);
             } else if (shouldBeGuestVisible && existing.guest_visible === 0) {
               makeGuestVisibleStmt.run(existing.id);
@@ -3358,6 +3366,11 @@ if (!hadTripPhotosTable) {
               createdAt
             );
             existing = { id: Number(result.lastInsertRowid), guest_visible: 0 };
+
+            if (uploadedBy != null) {
+              insertDownloadStmt.run(existing.id, uploadedBy, createdAt);
+            }
+
             insertUploadStmt.run(filename, att.trip_id, uploadedBy, createdAt);
           }
 

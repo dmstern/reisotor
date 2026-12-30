@@ -10,10 +10,12 @@ import type {
   Excursion,
   Note,
   PackingItem,
+  PhotoComment,
   ScheduleItem,
   ShoppingItem,
   Spot,
   TodoItem,
+  TripPhoto,
   User,
 } from '../api/types';
 // Statisches Asset aus public/demo/ Lissabon-Panorama für den Demo-Build
@@ -26,6 +28,11 @@ const demoCasteloImage = `${baseUrl}demo/spot-castelo-de-sao-jorge.jpg`;
 const demoComercioImage = `${baseUrl}demo/spot-praca-do-comercio.jpg`;
 const demoMarketImage = `${baseUrl}demo/spot-time-out-market.jpg`;
 const demoBelemImage = `${baseUrl}demo/spot-torre-de-belem.jpg`;
+const demoTram28Image = `${baseUrl}demo/photo-tram-28.jpg`;
+const demoPasteisImage = `${baseUrl}demo/photo-pasteis-de-nata.jpg`;
+const demoTejoSunsetImage = `${baseUrl}demo/photo-tejo-sunset.jpg`;
+const demoAzulejosImage = `${baseUrl}demo/photo-azulejos-alfama.jpg`;
+const demoSintraPalaceImage = `${baseUrl}demo/photo-sintra-palace.jpg`;
 
 export interface DemoTrip {
   id: number;
@@ -82,6 +89,8 @@ export interface DemoDataSet {
     content: string;
     created_at: string;
   }>;
+  photos: TripPhoto[];
+  photoComments: PhotoComment[];
 }
 
 export function createDemoData(baseDate: Date = new Date()): DemoDataSet {
@@ -884,6 +893,435 @@ export function createDemoData(baseDate: Date = new Date()): DemoDataSet {
     },
   ];
 
+  const userById = new Map(DEMO_USERS.map((user) => [user.id, user]));
+
+  const makeDemoPhoto = (params: {
+    id: number;
+    url: string;
+    originalName: string;
+    caption: string;
+    dayOffset: number;
+    time: string;
+    uploadedBy: number;
+    guestVisible: 0 | 1;
+    lat: number;
+    lng: number;
+    locationName: string;
+    sourceType: TripPhoto['source_type'];
+    links: TripPhoto['links'];
+    downloaded: boolean;
+    likeCount: number;
+    liked: boolean;
+    commentCount: number;
+  }): TripPhoto => {
+    const date = addDays(3 + params.dayOffset);
+    const ts = `${date}T${params.time}.000Z`;
+    const uploader = userById.get(params.uploadedBy) ?? DEMO_USER;
+    return {
+      id: params.id,
+      trip_id: 1,
+      filename: `demo-photo-${params.originalName}`,
+      thumb_filename: null,
+      original_name: params.originalName,
+      mime_type: 'image/jpeg',
+      size_bytes: 210_000,
+      sha256: null,
+      original_sha256: null,
+      width: 1152,
+      height: 864,
+      caption: params.caption,
+      taken_at: ts,
+      taken_at_manual: 0,
+      lat: params.lat,
+      lng: params.lng,
+      altitude: null,
+      location_name: params.locationName,
+      location_resolved_at: ts,
+      source_type: params.sourceType,
+      guest_visible: params.guestVisible,
+      uploaded_by: params.uploadedBy,
+      created_at: ts,
+      updated_at: null,
+      deleted_at: null,
+      uploader_username: uploader.username,
+      uploader_avatar: uploader.avatar,
+      url: params.url,
+      thumb_url: params.url,
+      has_thumb: true,
+      downloaded: params.downloaded,
+      downloaded_at: params.downloaded ? ts : null,
+      like_count: params.likeCount,
+      liked: params.liked,
+      comment_count: params.commentCount,
+      links: params.links,
+      effective_date: date,
+      effective_timestamp: ts,
+      date_source: 'exif',
+    };
+  };
+
+  const DEMO_PHOTOS: TripPhoto[] = [
+    makeDemoPhoto({
+      id: 1,
+      url: demoTripBanner,
+      originalName: 'lissabon-panorama.jpg',
+      caption: 'Erster Blick über Lissabon kurz nach der Ankunft',
+      dayOffset: 0,
+      time: '17:45:00',
+      uploadedBy: 1,
+      guestVisible: 1,
+      lat: 38.7139,
+      lng: -9.1394,
+      locationName: 'Baixa, Lissabon',
+      sourceType: 'diary',
+      links: [
+        {
+          id: 1,
+          domain: 'diary',
+          entity_id: 1,
+          title: 'Ankunft',
+          date: addDays(3),
+          category: null,
+        },
+      ],
+      downloaded: true,
+      likeCount: 2,
+      liked: false,
+      commentCount: 1,
+    }),
+    makeDemoPhoto({
+      id: 2,
+      url: demoHotelAlfamaImage,
+      originalName: 'hotel-alfama.jpg',
+      caption: 'Unser Hotel mitten in der Altstadt von Alfama',
+      dayOffset: 0,
+      time: '15:30:00',
+      uploadedBy: 1,
+      guestVisible: 0,
+      lat: 38.72,
+      lng: -9.12,
+      locationName: 'Alfama, Lissabon',
+      sourceType: 'spots',
+      links: [
+        {
+          id: 2,
+          domain: 'spots',
+          entity_id: 1,
+          title: 'Hotel Alfama',
+          date: null,
+          category: 'Unterkunft',
+        },
+      ],
+      downloaded: true,
+      likeCount: 1,
+      liked: false,
+      commentCount: 0,
+    }),
+    makeDemoPhoto({
+      id: 3,
+      url: demoSantaLuziaImage,
+      originalName: 'miradouro-santa-luzia.jpg',
+      caption: 'Abendlicht am Miradouro de Santa Luzia',
+      dayOffset: 0,
+      time: '19:15:00',
+      uploadedBy: 2,
+      guestVisible: 1,
+      lat: 38.713,
+      lng: -9.127,
+      locationName: 'Alfama, Lissabon',
+      sourceType: 'diary',
+      links: [
+        {
+          id: 1,
+          domain: 'diary',
+          entity_id: 1,
+          title: 'Ankunft',
+          date: addDays(3),
+          category: null,
+        },
+        {
+          id: 3,
+          domain: 'spots',
+          entity_id: 8,
+          title: 'Miradouro de Santa Luzia',
+          date: null,
+          category: 'Aussichtspunkt',
+        },
+      ],
+      downloaded: true,
+      likeCount: 2,
+      liked: true,
+      commentCount: 1,
+    }),
+    makeDemoPhoto({
+      id: 4,
+      url: demoTram28Image,
+      originalName: 'tram-28-alfama.jpg',
+      caption: 'Die legendäre gelbe Tram 28 schlängelt sich durch Alfama',
+      dayOffset: 1,
+      time: '10:20:00',
+      uploadedBy: 2,
+      guestVisible: 1,
+      lat: 38.7118,
+      lng: -9.1292,
+      locationName: 'Alfama, Lissabon',
+      sourceType: 'album',
+      links: [
+        {
+          id: 4,
+          domain: 'ideas',
+          entity_id: 3,
+          title: 'Panoramatour Alfama & Belém',
+          date: addDays(4),
+          category: null,
+        },
+      ],
+      downloaded: false,
+      likeCount: 1,
+      liked: true,
+      commentCount: 0,
+    }),
+    makeDemoPhoto({
+      id: 5,
+      url: demoAzulejosImage,
+      originalName: 'azulejos-alfama.jpg',
+      caption: 'Wunderschöne Azulejo-Fassade mit Bougainvillea',
+      dayOffset: 1,
+      time: '11:45:00',
+      uploadedBy: 3,
+      guestVisible: 0,
+      lat: 38.7124,
+      lng: -9.1281,
+      locationName: 'Alfama, Lissabon',
+      sourceType: 'album',
+      links: [],
+      downloaded: false,
+      likeCount: 0,
+      liked: false,
+      commentCount: 0,
+    }),
+    makeDemoPhoto({
+      id: 6,
+      url: demoCasteloImage,
+      originalName: 'castelo-sao-jorge.jpg',
+      caption: 'Rundgang auf der Mauer vom Castelo de São Jorge',
+      dayOffset: 1,
+      time: '14:10:00',
+      uploadedBy: 1,
+      guestVisible: 1,
+      lat: 38.718,
+      lng: -9.138,
+      locationName: 'Alfama, Lissabon',
+      sourceType: 'spots',
+      links: [
+        {
+          id: 5,
+          domain: 'spots',
+          entity_id: 7,
+          title: 'Castelo de São Jorge',
+          date: null,
+          category: 'Sehenswürdigkeit',
+        },
+      ],
+      downloaded: true,
+      likeCount: 0,
+      liked: false,
+      commentCount: 0,
+    }),
+    makeDemoPhoto({
+      id: 7,
+      url: demoMarketImage,
+      originalName: 'time-out-market.jpg',
+      caption: 'Abendessen-Spot im Time Out Market',
+      dayOffset: 1,
+      time: '19:45:00',
+      uploadedBy: 2,
+      guestVisible: 0,
+      lat: 38.7069,
+      lng: -9.1459,
+      locationName: 'Cais do Sodré, Lissabon',
+      sourceType: 'spots',
+      links: [
+        {
+          id: 6,
+          domain: 'spots',
+          entity_id: 3,
+          title: 'Time Out Market',
+          date: null,
+          category: 'Restaurant',
+        },
+      ],
+      downloaded: true,
+      likeCount: 1,
+      liked: true,
+      commentCount: 1,
+    }),
+    makeDemoPhoto({
+      id: 8,
+      url: demoPasteisImage,
+      originalName: 'pasteis-de-nata.jpg',
+      caption: 'Kaffeepause mit frischen Pastéis de Nata & Zimt',
+      dayOffset: 2,
+      time: '09:30:00',
+      uploadedBy: 1,
+      guestVisible: 1,
+      lat: 38.6975,
+      lng: -9.2032,
+      locationName: 'Belém, Lissabon',
+      sourceType: 'album',
+      links: [],
+      downloaded: true,
+      likeCount: 2,
+      liked: false,
+      commentCount: 1,
+    }),
+    makeDemoPhoto({
+      id: 9,
+      url: demoBelemImage,
+      originalName: 'torre-de-belem.jpg',
+      caption: 'Morgens am Torre de Belém bevor es voll wird',
+      dayOffset: 2,
+      time: '10:35:00',
+      uploadedBy: 3,
+      guestVisible: 1,
+      lat: 38.6916,
+      lng: -9.2159,
+      locationName: 'Belém, Lissabon',
+      sourceType: 'spots',
+      links: [
+        {
+          id: 7,
+          domain: 'spots',
+          entity_id: 2,
+          title: 'Torre de Belém',
+          date: null,
+          category: 'Sehenswürdigkeit',
+        },
+      ],
+      downloaded: false,
+      likeCount: 0,
+      liked: false,
+      commentCount: 0,
+    }),
+    makeDemoPhoto({
+      id: 10,
+      url: demoTejoSunsetImage,
+      originalName: 'tejo-sonnenuntergang.jpg',
+      caption: 'Goldener Sonnenuntergang mit Blick auf die Ponte 25 de Abril',
+      dayOffset: 2,
+      time: '20:40:00',
+      uploadedBy: 2,
+      guestVisible: 0,
+      lat: 38.7042,
+      lng: -9.1525,
+      locationName: 'Cais do Sodré, Lissabon',
+      sourceType: 'album',
+      links: [],
+      downloaded: false,
+      likeCount: 0,
+      liked: false,
+      commentCount: 0,
+    }),
+    makeDemoPhoto({
+      id: 11,
+      url: demoComercioImage,
+      originalName: 'praca-do-comercio.jpg',
+      caption: 'Sonniger Vormittag auf der Praça do Comércio',
+      dayOffset: 3,
+      time: '11:15:00',
+      uploadedBy: 1,
+      guestVisible: 0,
+      lat: 38.7055,
+      lng: -9.133,
+      locationName: 'Baixa, Lissabon',
+      sourceType: 'spots',
+      links: [
+        {
+          id: 8,
+          domain: 'spots',
+          entity_id: 6,
+          title: 'Praça do Comércio',
+          date: null,
+          category: 'Sehenswürdigkeit',
+        },
+      ],
+      downloaded: true,
+      likeCount: 0,
+      liked: false,
+      commentCount: 0,
+    }),
+    makeDemoPhoto({
+      id: 12,
+      url: demoSintraPalaceImage,
+      originalName: 'palacio-da-pena-sintra.jpg',
+      caption: 'Tagesausflug nach Sintra: Palácio da Pena in der Sonne',
+      dayOffset: 4,
+      time: '13:20:00',
+      uploadedBy: 3,
+      guestVisible: 0,
+      lat: 38.7876,
+      lng: -9.3906,
+      locationName: 'Sintra, Portugal',
+      sourceType: 'album',
+      links: [],
+      downloaded: false,
+      likeCount: 0,
+      liked: false,
+      commentCount: 0,
+    }),
+  ];
+
+  const DEMO_PHOTO_COMMENTS: PhotoComment[] = [
+    {
+      id: 1,
+      photo_id: 1,
+      author_id: 2,
+      author_username: DEMO_PARTNER.username,
+      author_avatar: DEMO_PARTNER.avatar,
+      content: 'Was für eine Aussicht zum Start!',
+      created_at: `${addDays(3)}T18:10:00.000Z`,
+      updated_at: null,
+      like_count: 0,
+      liked: false,
+    },
+    {
+      id: 2,
+      photo_id: 3,
+      author_id: 3,
+      author_username: DEMO_USER_3.username,
+      author_avatar: DEMO_USER_3.avatar,
+      content: 'Die Farben sind einfach perfekt!',
+      created_at: `${addDays(3)}T19:55:00.000Z`,
+      updated_at: null,
+      like_count: 1,
+      liked: false,
+    },
+    {
+      id: 3,
+      photo_id: 7,
+      author_id: 1,
+      author_username: DEMO_USER.username,
+      author_avatar: DEMO_USER.avatar,
+      content: 'Unbedingt nochmal hin!',
+      created_at: `${addDays(4)}T20:00:00.000Z`,
+      updated_at: null,
+      like_count: 0,
+      liked: false,
+    },
+    {
+      id: 4,
+      photo_id: 8,
+      author_id: 2,
+      author_username: DEMO_PARTNER.username,
+      author_avatar: DEMO_PARTNER.avatar,
+      content: 'Beste Pause des ganzen Urlaubs!',
+      created_at: `${addDays(5)}T09:42:00.000Z`,
+      updated_at: null,
+      like_count: 0,
+      liked: false,
+    },
+  ];
+
   return {
     user: DEMO_USER,
     partner: DEMO_PARTNER,
@@ -907,6 +1345,8 @@ export function createDemoData(baseDate: Date = new Date()): DemoDataSet {
     excursionComments: DEMO_EXCURSION_COMMENTS,
     diaryLikes: DEMO_DIARY_LIKES,
     diaryComments: DEMO_DIARY_COMMENTS,
+    photos: DEMO_PHOTOS,
+    photoComments: DEMO_PHOTO_COMMENTS,
   };
 }
 
@@ -933,3 +1373,5 @@ export const DEMO_EXCURSION_LIKES = defaultData.excursionLikes;
 export const DEMO_EXCURSION_COMMENTS = defaultData.excursionComments;
 export const DEMO_DIARY_LIKES = defaultData.diaryLikes;
 export const DEMO_DIARY_COMMENTS = defaultData.diaryComments;
+export const DEMO_PHOTOS = defaultData.photos;
+export const DEMO_PHOTO_COMMENTS = defaultData.photoComments;

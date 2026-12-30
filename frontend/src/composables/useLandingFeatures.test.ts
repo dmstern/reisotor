@@ -22,15 +22,16 @@ describe('useLandingFeatures', () => {
   });
 
   describe('getScrollyFeatures', () => {
-    it('returns exactly 5 scrolly features', () => {
+    it('returns exactly 6 scrolly features', () => {
       const features = getScrollyFeatures('/base/');
-      expect(features).toHaveLength(5);
+      expect(features).toHaveLength(6);
       expect(features.map((f) => f.id)).toEqual([
         'dashboard',
         'spots',
         'budget',
         'packing',
         'diary',
+        'photos',
       ]);
     });
 
@@ -63,7 +64,7 @@ describe('useLandingFeatures', () => {
   describe('useLandingFeatures composable', () => {
     it('provides features and links with default options', () => {
       const { scrollyFeatures, baseUrl, repoUrl, demoUrl, storybookUrl } = useLandingFeatures();
-      expect(scrollyFeatures).toHaveLength(5);
+      expect(scrollyFeatures).toHaveLength(6);
       expect(baseUrl.endsWith('/')).toBe(true);
       expect(repoUrl).toBeTruthy();
       expect(demoUrl).toBe('./demo/');

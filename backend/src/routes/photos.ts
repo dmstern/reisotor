@@ -1059,6 +1059,8 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
       );
 
     const photoId = Number(result.lastInsertRowid);
+    // Eigene Fotos automatisch als heruntergeladen markieren (kann manuell wieder abgewählt werden)
+    stmtUpsertDownload.run(photoId, req.session.userId!, now);
 
     for (const link of validatedLinks) {
       linkPhotoToEntity({
