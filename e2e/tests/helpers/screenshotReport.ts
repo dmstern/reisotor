@@ -10,6 +10,7 @@ export interface ScreenshotComparisonEntry {
   effectiveMaxDiff: number;
   hasMap: boolean;
   mapMaskBoxes?: Array<{ x: number; y: number; width: number; height: number }>;
+  mapOverlayBoxes?: Array<{ x: number; y: number; width: number; height: number }>;
   width: number;
   height: number;
   existingBuffer?: Buffer;
@@ -359,7 +360,7 @@ export function generateScreenshotHtmlReport(): string | null {
           ${
             entry.status !== 'created' && entry.hasMap && compared
               ? hasMapMask
-                ? `<span><strong>Karten-Maske:</strong> ${entry.mapMaskBoxes!.length} Box(en), ${maskedPixels.toLocaleString('de-DE')} px (${maskedPct} %) maskiert → Karte im Diff-Bild neutralisiert</span>`
+                ? `<span><strong>Karten-Maske:</strong> ${entry.mapMaskBoxes!.length} Karten-Box(en), ${entry.mapOverlayBoxes?.length ?? 0} Overlay-Box(en) ausgespart, ${maskedPixels.toLocaleString('de-DE')} px (${maskedPct} %) maskiert → Kachelrauschen neutralisiert, UI-Overlays bleiben Vergleichsfläche</span>`
                 : `<span><strong>Karten-Maske:</strong> Keine Box ermittelbar → 2 %-Fallback aktiv</span>`
               : ''
           }
