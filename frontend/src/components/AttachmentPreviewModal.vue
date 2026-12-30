@@ -24,10 +24,23 @@ const props = withDefaults(
     attachments: (Attachment | AttachmentPreviewItem | string)[];
     initialIndex?: number;
     editable?: boolean;
+    /** Optionaler Berechtigungs-Check pro Index für den Löschen-Button */
+    canRemove?: (index: number) => boolean;
+    /** Tooltip, falls Löschen für das aktuelle Element nicht erlaubt ist */
+    removeDisabledTitle?: string;
+    /** Emittiert 'remove' ohne automatisches Schließen/Index-Shift (z. B. für Bestätigungsdialog) */
+    confirmRemove?: boolean;
     /** Zeigt einen Gast-Sichtbarkeits-Toggle + Status-Badge für das aktuelle Foto */
     showGuestVisibilityToggle?: boolean;
   }>(),
-  { initialIndex: 0, editable: false, showGuestVisibilityToggle: false }
+  {
+    initialIndex: 0,
+    editable: false,
+    canRemove: undefined,
+    removeDisabledTitle: 'Löschen nicht erlaubt',
+    confirmRemove: false,
+    showGuestVisibilityToggle: false,
+  }
 );
 
 const emit = defineEmits<{
@@ -108,7 +121,51 @@ function download(attachment: AttachmentPreviewItem | null) {
   document.body.removeChild(link);
 }
 
+const canRemoveCurrent = computed(() => {
+  if (!props.editable) {
+    return false;
+  }
+
+  return props.canRemove ? props.canRemove(currentIndex.value) : true;
+});
+
+const removeButtonTitle = computed(() => {
+  if (!canRemoveCurrent.value) {
+    return props.removeDisabledTitle;
+  }
+
+  if (currentAttachment.value && isImage(currentAttachment.value)) {
+    return 'Bild entfernen';
+  }
+
+  return 'Anhang löschen';
+});
+
+watch(
+  () => normalizedAttachments.value.length,
+  (len) => {
+    if (len === 0 && props.modelValue) {
+      emit('update:modelValue', false);
+      return;
+    }
+
+    if (len > 0 && currentIndex.value >= len) {
+      resetAnimationState();
+      currentIndex.value = len - 1;
+    }
+  }
+);
+
 function onRemoveCurrent() {
+  if (!canRemoveCurrent.value) {
+    return;
+  }
+
+  if (props.confirmRemove) {
+    emit('remove', currentIndex.value);
+    return;
+  }
+
   resetAnimationState();
   const currentLen = props.attachments.length;
   const removeIdx = currentIndex.value;
@@ -268,7 +325,8 @@ function onRemoveCurrent() {
           variant="danger"
           secondary
           :icon="ACTION_ICONS.delete"
-          :title="isImage(currentAttachment) ? 'Bild entfernen' : 'Anhang löschen'"
+          :disabled="!canRemoveCurrent"
+          :title="removeButtonTitle"
           @click="onRemoveCurrent"
         >
           Löschen

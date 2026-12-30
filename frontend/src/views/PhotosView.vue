@@ -334,16 +334,16 @@ const allFilteredSelected = computed(
     filteredPhotos.value.every((photo) => selectedIds.value.has(photo.id))
 );
 
+function canDeletePhoto(photo: TripPhoto): boolean {
+  return !isGuestView.value && (canDeleteAny.value || photo.uploaded_by === currentUserId.value);
+}
+
 const canDeleteSelected = computed(() => {
   if (selectedPhotos.value.length === 0) {
     return false;
   }
 
-  if (canDeleteAny.value) {
-    return true;
-  }
-
-  return selectedPhotos.value.every((photo) => photo.uploaded_by === currentUserId.value);
+  return selectedPhotos.value.every((photo) => canDeletePhoto(photo));
 });
 
 const hasAnyHiddenFromGuests = computed(() =>
@@ -513,28 +513,63 @@ async function bulkSetGuestVisibility(guestVisible: boolean) {
   }
 }
 
-// Löschen mit Bestätigung für verknüpfte Fotos & 60s-Undo
+// Löschen mit Bestätigung für verknüpfte Fotos & 60s-Undo (Bulk & Einzel-Vorschau)
 const showDeleteConfirmModal = ref(false);
-const linkedSelectedCount = computed(
-  () => selectedPhotos.value.filter((photo) => photo.links.length > 0).length
+const pendingDeleteIds = ref<number[]>([]);
+const pendingDeleteFromBulk = ref(false);
+const linkedPendingDeleteCount = computed(
+  () =>
+    pendingDeleteIds.value
+      .map((id) => photosStore.photos.find((photo) => photo.id === id))
+      .filter((photo): photo is TripPhoto => Boolean(photo && photo.links.length > 0)).length
 );
+
+function cancelPendingDelete() {
+  showDeleteConfirmModal.value = false;
+  pendingDeleteIds.value = [];
+  pendingDeleteFromBulk.value = false;
+}
+
+function requestDeleteByIds(ids: number[], fromBulk: boolean) {
+  const deletableIds = ids.filter((id) => {
+    const photo = photosStore.photos.find((item) => item.id === id);
+    return Boolean(photo && canDeletePhoto(photo));
+  });
+
+  if (deletableIds.length === 0 || bulkBusy.value) {
+    return;
+  }
+
+  pendingDeleteIds.value = deletableIds;
+  pendingDeleteFromBulk.value = fromBulk;
+
+  const hasLinked = deletableIds.some((id) => {
+    const photo = photosStore.photos.find((item) => item.id === id);
+    return Boolean(photo && photo.links.length > 0);
+  });
+
+  if (hasLinked) {
+    showDeleteConfirmModal.value = true;
+    return;
+  }
+
+  void executePendingDelete();
+}
 
 function requestDeleteSelected() {
   if (!canDeleteSelected.value || selectedIds.value.size === 0) {
     return;
   }
 
-  if (linkedSelectedCount.value > 0) {
-    showDeleteConfirmModal.value = true;
-    return;
-  }
-
-  void executeDeleteSelected();
+  requestDeleteByIds([...selectedIds.value], true);
 }
 
-async function executeDeleteSelected() {
+async function executePendingDelete() {
   showDeleteConfirmModal.value = false;
-  const ids = [...selectedIds.value];
+  const ids = [...pendingDeleteIds.value];
+  const fromBulk = pendingDeleteFromBulk.value;
+  pendingDeleteIds.value = [];
+  pendingDeleteFromBulk.value = false;
 
   if (ids.length === 0) {
     return;
@@ -543,12 +578,43 @@ async function executeDeleteSelected() {
   bulkBusy.value = true;
 
   try {
-    const res = await photosStore.bulkDeletePhotos(tripId.value, ids);
-    const deletedIds = res.deleted_ids;
-    clearSelection();
+    let deletedIds: number[];
+
+    if (ids.length === 1) {
+      await photosStore.deletePhoto(ids[0]);
+      deletedIds = [ids[0]];
+    } else {
+      const res = await photosStore.bulkDeletePhotos(tripId.value, ids);
+      deletedIds = res.deleted_ids;
+    }
+
+    if (fromBulk) {
+      clearSelection();
+    } else if (deletedIds.length > 0) {
+      const deletedSet = new Set(deletedIds);
+      const nextSelected = new Set(selectedIds.value);
+      let changed = false;
+
+      for (const id of deletedSet) {
+        if (nextSelected.delete(id)) {
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        selectedIds.value = nextSelected;
+      }
+    }
 
     if (deletedIds.length === 0) {
       return;
+    }
+
+    const deletedSet = new Set(deletedIds);
+    previewPhotoIds.value = previewPhotoIds.value.filter((id) => !deletedSet.has(id));
+
+    if (previewPhotoIds.value.length === 0) {
+      previewOpen.value = false;
     }
 
     showToast({
@@ -580,6 +646,13 @@ async function executeDeleteSelected() {
   }
 }
 
+watch(showDeleteConfirmModal, (open) => {
+  if (!open && pendingDeleteIds.value.length > 0 && !bulkBusy.value) {
+    pendingDeleteIds.value = [];
+    pendingDeleteFromBulk.value = false;
+  }
+});
+
 // Interim-Vorschau (volle Social-Lightbox folgt in Phase 3)
 const previewOpen = ref(false);
 const previewIndex = ref(0);
@@ -609,6 +682,22 @@ function openPhotoPreview(photo: TripPhoto) {
   previewPhotoIds.value = filteredPhotos.value.map((item) => item.id);
   previewIndex.value = idx;
   previewOpen.value = true;
+}
+
+function canDeletePreviewAt(index: number): boolean {
+  const id = previewPhotoIds.value[index];
+  const photo = id != null ? photosStore.photos.find((item) => item.id === id) : undefined;
+  return Boolean(photo && canDeletePhoto(photo));
+}
+
+function handlePreviewRemove(index: number) {
+  const id = previewPhotoIds.value[index];
+
+  if (id == null) {
+    return;
+  }
+
+  requestDeleteByIds([id], false);
 }
 
 async function handlePreviewToggleGuestVisibility(index: number) {
@@ -892,32 +981,37 @@ onUnmounted(() => {
       @delete-selected="requestDeleteSelected"
     />
 
-    <Modal v-model="showDeleteConfirmModal" title="Verknüpfte Fotos löschen?" size="sm">
-      <p class="confirm-text">
-        {{
-          linkedSelectedCount === 1
-            ? '1 ausgewähltes Foto ist'
-            : `${linkedSelectedCount} ausgewählte Fotos sind`
-        }}
-        noch mit Tagebucheinträgen, Spots, Terminen, Notizen oder Touren verknüpft und
-        {{ linkedSelectedCount === 1 ? 'wird' : 'werden' }} dort ausgeblendet. Alle gelöschten Fotos
-        bleiben 30 Tage im Papierkorb wiederherstellbar.
-      </p>
-      <ButtonGroup align="end">
-        <Button variant="secondary" @click="showDeleteConfirmModal = false">Abbrechen</Button>
-        <Button variant="danger" :icon="ACTION_ICONS.delete" @click="executeDeleteSelected">
-          In den Papierkorb
-        </Button>
-      </ButtonGroup>
-    </Modal>
-
     <AttachmentPreviewModal
       v-model="previewOpen"
       :attachments="previewItems"
       :initial-index="previewIndex"
+      :editable="!isGuestView"
+      :can-remove="canDeletePreviewAt"
+      :confirm-remove="true"
+      remove-disabled-title="Nur eigene Fotos oder als Trip-Admin löschbar"
       :show-guest-visibility-toggle="!isGuestView"
+      @remove="handlePreviewRemove"
       @toggle-guest-visibility="handlePreviewToggleGuestVisibility"
     />
+
+    <Modal v-model="showDeleteConfirmModal" title="Verknüpfte Fotos löschen?" size="sm">
+      <p class="confirm-text">
+        {{
+          linkedPendingDeleteCount === 1
+            ? '1 ausgewähltes Foto ist'
+            : `${linkedPendingDeleteCount} ausgewählte Fotos sind`
+        }}
+        noch mit Tagebucheinträgen, Spots, Terminen, Notizen oder Touren verknüpft und
+        {{ linkedPendingDeleteCount === 1 ? 'wird' : 'werden' }} dort ausgeblendet. Alle gelöschten
+        Fotos bleiben 30 Tage im Papierkorb wiederherstellbar.
+      </p>
+      <ButtonGroup align="end">
+        <Button variant="secondary" @click="cancelPendingDelete">Abbrechen</Button>
+        <Button variant="danger" :icon="ACTION_ICONS.delete" @click="executePendingDelete">
+          In den Papierkorb
+        </Button>
+      </ButtonGroup>
+    </Modal>
   </div>
   <ViewLoadingState v-else />
 </template>
