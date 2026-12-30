@@ -5,8 +5,13 @@ import { useAuthStore } from '../../stores/auth';
 import { useTripStore } from '../../stores/trip';
 import { usePhotosStore } from '../../stores/photos';
 import { usePhotosFilter } from '../../composables/usePhotosFilter';
+import {
+  computeRecommendedPhotos,
+  type PhotoRecommendContext,
+} from '../../utils/photoLinkRecommendations';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
+import AppIcon from '../AppIcon.vue';
 import Modal from '../Modal.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
@@ -24,12 +29,14 @@ const props = withDefaults(
     title?: string;
     alreadySelectedUrls?: string[];
     disabledLabel?: string;
+    recommendContext?: PhotoRecommendContext;
   }>(),
   {
     multiple: true,
     title: 'Aus Foto-Album wählen',
     alreadySelectedUrls: () => [],
     disabledLabel: 'Bereits verknüpft',
+    recommendContext: undefined,
   }
 );
 
@@ -104,6 +111,35 @@ function isPhotoDisabled(photo: TripPhoto): boolean {
 }
 
 const selectedCount = computed(() => selectedIds.value.length);
+
+const recommendedMap = computed(() =>
+  computeRecommendedPhotos(
+    filteredPhotos.value.filter((photo) => !isPhotoDisabled(photo)),
+    props.recommendContext
+  )
+);
+
+const recommendedPhotos = computed(() =>
+  filteredPhotos.value
+    .filter((photo) => recommendedMap.value.has(photo.id))
+    .sort(
+      (left, right) =>
+        (recommendedMap.value.get(right.id)?.score ?? 0) -
+        (recommendedMap.value.get(left.id)?.score ?? 0)
+    )
+);
+
+const unselectedRecommendedIds = computed(() =>
+  recommendedPhotos.value.map((photo) => photo.id).filter((id) => !selectedIds.value.includes(id))
+);
+
+function selectAllRecommended() {
+  if (!props.multiple || unselectedRecommendedIds.value.length === 0) {
+    return;
+  }
+
+  selectedIds.value = [...selectedIds.value, ...unselectedRecommendedIds.value];
+}
 
 const confirmLabel = computed(() => {
   if (!props.multiple) {
@@ -237,6 +273,48 @@ watch(
       </EmptyState>
 
       <div v-else class="picker-groups">
+        <section
+          v-if="recommendedPhotos.length > 0"
+          class="picker-recommended"
+          aria-label="Passende Fotos"
+        >
+          <div class="picker-recommended-header">
+            <span class="picker-recommended-title">
+              <AppIcon
+                :icon="ACTION_ICONS.sparkles"
+                :size="15"
+                group="actions"
+                class="picker-recommended-icon"
+              />
+              <span>Passende Fotos</span>
+            </span>
+            <Button
+              v-if="multiple && unselectedRecommendedIds.length > 0"
+              type="button"
+              variant="ghost"
+              size="sm"
+              :icon="ACTION_ICONS.check"
+              @click="selectAllRecommended"
+            >
+              Alle {{ unselectedRecommendedIds.length }} auswählen
+            </Button>
+          </div>
+          <div class="picker-grid">
+            <PhotoGridTile
+              v-for="photo in recommendedPhotos"
+              :key="`rec-${photo.id}`"
+              :photo="photo"
+              :selection-mode="true"
+              :selected="selectedIds.includes(photo.id)"
+              :disabled="isPhotoDisabled(photo)"
+              :disabled-label="disabledLabel"
+              :current-user-id="currentUserId"
+              @open="togglePhoto"
+              @toggle-select="togglePhoto"
+            />
+          </div>
+        </section>
+
         <section v-for="group in dayGroups" :key="group.date" class="picker-day-group">
           <div class="picker-day-header">
             <h3 class="picker-day-title">{{ group.label }}</h3>
@@ -315,6 +393,37 @@ watch(
   max-height: 55vh;
   overflow-y: auto;
   padding-right: var(--space-2xs);
+}
+
+.picker-recommended {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border-divider));
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
+}
+
+.picker-recommended-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.picker-recommended-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.picker-recommended-icon {
+  color: var(--color-warning-dark);
 }
 
 .picker-day-group {

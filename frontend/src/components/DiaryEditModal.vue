@@ -376,6 +376,7 @@ const isGuestVisibleModified = computed(() => {
       :trip-id="effectiveTripId"
       :multiple="true"
       :already-selected-urls="editForm.images.map(diaryImageUrl)"
+      :recommend-context="editForm.date ? { dates: [editForm.date] } : undefined"
       @select="onAlbumPhotosSelected"
     />
   </Modal>

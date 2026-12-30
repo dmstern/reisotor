@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { Note, PhotoLink, PhotoLinkDomain } from '../../api/types';
+import type { IconDef } from '../../utils/icon';
+import type { IconGroup } from '../../stores/iconStyle';
 import { api } from '../../api/client';
 import { useAuthStore } from '../../stores/auth';
 import { useDiaryStore } from '../../stores/diary';
@@ -12,9 +14,15 @@ import { useToast } from '../../composables/useToast';
 import { useErrorNotifier } from '../../composables/useErrorNotifier';
 import { formatDate } from '../../utils/dateFormat';
 import { spotCategoryMeta } from '../../utils/spotCategory';
+import {
+  computePhotoEntityRecommendations,
+  type PhotoEntityRecommendation,
+} from '../../utils/photoLinkRecommendations';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
+import AppIcon from '../AppIcon.vue';
 import Modal from '../Modal.vue';
+import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
 import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
@@ -22,6 +30,8 @@ import DropdownMenuItem from '../primitives/DropdownMenuItem.vue';
 import EmptyState from '../primitives/EmptyState.vue';
 import Input from '../primitives/Input.vue';
 import LoadingSpinner from '../primitives/LoadingSpinner.vue';
+
+const MAX_VISIBLE_PILLS = 8;
 
 const props = withDefaults(
   defineProps<{
@@ -53,6 +63,7 @@ const loading = ref(false);
 const saving = ref(false);
 const searchQuery = ref('');
 const notes = ref<Note[]>([]);
+const dismissedKeys = ref<Set<string>>(new Set());
 
 const selectedDiaryIds = ref<number[]>([]);
 const selectedSpotIds = ref<number[]>([]);
@@ -71,6 +82,11 @@ const modalTitle = computed(() =>
   props.photoIds.length > 1 ? `${props.photoIds.length} Fotos zuordnen` : 'Objekt zuordnen'
 );
 
+const targetPhotos = computed(() => {
+  const idSet = new Set(props.photoIds);
+  return photosStore.photos.filter((photo) => idSet.has(photo.id));
+});
+
 const initialKeySet = computed(() => {
   const set = new Set<string>();
 
@@ -85,6 +101,58 @@ const initialKeySet = computed(() => {
   return set;
 });
 
+const alreadyLinkedEverywhere = computed(() => {
+  if (isSingleMode.value) {
+    return initialKeySet.value;
+  }
+
+  const photos = targetPhotos.value;
+
+  if (photos.length === 0) {
+    return new Set<string>();
+  }
+
+  const firstKeys = new Set(photos[0].links.map((link) => `${link.domain}:${link.entity_id}`));
+
+  for (const photo of photos.slice(1)) {
+    const keys = new Set(photo.links.map((link) => `${link.domain}:${link.entity_id}`));
+
+    for (const key of firstKeys) {
+      if (!keys.has(key)) {
+        firstKeys.delete(key);
+      }
+    }
+  }
+
+  return firstKeys;
+});
+
+const recommendationResult = computed(() =>
+  computePhotoEntityRecommendations({
+    photos: targetPhotos.value,
+    diaryEntries: diaryStore.entries.filter((entry) => entry.trip_id === props.tripId),
+    spots: spotsStore.spots.filter((spot) => spot.trip_id === props.tripId),
+    excursions: excursionsStore.excursions.filter(
+      (excursion) => excursion.trip_id === props.tripId
+    ),
+    scheduleItems: scheduleStore.items.filter((item) => item.trip_id === props.tripId),
+    notes: notes.value.filter((note) => note.trip_id === props.tripId),
+    currentUserId: auth.user?.id,
+  })
+);
+
+const visibleRecommendations = computed(() =>
+  recommendationResult.value.all
+    .filter(
+      (rec) => !alreadyLinkedEverywhere.value.has(rec.key) && !dismissedKeys.value.has(rec.key)
+    )
+    .slice(0, MAX_VISIBLE_PILLS)
+);
+
+const unacceptedRecommendations = computed(() =>
+  visibleRecommendations.value.filter((rec) => !isEntitySelected(rec.domain, rec.entityId))
+);
+
 const queryLower = computed(() => searchQuery.value.trim().toLowerCase());
 
 function matchesQuery(...parts: (string | null | undefined)[]): boolean {
@@ -95,9 +163,19 @@ function matchesQuery(...parts: (string | null | undefined)[]): boolean {
   return parts.some((part) => part?.toLowerCase().includes(queryLower.value));
 }
 
+function sortByRecommendation<T extends { recommendation?: PhotoEntityRecommendation }>(
+  items: T[]
+): T[] {
+  return [...items].sort((left, right) => {
+    const leftScore = left.recommendation?.score ?? 0;
+    const rightScore = right.recommendation?.score ?? 0;
+    return rightScore - leftScore;
+  });
+}
+
 const diaryOptions = computed(() => {
   const myId = auth.user?.id;
-  return diaryStore.entries
+  const items = diaryStore.entries
     .filter((entry) => entry.trip_id === props.tripId)
     .filter((entry) => !entry.is_draft || entry.author_id === myId)
     .map((entry) => {
@@ -105,55 +183,65 @@ const diaryOptions = computed(() => {
       const rawTitle =
         entry.title?.trim() || (dateText ? `Eintrag vom ${dateText}` : 'Tagebucheintrag');
       const label = entry.is_draft ? `${rawTitle} (Entwurf)` : rawTitle;
-      return { id: entry.id, label, sub: dateText };
+      const recommendation = recommendationResult.value.byKey.get(`diary:${entry.id}`);
+      return { id: entry.id, label, sub: dateText, recommendation };
     })
     .filter((item) => matchesQuery(item.label, item.sub));
+  return sortByRecommendation(items);
 });
 
-const spotOptions = computed(() =>
-  spotsStore.spots
+const spotOptions = computed(() => {
+  const items = spotsStore.spots
     .filter((spot) => spot.trip_id === props.tripId)
     .map((spot) => ({
       id: spot.id,
       label: spot.title,
       category: spot.category,
       sub: spot.address || '',
+      recommendation: recommendationResult.value.byKey.get(`spots:${spot.id}`),
     }))
-    .filter((item) => matchesQuery(item.label, item.sub))
-);
+    .filter((item) => matchesQuery(item.label, item.sub));
+  return sortByRecommendation(items);
+});
 
-const ideaOptions = computed(() =>
-  excursionsStore.excursions
+const ideaOptions = computed(() => {
+  const items = excursionsStore.excursions
     .filter((ex) => ex.trip_id === props.tripId)
     .map((ex) => {
       const dateText = ex.date ? formatDate(ex.date, { includeYear: false }) : '';
-      return { id: ex.id, label: ex.title, sub: dateText };
+      const recommendation = recommendationResult.value.byKey.get(`ideas:${ex.id}`);
+      return { id: ex.id, label: ex.title, sub: dateText, recommendation };
     })
-    .filter((item) => matchesQuery(item.label, item.sub))
-);
+    .filter((item) => matchesQuery(item.label, item.sub));
+  return sortByRecommendation(items);
+});
 
-const scheduleOptions = computed(() =>
-  scheduleStore.items
+const scheduleOptions = computed(() => {
+  const items = scheduleStore.items
     .filter((item) => item.trip_id === props.tripId)
     .map((item) => {
       const dateText = item.date ? formatDate(item.date, { includeYear: false }) : '';
       const sub = [dateText, item.time].filter(Boolean).join(' · ');
-      return { id: item.id, label: item.title, sub };
+      const recommendation = recommendationResult.value.byKey.get(`schedule:${item.id}`);
+      return { id: item.id, label: item.title, sub, recommendation };
     })
-    .filter((item) => matchesQuery(item.label, item.sub))
-);
+    .filter((item) => matchesQuery(item.label, item.sub));
+  return sortByRecommendation(items);
+});
 
 const noteOptions = computed(() => {
   const myId = auth.user?.id;
-  return notes.value
+  const items = notes.value
     .filter((note) => note.trip_id === props.tripId)
     .filter((note) => note.is_draft !== 1 || note.created_by === myId)
     .map((note) => {
       const rawTitle = note.title?.trim() || 'Ohne Titel';
       const label = note.is_draft === 1 ? `${rawTitle} (Entwurf)` : rawTitle;
-      return { id: note.id, label };
+      const recommendation = recommendationResult.value.byKey.get(`notes:${note.id}`);
+      return { id: note.id, label, recommendation };
     })
     .filter((item) => matchesQuery(item.label));
+  return sortByRecommendation(items);
 });
 
 const hasAnyOptions = computed(
@@ -188,6 +276,66 @@ function selectedListFor(domain: PhotoLinkDomain): number[] {
   }
 }
 
+function isEntitySelected(domain: PhotoLinkDomain, entityId: number): boolean {
+  return selectedListFor(domain).includes(entityId);
+}
+
+function setEntitySelected(domain: PhotoLinkDomain, entityId: number, checked: boolean) {
+  switch (domain) {
+    case 'diary':
+      selectedDiaryIds.value = toggleInList(selectedDiaryIds.value, entityId, checked);
+      break;
+    case 'spots':
+      selectedSpotIds.value = toggleInList(selectedSpotIds.value, entityId, checked);
+      break;
+    case 'ideas':
+      selectedIdeaIds.value = toggleInList(selectedIdeaIds.value, entityId, checked);
+      break;
+    case 'schedule':
+      selectedScheduleIds.value = toggleInList(selectedScheduleIds.value, entityId, checked);
+      break;
+    case 'notes':
+      selectedNoteIds.value = toggleInList(selectedNoteIds.value, entityId, checked);
+      break;
+  }
+}
+
+function toggleRecommendation(rec: PhotoEntityRecommendation) {
+  setEntitySelected(rec.domain, rec.entityId, !isEntitySelected(rec.domain, rec.entityId));
+}
+
+function dismissRecommendation(rec: PhotoEntityRecommendation) {
+  const next = new Set(dismissedKeys.value);
+  next.add(rec.key);
+  dismissedKeys.value = next;
+  setEntitySelected(rec.domain, rec.entityId, false);
+}
+
+function acceptAllRecommendations() {
+  for (const rec of unacceptedRecommendations.value) {
+    setEntitySelected(rec.domain, rec.entityId, true);
+  }
+}
+
+function recommendationIcon(rec: PhotoEntityRecommendation): IconDef {
+  switch (rec.domain) {
+    case 'spots':
+      return spotCategoryMeta(rec.category ?? null).tabler;
+    case 'diary':
+      return SECTION_ICON_DEFS.diary;
+    case 'ideas':
+      return SECTION_ICON_DEFS.excursions;
+    case 'schedule':
+      return SECTION_ICON_DEFS.calendar;
+    case 'notes':
+      return SECTION_ICON_DEFS.notes;
+  }
+}
+
+function recommendationIconGroup(rec: PhotoEntityRecommendation): IconGroup {
+  return rec.domain === 'spots' ? 'categories' : 'navigation';
+}
+
 const totalSelectedCount = computed(
   () =>
     selectedDiaryIds.value.length +
@@ -196,6 +344,14 @@ const totalSelectedCount = computed(
     selectedScheduleIds.value.length +
     selectedNoteIds.value.length
 );
+
+const saveButtonLabel = computed(() => {
+  if (isSingleMode.value) {
+    return 'Speichern';
+  }
+
+  return totalSelectedCount.value > 0 ? `Zuordnen (${totalSelectedCount.value})` : 'Zuordnen';
+});
 
 const hasPendingChanges = computed(() => {
   if (!isSingleMode.value) {
@@ -226,6 +382,7 @@ const hasPendingChanges = computed(() => {
 
 function initSelection() {
   searchQuery.value = '';
+  dismissedKeys.value = new Set();
   selectedDiaryIds.value = [];
   selectedSpotIds.value = [];
   selectedIdeaIds.value = [];
@@ -441,6 +598,87 @@ function handleClose() {
         aria-label="Objekte durchsuchen"
       />
 
+      <section
+        v-if="!loading && !queryLower && visibleRecommendations.length > 0"
+        class="recommendations-box"
+        aria-label="Smarte Empfehlungen"
+      >
+        <div class="recommendations-header">
+          <span class="recommendations-title">
+            <AppIcon
+              :icon="ACTION_ICONS.sparkles"
+              :size="15"
+              group="actions"
+              class="recommendations-title-icon"
+            />
+            <span>{{
+              isSingleMode
+                ? 'Empfehlungen für dieses Foto'
+                : `Empfehlungen für ${photoIds.length} Fotos`
+            }}</span>
+          </span>
+          <Button
+            v-if="unacceptedRecommendations.length > 0"
+            type="button"
+            variant="ghost"
+            size="sm"
+            :icon="ACTION_ICONS.check"
+            class="recommendations-accept-all"
+            @click="acceptAllRecommendations"
+          >
+            {{
+              unacceptedRecommendations.length > 1
+                ? `Alle ${unacceptedRecommendations.length} übernehmen`
+                : 'Übernehmen'
+            }}
+          </Button>
+        </div>
+
+        <div class="recommendations-pills">
+          <div
+            v-for="rec in visibleRecommendations"
+            :key="rec.key"
+            class="rec-pill"
+            :class="isEntitySelected(rec.domain, rec.entityId) ? 'is-accepted' : 'has-dismiss'"
+          >
+            <button
+              type="button"
+              class="rec-pill-main"
+              :aria-pressed="isEntitySelected(rec.domain, rec.entityId)"
+              :title="`${rec.label} (${rec.reason})`"
+              @click="toggleRecommendation(rec)"
+            >
+              <AppIcon
+                :icon="
+                  isEntitySelected(rec.domain, rec.entityId)
+                    ? ACTION_ICONS.check
+                    : recommendationIcon(rec)
+                "
+                :size="14"
+                :group="
+                  isEntitySelected(rec.domain, rec.entityId)
+                    ? 'actions'
+                    : recommendationIconGroup(rec)
+                "
+                class="rec-pill-icon"
+              />
+              <span class="rec-pill-label">{{ rec.label }}</span>
+              <span class="rec-pill-reason">{{ rec.reason }}</span>
+            </button>
+            <button
+              v-if="!isEntitySelected(rec.domain, rec.entityId)"
+              type="button"
+              class="rec-pill-dismiss"
+              :aria-label="`Vorschlag ${rec.label} ablehnen`"
+              title="Vorschlag ablehnen"
+              @click="dismissRecommendation(rec)"
+            >
+              <AppIcon :icon="ACTION_ICONS.close" :size="12" group="actions" />
+            </button>
+          </div>
+        </div>
+      </section>
+
       <div v-if="loading" class="link-loading" role="status" aria-live="polite">
         <LoadingSpinner size="md" />
         <span>Objekte werden geladen…</span>
@@ -472,10 +710,23 @@ function handleClose() {
               :active="selectedDiaryIds.includes(item.id)"
               :value="item.id"
               :label="item.label"
+              :class="{
+                'is-recommended-row':
+                  Boolean(item.recommendation) && !selectedDiaryIds.includes(item.id),
+              }"
               @update:checked="selectedDiaryIds = toggleInList(selectedDiaryIds, item.id, $event)"
             >
-              <template v-if="item.sub" #trailing>
-                <span class="entity-meta">{{ item.sub }}</span>
+              <template v-if="item.recommendation || item.sub" #trailing>
+                <Badge
+                  v-if="item.recommendation"
+                  variant="warning"
+                  size="sm"
+                  class="rec-inline-badge"
+                >
+                  <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
+                  {{ item.recommendation.reason }}
+                </Badge>
+                <span v-else-if="item.sub" class="entity-meta">{{ item.sub }}</span>
               </template>
             </DropdownMenuItem>
           </div>
@@ -502,8 +753,19 @@ function handleClose() {
               :active="selectedSpotIds.includes(item.id)"
               :value="item.id"
               :label="item.label"
+              :class="{
+                'is-recommended-row':
+                  Boolean(item.recommendation) && !selectedSpotIds.includes(item.id),
+              }"
               @update:checked="selectedSpotIds = toggleInList(selectedSpotIds, item.id, $event)"
-            />
+            >
+              <template v-if="item.recommendation" #trailing>
+                <Badge variant="warning" size="sm" class="rec-inline-badge">
+                  <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
+                  {{ item.recommendation.reason }}
+                </Badge>
+              </template>
+            </DropdownMenuItem>
           </div>
         </CollapsibleFieldset>
 
@@ -525,10 +787,23 @@ function handleClose() {
               :active="selectedIdeaIds.includes(item.id)"
               :value="item.id"
               :label="item.label"
+              :class="{
+                'is-recommended-row':
+                  Boolean(item.recommendation) && !selectedIdeaIds.includes(item.id),
+              }"
               @update:checked="selectedIdeaIds = toggleInList(selectedIdeaIds, item.id, $event)"
             >
-              <template v-if="item.sub" #trailing>
-                <span class="entity-meta">{{ item.sub }}</span>
+              <template v-if="item.recommendation || item.sub" #trailing>
+                <Badge
+                  v-if="item.recommendation"
+                  variant="warning"
+                  size="sm"
+                  class="rec-inline-badge"
+                >
+                  <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
+                  {{ item.recommendation.reason }}
+                </Badge>
+                <span v-else-if="item.sub" class="entity-meta">{{ item.sub }}</span>
               </template>
             </DropdownMenuItem>
           </div>
@@ -554,12 +829,25 @@ function handleClose() {
               :active="selectedScheduleIds.includes(item.id)"
               :value="item.id"
               :label="item.label"
+              :class="{
+                'is-recommended-row':
+                  Boolean(item.recommendation) && !selectedScheduleIds.includes(item.id),
+              }"
               @update:checked="
                 selectedScheduleIds = toggleInList(selectedScheduleIds, item.id, $event)
               "
             >
-              <template v-if="item.sub" #trailing>
-                <span class="entity-meta">{{ item.sub }}</span>
+              <template v-if="item.recommendation || item.sub" #trailing>
+                <Badge
+                  v-if="item.recommendation"
+                  variant="warning"
+                  size="sm"
+                  class="rec-inline-badge"
+                >
+                  <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
+                  {{ item.recommendation.reason }}
+                </Badge>
+                <span v-else-if="item.sub" class="entity-meta">{{ item.sub }}</span>
               </template>
             </DropdownMenuItem>
           </div>
@@ -583,8 +871,19 @@ function handleClose() {
               :active="selectedNoteIds.includes(item.id)"
               :value="item.id"
               :label="item.label"
+              :class="{
+                'is-recommended-row':
+                  Boolean(item.recommendation) && !selectedNoteIds.includes(item.id),
+              }"
               @update:checked="selectedNoteIds = toggleInList(selectedNoteIds, item.id, $event)"
-            />
+            >
+              <template v-if="item.recommendation" #trailing>
+                <Badge variant="warning" size="sm" class="rec-inline-badge">
+                  <AppIcon :icon="ACTION_ICONS.recommended" :size="12" group="actions" />
+                  {{ item.recommendation.reason }}
+                </Badge>
+              </template>
+            </DropdownMenuItem>
           </div>
         </CollapsibleFieldset>
       </div>
@@ -600,7 +899,7 @@ function handleClose() {
           :disabled="!hasPendingChanges || saving"
           @click="handleSave"
         >
-          {{ isSingleMode ? 'Speichern' : 'Zuordnen' }}
+          {{ saveButtonLabel }}
         </Button>
       </ButtonGroup>
     </div>
@@ -612,6 +911,162 @@ function handleClose() {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
+}
+
+.recommendations-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border-divider));
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-sm), $border: 1px);
+}
+
+.recommendations-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.recommendations-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.recommendations-title-icon {
+  color: var(--color-warning-dark);
+}
+
+.recommendations-accept-all {
+  flex-shrink: 0;
+}
+
+.recommendations-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.rec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 42%, var(--color-border-divider));
+  background: var(--color-badge-warning-bg, var(--color-warning-tint));
+  color: var(--color-warning-dark);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.rec-pill.has-dismiss {
+  @include concentric-pill(
+    $padding-block: var(--space-2xs),
+    $padding-inline: var(--space-sm),
+    $circle-end: true
+  );
+}
+
+.rec-pill.is-accepted {
+  @include concentric-pill($padding-block: var(--space-2xs), $padding-inline: var(--space-sm));
+  background: var(--color-primary-tint);
+  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border-divider));
+  color: var(--color-primary-dark);
+}
+
+.rec-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  min-height: 22px;
+}
+
+.rec-pill-main:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: 2px;
+  border-radius: var(--radius-pill);
+}
+
+.rec-pill-icon {
+  flex-shrink: 0;
+}
+
+.rec-pill-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.rec-pill-reason {
+  font-weight: 500;
+  opacity: 0.78;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.rec-pill-reason::before {
+  content: '·';
+  margin-right: var(--space-1);
+}
+
+.rec-pill-dismiss {
+  @include touch-target($expand: true);
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+  cursor: pointer;
+  padding: 0;
+  transition:
+    background-color var(--transition-fast),
+    opacity var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+@include can-hover {
+  .rec-pill:hover {
+    transform: translateY(-1px);
+  }
+
+  .rec-pill-dismiss:hover {
+    opacity: 1;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+  }
+}
+
+.rec-pill-dismiss:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-focus-ring));
+  outline-offset: 1px;
 }
 
 .link-loading {
@@ -628,7 +1083,7 @@ function handleClose() {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  max-height: 55vh;
+  max-height: 50vh;
   overflow-y: auto;
   padding-right: var(--space-2xs);
 }
@@ -637,6 +1092,14 @@ function handleClose() {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
+}
+
+.is-recommended-row {
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+}
+
+.rec-inline-badge {
+  flex-shrink: 0;
 }
 
 .entity-meta {
@@ -648,5 +1111,13 @@ function handleClose() {
 .link-footer {
   padding-top: var(--space-xs);
   @include divider-engraved('top');
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-pill,
+  .rec-pill-dismiss {
+    transition: none;
+    transform: none;
+  }
 }
 </style>

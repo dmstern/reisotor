@@ -305,6 +305,7 @@ function handleRestrictedUpload() {
       :trip-id="tripId"
       :multiple="true"
       :already-selected-urls="form.images.map(diaryImageUrl)"
+      :recommend-context="form.date ? { dates: [form.date] } : undefined"
       @select="onAlbumPhotosSelected"
     />
   </Modal>

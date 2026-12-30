@@ -13,7 +13,11 @@ import { ACTION_ICONS } from '../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
+import { useSpotsStore } from '../stores/spots';
+import { useExcursionsStore } from '../stores/excursions';
+import { useScheduleStore } from '../stores/schedule';
 import { usePhotosStore } from '../stores/photos';
+import type { PhotoRecommendContext } from '../utils/photoLinkRecommendations';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import AttachmentPreviewModal from './AttachmentPreviewModal.vue';
 import AttachmentThumbnails from './AttachmentThumbnails.vue';
@@ -35,6 +39,9 @@ function isPhotoLinkDomain(
 
 const auth = useAuthStore();
 const tripStore = useTripStore();
+const spotsStore = useSpotsStore();
+const excursionsStore = useExcursionsStore();
+const scheduleStore = useScheduleStore();
 const photosStore = usePhotosStore();
 const { notifyError } = useErrorNotifier();
 
@@ -88,6 +95,65 @@ const canPickFromAlbum = computed(
     typeof tripStore.currentTripId === 'number' &&
     tripStore.currentTripId > 0
 );
+
+const photoRecommendContext = computed<PhotoRecommendContext | undefined>(() => {
+  if (!isPhotoLinkDomain(props.domain)) {
+    return undefined;
+  }
+
+  if (props.domain === 'spots') {
+    const spot = spotsStore.spots.find((item) => item.id === props.entityId);
+
+    if (!spot) {
+      return undefined;
+    }
+
+    const dates = new Set((spot.dates ?? []).map((entry) => entry.date).filter(Boolean));
+
+    for (const excursion of excursionsStore.excursions) {
+      if (excursion.date && (excursion.spot_ids ?? []).includes(spot.id)) {
+        dates.add(excursion.date);
+      }
+    }
+
+    return { dates: [...dates], lat: spot.lat, lng: spot.lng };
+  }
+
+  if (props.domain === 'ideas') {
+    const excursion = excursionsStore.excursions.find((item) => item.id === props.entityId);
+
+    if (!excursion) {
+      return undefined;
+    }
+
+    const firstSpot =
+      excursion.spot_ids.length > 0
+        ? spotsStore.spots.find((spot) => spot.id === excursion.spot_ids[0])
+        : undefined;
+
+    return {
+      dates: excursion.date ? [excursion.date] : [],
+      lat: firstSpot?.lat,
+      lng: firstSpot?.lng,
+    };
+  }
+
+  if (props.domain === 'schedule') {
+    const item = scheduleStore.items.find((entry) => entry.id === props.entityId);
+
+    if (!item) {
+      return undefined;
+    }
+
+    return {
+      dates: item.date ? [item.date] : [],
+      lat: item.lat,
+      lng: item.lng,
+    };
+  }
+
+  return undefined;
+});
 
 function setUploading(value: boolean) {
   uploading.value = value;
@@ -438,6 +504,7 @@ async function onAlbumPhotosSelected(selected: TripPhoto[]) {
       :trip-id="tripStore.currentTripId"
       :multiple="true"
       :already-selected-urls="attachments.map((att) => att.url)"
+      :recommend-context="photoRecommendContext"
       @select="onAlbumPhotosSelected"
     />
   </div>
