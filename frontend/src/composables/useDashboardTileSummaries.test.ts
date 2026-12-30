@@ -199,33 +199,6 @@ describe('useDashboardTileSummaries', () => {
       expect(summaries.todoProgress.value).toEqual({ total: 2, done: 1 });
     });
 
-    it('computes packing lists with Meine Liste for current user', () => {
-      const summaries = useDashboardTileSummaries({
-        trip,
-        schedule,
-        todos,
-        packing,
-        shopping,
-        diaryEntries,
-        users,
-        travelItems,
-        accommodations,
-        currentUserId: computed(() => 42),
-      });
-
-      const lists = summaries.packingLists.value;
-      const myList = lists.find((l) => l.key === 'user-42');
-      const partnerList = lists.find((l) => l.key === 'user-43');
-      const sharedList = lists.find((l) => l.key === 'shared');
-
-      expect(myList?.title).toBe('Meine Liste');
-      expect(myList?.total).toBe(1);
-      expect(partnerList?.title).toBe('Partner');
-      expect(partnerList?.total).toBe(0);
-      expect(sharedList?.title).toBe('Gemeinsam');
-      expect(sharedList?.total).toBe(2);
-    });
-
     it('computes memberPackingLists without shared list and orders current user first', () => {
       const summaries = useDashboardTileSummaries({
         trip,
@@ -241,6 +214,7 @@ describe('useDashboardTileSummaries', () => {
       });
 
       const members = summaries.memberPackingLists.value;
+      expect(summaries.packingTotal.value).toEqual({ total: 3, checked: 2 });
       expect(members).toHaveLength(2);
       expect(members.some((m) => m.key === 'shared')).toBe(false);
       expect(members[0]).toMatchObject({

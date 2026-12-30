@@ -29,14 +29,6 @@ export interface UseDashboardTileSummariesOptions {
   currentUserId?: Ref<number | undefined> | ComputedRef<number | undefined>;
 }
 
-export interface PackingListBreakdown {
-  key: string;
-  title: string;
-  avatar?: string | null;
-  total: number;
-  checked: number;
-}
-
 export interface PackingMemberSuitcase {
   key: string;
   userId: number;
@@ -49,7 +41,6 @@ export interface PackingMemberSuitcase {
 export interface UseDashboardTileSummariesReturn {
   upcomingEntries: ComputedRef<CalendarEntry[]>;
   packingTotal: ComputedRef<{ total: number; checked: number }>;
-  packingLists: ComputedRef<PackingListBreakdown[]>;
   memberPackingLists: ComputedRef<PackingMemberSuitcase[]>;
   shoppingProgress: ComputedRef<{ total: number; checked: number }>;
   todoProgress: ComputedRef<{ total: number; done: number }>;
@@ -182,23 +173,6 @@ export function useDashboardTileSummaries(
 
   const packingTotal = computed(() => progressOfPacking(options.packing.value));
 
-  const packingLists = computed(() => {
-    const shared = {
-      key: 'shared',
-      title: 'Gemeinsam',
-      avatar: '🤝',
-      ...progressOfPacking(options.packing.value.filter((item) => item.owner_id == null)),
-    };
-    const myId = options.currentUserId?.value;
-    const perUser = options.users.value.map((user) => ({
-      key: `user-${user.id}`,
-      title: user.id === myId ? 'Meine Liste' : user.username,
-      avatar: user.avatar,
-      ...progressOfPacking(options.packing.value.filter((item) => item.owner_id === user.id)),
-    }));
-    return [...perUser, shared];
-  });
-
   const memberPackingLists = computed<PackingMemberSuitcase[]>(() => {
     const myId = options.currentUserId?.value;
     const orderedUsers = [...options.users.value].sort((a, b) => {
@@ -259,7 +233,6 @@ export function useDashboardTileSummaries(
   return {
     upcomingEntries,
     packingTotal,
-    packingLists,
     memberPackingLists,
     shoppingProgress,
     todoProgress,

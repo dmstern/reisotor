@@ -26,6 +26,8 @@ const SUITCASE_TIER_2_MAX_PCT = 65;
 const SUITCASE_TIER_ALMOST_FULL = 3;
 const SUITCASE_TIER_FULL = 4;
 const MAX_VISIBLE_SUITCASES = 6;
+const FLEET_SINGLE_ROW_MAX = 3;
+const FLEET_TWO_COL_GRID_COUNT = 4;
 
 function computeFillTier(packed: number, total: number): number {
   if (total <= 0 || packed <= 0) {
@@ -56,7 +58,16 @@ function computeFillTier(packed: number, total: number): number {
 const fillTier = computed(() => computeFillTier(props.packed, props.total));
 
 const isFleetMode = computed(() => Boolean(props.members && props.members.length > 0));
-const visibleMembers = computed(() => (props.members ?? []).slice(0, MAX_VISIBLE_SUITCASES));
+const visibleMembers = computed(() =>
+  (props.members ?? []).slice(0, MAX_VISIBLE_SUITCASES).map((member) => {
+    const tier = computeFillTier(member.checked, member.total);
+    return {
+      ...member,
+      tier,
+      isReady: tier === SUITCASE_TIER_FULL,
+    };
+  })
+);
 const overflowCount = computed(() =>
   Math.max(0, (props.members?.length ?? 0) - MAX_VISIBLE_SUITCASES)
 );
@@ -72,11 +83,11 @@ const fleetLayoutClass = computed(() => {
     return 'fleet-2';
   }
 
-  if (count === 3) {
+  if (count === FLEET_SINGLE_ROW_MAX) {
     return 'fleet-3';
   }
 
-  if (count === 4) {
+  if (count === FLEET_TWO_COL_GRID_COUNT) {
     return 'fleet-grid-2';
   }
 
@@ -95,10 +106,10 @@ const fleetLayoutClass = computed(() => {
         v-for="member in visibleMembers"
         :key="member.key"
         class="member-suitcase-item"
-        :class="`tier-${computeFillTier(member.checked, member.total)}`"
+        :class="`tier-${member.tier}`"
         :title="`${member.name}: ${member.checked}/${member.total} gepackt`"
       >
-        <div class="suitcase">
+        <div class="suitcase" aria-hidden="true">
           <div class="telescope-handle">
             <div class="handle-bar" />
             <div class="handle-rod rod-left" />
@@ -112,7 +123,7 @@ const fleetLayoutClass = computed(() => {
             <div class="corner corner-br" />
 
             <div class="suitcase-interior">
-              <template v-if="computeFillTier(member.checked, member.total) === 0">
+              <template v-if="member.tier === 0">
                 <div class="interior-straps">
                   <span class="strap strap-1" />
                   <span class="strap strap-2" />
@@ -120,24 +131,15 @@ const fleetLayoutClass = computed(() => {
                 </div>
               </template>
               <template v-else>
-                <div
-                  v-if="computeFillTier(member.checked, member.total) >= 3"
-                  class="packed-layer layer-top"
-                >
+                <div v-if="member.tier >= SUITCASE_TIER_ALMOST_FULL" class="packed-layer layer-top">
                   <div class="cube cube-sunhat" />
                   <div class="cube cube-yellow" />
                 </div>
-                <div
-                  v-if="computeFillTier(member.checked, member.total) >= 2"
-                  class="packed-layer layer-mid"
-                >
+                <div v-if="member.tier >= 2" class="packed-layer layer-mid">
                   <div class="cube cube-lavender" />
                   <div class="cube cube-emerald" />
                 </div>
-                <div
-                  v-if="computeFillTier(member.checked, member.total) >= 1"
-                  class="packed-layer layer-bottom"
-                >
+                <div v-if="member.tier >= 1" class="packed-layer layer-bottom">
                   <div class="cube cube-denim" />
                   <div class="cube cube-coral" />
                   <div class="cube cube-teal" />
@@ -162,10 +164,7 @@ const fleetLayoutClass = computed(() => {
           </div>
         </div>
 
-        <div
-          class="member-luggage-tag"
-          :class="{ 'is-ready': computeFillTier(member.checked, member.total) === 4 }"
-        >
+        <div class="member-luggage-tag" :class="{ 'is-ready': member.isReady }">
           <span class="member-tag-cord" aria-hidden="true" />
           <span class="member-tag-card">
             <span v-if="member.avatar" class="member-tag-avatar" aria-hidden="true">{{
@@ -175,17 +174,17 @@ const fleetLayoutClass = computed(() => {
               member.name.charAt(0).toUpperCase()
             }}</span>
             <span class="member-tag-name">{{ member.name }}</span>
-            <span
-              v-if="computeFillTier(member.checked, member.total) === 4"
-              class="member-tag-check"
-              aria-hidden="true"
-              >✓</span
-            >
+            <span v-if="member.isReady" class="member-tag-check" aria-hidden="true">✓</span>
           </span>
         </div>
       </div>
 
-      <span v-if="overflowCount > 0" class="suitcase-overflow-badge">+{{ overflowCount }}</span>
+      <span
+        v-if="overflowCount > 0"
+        class="suitcase-overflow-badge"
+        :title="`${overflowCount} weitere Mitreisende`"
+        >+{{ overflowCount }}</span
+      >
     </div>
 
     <div v-else class="suitcase">
@@ -815,11 +814,11 @@ const fleetLayoutClass = computed(() => {
 .member-tag-cord {
   width: 1.5px;
   height: 6px;
-  background: var(--color-border-strong, #94a3b8);
+  background: var(--color-border-strong);
 }
 
 .member-luggage-tag.is-ready .member-tag-cord {
-  background: #10b981;
+  background: var(--color-success);
 }
 
 .member-tag-card {
@@ -828,7 +827,7 @@ const fleetLayoutClass = computed(() => {
   gap: 3px;
   max-width: 78px;
   padding: 2px 6px;
-  border-radius: var(--radius-xs, 4px);
+  border-radius: var(--radius-xs);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
@@ -847,19 +846,9 @@ const fleetLayoutClass = computed(() => {
 }
 
 .member-luggage-tag.is-ready .member-tag-card {
-  border-color: #10b981;
-  background: color-mix(in srgb, #10b981 12%, var(--color-surface));
-  color: #065f46;
-}
-
-:root[data-theme='dark'] .member-luggage-tag.is-ready .member-tag-card {
-  color: #6ee7b7;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .member-luggage-tag.is-ready .member-tag-card {
-    color: #6ee7b7;
-  }
+  border-color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
+  color: var(--color-success);
 }
 
 .member-tag-avatar {
@@ -889,7 +878,7 @@ const fleetLayoutClass = computed(() => {
 }
 
 .member-tag-check {
-  color: #10b981;
+  color: var(--color-success);
   font-weight: 800;
   font-size: 0.6rem;
   flex-shrink: 0;
@@ -899,6 +888,7 @@ const fleetLayoutClass = computed(() => {
   position: absolute;
   top: -4px;
   right: 0;
+  z-index: 6;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
   background: var(--color-surface);

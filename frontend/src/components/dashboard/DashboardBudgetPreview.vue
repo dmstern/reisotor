@@ -6,18 +6,23 @@ const props = defineProps<{
   target: number;
 }>();
 
+const LOW_BUDGET_RATIO = 0.15;
+const GREEN_BILL_MIN_RATIO = 0.45;
+
 const hasTarget = computed(() => props.target > 0);
 const isOver = computed(() => hasTarget.value && props.spent > props.target);
 const remainingRatio = computed(() =>
   hasTarget.value ? Math.max(0, (props.target - props.spent) / props.target) : 1
 );
-const isLow = computed(() => hasTarget.value && !isOver.value && remainingRatio.value <= 0.15);
+const isLow = computed(
+  () => hasTarget.value && !isOver.value && remainingRatio.value <= LOW_BUDGET_RATIO
+);
 
 const showGreenBill = computed(
-  () => !isOver.value && (!hasTarget.value || remainingRatio.value > 0.45)
+  () => !isOver.value && (!hasTarget.value || remainingRatio.value > GREEN_BILL_MIN_RATIO)
 );
 const showCyanBill = computed(
-  () => !isOver.value && (!hasTarget.value || remainingRatio.value > 0.15)
+  () => !isOver.value && (!hasTarget.value || remainingRatio.value > LOW_BUDGET_RATIO)
 );
 const showCoin = computed(() => !isOver.value && (!hasTarget.value || remainingRatio.value > 0));
 </script>

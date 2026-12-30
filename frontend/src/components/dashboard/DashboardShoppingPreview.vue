@@ -143,7 +143,8 @@ const percent = computed(() => {
   position: relative;
   width: 100%;
   max-width: 192px;
-  height: 118px;
+  height: auto;
+  min-height: 118px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -169,8 +170,8 @@ const percent = computed(() => {
 
 /* Kassenzettel */
 .receipt {
-  position: absolute;
-  bottom: 20px;
+  position: relative;
+  margin-bottom: -6px;
   width: calc(100% - 14px);
   min-height: 94px;
   background: #ffffff;
@@ -359,6 +360,7 @@ const percent = computed(() => {
 /* Papiertüten-Körper */
 .bag-front {
   position: relative;
+  flex-shrink: 0;
   width: 100%;
   height: 26px;
   background: linear-gradient(135deg, #d97706 0%, #b45309 100%);

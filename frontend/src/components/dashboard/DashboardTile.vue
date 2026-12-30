@@ -108,11 +108,11 @@ const isLink = computed(() => !!props.to);
   overflow-wrap: break-word;
 }
 
-.tile :deep([class$='-preview-stage']) {
+.tile > :deep([class*='-preview-stage']) {
   margin: auto;
 }
 
-.tile :deep(p) {
+.tile > :deep(p) {
   text-align: center;
   font-size: var(--font-size-sm);
   margin: 0;

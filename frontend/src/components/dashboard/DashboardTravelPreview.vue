@@ -52,38 +52,26 @@ const ticketHeaderLabel = computed(() => {
   return 'REISE';
 });
 
-const origin = computed(() => {
-  if (props.nextItem?.from_location) {
-    return props.nextItem.from_location;
-  }
+const origin = computed(() => props.nextItem?.from_location?.trim() || 'Start');
 
-  return 'Start';
-});
+const destination = computed(
+  () => props.nextItem?.to_location?.trim() || props.nextItem?.title?.trim() || 'Ziel'
+);
 
-const destination = computed(() => {
-  if (props.nextItem?.to_location) {
-    return props.nextItem.to_location;
-  }
-
-  if (props.nextItem?.title) {
-    return props.nextItem.title;
-  }
-
-  return 'Ziel';
-});
-
-const timeStr = computed(() => props.nextItem?.departure_time || '');
+const timeStr = computed(() => props.nextItem?.departure_time?.trim() || '');
 
 const secondaryBadge = computed(() => {
-  if (props.nextItem?.seat) {
-    return props.nextItem.seat;
+  const seat = props.nextItem?.seat?.trim();
+
+  if (seat) {
+    return seat;
   }
 
   if (props.nextItem?.date) {
     return formatDateShared(props.nextItem.date, { includeYear: false });
   }
 
-  return props.nextItem?.type || '';
+  return props.nextItem?.type?.trim() || '';
 });
 </script>
 
@@ -290,7 +278,8 @@ const secondaryBadge = computed(() => {
 .ticket-time {
   display: flex;
   gap: 4px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .time-badge,
@@ -302,6 +291,16 @@ const secondaryBadge = computed(() => {
   border-radius: 3px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.time-badge {
+  flex-shrink: 0;
+}
+
+.seat-badge {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 :root[data-theme='dark'] .time-badge,
