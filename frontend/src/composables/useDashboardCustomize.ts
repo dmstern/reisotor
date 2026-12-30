@@ -1,0 +1,559 @@
+import { nextTick, onUnmounted, ref, watch, type Ref } from 'vue';
+import { useDashboardConfigStore } from '../stores/dashboardConfig';
+import { DASHBOARD_TILES } from '../utils/dashboardTiles';
+
+const LONG_PRESS_DURATION_MS = 500;
+const TOUCH_DRAG_HOLD_MS = 150;
+const SCROLL_CANCEL_PX = 8;
+const MOUSE_DRAG_THRESHOLD_PX = 6;
+const JUST_MOVED_FLASH_MS = 520;
+const CLICK_SUPPRESS_MS = 400;
+const HAPTIC_VIBRATE_MS = 15;
+
+interface ActiveDragState {
+  fromKey: string;
+  targetKey: string;
+  offsetX: number;
+  offsetY: number;
+}
+
+interface TileRectSnapshot {
+  key: string;
+  rect: DOMRect;
+}
+
+interface PointerSession {
+  mode: 'long-press' | 'drag-pending' | 'dragging';
+  pointerId: number;
+  pointerType: string;
+  fromKey: string;
+  startClientX: number;
+  startClientY: number;
+  sourceEl: HTMLElement;
+  timer: ReturnType<typeof setTimeout> | null;
+  snapshots: TileRectSnapshot[];
+}
+
+export interface UseDashboardCustomizeOptions {
+  gridEl: Ref<HTMLElement | null>;
+  isGuestView: Ref<boolean>;
+  doneButtonEl?: Ref<HTMLElement | null>;
+}
+
+function getTileLabel(key: string): string {
+  return DASHBOARD_TILES.find((tile) => tile.key === key)?.label ?? key;
+}
+
+export function useDashboardCustomize(options: UseDashboardCustomizeOptions) {
+  const dashboardConfig = useDashboardConfigStore();
+  const isCustomizing = ref(false);
+  const activeDrag = ref<ActiveDragState | null>(null);
+  const justMovedKey = ref<string | null>(null);
+  const liveAnnouncement = ref('');
+
+  let pointerSession: PointerSession | null = null;
+  let flashTimer: ReturnType<typeof setTimeout> | null = null;
+  let suppressClickUntil = 0;
+
+  function announce(message: string) {
+    liveAnnouncement.value = '';
+    void nextTick(() => {
+      liveAnnouncement.value = message;
+    });
+  }
+
+  function triggerMovedFlash(key: string) {
+    if (flashTimer !== null) {
+      clearTimeout(flashTimer);
+    }
+
+    justMovedKey.value = key;
+    flashTimer = setTimeout(() => {
+      justMovedKey.value = null;
+      flashTimer = null;
+    }, JUST_MOVED_FLASH_MS);
+  }
+
+  function clearSessionTimer() {
+    if (pointerSession?.timer !== null && pointerSession?.timer !== undefined) {
+      clearTimeout(pointerSession.timer);
+      pointerSession.timer = null;
+    }
+  }
+
+  function detachWindowPointerListeners() {
+    window.removeEventListener('pointermove', onWindowPointerMove);
+    window.removeEventListener('pointerup', onWindowPointerUp);
+    window.removeEventListener('pointercancel', onWindowPointerCancel);
+    window.removeEventListener('scroll', onWindowScroll, true);
+  }
+
+  function releasePointerCaptureSafely(el: HTMLElement, pointerId: number) {
+    if (el.hasPointerCapture?.(pointerId)) {
+      try {
+        el.releasePointerCapture(pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function endPointerSession() {
+    if (!pointerSession) {
+      return;
+    }
+
+    clearSessionTimer();
+    releasePointerCaptureSafely(pointerSession.sourceEl, pointerSession.pointerId);
+    pointerSession = null;
+    detachWindowPointerListeners();
+  }
+
+  function cancelDrag(announceCancellation = false) {
+    endPointerSession();
+
+    if (activeDrag.value) {
+      activeDrag.value = null;
+
+      if (announceCancellation) {
+        announce('Verschieben abgebrochen.');
+      }
+    }
+  }
+
+  function measureTileSnapshots(): TileRectSnapshot[] {
+    if (!options.gridEl.value) {
+      return [];
+    }
+
+    const elements = Array.from(
+      options.gridEl.value.querySelectorAll<HTMLElement>('[data-dashboard-tile-key]')
+    );
+
+    return elements
+      .map((el) => ({
+        key: el.dataset.dashboardTileKey ?? '',
+        rect: el.getBoundingClientRect(),
+      }))
+      .filter((entry) => Boolean(entry.key));
+  }
+
+  function findTargetKey(
+    clientX: number,
+    clientY: number,
+    fromKey: string,
+    snapshots: TileRectSnapshot[]
+  ): string {
+    for (const entry of snapshots) {
+      if (
+        clientX >= entry.rect.left &&
+        clientX <= entry.rect.right &&
+        clientY >= entry.rect.top &&
+        clientY <= entry.rect.bottom
+      ) {
+        return entry.key;
+      }
+    }
+
+    let closestKey = fromKey;
+    let closestDistance = Number.POSITIVE_INFINITY;
+
+    for (const entry of snapshots) {
+      const centerX = entry.rect.left + entry.rect.width / 2;
+      const centerY = entry.rect.top + entry.rect.height / 2;
+      const dist = Math.hypot(clientX - centerX, clientY - centerY);
+
+      if (dist < closestDistance) {
+        closestDistance = dist;
+        closestKey = entry.key;
+      }
+    }
+
+    return closestKey;
+  }
+
+  function activateDragging(clientX: number, clientY: number) {
+    if (!pointerSession) {
+      return;
+    }
+
+    clearSessionTimer();
+    pointerSession.mode = 'dragging';
+    pointerSession.snapshots = measureTileSnapshots();
+
+    try {
+      pointerSession.sourceEl.setPointerCapture?.(pointerSession.pointerId);
+    } catch {
+      // Synthetischer oder bereits beendeter Pointer ohne aktiven Capture-Zustand
+    }
+
+    window.getSelection?.()?.removeAllRanges?.();
+
+    const offsetX = clientX - pointerSession.startClientX;
+    const offsetY = clientY - pointerSession.startClientY;
+    activeDrag.value = {
+      fromKey: pointerSession.fromKey,
+      targetKey: findTargetKey(clientX, clientY, pointerSession.fromKey, pointerSession.snapshots),
+      offsetX,
+      offsetY,
+    };
+  }
+
+  function onWindowScroll() {
+    if (!pointerSession) {
+      return;
+    }
+
+    if (pointerSession.mode !== 'dragging') {
+      endPointerSession();
+    }
+  }
+
+  function onWindowPointerMove(event: PointerEvent) {
+    if (!pointerSession || event.pointerId !== pointerSession.pointerId) {
+      return;
+    }
+
+    const dx = event.clientX - pointerSession.startClientX;
+    const dy = event.clientY - pointerSession.startClientY;
+    const distance = Math.hypot(dx, dy);
+
+    if (pointerSession.mode === 'long-press') {
+      if (distance > SCROLL_CANCEL_PX) {
+        endPointerSession();
+      }
+
+      return;
+    }
+
+    if (pointerSession.mode === 'drag-pending') {
+      if (pointerSession.pointerType === 'mouse') {
+        if (distance >= MOUSE_DRAG_THRESHOLD_PX) {
+          event.preventDefault();
+          activateDragging(event.clientX, event.clientY);
+        }
+      } else if (distance > SCROLL_CANCEL_PX) {
+        endPointerSession();
+      }
+
+      return;
+    }
+
+    event.preventDefault();
+    const targetKey = findTargetKey(
+      event.clientX,
+      event.clientY,
+      pointerSession.fromKey,
+      pointerSession.snapshots
+    );
+    activeDrag.value = {
+      fromKey: pointerSession.fromKey,
+      targetKey,
+      offsetX: dx,
+      offsetY: dy,
+    };
+  }
+
+  function onWindowPointerUp(event: PointerEvent) {
+    if (!pointerSession || event.pointerId !== pointerSession.pointerId) {
+      return;
+    }
+
+    const session = pointerSession;
+    const currentDrag = activeDrag.value;
+    endPointerSession();
+
+    if (session.mode === 'dragging' && currentDrag) {
+      activeDrag.value = null;
+
+      if (currentDrag.fromKey !== currentDrag.targetKey) {
+        dashboardConfig.moveKeyToKey(currentDrag.fromKey, currentDrag.targetKey);
+        triggerMovedFlash(currentDrag.fromKey);
+        const visibleKeys = dashboardConfig.entries.filter((e) => e.visible).map((e) => e.key);
+        const newPos = visibleKeys.indexOf(currentDrag.fromKey) + 1;
+        announce(`${getTileLabel(currentDrag.fromKey)} auf Position ${newPos} verschoben.`);
+      }
+    }
+  }
+
+  function onWindowPointerCancel(event: PointerEvent) {
+    if (!pointerSession || event.pointerId !== pointerSession.pointerId) {
+      return;
+    }
+
+    cancelDrag(false);
+  }
+
+  function onGlobalKeyDown(event: KeyboardEvent) {
+    if (event.key !== 'Escape') {
+      return;
+    }
+
+    if (activeDrag.value) {
+      event.preventDefault();
+      cancelDrag(true);
+      return;
+    }
+
+    if (isCustomizing.value) {
+      event.preventDefault();
+      stopCustomizing();
+    }
+  }
+
+  function onGlobalClickCapture(event: MouseEvent) {
+    if (Date.now() < suppressClickUntil) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  function enterCustomizing(triggerVibrate = false) {
+    if (options.isGuestView.value || isCustomizing.value) {
+      return;
+    }
+
+    isCustomizing.value = true;
+
+    if (triggerVibrate && typeof navigator !== 'undefined') {
+      navigator.vibrate?.(HAPTIC_VIBRATE_MS);
+    }
+
+    announce('Anpassen-Modus aktiviert. Kacheln ziehen oder mit Pfeiltasten verschieben.');
+  }
+
+  function stopCustomizing() {
+    cancelDrag(false);
+
+    if (!isCustomizing.value) {
+      return;
+    }
+
+    isCustomizing.value = false;
+    announce('Anpassen-Modus beendet.');
+  }
+
+  function toggleCustomizing() {
+    if (isCustomizing.value) {
+      stopCustomizing();
+    } else {
+      enterCustomizing(false);
+    }
+  }
+
+  function onTilePointerDown(key: string, event: PointerEvent) {
+    if (options.isGuestView.value || event.button !== 0) {
+      return;
+    }
+
+    const target = event.target instanceof Element ? event.target : null;
+
+    if (target?.closest('.tile-hide-btn')) {
+      return;
+    }
+
+    endPointerSession();
+
+    const sourceEl = event.currentTarget as HTMLElement;
+    const isHandle = Boolean(target?.closest('.tile-drag-handle'));
+
+    if (!isCustomizing.value) {
+      const session: PointerSession = {
+        mode: 'long-press',
+        pointerId: event.pointerId,
+        pointerType: event.pointerType || 'mouse',
+        fromKey: key,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        sourceEl,
+        timer: null,
+        snapshots: [],
+      };
+      session.timer = setTimeout(() => {
+        if (pointerSession !== session) {
+          return;
+        }
+
+        endPointerSession();
+        suppressClickUntil = Date.now() + CLICK_SUPPRESS_MS;
+        enterCustomizing(true);
+      }, LONG_PRESS_DURATION_MS);
+
+      pointerSession = session;
+      window.addEventListener('pointermove', onWindowPointerMove);
+      window.addEventListener('pointerup', onWindowPointerUp);
+      window.addEventListener('pointercancel', onWindowPointerCancel);
+      window.addEventListener('scroll', onWindowScroll, true);
+      return;
+    }
+
+    const session: PointerSession = {
+      mode: 'drag-pending',
+      pointerId: event.pointerId,
+      pointerType: event.pointerType || 'mouse',
+      fromKey: key,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      sourceEl,
+      timer: null,
+      snapshots: [],
+    };
+    pointerSession = session;
+    window.addEventListener('pointermove', onWindowPointerMove, { passive: false });
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    window.addEventListener('scroll', onWindowScroll, true);
+
+    if (session.pointerType !== 'mouse' && isHandle) {
+      event.preventDefault();
+      activateDragging(event.clientX, event.clientY);
+      return;
+    }
+
+    if (session.pointerType !== 'mouse') {
+      session.timer = setTimeout(() => {
+        if (pointerSession !== session || session.mode !== 'drag-pending') {
+          return;
+        }
+
+        if (typeof navigator !== 'undefined') {
+          navigator.vibrate?.(HAPTIC_VIBRATE_MS);
+        }
+
+        activateDragging(session.startClientX, session.startClientY);
+      }, TOUCH_DRAG_HOLD_MS);
+    }
+  }
+
+  function focusTile(key: string) {
+    void nextTick(() => {
+      const el = options.gridEl.value?.querySelector<HTMLElement>(
+        `[data-dashboard-tile-key="${key}"]`
+      );
+      el?.focus({ preventScroll: true });
+    });
+  }
+
+  function hideTile(key: string, restoreFocus = false) {
+    const visibleBefore = dashboardConfig.entries.filter((e) => e.visible).map((e) => e.key);
+    const prevIdx = visibleBefore.indexOf(key);
+    dashboardConfig.setVisible(key, false);
+    announce(`${getTileLabel(key)} ausgeblendet.`);
+
+    if (!restoreFocus) {
+      return;
+    }
+
+    const remaining = visibleBefore.filter((k) => k !== key);
+    const nextKey = remaining[Math.min(prevIdx, remaining.length - 1)];
+
+    if (nextKey) {
+      focusTile(nextKey);
+    } else {
+      void nextTick(() => options.doneButtonEl?.value?.focus?.());
+    }
+  }
+
+  function onTileKeyDown(key: string, event: KeyboardEvent) {
+    if (!isCustomizing.value) {
+      return;
+    }
+
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      hideTile(key, true);
+      return;
+    }
+
+    let moved = false;
+
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      moved = dashboardConfig.moveVisibleKeyBy(key, -1);
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      moved = dashboardConfig.moveVisibleKeyBy(key, 1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      moved = dashboardConfig.moveVisibleKeyToEdge(key, 'start');
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      moved = dashboardConfig.moveVisibleKeyToEdge(key, 'end');
+    }
+
+    if (!moved) {
+      return;
+    }
+
+    triggerMovedFlash(key);
+    const visibleKeys = dashboardConfig.entries.filter((e) => e.visible).map((e) => e.key);
+    const newPos = visibleKeys.indexOf(key) + 1;
+    announce(`${getTileLabel(key)} auf Position ${newPos} verschoben.`);
+    focusTile(key);
+  }
+
+  function getDragTransform(key: string): string | undefined {
+    if (!activeDrag.value || activeDrag.value.fromKey !== key) {
+      return undefined;
+    }
+
+    return `translate3d(${activeDrag.value.offsetX}px, ${activeDrag.value.offsetY}px, 0) scale(1.03)`;
+  }
+
+  function isDraggingTile(key: string): boolean {
+    return activeDrag.value?.fromKey === key;
+  }
+
+  function isDropTargetTile(key: string): boolean {
+    return (
+      Boolean(activeDrag.value) &&
+      activeDrag.value?.fromKey !== key &&
+      activeDrag.value?.targetKey === key
+    );
+  }
+
+  watch(isCustomizing, (active) => {
+    if (active) {
+      window.addEventListener('keydown', onGlobalKeyDown);
+      window.addEventListener('click', onGlobalClickCapture, true);
+    } else {
+      window.removeEventListener('keydown', onGlobalKeyDown);
+
+      if (Date.now() >= suppressClickUntil) {
+        window.removeEventListener('click', onGlobalClickCapture, true);
+      }
+    }
+  });
+
+  watch(options.isGuestView, (guest) => {
+    if (guest && isCustomizing.value) {
+      stopCustomizing();
+    }
+  });
+
+  onUnmounted(() => {
+    endPointerSession();
+    window.removeEventListener('keydown', onGlobalKeyDown);
+    window.removeEventListener('click', onGlobalClickCapture, true);
+
+    if (flashTimer !== null) {
+      clearTimeout(flashTimer);
+    }
+  });
+
+  return {
+    isCustomizing,
+    activeDrag,
+    justMovedKey,
+    liveAnnouncement,
+    enterCustomizing,
+    stopCustomizing,
+    toggleCustomizing,
+    onTilePointerDown,
+    onTileKeyDown,
+    hideTile,
+    getDragTransform,
+    isDraggingTile,
+    isDropTargetTile,
+  };
+}

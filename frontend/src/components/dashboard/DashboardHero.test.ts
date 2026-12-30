@@ -95,4 +95,27 @@ describe('DashboardHero', () => {
     expect(events).toEqual(['members']);
     cleanUp();
   });
+
+  it('shows Anpassen button for non-guest users and hides it in guest view', () => {
+    const events: string[] = [];
+    const memberHero = mountHero({
+      trip: createSampleTrip({ my_role: 'member' }),
+      onCustomize: () => events.push('customize'),
+    });
+
+    const customizeBtn = memberHero.container.querySelector(
+      'button[aria-label="Dashboard anpassen"]'
+    ) as HTMLButtonElement | null;
+    expect(customizeBtn).not.toBeNull();
+    customizeBtn?.click();
+    expect(events).toEqual(['customize']);
+    memberHero.cleanUp();
+
+    const guestHero = mountHero({
+      trip: createSampleTrip({ my_role: 'member' }),
+      isGuestView: true,
+    });
+    expect(guestHero.container.querySelector('button[aria-label="Dashboard anpassen"]')).toBeNull();
+    guestHero.cleanUp();
+  });
 });

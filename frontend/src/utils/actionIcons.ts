@@ -52,6 +52,7 @@ import {
   IconArrowsMaximize,
   IconMaximize,
   IconMinimize,
+  IconMinus,
   IconCurrentLocation,
   IconCurrentLocationFilled,
   IconBan,
@@ -204,6 +205,7 @@ export type ActionIconKey =
   | 'myLocation'
   | 'maximize'
   | 'minimize'
+  | 'minus'
   | 'off'
   | 'forever'
   | 'attachment'
@@ -374,6 +376,7 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
   },
   maximize: { id: 'maximize', emoji: '⛶', outline: IconMaximize },
   minimize: { id: 'minimize', emoji: '🗗', outline: IconMinimize },
+  minus: { id: 'minus', emoji: '−', outline: IconMinus },
   off: { id: 'ban', emoji: '🚫', outline: IconBan },
   forever: { id: 'infinity', emoji: '♾️', outline: IconInfinity },
   attachment: { id: 'paperclip', emoji: '📎', outline: IconPaperclip },

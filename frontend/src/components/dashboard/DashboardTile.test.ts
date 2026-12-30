@@ -59,4 +59,21 @@ describe('DashboardTile', () => {
     expect(html).toContain('background:#ff55000d');
     expect(html).toContain('border-color:#ff5500');
   });
+
+  it('renders draggable group with hide button in customizing mode', async () => {
+    const html = await renderTile({
+      to: '/test',
+      tileKey: 'notes',
+      color: '#ff5500',
+      icon: SECTION_ICON_DEFS.notes,
+      title: 'Notizen',
+      customizing: true,
+    });
+    expect(html).toContain('<div');
+    expect(html).toContain('role="group"');
+    expect(html).toContain('data-dashboard-tile-key="notes"');
+    expect(html).toContain('is-customizing');
+    expect(html).toContain('Notizen ausblenden');
+    expect(html).not.toContain('href="/test"');
+  });
 });

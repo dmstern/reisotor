@@ -11,10 +11,15 @@ import DiaryFontSettings from '../DiaryFontSettings.vue';
 import AppIcon from '../AppIcon.vue';
 import SettingsCardHeader from './SettingsCardHeader.vue';
 import ReorderableConfigList from './ReorderableConfigList.vue';
+import SegmentedToggle from '../SegmentedToggle.vue';
 import { IconPuzzle } from '@tabler/icons-vue';
 import type { IconDef } from '../../utils/icon';
 import { useNavConfigStore } from '../../stores/navConfig';
-import { useDashboardConfigStore } from '../../stores/dashboardConfig';
+import {
+  useDashboardConfigStore,
+  DASHBOARD_WEATHER_WIDTH_OPTIONS,
+  type DashboardWeatherWidth,
+} from '../../stores/dashboardConfig';
 import { useAppSettingsReset } from '../../composables/useAppSettingsReset';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 
@@ -143,7 +148,36 @@ const {
         "
         @reset="resetDashboard"
       />
-      <p class="hint">Reihenfolge und Sichtbarkeit der Dashboard-Kacheln.</p>
+      <p class="hint">
+        Reihenfolge und Sichtbarkeit der Dashboard-Kacheln. Tipp: Direkt auf dem Dashboard kannst du
+        Kacheln und Wetter-Widget über „Anpassen“ oder langes Drücken per Drag &amp; Drop sortieren
+        und ein- oder ausblenden.
+      </p>
+      <div class="dashboard-weather-config">
+        <CheckboxCard
+          id="dashboard-weather-visible"
+          class="dashboard-weather-config__toggle"
+          :model-value="dashboardConfig.weatherVisible"
+          label="Wetter-Widget anzeigen"
+          description="Oben links im Dashboard-Raster verankert."
+          :icon="ACTION_ICONS.sun"
+          variant="row"
+          @update:model-value="(val) => dashboardConfig.setWeatherVisible(Boolean(val))"
+        />
+        <div class="dashboard-weather-config__width">
+          <span class="dashboard-weather-config__label">Breite auf großen Bildschirmen</span>
+          <SegmentedToggle
+            size="sm"
+            auto-width
+            :model-value="dashboardConfig.weatherWidth"
+            :options="[...DASHBOARD_WEATHER_WIDTH_OPTIONS]"
+            :disabled="!dashboardConfig.weatherVisible"
+            @update:model-value="
+              (val) => dashboardConfig.setWeatherWidth(val as DashboardWeatherWidth)
+            "
+          />
+        </div>
+      </div>
       <ReorderableConfigList
         :items="dashboardConfig.entries"
         :label-for="dashboardTileLabel"
@@ -241,6 +275,35 @@ const {
 .mobile-nav-hint {
   margin-top: 0;
   margin-bottom: var(--space-md);
+}
+
+.dashboard-weather-config {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+  @include surface-sunken-box;
+  padding: var(--space-md) var(--space-lg);
+}
+
+.dashboard-weather-config__toggle {
+  margin: 0;
+}
+
+.dashboard-weather-config__width {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  @include divider-engraved('top');
+}
+
+.dashboard-weather-config__label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-weight: 500;
 }
 
 .factory-reset-card {
