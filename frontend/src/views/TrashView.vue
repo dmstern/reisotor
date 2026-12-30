@@ -41,6 +41,7 @@ const restoringKey = ref<string | null>(null);
 const deletingKey = ref<string | null>(null);
 const emptyingTrash = ref(false);
 const error = ref('');
+const failedThumbKeys = ref<Set<string>>(new Set());
 
 // Dieselben Icons wie in der NavBar/den jeweiligen Fachsichten (siehe App.vue/NavBar.vue), damit
 // ein Objekttyp im Papierkorb auf den ersten Blick genauso aussieht wie überall sonst in der App.
@@ -137,6 +138,7 @@ async function load() {
     ]);
     entries.value = entriesRes;
     users.value = usersRes;
+    failedThumbKeys.value = new Set();
   } catch {
     // Offline und (noch) kein Cache-Eintrag für mindestens einen der Endpunkte - Seite soll trotzdem
     // rendern (ggf. mit leeren/vorherigen Daten) statt durch das v-if="!loading" unten für immer
@@ -154,6 +156,23 @@ watch(tripId, () => {
 
 function keyOf(entry: TrashEntry) {
   return `${entry.type}-${entry.id}`;
+}
+
+function thumbnailUrlFor(entry: TrashEntry): string | null {
+  if (entry.type !== 'trip_photo' || failedThumbKeys.value.has(keyOf(entry))) {
+    return null;
+  }
+
+  const thumbFilename = (entry.data.thumb_filename as string | null | undefined)?.trim();
+  const filename = (entry.data.filename as string | null | undefined)?.trim();
+  const chosen = thumbFilename || filename;
+  return chosen ? `/api/uploads/${encodeURIComponent(chosen)}` : null;
+}
+
+function onThumbError(entry: TrashEntry) {
+  const next = new Set(failedThumbKeys.value);
+  next.add(keyOf(entry));
+  failedThumbKeys.value = next;
 }
 
 async function restore(entry: TrashEntry) {
@@ -248,7 +267,16 @@ async function emptyTrash() {
         :key="keyOf(entry)"
         :style="{ '--stagger-delay': `${index * 60}ms` }"
       >
-        <span class="trash-icon"
+        <img
+          v-if="thumbnailUrlFor(entry)"
+          :src="thumbnailUrlFor(entry)!"
+          :alt="titleFor(entry)"
+          class="trash-thumb"
+          loading="lazy"
+          decoding="async"
+          @error="onThumbError(entry)"
+        />
+        <span v-else class="trash-icon"
           ><AppIcon
             :icon="TYPE_ICON[entry.type] ?? ACTION_ICONS.delete"
             :size="18"
@@ -348,6 +376,17 @@ async function emptyTrash() {
 .trash-icon {
   flex-shrink: 0;
   font-size: var(--font-size-xl);
+}
+
+.trash-thumb {
+  width: var(--control-height-md, 46px);
+  height: var(--control-height-md, 46px);
+  flex-shrink: 0;
+  object-fit: cover;
+  display: block;
+  background: var(--color-hover);
+  border: var(--border-width) solid var(--color-border-divider, var(--color-border));
+  @include concentric-child($fallback: var(--control-radius-sm), $min: var(--radius-xs));
 }
 
 .trash-info {
