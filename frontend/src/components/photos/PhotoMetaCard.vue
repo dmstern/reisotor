@@ -17,6 +17,7 @@ import MapsAppPicker from '../MapsAppPicker.vue';
 import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
+import CollapsibleFieldset from '../primitives/CollapsibleFieldset.vue';
 import Input from '../primitives/Input.vue';
 import ToggleSwitchCard from '../primitives/ToggleSwitchCard.vue';
 
@@ -52,6 +53,7 @@ const emit = defineEmits<{
 
 const drawers = useDrawersStore();
 
+const detailsOpen = ref(false);
 const editingDate = ref(false);
 const dateDraft = ref('');
 const dateInputRef = ref<InstanceType<typeof Input> | null>(null);
@@ -84,6 +86,12 @@ const formattedDate = computed(() => {
   }
 
   return formatDate(props.photo.effective_date);
+});
+
+const summaryLabel = computed(() => {
+  const datePart = formatDate(props.photo.effective_date);
+  const locationPart = props.photo.location_name?.trim();
+  return locationPart ? `${datePart} · ${locationPart}` : datePart;
 });
 
 const dateSourceLabel = computed(() => DATE_SOURCE_LABELS[props.photo.date_source]);
@@ -179,7 +187,38 @@ function onShowLocationOnMap() {
 </script>
 
 <template>
-  <section class="photo-meta-card" data-testid="photo-meta-card" aria-label="Foto-Metadaten">
+  <CollapsibleFieldset
+    v-model="detailsOpen"
+    :icon="FORM_FIELD_ICONS.time"
+    icon-group="formFields"
+    class="photo-meta-card"
+    data-testid="photo-meta-card"
+  >
+    <template #label>
+      <span class="meta-summary-label">{{ summaryLabel }}</span>
+    </template>
+    <template v-if="!isGuestView && (photo.guest_visible || photo.downloaded)" #badge>
+      <span class="meta-status-icons">
+        <AppIcon
+          v-if="photo.guest_visible"
+          :icon="ACTION_ICONS.guestVisible"
+          :size="14"
+          group="actions"
+          class="meta-status-icon meta-status-icon--guest"
+          title="Für Gäste sichtbar"
+          aria-label="Für Gäste sichtbar"
+        />
+        <AppIcon
+          v-if="photo.downloaded"
+          :icon="ACTION_ICONS.done"
+          :size="14"
+          group="actions"
+          class="meta-status-icon meta-status-icon--downloaded"
+          title="Heruntergeladen"
+          aria-label="Heruntergeladen"
+        />
+      </span>
+    </template>
     <div class="meta-main">
       <div class="meta-details">
         <div class="meta-item" data-testid="photo-meta-date">
@@ -315,26 +354,31 @@ function onShowLocationOnMap() {
     <p v-if="fileInfoText" class="meta-file-info">
       {{ fileInfoText }}
     </p>
-  </section>
+  </CollapsibleFieldset>
 </template>
 
 <style lang="scss" scoped>
-.photo-meta-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-  background: var(--color-surface-sunken);
-  border: var(--border-width) solid var(--color-border-divider);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
-  transition: border-color var(--transition-fast);
+.meta-summary-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-@include can-hover {
-  .photo-meta-card:hover {
-    border-color: var(--color-border-strong);
-  }
+.meta-status-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-left: var(--space-2xs);
+  flex-shrink: 0;
+}
+
+.meta-status-icon--guest {
+  color: var(--color-warning-dark);
+}
+
+.meta-status-icon--downloaded {
+  color: var(--color-success-dark, var(--color-success));
 }
 
 .meta-main {
@@ -477,12 +521,6 @@ function onShowLocationOnMap() {
   .meta-actions :deep(.maps-picker .btn) {
     width: 100%;
     justify-content: center;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .photo-meta-card {
-    transition: none;
   }
 }
 </style>
