@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { VIEWPORTS } from './helpers/layout';
 
 // Regressionstest für einen real gemeldeten Bug (Nutzer-Feedback per Video-Vergleich mit Google
@@ -9,6 +9,53 @@ import { VIEWPORTS } from './helpers/layout';
 // Wisch-Distanz landete dadurch fast immer wieder beim Start. Fix: resolveSheetTargetState() im
 // Script erkennt jetzt zusätzlich die Zieh-Geschwindigkeit (dragFlickVelocity()) und schaltet bei
 // einem knackigen Flick unabhängig von der Distanz einen Zustand weiter - wie bei Google Maps.
+
+// Deterministischer Flick auf den Anfasser: Alle Pointer-Events werden synchron innerhalb eines
+// einzigen page.evaluate() abgesetzt, damit die performance.now()-Abstände zwischen den Samples
+// (sub-Millisekunde) unabhängig von CDP-Roundtrips und langsamen CI-Runnern konstant klein bleiben.
+// Der frühere Echt-Maus-Ablauf (mouse.down()/mouse.move() als getrennte Roundtrips) konnte auf
+// belasteten CI-Runnern das 120ms-Fenster von FLICK_SAMPLE_WINDOW_MS reißen, wodurch das Down-Sample
+// herausfiel und dragFlickVelocity() 0 lieferte.
+async function flickSheetHandle(page: Page, deltaY: number) {
+  const handle = page.locator('.sheet-handle');
+  const box = await handle.boundingBox();
+
+  if (!box) {
+    throw new Error('sheet-handle nicht sichtbar');
+  }
+
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+
+  await page.evaluate(
+    ({ x, y, deltaY }) => {
+      const target = document.querySelector('.sheet-handle');
+
+      if (!target) {
+        throw new Error('sheet-handle nicht sichtbar');
+      }
+
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        isPrimary: true,
+        button: 0,
+        buttons: 1,
+        clientX: x,
+        clientY: y,
+      };
+
+      target.dispatchEvent(new PointerEvent('pointerdown', init));
+      window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientY: y + deltaY }));
+      window.dispatchEvent(
+        new PointerEvent('pointerup', { ...init, buttons: 0, clientY: y + deltaY })
+      );
+    },
+    { x, y, deltaY }
+  );
+}
+
 test.describe('Mobile Spots-Sheet: knackiger Flick schaltet einen Zustand weiter statt zurückzupoppen', () => {
   test.use({ viewport: VIEWPORTS.mobile });
 
@@ -21,26 +68,11 @@ test.describe('Mobile Spots-Sheet: knackiger Flick schaltet einen Zustand weiter
     await expect(sheet).not.toHaveClass(/full/);
     await expect(sheet).not.toHaveClass(/collapsed/);
 
-    const handle = page.locator('.sheet-handle');
-    const handleBox = await handle.boundingBox();
-
-    if (!handleBox) {
-      throw new Error('sheet-handle nicht sichtbar');
-    }
-
-    const startX = handleBox.x + handleBox.width / 2;
-    const startY = handleBox.y + handleBox.height / 2;
-
     // Kurze Distanz (30px, deutlich weniger als die Hälfte des Abstands zwischen "angeschnitten"
-    // und "voll") in einem einzigen Sprung (kein steps-Interpolieren) - jeder zusätzliche
-    // page.mouse.move()-Aufruf ist ein eigener CDP-Roundtrip, ein einzelner Sprung hält die
-    // gemessene Zieh-Dauer (und damit die Geschwindigkeit) realistisch hoch, wie bei einem echten
-    // Flick. Reine Positions-Logik (closestSheetState) würde bei 30px beim Ausgangszustand bleiben,
-    // nur die Geschwindigkeits-Erkennung (dragFlickVelocity) schaltet trotzdem weiter.
-    await page.mouse.move(startX, startY);
-    await page.mouse.down();
-    await page.mouse.move(startX, startY - 30);
-    await page.mouse.up();
+    // und "voll" und unter der 48px-Stufendistanz SHEET_STEP_DRAG_DISTANCE_PX). Reine
+    // Positions-Logik (closestSheetState) würde bei 30px beim Ausgangszustand bleiben, nur die
+    // Geschwindigkeits-Erkennung (dragFlickVelocity) schaltet trotzdem weiter.
+    await flickSheetHandle(page, -30);
 
     await expect(sheet).toHaveClass(/full/);
   });
@@ -60,20 +92,8 @@ test.describe('Mobile Spots-Sheet: knackiger Flick schaltet einen Zustand weiter
     // (und damit gleich wieder überholte) Zwischenposition ab.
     await page.waitForTimeout(400);
 
-    const handle = page.locator('.sheet-handle');
-    const handleBox = await handle.boundingBox();
-
-    if (!handleBox) {
-      throw new Error('sheet-handle nicht sichtbar');
-    }
-
-    const startX = handleBox.x + handleBox.width / 2;
-    const startY = handleBox.y + handleBox.height / 2;
-
-    await page.mouse.move(startX, startY);
-    await page.mouse.down();
-    await page.mouse.move(startX, startY + 30);
-    await page.mouse.up();
+    // 30px nach unten bleibt unter der 48px-Stufendistanz, nur der Flick (Geschwindigkeit) zählt.
+    await flickSheetHandle(page, 30);
 
     await expect(sheet).not.toHaveClass(/full/);
     await expect(sheet).not.toHaveClass(/collapsed/);
