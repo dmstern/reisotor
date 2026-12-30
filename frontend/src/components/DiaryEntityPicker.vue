@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { Excursion, Spot } from '../api/types';
+import { useAuthStore } from '../stores/auth';
+import { useTripStore } from '../stores/trip';
 import { useExcursionsStore } from '../stores/excursions';
 import { useSpotsStore } from '../stores/spots';
 import { useDiaryEntityLinks } from '../composables/useDiaryEntityLinks';
+import { useToast } from '../composables/useToast';
+import {
+  addDismissedMismatchKeys,
+  loadDismissedMismatchKeys,
+  removeDismissedMismatchKeys,
+} from '../utils/dismissedMismatchAlerts';
 import { spotCategoryMeta } from '../utils/spotCategory';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
@@ -21,6 +29,7 @@ import QuickRecommendationBar, {
 
 const BADGE_ICON_SIZE = 13;
 const SPOT_ICON_SIZE = 14;
+const DISMISS_TOAST_DURATION_MS = 8000;
 
 const props = defineProps<{
   date: string;
@@ -30,14 +39,22 @@ const excursionIds = defineModel<number[]>('excursionIds', { default: () => [] }
 const spotIds = defineModel<number[]>('spotIds', { default: () => [] });
 const moveSpotIds = defineModel<number[]>('moveSpotIds', { default: () => [] });
 
+const auth = useAuthStore();
+const tripStore = useTripStore();
 const excursionsStore = useExcursionsStore();
 const spotsStore = useSpotsStore();
 const links = useDiaryEntityLinks();
+const { showToast } = useToast();
 
 const showExcursionPicker = ref(excursionIds.value.length > 0);
 const showSpotPicker = ref(spotIds.value.length > 0);
 const dismissedKeys = ref<Set<string>>(new Set());
 const initialLinkedKeys = ref<Set<string>>(new Set());
+const dismissedMismatchKeys = ref<Set<string>>(loadDismissedMismatchKeys(auth.user?.id));
+
+function mismatchCaseKey(kind: 'ex' | 'spot', id: number): string {
+  return `diary-link:${tripStore.currentTripId ?? 0}:${props.date}|${kind}:${id}`;
+}
 
 function captureInitialLinks() {
   const keys = new Set<string>();
@@ -59,6 +76,7 @@ watch(
   () => props.date,
   () => {
     dismissedKeys.value = new Set();
+    dismissedMismatchKeys.value = loadDismissedMismatchKeys(auth.user?.id);
     captureInitialLinks();
   }
 );
@@ -238,9 +256,45 @@ const mismatchedSpots = computed(() => {
     .filter((spot): spot is Spot => !!spot && links.spotDateMismatch(spot.id, props.date));
 });
 
+const visibleMismatchedExcursions = computed(() =>
+  mismatchedExcursions.value.filter(
+    (ex) => !dismissedMismatchKeys.value.has(mismatchCaseKey('ex', ex.id))
+  )
+);
+
+const visibleMismatchedSpots = computed(() =>
+  mismatchedSpots.value.filter(
+    (spot) => !dismissedMismatchKeys.value.has(mismatchCaseKey('spot', spot.id))
+  )
+);
+
 const hasDateMismatch = computed(() => {
-  return mismatchedExcursions.value.length > 0 || mismatchedSpots.value.length > 0;
+  return visibleMismatchedExcursions.value.length > 0 || visibleMismatchedSpots.value.length > 0;
 });
+
+function handleDismissMismatchAlert() {
+  const keysToDismiss = [
+    ...visibleMismatchedExcursions.value.map((ex) => mismatchCaseKey('ex', ex.id)),
+    ...visibleMismatchedSpots.value.map((spot) => mismatchCaseKey('spot', spot.id)),
+  ];
+
+  if (keysToDismiss.length === 0) {
+    return;
+  }
+
+  dismissedMismatchKeys.value = addDismissedMismatchKeys(keysToDismiss, auth.user?.id);
+  showToast({
+    message: 'Datums-Hinweis für diese Zuordnung ausgeblendet.',
+    type: 'info',
+    duration: DISMISS_TOAST_DURATION_MS,
+    action: {
+      label: 'Wieder anzeigen',
+      onClick: () => {
+        dismissedMismatchKeys.value = removeDismissedMismatchKeys(keysToDismiss, auth.user?.id);
+      },
+    },
+  });
+}
 
 function toggleId(list: number[], id: number, checked: boolean): number[] {
   if (checked) {
@@ -364,18 +418,25 @@ function toggleId(list: number[], id: number, checked: boolean): number[] {
       variant="warning"
       size="sm"
       :icon="ACTION_ICONS.warning"
+      dismissible
+      dismiss-label="Datums-Hinweis ausblenden"
       class="diary-mismatch-alert"
       data-testid="diary-date-mismatch-alert"
+      @dismiss="handleDismissMismatchAlert"
     >
       <div class="mismatch-alert-content">
         <span class="mismatch-alert-header"
           >Folgende ausgewählte Elemente sind für andere Tage geplant:</span
         >
         <ul class="mismatch-list">
-          <li v-for="ex in mismatchedExcursions" :key="`ex-${ex.id}`">
+          <li v-for="ex in visibleMismatchedExcursions" :key="`ex-${ex.id}`">
             <strong>{{ ex.title }}</strong> (geplant am {{ formatDate(ex.date!) }})
           </li>
-          <li v-for="spot in mismatchedSpots" :key="`spot-${spot.id}`" class="mismatch-spot-item">
+          <li
+            v-for="spot in visibleMismatchedSpots"
+            :key="`spot-${spot.id}`"
+            class="mismatch-spot-item"
+          >
             <div class="mismatch-spot-info">
               <strong>{{ spot.title }}</strong> ({{ formatSpotScheduledFull(spot.id) }})
             </div>

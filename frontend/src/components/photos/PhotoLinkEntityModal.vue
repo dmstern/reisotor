@@ -19,6 +19,11 @@ import {
   expandDateRange,
   type PhotoEntityRecommendation,
 } from '../../utils/photoLinkRecommendations';
+import {
+  addDismissedMismatchKeys,
+  loadDismissedMismatchKeys,
+  removeDismissedMismatchKeys,
+} from '../../utils/dismissedMismatchAlerts';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
 import AppIcon from '../AppIcon.vue';
@@ -69,6 +74,14 @@ const saving = ref(false);
 const searchQuery = ref('');
 const notes = ref<Note[]>([]);
 const dismissedKeys = ref<Set<string>>(new Set());
+const dismissedMismatchKeys = ref<Set<string>>(new Set());
+
+const DISMISS_TOAST_DURATION_MS = 8000;
+
+function mismatchCaseKey(itemKey: string): string {
+  const photoKey = [...props.photoIds].sort((left, right) => left - right).join(',');
+  return `photo-link:${props.tripId}:${photoKey}|${itemKey}`;
+}
 
 const selectedDiaryIds = ref<number[]>([]);
 const selectedSpotIds = ref<number[]>([]);
@@ -437,6 +450,35 @@ const mismatchedSelectedItems = computed(() => {
   return list;
 });
 
+const visibleMismatchedSelectedItems = computed(() =>
+  mismatchedSelectedItems.value.filter(
+    (item) => !dismissedMismatchKeys.value.has(mismatchCaseKey(item.key))
+  )
+);
+
+function handleDismissMismatchAlert() {
+  const keysToDismiss = visibleMismatchedSelectedItems.value.map((item) =>
+    mismatchCaseKey(item.key)
+  );
+
+  if (keysToDismiss.length === 0) {
+    return;
+  }
+
+  dismissedMismatchKeys.value = addDismissedMismatchKeys(keysToDismiss, auth.user?.id);
+  showToast({
+    message: 'Datums-Hinweis für diese Zuordnung ausgeblendet.',
+    type: 'info',
+    duration: DISMISS_TOAST_DURATION_MS,
+    action: {
+      label: 'Wieder anzeigen',
+      onClick: () => {
+        dismissedMismatchKeys.value = removeDismissedMismatchKeys(keysToDismiss, auth.user?.id);
+      },
+    },
+  });
+}
+
 const hasAnyOptions = computed(
   () =>
     diaryOptions.value.length > 0 ||
@@ -590,6 +632,7 @@ const hasPendingChanges = computed(() => {
 function initSelection() {
   searchQuery.value = '';
   dismissedKeys.value = new Set();
+  dismissedMismatchKeys.value = loadDismissedMismatchKeys(auth.user?.id);
   selectedDiaryIds.value = [];
   selectedSpotIds.value = [];
   selectedIdeaIds.value = [];
@@ -1073,12 +1116,15 @@ function handleClose() {
       </div>
 
       <Alert
-        v-if="mismatchedSelectedItems.length > 0"
+        v-if="visibleMismatchedSelectedItems.length > 0"
         variant="warning"
         size="sm"
         :icon="ACTION_ICONS.warning"
+        dismissible
+        dismiss-label="Datums-Hinweis ausblenden"
         class="link-mismatch-alert"
         data-testid="photo-link-date-mismatch-alert"
+        @dismiss="handleDismissMismatchAlert"
       >
         <div class="mismatch-alert-content">
           <span class="mismatch-alert-header">{{
@@ -1087,7 +1133,7 @@ function handleClose() {
               : 'Folgende ausgewählte Objekte liegen an anderen Tagen als die ausgewählten Fotos:'
           }}</span>
           <ul class="mismatch-list">
-            <li v-for="item in mismatchedSelectedItems" :key="item.key">
+            <li v-for="item in visibleMismatchedSelectedItems" :key="item.key">
               <strong>{{ item.label }}</strong> ({{ item.mismatchFull }})
             </li>
           </ul>
@@ -1135,7 +1181,7 @@ function handleClose() {
   gap: var(--space-sm);
   max-height: 48vh;
   overflow-y: auto;
-  padding-right: var(--space-2xs);
+  padding: var(--space-2xs);
 }
 
 .entity-option-list {

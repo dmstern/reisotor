@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { TripPhoto } from '../../api/types';
 import { useAuthStore } from '../../stores/auth';
 import { useTripStore } from '../../stores/trip';
 import { usePhotosStore } from '../../stores/photos';
-import { usePhotosFilter } from '../../composables/usePhotosFilter';
+import { usePhotosFilter, type PhotoDayGroup } from '../../composables/usePhotosFilter';
 import {
   computeRecommendedPhotos,
   type PhotoRecommendContext,
@@ -13,8 +13,10 @@ import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
 import AppIcon from '../AppIcon.vue';
 import Modal from '../Modal.vue';
+import Badge from '../primitives/Badge.vue';
 import Button from '../primitives/Button.vue';
 import ButtonGroup from '../primitives/ButtonGroup.vue';
+import Checkbox from '../primitives/Checkbox.vue';
 import EmptyState from '../primitives/EmptyState.vue';
 import Input from '../primitives/Input.vue';
 import LoadingSpinner from '../primitives/LoadingSpinner.vue';
@@ -51,6 +53,7 @@ const photosStore = usePhotosStore();
 
 const loading = ref(false);
 const selectedIds = ref<number[]>([]);
+const lastSelectedId = ref<number | null>(null);
 
 const trip = computed(
   () => tripStore.trips.find((item) => item.id === props.tripId) ?? tripStore.currentTrip
@@ -110,6 +113,16 @@ function isPhotoDisabled(photo: TripPhoto): boolean {
   );
 }
 
+const selectableFilteredPhotos = computed(() =>
+  filteredPhotos.value.filter((photo) => !isPhotoDisabled(photo))
+);
+
+const allSelectableSelected = computed(
+  () =>
+    selectableFilteredPhotos.value.length > 0 &&
+    selectableFilteredPhotos.value.every((photo) => selectedIds.value.includes(photo.id))
+);
+
 const selectedCount = computed(() => selectedIds.value.length);
 
 const recommendedMap = computed(() =>
@@ -157,14 +170,35 @@ const confirmLabel = computed(() => {
   return 'Übernehmen';
 });
 
-function togglePhoto(photo: TripPhoto) {
+function togglePhoto(photo: TripPhoto, shiftKey = false) {
   if (isPhotoDisabled(photo)) {
     return;
   }
 
   if (!props.multiple) {
     selectedIds.value = selectedIds.value[0] === photo.id ? [] : [photo.id];
+    lastSelectedId.value = photo.id;
     return;
+  }
+
+  if (shiftKey && lastSelectedId.value != null && lastSelectedId.value !== photo.id) {
+    const flat = selectableFilteredPhotos.value;
+    const startIdx = flat.findIndex((item) => item.id === lastSelectedId.value);
+    const endIdx = flat.findIndex((item) => item.id === photo.id);
+
+    if (startIdx !== -1 && endIdx !== -1) {
+      const from = Math.min(startIdx, endIdx);
+      const to = Math.max(startIdx, endIdx);
+      const nextSet = new Set(selectedIds.value);
+
+      for (let i = from; i <= to; i += 1) {
+        nextSet.add(flat[i].id);
+      }
+
+      selectedIds.value = Array.from(nextSet);
+      lastSelectedId.value = photo.id;
+      return;
+    }
   }
 
   const idx = selectedIds.value.indexOf(photo.id);
@@ -174,7 +208,91 @@ function togglePhoto(photo: TripPhoto) {
   } else {
     selectedIds.value = [...selectedIds.value, photo.id];
   }
+
+  lastSelectedId.value = photo.id;
 }
+
+function selectableInGroup(group: PhotoDayGroup): TripPhoto[] {
+  return group.photos.filter((photo) => !isPhotoDisabled(photo));
+}
+
+function isDayAllSelected(group: PhotoDayGroup): boolean {
+  const selectable = selectableInGroup(group);
+  return selectable.length > 0 && selectable.every((photo) => selectedIds.value.includes(photo.id));
+}
+
+function isDayPartiallySelected(group: PhotoDayGroup): boolean {
+  const selectable = selectableInGroup(group);
+  const count = selectable.filter((photo) => selectedIds.value.includes(photo.id)).length;
+  return count > 0 && count < selectable.length;
+}
+
+function toggleSelectDay(group: PhotoDayGroup) {
+  const selectable = selectableInGroup(group);
+  const nextSet = new Set(selectedIds.value);
+  const allSelected = isDayAllSelected(group);
+
+  for (const photo of selectable) {
+    if (allSelected) {
+      nextSet.delete(photo.id);
+    } else {
+      nextSet.add(photo.id);
+    }
+  }
+
+  selectedIds.value = Array.from(nextSet);
+}
+
+function selectAllFiltered() {
+  if (!props.multiple) {
+    return;
+  }
+
+  const nextSet = new Set(selectedIds.value);
+
+  for (const photo of selectableFilteredPhotos.value) {
+    nextSet.add(photo.id);
+  }
+
+  selectedIds.value = Array.from(nextSet);
+}
+
+function clearSelection() {
+  selectedIds.value = [];
+  lastSelectedId.value = null;
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (!props.modelValue || !props.multiple) {
+    return;
+  }
+
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'a') {
+    return;
+  }
+
+  if (isTypingTarget(document.activeElement)) {
+    return;
+  }
+
+  event.preventDefault();
+  selectAllFiltered();
+}
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('keydown', handleKeydown);
+  }
+});
 
 function handleConfirm() {
   if (selectedIds.value.length === 0) {
@@ -194,11 +312,20 @@ function handleClose() {
 watch(
   () => props.modelValue,
   async (open) => {
+    if (typeof window !== 'undefined') {
+      if (open) {
+        window.addEventListener('keydown', handleKeydown);
+      } else {
+        window.removeEventListener('keydown', handleKeydown);
+      }
+    }
+
     if (!open) {
       return;
     }
 
     selectedIds.value = [];
+    lastSelectedId.value = null;
     resetFilters();
 
     const needsLoad = !photosStore.loaded || photosStore.loadedTripId !== props.tripId;
@@ -246,6 +373,42 @@ watch(
             {{ author.avatar }} {{ author.username }}
           </option>
         </Select>
+      </div>
+
+      <div
+        v-if="multiple && !loading && selectableFilteredPhotos.length > 0"
+        class="picker-selection-bar"
+      >
+        <div class="picker-selection-meta">
+          <span class="picker-selection-count">{{
+            selectedCount > 0
+              ? `${selectedCount} ausgewählt`
+              : `${selectableFilteredPhotos.length} auswählbar`
+          }}</span>
+          <span class="picker-selection-hint">Shift für Bereich</span>
+        </div>
+        <div class="picker-selection-actions">
+          <Button
+            v-if="!allSelectableSelected"
+            type="button"
+            variant="ghost"
+            size="sm"
+            :icon="ACTION_ICONS.checklist"
+            @click="selectAllFiltered"
+          >
+            Alle auswählen
+          </Button>
+          <Button
+            v-if="selectedCount > 0"
+            type="button"
+            variant="ghost"
+            size="sm"
+            :icon="ACTION_ICONS.close"
+            @click="clearSelection"
+          >
+            Auswahl aufheben
+          </Button>
+        </div>
       </div>
 
       <div v-if="loading" class="picker-loading" role="status" aria-live="polite">
@@ -309,7 +472,7 @@ watch(
               :disabled="isPhotoDisabled(photo)"
               :disabled-label="disabledLabel"
               :current-user-id="currentUserId"
-              @open="togglePhoto"
+              @open="(picked) => togglePhoto(picked, false)"
               @toggle-select="togglePhoto"
             />
           </div>
@@ -317,8 +480,19 @@ watch(
 
         <section v-for="group in dayGroups" :key="group.date" class="picker-day-group">
           <div class="picker-day-header">
+            <Checkbox
+              v-if="multiple && selectableInGroup(group).length > 0"
+              size="sm"
+              :checked="isDayAllSelected(group)"
+              :indeterminate="isDayPartiallySelected(group)"
+              :aria-label="`Alle Fotos vom ${group.label} auswählen`"
+              @change="toggleSelectDay(group)"
+            />
             <h3 class="picker-day-title">{{ group.label }}</h3>
-            <span v-if="group.tripDayLabel" class="picker-day-meta">{{ group.tripDayLabel }}</span>
+            <Badge v-if="group.tripDayLabel" variant="primary" size="sm">
+              {{ group.tripDayLabel }}
+            </Badge>
+            <span class="picker-day-count">{{ group.photos.length }}</span>
           </div>
           <div class="picker-grid">
             <PhotoGridTile
@@ -330,7 +504,7 @@ watch(
               :disabled="isPhotoDisabled(photo)"
               :disabled-label="disabledLabel"
               :current-user-id="currentUserId"
-              @open="togglePhoto"
+              @open="(picked) => togglePhoto(picked, false)"
               @toggle-select="togglePhoto"
             />
           </div>
@@ -432,9 +606,49 @@ watch(
   gap: var(--space-xs);
 }
 
+.picker-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-height: 32px;
+}
+
+.picker-selection-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.picker-selection-count {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.picker-selection-hint {
+  display: none;
+  opacity: 0.78;
+}
+
+@include can-hover {
+  .picker-selection-hint {
+    display: inline;
+  }
+}
+
+.picker-selection-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+
 .picker-day-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-xs);
   flex-wrap: wrap;
 }
@@ -446,7 +660,7 @@ watch(
   color: var(--color-text);
 }
 
-.picker-day-meta {
+.picker-day-count {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
