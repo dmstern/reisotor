@@ -120,7 +120,10 @@ const resolvedIcon = computed<IconDef | null>(() => {
     :class="[
       `alert--${variant}`,
       `alert--${size}`,
-      { 'alert--actions-bottom': actionsPlacement === 'bottom' },
+      {
+        'alert--actions-bottom': actionsPlacement === 'bottom',
+        'alert--dismiss-top': dismissible && !$slots.actions,
+      },
     ]"
     role="status"
   >
@@ -191,6 +194,14 @@ const resolvedIcon = computed<IconDef | null>(() => {
 .alert--md {
   padding: 10px 14px;
   font-size: var(--font-size-sm);
+}
+
+.alert--sm.alert--dismiss-top {
+  padding-right: var(--space-1-5);
+}
+
+.alert--md.alert--dismiss-top {
+  padding-right: 10px;
 }
 
 .alert__main {
