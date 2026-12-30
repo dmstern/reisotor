@@ -28,5 +28,7 @@ test('Datei-Upload-Button erscheint nur im Bearbeiten-Formular, nicht in der Kar
     .getByRole('button', { name: /bearbeiten/i })
     .click();
   const modal = page.locator('.modal', { hasText: 'Notiz bearbeiten' });
+  // Anhänge stecken im Bearbeiten-Modus in einem eingeklappten Fieldset (leer -> zu).
+  await modal.getByRole('button', { name: /Anhänge/i }).click();
   await expect(modal.getByRole('button', { name: /Datei hinzufügen/i })).toBeVisible();
 });
