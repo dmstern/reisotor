@@ -3,9 +3,15 @@ import { onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, watch } fro
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { MEDIA_QUERIES } from '../../tokens/breakpoints';
 import type { SheetState } from '../../composables/useBottomSheet';
+import AppIcon from '../AppIcon.vue';
 import BottomSheet from '../primitives/BottomSheet.vue';
 import Button from '../primitives/Button.vue';
+import DropdownMenu from '../primitives/DropdownMenu.vue';
+import DropdownMenuItem from '../primitives/DropdownMenuItem.vue';
 import IconButton from '../primitives/IconButton.vue';
+import PickerMenu from '../primitives/PickerMenu.vue';
+
+type BulkMenuKey = 'download' | 'guest';
 
 const MIN_SIZE_DELTA_PX = 1;
 const SIZE_TRANSITION_DURATION_MS = 340;
@@ -41,7 +47,30 @@ const isMobileDrawer = ref(
     : false
 );
 const mobileSheetState = ref<SheetState>('collapsed');
+const openMenu = ref<BulkMenuKey | null>(null);
 let mobileMediaQuery: MediaQueryList | null = null;
+
+function closeMenus() {
+  openMenu.value = null;
+}
+
+function toggleMenu(key: BulkMenuKey) {
+  if (props.busy) {
+    return;
+  }
+
+  openMenu.value = openMenu.value === key ? null : key;
+}
+
+function onSelectMarkDownloaded(value: boolean) {
+  closeMenus();
+  emit('mark-downloaded', value);
+}
+
+function onSelectGuestVisible(value: boolean) {
+  closeMenus();
+  emit('set-guest-visible', value);
+}
 
 function onMobileQueryChange(event: MediaQueryListEvent) {
   isMobileDrawer.value = event.matches;
@@ -52,6 +81,26 @@ watch(
   (count, prev) => {
     if (count <= 0 || (prev ?? 0) <= 0) {
       mobileSheetState.value = 'collapsed';
+      closeMenus();
+    }
+  }
+);
+
+watch(isMobileDrawer, () => {
+  closeMenus();
+});
+
+watch(mobileSheetState, (state) => {
+  if (state === 'collapsed') {
+    closeMenus();
+  }
+});
+
+watch(
+  () => props.busy,
+  (isBusy) => {
+    if (isBusy) {
+      closeMenus();
     }
   }
 );
@@ -311,53 +360,125 @@ onBeforeUnmount(() => {
               ZIP laden
             </Button>
 
-            <Button
-              v-if="hasAnyNotDownloaded"
-              variant="secondary"
-              size="md"
-              :icon="ACTION_ICONS.done"
+            <DropdownMenu
+              :open="openMenu === 'download'"
               :disabled="busy"
-              title="Als heruntergeladen markieren"
-              data-flip-key="mark-downloaded"
-              @click="emit('mark-downloaded', true)"
+              aria-label="Download-Status setzen"
+              aria-haspopup="menu"
+              data-flip-key="mark-status"
+              @toggle="toggleMenu('download')"
             >
-              Als geladen
-            </Button>
-            <Button
-              v-if="hasAnyDownloaded"
-              variant="secondary"
-              size="md"
-              :icon="ACTION_ICONS.refresh"
-              :disabled="busy"
-              title="Download-Status zurücksetzen"
-              data-flip-key="mark-not-downloaded"
-              @click="emit('mark-downloaded', false)"
-            >
-              Nicht geladen
-            </Button>
+              <template #trigger>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  :icon="ACTION_ICONS.done"
+                  :disabled="busy"
+                  :active="openMenu === 'download'"
+                  class="dropdown__button bulk-dropdown-trigger"
+                  :aria-expanded="openMenu === 'download'"
+                  aria-haspopup="menu"
+                  @click="toggleMenu('download')"
+                >
+                  <span>Markieren als</span>
+                  <AppIcon
+                    :icon="ACTION_ICONS.chevronDown"
+                    :size="14"
+                    group="actions"
+                    class="bulk-dropdown-caret"
+                    :class="{ 'is-open': openMenu === 'download' }"
+                  />
+                </Button>
+              </template>
+              <PickerMenu
+                :open="openMenu === 'download'"
+                position="absolute"
+                origin="bottom"
+                class="bulk-dropdown-menu"
+                role="menu"
+                aria-label="Download-Status setzen"
+                @close="closeMenus"
+              >
+                <DropdownMenuItem
+                  label="Heruntergeladen"
+                  :icon="ACTION_ICONS.done"
+                  :active="!hasAnyNotDownloaded"
+                  :disabled="busy || !hasAnyNotDownloaded"
+                  :trailing-icon="!hasAnyNotDownloaded ? ACTION_ICONS.check : undefined"
+                  role="menuitem"
+                  @click="onSelectMarkDownloaded(true)"
+                />
+                <DropdownMenuItem
+                  label="Nicht heruntergeladen"
+                  :icon="ACTION_ICONS.refresh"
+                  :active="!hasAnyDownloaded"
+                  :disabled="busy || !hasAnyDownloaded"
+                  :trailing-icon="!hasAnyDownloaded ? ACTION_ICONS.check : undefined"
+                  role="menuitem"
+                  @click="onSelectMarkDownloaded(false)"
+                />
+              </PickerMenu>
+            </DropdownMenu>
 
-            <Button
-              v-if="hasAnyHiddenFromGuests"
-              variant="tonal"
-              size="md"
-              :icon="ACTION_ICONS.guestVisible"
+            <DropdownMenu
+              :open="openMenu === 'guest'"
               :disabled="busy"
-              data-flip-key="guest-show"
-              @click="emit('set-guest-visible', true)"
+              aria-label="Gast-Sichtbarkeit ändern"
+              aria-haspopup="menu"
+              data-flip-key="guest-visibility"
+              @toggle="toggleMenu('guest')"
             >
-              Für Gäste freigeben
-            </Button>
-            <Button
-              v-if="hasAnyVisibleToGuests"
-              variant="secondary"
-              size="md"
-              :icon="ACTION_ICONS.guestHidden"
-              :disabled="busy"
-              data-flip-key="guest-hide"
-              @click="emit('set-guest-visible', false)"
-            >
-              Für Gäste ausblenden
-            </Button>
+              <template #trigger>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  :icon="ACTION_ICONS.guestVisible"
+                  :disabled="busy"
+                  :active="openMenu === 'guest'"
+                  class="dropdown__button bulk-dropdown-trigger"
+                  :aria-expanded="openMenu === 'guest'"
+                  aria-haspopup="menu"
+                  @click="toggleMenu('guest')"
+                >
+                  <span>Für Gäste</span>
+                  <AppIcon
+                    :icon="ACTION_ICONS.chevronDown"
+                    :size="14"
+                    group="actions"
+                    class="bulk-dropdown-caret"
+                    :class="{ 'is-open': openMenu === 'guest' }"
+                  />
+                </Button>
+              </template>
+              <PickerMenu
+                :open="openMenu === 'guest'"
+                position="absolute"
+                origin="bottom"
+                class="bulk-dropdown-menu"
+                role="menu"
+                aria-label="Gast-Sichtbarkeit ändern"
+                @close="closeMenus"
+              >
+                <DropdownMenuItem
+                  label="Freigeben"
+                  :icon="ACTION_ICONS.guestVisible"
+                  :active="!hasAnyHiddenFromGuests"
+                  :disabled="busy || !hasAnyHiddenFromGuests"
+                  :trailing-icon="!hasAnyHiddenFromGuests ? ACTION_ICONS.check : undefined"
+                  role="menuitem"
+                  @click="onSelectGuestVisible(true)"
+                />
+                <DropdownMenuItem
+                  label="Ausblenden"
+                  :icon="ACTION_ICONS.guestHidden"
+                  :active="!hasAnyVisibleToGuests"
+                  :disabled="busy || !hasAnyVisibleToGuests"
+                  :trailing-icon="!hasAnyVisibleToGuests ? ACTION_ICONS.check : undefined"
+                  role="menuitem"
+                  @click="onSelectGuestVisible(false)"
+                />
+              </PickerMenu>
+            </DropdownMenu>
 
             <Button
               variant="danger"
@@ -417,7 +538,7 @@ onBeforeUnmount(() => {
         <div class="bulk-actions-mobile">
           <Button
             v-if="!allFilteredSelected && filteredCount > selectedCount"
-            variant="secondary"
+            variant="ghost"
             size="md"
             @click="emit('select-all-filtered')"
           >
@@ -435,49 +556,125 @@ onBeforeUnmount(() => {
             ZIP laden
           </Button>
 
-          <Button
-            v-if="hasAnyNotDownloaded"
-            variant="secondary"
-            size="md"
-            :icon="ACTION_ICONS.done"
+          <DropdownMenu
+            :open="openMenu === 'download'"
+            block
             :disabled="busy"
-            title="Als heruntergeladen markieren"
-            @click="emit('mark-downloaded', true)"
+            aria-label="Download-Status setzen"
+            aria-haspopup="menu"
+            @toggle="toggleMenu('download')"
           >
-            Als geladen
-          </Button>
-          <Button
-            v-if="hasAnyDownloaded"
-            variant="secondary"
-            size="md"
-            :icon="ACTION_ICONS.refresh"
-            :disabled="busy"
-            title="Download-Status zurücksetzen"
-            @click="emit('mark-downloaded', false)"
-          >
-            Nicht geladen
-          </Button>
+            <template #trigger>
+              <Button
+                variant="secondary"
+                size="md"
+                :icon="ACTION_ICONS.done"
+                :disabled="busy"
+                :active="openMenu === 'download'"
+                class="dropdown__button bulk-dropdown-trigger"
+                :aria-expanded="openMenu === 'download'"
+                aria-haspopup="menu"
+                @click="toggleMenu('download')"
+              >
+                <span>Markieren als</span>
+                <AppIcon
+                  :icon="ACTION_ICONS.chevronDown"
+                  :size="14"
+                  group="actions"
+                  class="bulk-dropdown-caret"
+                  :class="{ 'is-open': openMenu === 'download' }"
+                />
+              </Button>
+            </template>
+            <PickerMenu
+              :open="openMenu === 'download'"
+              position="absolute"
+              origin="bottom"
+              class="bulk-dropdown-menu"
+              role="menu"
+              aria-label="Download-Status setzen"
+              @close="closeMenus"
+            >
+              <DropdownMenuItem
+                label="Heruntergeladen"
+                :icon="ACTION_ICONS.done"
+                :active="!hasAnyNotDownloaded"
+                :disabled="busy || !hasAnyNotDownloaded"
+                :trailing-icon="!hasAnyNotDownloaded ? ACTION_ICONS.check : undefined"
+                role="menuitem"
+                @click="onSelectMarkDownloaded(true)"
+              />
+              <DropdownMenuItem
+                label="Nicht heruntergeladen"
+                :icon="ACTION_ICONS.refresh"
+                :active="!hasAnyDownloaded"
+                :disabled="busy || !hasAnyDownloaded"
+                :trailing-icon="!hasAnyDownloaded ? ACTION_ICONS.check : undefined"
+                role="menuitem"
+                @click="onSelectMarkDownloaded(false)"
+              />
+            </PickerMenu>
+          </DropdownMenu>
 
-          <Button
-            v-if="hasAnyHiddenFromGuests"
-            variant="tonal"
-            size="md"
-            :icon="ACTION_ICONS.guestVisible"
+          <DropdownMenu
+            :open="openMenu === 'guest'"
+            block
             :disabled="busy"
-            @click="emit('set-guest-visible', true)"
+            aria-label="Gast-Sichtbarkeit ändern"
+            aria-haspopup="menu"
+            @toggle="toggleMenu('guest')"
           >
-            Für Gäste freigeben
-          </Button>
-          <Button
-            v-if="hasAnyVisibleToGuests"
-            variant="secondary"
-            size="md"
-            :icon="ACTION_ICONS.guestHidden"
-            :disabled="busy"
-            @click="emit('set-guest-visible', false)"
-          >
-            Für Gäste ausblenden
-          </Button>
+            <template #trigger>
+              <Button
+                variant="secondary"
+                size="md"
+                :icon="ACTION_ICONS.guestVisible"
+                :disabled="busy"
+                :active="openMenu === 'guest'"
+                class="dropdown__button bulk-dropdown-trigger"
+                :aria-expanded="openMenu === 'guest'"
+                aria-haspopup="menu"
+                @click="toggleMenu('guest')"
+              >
+                <span>Für Gäste</span>
+                <AppIcon
+                  :icon="ACTION_ICONS.chevronDown"
+                  :size="14"
+                  group="actions"
+                  class="bulk-dropdown-caret"
+                  :class="{ 'is-open': openMenu === 'guest' }"
+                />
+              </Button>
+            </template>
+            <PickerMenu
+              :open="openMenu === 'guest'"
+              position="absolute"
+              origin="bottom"
+              class="bulk-dropdown-menu"
+              role="menu"
+              aria-label="Gast-Sichtbarkeit ändern"
+              @close="closeMenus"
+            >
+              <DropdownMenuItem
+                label="Freigeben"
+                :icon="ACTION_ICONS.guestVisible"
+                :active="!hasAnyHiddenFromGuests"
+                :disabled="busy || !hasAnyHiddenFromGuests"
+                :trailing-icon="!hasAnyHiddenFromGuests ? ACTION_ICONS.check : undefined"
+                role="menuitem"
+                @click="onSelectGuestVisible(true)"
+              />
+              <DropdownMenuItem
+                label="Ausblenden"
+                :icon="ACTION_ICONS.guestHidden"
+                :active="!hasAnyVisibleToGuests"
+                :disabled="busy || !hasAnyVisibleToGuests"
+                :trailing-icon="!hasAnyVisibleToGuests ? ACTION_ICONS.check : undefined"
+                role="menuitem"
+                @click="onSelectGuestVisible(false)"
+              />
+            </PickerMenu>
+          </DropdownMenu>
 
           <Button
             variant="danger"
@@ -573,6 +770,24 @@ onBeforeUnmount(() => {
   flex: 1 0 auto;
 }
 
+.bulk-dropdown-trigger {
+  width: 100%;
+}
+
+.bulk-dropdown-caret {
+  transition: transform var(--transition-fast);
+}
+
+.bulk-dropdown-caret.is-open {
+  transform: rotate(180deg);
+}
+
+.bulk-dropdown-menu {
+  min-width: 100%;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
 .photo-bulk-sheet {
   z-index: calc(var(--z-nav, 100) + 10);
 }
@@ -636,7 +851,8 @@ onBeforeUnmount(() => {
   .bulk-bar-slide-enter-active,
   .bulk-bar-slide-leave-active,
   .bulk-sheet-slide-enter-active,
-  .bulk-sheet-slide-leave-active {
+  .bulk-sheet-slide-leave-active,
+  .bulk-dropdown-caret {
     transition: none;
   }
 }
