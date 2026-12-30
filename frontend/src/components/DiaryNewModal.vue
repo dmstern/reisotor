@@ -1,24 +1,26 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
-import type { DiaryEntry, DiaryImage } from '../api/types';
+import { computed, ref, watch } from 'vue';
+import type { DiaryEntry, DiaryImage, TripPhoto } from '../api/types';
 import { useAuthStore } from '../stores/auth';
+import { useTripStore } from '../stores/trip';
 import { useDiaryNewForm } from '../composables/useDiaryNewForm';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
-import PremiumBadge from './PremiumBadge.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
 import { FORM_FIELD_ICONS } from '../utils/formFieldIcons';
+import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { toggleDiaryImageGuestVisibility } from '../utils/guestVisibility';
 import Modal from './Modal.vue';
 import FormField from './FormField.vue';
 import Input from './primitives/Input.vue';
 import Button from './primitives/Button.vue';
 import ButtonGroup from './primitives/ButtonGroup.vue';
+import FileDropZone from './primitives/FileDropZone.vue';
 import ToggleSwitchCard from './primitives/ToggleSwitchCard.vue';
 import RichTextEditor from './RichTextEditor.vue';
-import UploadProgressBar from './UploadProgressBar.vue';
 import AttachmentThumbnails from './AttachmentThumbnails.vue';
 import DraftStatusBar from './DraftStatusBar.vue';
 import DiaryEntityPicker from './DiaryEntityPicker.vue';
+import TripPhotoPickerModal from './photos/TripPhotoPickerModal.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -47,6 +49,8 @@ const emit = defineEmits<{
 }>();
 
 const auth = useAuthStore();
+const tripStore = useTripStore();
+const showPhotoPicker = ref(false);
 
 const newFormLogic = useDiaryNewForm({
   tripId: computed(() => props.tripId),
@@ -80,16 +84,33 @@ const {
 const {
   uploading,
   uploadError,
-  fileInputRef,
   uploadCurrent,
   uploadTotal,
   uploadFileName,
   uploadPercent,
+  uploadFiles,
   abortUpload,
-  onFilesSelected: handleFilesSelected,
 } = newFormLogic.upload;
 
-const onFilesSelected = (e: Event) => handleFilesSelected(e, form.value);
+const handleSelectFiles = (files: File[]) => uploadFiles(files, form.value);
+
+function diaryImageUrl(img: DiaryImage): string {
+  return typeof img === 'string' ? img : img.url;
+}
+
+function onAlbumPhotosSelected(photos: TripPhoto[]) {
+  const existingUrls = new Set(form.value.images.map(diaryImageUrl));
+
+  for (const photo of photos) {
+    if (!existingUrls.has(photo.url)) {
+      form.value.images.push({
+        url: photo.url,
+        original_name: photo.original_name,
+      });
+      existingUrls.add(photo.url);
+    }
+  }
+}
 
 function closeForm() {
   internalCloseForm();
@@ -147,13 +168,8 @@ defineExpose({
 
 const { openAccountTierModal } = useAccountTierModal();
 
-function handleUploadClick() {
-  if (auth.user?.restricted) {
-    openAccountTierModal('uploads');
-    return;
-  }
-
-  fileInputRef.value?.click();
+function handleRestrictedUpload() {
+  openAccountTierModal('uploads');
 }
 </script>
 
@@ -205,38 +221,36 @@ function handleUploadClick() {
         />
       </FormField>
 
-      <div class="upload-control">
-        <input
-          v-if="!auth.user?.restricted"
-          ref="fileInputRef"
-          type="file"
-          class="file-input-hidden"
-          accept="image/*,.heic,.heif"
-          multiple
-          aria-label="Bilder auswählen"
-          :disabled="uploading"
-          @change="onFilesSelected"
-        />
-        <UploadProgressBar
-          v-if="uploading"
-          :current="uploadCurrent"
-          :total="uploadTotal"
-          :progress-percent="uploadPercent"
-          :filename="uploadFileName"
-          @cancel="abortUpload"
-        />
-        <Button
-          v-else
-          type="button"
-          variant="secondary"
-          size="md"
-          :icon="FORM_FIELD_ICONS.image"
-          @click="handleUploadClick"
-        >
-          Bilder hinzufügen
-          <PremiumBadge v-if="auth.user?.restricted" feature="uploads" as="span" :stop="false" />
-        </Button>
-      </div>
+      <FileDropZone
+        accept="image/*,.heic,.heif"
+        multiple
+        :restricted="Boolean(auth.user?.restricted)"
+        :uploading="uploading"
+        :upload-current="uploadCurrent"
+        :upload-total="uploadTotal"
+        :upload-percent="uploadPercent"
+        :upload-filename="uploadFileName"
+        button-label="Bilder hinzufügen"
+        :button-icon="FORM_FIELD_ICONS.image"
+        drop-hint="Bilder hierher ziehen oder auswählen"
+        input-aria-label="Bilder auswählen"
+        @select="handleSelectFiles"
+        @cancel="abortUpload"
+        @restricted-click="handleRestrictedUpload"
+      >
+        <template v-if="!tripStore.isGuestView && tripId > 0" #actions>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            :icon="SECTION_ICON_DEFS.photos"
+            icon-group="navigation"
+            @click="showPhotoPicker = true"
+          >
+            Aus Foto-Album
+          </Button>
+        </template>
+      </FileDropZone>
       <p v-if="uploadError" class="hint error">{{ uploadError }}</p>
 
       <AttachmentThumbnails
@@ -284,6 +298,15 @@ function handleUploadClick() {
         <Button type="submit" :disabled="!canSubmit" :title="saveTooltip"> Eintragen </Button>
       </ButtonGroup>
     </form>
+
+    <TripPhotoPickerModal
+      v-if="!tripStore.isGuestView && tripId > 0"
+      v-model="showPhotoPicker"
+      :trip-id="tripId"
+      :multiple="true"
+      :already-selected-urls="form.images.map(diaryImageUrl)"
+      @select="onAlbumPhotosSelected"
+    />
   </Modal>
 </template>
 
@@ -292,15 +315,6 @@ function handleUploadClick() {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-}
-
-.file-input-hidden {
-  display: none;
-}
-
-.upload-control {
-  display: flex;
-  align-items: center;
 }
 
 .hint {

@@ -1,25 +1,41 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { api } from '../api/client';
-import type { Attachment, AttachmentDomain } from '../api/types';
+import type { Attachment, AttachmentDomain, PhotoLinkDomain, TripPhoto } from '../api/types';
 import { compressImage, isHeicFile } from '../utils/imageCompression';
 import { readAsDataUrl, isImageFile } from '../utils/fileUpload';
 import Button from './primitives/Button.vue';
 import Alert from './primitives/Alert.vue';
+import FileDropZone from './primitives/FileDropZone.vue';
 import PolaroidStack from './primitives/PolaroidStack.vue';
 import AppIcon from './AppIcon.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
+import { SECTION_ICON_DEFS } from '../utils/sectionIcons';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
+import { usePhotosStore } from '../stores/photos';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
-import PremiumBadge from './PremiumBadge.vue';
 import AttachmentPreviewModal from './AttachmentPreviewModal.vue';
 import AttachmentThumbnails from './AttachmentThumbnails.vue';
-import UploadProgressBar from './UploadProgressBar.vue';
+import TripPhotoPickerModal from './photos/TripPhotoPickerModal.vue';
 import { useErrorNotifier } from '../composables/useErrorNotifier';
+
+const PHOTO_LINK_DOMAINS: ReadonlySet<string> = new Set<PhotoLinkDomain>([
+  'spots',
+  'schedule',
+  'notes',
+  'ideas',
+]);
+
+function isPhotoLinkDomain(
+  domain: AttachmentDomain
+): domain is Extract<PhotoLinkDomain, AttachmentDomain> {
+  return PHOTO_LINK_DOMAINS.has(domain);
+}
 
 const auth = useAuthStore();
 const tripStore = useTripStore();
+const photosStore = usePhotosStore();
 const { notifyError } = useErrorNotifier();
 
 const emit = defineEmits<{
@@ -62,7 +78,16 @@ let abortController: AbortController | null = null;
 const error = ref('');
 const previewOpen = ref(false);
 const previewIndex = ref(0);
-const fileInputRef = ref<HTMLInputElement | null>(null);
+const showPhotoPicker = ref(false);
+const linkingFromAlbum = ref(false);
+
+const canPickFromAlbum = computed(
+  () =>
+    isPhotoLinkDomain(props.domain) &&
+    !tripStore.isGuestView &&
+    typeof tripStore.currentTripId === 'number' &&
+    tripStore.currentTripId > 0
+);
 
 function setUploading(value: boolean) {
   uploading.value = value;
@@ -164,12 +189,18 @@ watch(
   }
 );
 
-async function onFilesSelected(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const files = input.files ? Array.from(input.files) : [];
-  input.value = '';
+function isAllowedAttachmentFile(file: File): boolean {
+  return isImageFile(file) || file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+}
+
+async function uploadFiles(rawFiles: File[]) {
+  const files = rawFiles.filter(isAllowedAttachmentFile);
 
   if (!files.length) {
+    if (rawFiles.length > 0) {
+      error.value = 'Nur Bilder oder PDF-Dateien können angehängt werden.';
+    }
+
     return;
   }
 
@@ -275,13 +306,36 @@ async function remove(attachment: Attachment) {
 
 const { openAccountTierModal } = useAccountTierModal();
 
-function handleUploadClick() {
-  if (auth.user?.restricted) {
-    openAccountTierModal('uploads');
+function handleRestrictedUpload() {
+  openAccountTierModal('uploads');
+}
+
+async function onAlbumPhotosSelected(selected: TripPhoto[]) {
+  if (!isPhotoLinkDomain(props.domain) || !tripStore.currentTripId || selected.length === 0) {
     return;
   }
 
-  fileInputRef.value?.click();
+  linkingFromAlbum.value = true;
+  error.value = '';
+
+  try {
+    await photosStore.bulkLinkPhotos(
+      tripStore.currentTripId,
+      selected.map((photo) => photo.id),
+      props.domain,
+      props.entityId
+    );
+    await load();
+  } catch (err) {
+    error.value = 'Fotos konnten nicht zugeordnet werden.';
+    notifyError(err, {
+      context: 'Foto-Zuordnung',
+      componentInfo: `FileAttachments (${props.domain}:${props.entityId})`,
+      silent: true,
+    });
+  } finally {
+    linkingFromAlbum.value = false;
+  }
 }
 </script>
 
@@ -327,38 +381,38 @@ function handleUploadClick() {
         @remove="(index) => remove(attachments[index])"
       />
 
-      <div v-if="editable" class="upload-control">
-        <input
-          v-if="!auth.user?.restricted"
-          ref="fileInputRef"
-          type="file"
-          class="file-input-hidden"
-          accept="image/*,.heic,.heif,application/pdf"
-          multiple
-          aria-label="Datei auswählen"
-          :disabled="uploading"
-          @change="onFilesSelected"
-        />
-        <UploadProgressBar
-          v-if="uploading"
-          :current="currentFile"
-          :total="totalFiles"
-          :progress-percent="progressPercent"
-          :filename="currentFileName"
-          @cancel="abortUpload"
-        />
-        <Button
-          v-else
-          variant="secondary"
-          size="md"
-          :icon="ACTION_ICONS.filePlus"
-          type="button"
-          @click="handleUploadClick"
-        >
-          Datei hinzufügen
-          <PremiumBadge v-if="auth.user?.restricted" feature="uploads" as="span" :stop="false" />
-        </Button>
-      </div>
+      <FileDropZone
+        v-if="editable"
+        accept="image/*,.heic,.heif,application/pdf"
+        multiple
+        :restricted="Boolean(auth.user?.restricted)"
+        :uploading="uploading"
+        :upload-current="currentFile"
+        :upload-total="totalFiles"
+        :upload-percent="progressPercent"
+        :upload-filename="currentFileName"
+        button-label="Datei hinzufügen"
+        :button-icon="ACTION_ICONS.filePlus"
+        drop-hint="Bilder oder PDFs hierher ziehen oder auswählen"
+        input-aria-label="Datei auswählen"
+        @select="uploadFiles"
+        @cancel="abortUpload"
+        @restricted-click="handleRestrictedUpload"
+      >
+        <template v-if="canPickFromAlbum" #actions>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            :icon="SECTION_ICON_DEFS.photos"
+            icon-group="navigation"
+            :disabled="linkingFromAlbum"
+            @click="showPhotoPicker = true"
+          >
+            Aus Foto-Album
+          </Button>
+        </template>
+      </FileDropZone>
       <Alert
         v-if="error"
         variant="danger"
@@ -376,6 +430,15 @@ function handleUploadClick() {
       :initial-index="previewIndex"
       :editable="!auth.user?.restricted"
       @remove="(index) => remove(attachments[index])"
+    />
+
+    <TripPhotoPickerModal
+      v-if="canPickFromAlbum && tripStore.currentTripId"
+      v-model="showPhotoPicker"
+      :trip-id="tripStore.currentTripId"
+      :multiple="true"
+      :already-selected-urls="attachments.map((att) => att.url)"
+      @select="onAlbumPhotosSelected"
     />
   </div>
 </template>

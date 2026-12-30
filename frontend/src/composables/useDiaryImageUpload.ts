@@ -18,7 +18,10 @@ export interface UseDiaryImageUploadReturn {
   uploadTotal: Ref<number>;
   uploadFileName: Ref<string>;
   uploadPercent: Ref<number>;
-  uploadFiles: (fileList: FileList | null, target: { images: DiaryImage[] }) => Promise<void>;
+  uploadFiles: (
+    fileList: FileList | File[] | null,
+    target: { images: DiaryImage[] }
+  ) => Promise<void>;
   abortUpload: () => void;
   onFilesSelected: (event: Event, target: { images: DiaryImage[] }) => Promise<void>;
   removeImage: (target: { images: DiaryImage[] }, index: number) => void;
@@ -53,7 +56,7 @@ export function useDiaryImageUpload(
     uploadPercent.value = 0;
   }
 
-  async function uploadFiles(fileList: FileList | null, target: { images: DiaryImage[] }) {
+  async function uploadFiles(fileList: FileList | File[] | null, target: { images: DiaryImage[] }) {
     const files = fileList ? Array.from(fileList) : [];
 
     if (!files.length) {

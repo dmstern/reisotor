@@ -15,6 +15,8 @@ const props = withDefaults(
     currentUserId?: number;
     highlighted?: boolean;
     focused?: boolean;
+    disabled?: boolean;
+    disabledLabel?: string;
   }>(),
   {
     selected: false,
@@ -23,6 +25,8 @@ const props = withDefaults(
     currentUserId: undefined,
     highlighted: false,
     focused: false,
+    disabled: false,
+    disabledLabel: '',
   }
 );
 
@@ -84,12 +88,21 @@ const distinctLinkBadges = computed(() => {
 
 const photoAriaLabel = computed(() => {
   const name = props.photo.caption?.trim() || props.photo.original_name || 'Foto';
+
+  if (props.disabled) {
+    return props.disabledLabel ? `${name} (${props.disabledLabel})` : name;
+  }
+
   return props.selectionMode
     ? `${name} ${props.selected ? 'abwählen' : 'auswählen'}`
     : `${name} öffnen`;
 });
 
 function onTileClick(event: MouseEvent) {
+  if (props.disabled) {
+    return;
+  }
+
   if (props.selectionMode && !props.isGuestView) {
     emit('toggle-select', props.photo, event.shiftKey);
     return;
@@ -100,6 +113,11 @@ function onTileClick(event: MouseEvent) {
 
 function onSelectClick(event: MouseEvent) {
   event.stopPropagation();
+
+  if (props.disabled) {
+    return;
+  }
+
   emit('toggle-select', props.photo, event.shiftKey);
 }
 </script>
@@ -113,9 +131,16 @@ function onSelectClick(event: MouseEvent) {
       'is-selection-mode': selectionMode,
       'is-highlighted': highlighted,
       'is-focused': focused,
+      'is-disabled': disabled,
     }"
   >
-    <button type="button" class="photo-open-btn" :aria-label="photoAriaLabel" @click="onTileClick">
+    <button
+      type="button"
+      class="photo-open-btn"
+      :aria-label="photoAriaLabel"
+      :disabled="disabled"
+      @click="onTileClick"
+    >
       <img
         v-if="!imgFailed"
         :src="photo.thumb_url"
@@ -133,7 +158,7 @@ function onSelectClick(event: MouseEvent) {
     <!-- Obere Aktions-/Badge-Zeile (links Auswahl-Checkbox, rechts Status-Pillen) -->
     <div class="tile-top-bar">
       <button
-        v-if="!isGuestView"
+        v-if="!isGuestView && !disabled"
         type="button"
         class="select-btn"
         :class="{ 'is-checked': selected }"
@@ -145,6 +170,14 @@ function onSelectClick(event: MouseEvent) {
       </button>
 
       <div class="status-badges">
+        <span
+          v-if="disabled && disabledLabel"
+          class="status-pill status-pill--disabled"
+          :title="disabledLabel"
+        >
+          <AppIcon :icon="ACTION_ICONS.check" :size="12" group="actions" />
+          <span class="status-pill-text">{{ disabledLabel }}</span>
+        </span>
         <span
           v-if="!isGuestView && photo.downloaded"
           class="status-pill status-pill--downloaded"
@@ -238,6 +271,18 @@ function onSelectClick(event: MouseEvent) {
 .photo-tile.is-focused {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 35%, transparent);
+}
+
+.photo-tile.is-disabled {
+  opacity: 0.62;
+}
+
+.photo-tile.is-disabled .photo-open-btn {
+  cursor: not-allowed;
+}
+
+.status-pill--disabled {
+  background: rgba(0, 0, 0, 0.72);
 }
 
 .photo-open-btn {
