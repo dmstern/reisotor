@@ -148,7 +148,11 @@ const resolvedIcon = computed<IconDef | null>(() => {
         </button>
       </div>
     </div>
-    <div v-if="$slots.actions || dismissible" class="alert__actions">
+    <div
+      v-if="$slots.actions || dismissible"
+      class="alert__actions"
+      :class="{ 'alert__actions--top': dismissible && !$slots.actions }"
+    >
       <slot name="actions" />
       <IconButton
         v-if="dismissible"
@@ -286,6 +290,10 @@ const resolvedIcon = computed<IconDef | null>(() => {
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+}
+
+.alert__actions--top {
+  align-self: flex-start;
 }
 
 .alert--actions-bottom {
