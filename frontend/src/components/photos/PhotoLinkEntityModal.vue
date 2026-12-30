@@ -289,8 +289,8 @@ watch(
   { immediate: true }
 );
 
-watch(queryLower, (q) => {
-  if (!q) {
+watch(queryLower, (query) => {
+  if (!query) {
     return;
   }
 
@@ -315,6 +315,61 @@ watch(queryLower, (q) => {
   }
 });
 
+async function syncSinglePhotoLinks(
+  photoId: number
+): Promise<{ linked: number; unlinked: number; diaryChanged: boolean }> {
+  const domains: PhotoLinkDomain[] = ['diary', 'spots', 'ideas', 'schedule', 'notes'];
+  let linked = 0;
+  let unlinked = 0;
+  let diaryChanged = false;
+
+  for (const domain of domains) {
+    const selectedSet = new Set(selectedListFor(domain));
+    const initialSet = new Set(
+      props.initialLinks.filter((link) => link.domain === domain).map((link) => link.entity_id)
+    );
+    const toLink = [...selectedSet].filter((entityId) => !initialSet.has(entityId));
+    const toUnlink = [...initialSet].filter((entityId) => !selectedSet.has(entityId));
+
+    for (const entityId of toLink) {
+      await photosStore.linkPhoto(photoId, domain, entityId);
+      linked += 1;
+    }
+
+    for (const entityId of toUnlink) {
+      await photosStore.unlinkPhoto(photoId, domain, entityId);
+      unlinked += 1;
+    }
+
+    if (domain === 'diary' && (toLink.length > 0 || toUnlink.length > 0)) {
+      diaryChanged = true;
+    }
+  }
+
+  return { linked, unlinked, diaryChanged };
+}
+
+async function syncBulkPhotoLinks(): Promise<{ linked: number; diaryChanged: boolean }> {
+  const domains: PhotoLinkDomain[] = ['diary', 'spots', 'ideas', 'schedule', 'notes'];
+  let linked = 0;
+  let diaryChanged = false;
+
+  for (const domain of domains) {
+    const entityIds = selectedListFor(domain);
+
+    for (const entityId of entityIds) {
+      const res = await photosStore.bulkLinkPhotos(props.tripId, props.photoIds, domain, entityId);
+      linked += res.linked;
+    }
+
+    if (domain === 'diary' && entityIds.length > 0) {
+      diaryChanged = true;
+    }
+  }
+
+  return { linked, diaryChanged };
+}
+
 async function handleSave() {
   if (saving.value || props.photoIds.length === 0) {
     return;
@@ -326,56 +381,15 @@ async function handleSave() {
   let diaryChanged = false;
 
   try {
-    const domains: PhotoLinkDomain[] = ['diary', 'spots', 'ideas', 'schedule', 'notes'];
-
     if (isSingleMode.value) {
-      const photoId = props.photoIds[0];
-
-      for (const domain of domains) {
-        const selectedSet = new Set(selectedListFor(domain));
-        const initialIds = props.initialLinks
-          .filter((link) => link.domain === domain)
-          .map((link) => link.entity_id);
-        const initialSet = new Set(initialIds);
-
-        for (const entityId of selectedSet) {
-          if (!initialSet.has(entityId)) {
-            await photosStore.linkPhoto(photoId, domain, entityId);
-            linked += 1;
-
-            if (domain === 'diary') {
-              diaryChanged = true;
-            }
-          }
-        }
-
-        for (const entityId of initialSet) {
-          if (!selectedSet.has(entityId)) {
-            await photosStore.unlinkPhoto(photoId, domain, entityId);
-            unlinked += 1;
-
-            if (domain === 'diary') {
-              diaryChanged = true;
-            }
-          }
-        }
-      }
+      const result = await syncSinglePhotoLinks(props.photoIds[0]);
+      linked = result.linked;
+      unlinked = result.unlinked;
+      diaryChanged = result.diaryChanged;
     } else {
-      for (const domain of domains) {
-        for (const entityId of selectedListFor(domain)) {
-          const res = await photosStore.bulkLinkPhotos(
-            props.tripId,
-            props.photoIds,
-            domain,
-            entityId
-          );
-          linked += res.linked;
-
-          if (domain === 'diary') {
-            diaryChanged = true;
-          }
-        }
-      }
+      const result = await syncBulkPhotoLinks();
+      linked = result.linked;
+      diaryChanged = result.diaryChanged;
     }
 
     if (diaryChanged) {

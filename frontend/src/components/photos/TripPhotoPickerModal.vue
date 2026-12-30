@@ -23,11 +23,13 @@ const props = withDefaults(
     multiple?: boolean;
     title?: string;
     alreadySelectedUrls?: string[];
+    disabledLabel?: string;
   }>(),
   {
     multiple: true,
     title: 'Aus Foto-Album wählen',
     alreadySelectedUrls: () => [],
+    disabledLabel: 'Bereits verknüpft',
   }
 );
 
@@ -61,6 +63,10 @@ const { searchQuery, authorFilter, authorOptions, filteredPhotos, dayGroups, res
   });
 
 function extractFilename(urlOrName: string): string {
+  if (urlOrName.startsWith('data:')) {
+    return '';
+  }
+
   const clean = urlOrName.split('?')[0];
   const idx = clean.lastIndexOf('/');
   return idx >= 0 ? clean.slice(idx + 1) : clean;
@@ -159,9 +165,7 @@ watch(
     selectedIds.value = [];
     resetFilters();
 
-    const needsLoad =
-      !photosStore.loaded ||
-      (photosStore.photos.length > 0 && photosStore.photos[0]?.trip_id !== props.tripId);
+    const needsLoad = !photosStore.loaded || photosStore.loadedTripId !== props.tripId;
 
     if (needsLoad && props.tripId > 0) {
       loading.value = true;
@@ -246,7 +250,7 @@ watch(
               :selection-mode="true"
               :selected="selectedIds.includes(photo.id)"
               :disabled="isPhotoDisabled(photo)"
-              disabled-label="Bereits verknüpft"
+              :disabled-label="disabledLabel"
               :current-user-id="currentUserId"
               @open="togglePhoto"
               @toggle-select="togglePhoto"

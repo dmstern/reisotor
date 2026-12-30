@@ -3,6 +3,7 @@ import { computed, nextTick, ref, toRef, watch } from 'vue';
 import type { PhotoLink, PhotoLinkDomain, TripPhoto } from '../../api/types';
 import type { AttachmentPreviewItem } from '../../utils/attachment';
 import type { IconDef } from '../../utils/icon';
+import { useDiaryStore } from '../../stores/diary';
 import { usePhotosStore } from '../../stores/photos';
 import { useDrawersStore } from '../../stores/drawers';
 import { useToast } from '../../composables/useToast';
@@ -58,10 +59,14 @@ const emit = defineEmits<{
   (e: 'remove', photoId: number): void;
 }>();
 
+const diaryStore = useDiaryStore();
 const photosStore = usePhotosStore();
 const drawers = useDrawersStore();
 const { showToast } = useToast();
 const { notifyError } = useErrorNotifier();
+
+const showLinkModal = ref(false);
+const unlinkingKey = ref<string | null>(null);
 
 const visibilitySaveQueue = createLatestWinsSaveQueue<{ id: number; guest_visible: boolean }>();
 const downloadedSaveQueue = createLatestWinsSaveQueue<{
@@ -131,7 +136,7 @@ const {
       emit('update:modelValue', false);
     }
   },
-  shouldIgnoreKeydown: () => isBehindAnotherDialog() || isTypingInInput(),
+  shouldIgnoreKeydown: () => showLinkModal.value || isBehindAnotherDialog() || isTypingInInput(),
 });
 
 const {
@@ -178,6 +183,7 @@ watch(
       resetHeightState();
       cancelCaptionEdit();
       commentsOpen.value = false;
+      showLinkModal.value = false;
     }
   }
 );
@@ -194,6 +200,7 @@ watch(
     editingCaption.value = false;
     captionDraft.value = '';
     commentsOpen.value = false;
+    showLinkModal.value = false;
   }
 );
 
@@ -371,9 +378,6 @@ function handleRemoveCurrent() {
 }
 
 // Objekt-Querverweise & Zuordnen / Lösen
-const showLinkModal = ref(false);
-const unlinkingKey = ref<string | null>(null);
-
 function linkIcon(domain: PhotoLinkDomain): IconDef {
   return LINK_META[domain].icon;
 }
@@ -427,6 +431,11 @@ async function handleUnlink(link: PhotoLink) {
 
   try {
     await photosStore.unlinkPhoto(photo.id, link.domain, link.entity_id);
+
+    if (link.domain === 'diary') {
+      void diaryStore.load();
+    }
+
     showToast({ message: 'Verknüpfung gelöst.', type: 'info' });
   } catch (err) {
     notifyError(err, 'Verknüpfung konnte nicht gelöst werden');
@@ -1024,6 +1033,7 @@ async function handleToggleCommentLike(commentId: number) {
   align-items: center;
   gap: var(--space-2xs);
   max-width: 100%;
+  min-width: 0;
 }
 
 .linked-chip-unlink {

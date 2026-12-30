@@ -735,6 +735,7 @@ function handleModalClose(visible: boolean) {
       :trip-id="tripId"
       :multiple="false"
       :already-selected-urls="modelValue ? [modelValue] : []"
+      disabled-label="Aktuelles Titelbild"
       @select="onAlbumPhotoSelected"
     />
   </div>

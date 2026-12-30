@@ -1440,6 +1440,7 @@ function enrichCreatedDiary(
   created.spot_ids = Array.isArray(body?.spot_ids) ? body.spot_ids : [];
   created.editor_ids = [];
   created.is_draft = body?.is_draft ? 1 : 0;
+  syncDemoDiaryEntryPhotos(Number(created.trip_id ?? body?.trip_id ?? 1), _id, created.images);
 }
 
 function enrichCreatedNote(
@@ -1458,6 +1459,7 @@ function enrichCreatedNote(
   created.created_at = now;
   created.updated_at = null;
   created.is_draft = body?.is_draft ? 1 : 0;
+  syncDemoDiaryEntryPhotos(Number(created.trip_id ?? body?.trip_id ?? 1), _id, created.images);
 }
 
 function enrichCreatedAttachment(
@@ -1480,30 +1482,35 @@ function enrichCreatedAttachment(
   const domain = String(body?.domain ?? '');
   const entityId = Number(body?.entity_id);
 
-  if (DEMO_PHOTO_LINK_DOMAINS.has(domain) && mimeType.startsWith('image/') && entityId > 0) {
-    const tripId = Number(body?.trip_id ?? 1);
-    const photos = (store['/photos'] ??= []);
-    let photo = photos.find(
-      (item) => item.deleted_at == null && item.trip_id === tripId && item.url === dataUrl
-    );
-
-    if (!photo) {
-      const photoId = nextId++;
-      photo = createDemoPhotoRecord({
-        id: photoId,
-        tripId,
-        url: dataUrl,
-        thumbUrl: dataUrl,
-        originalName,
-        mimeType,
-        sizeBytes,
-        sourceType: domain,
-      });
-      photos.push(photo);
-    }
-
-    addDemoPhotoLinkEntry(photo, domain, entityId);
+  if (!DEMO_PHOTO_LINK_DOMAINS.has(domain) || !mimeType.startsWith('image/') || !(entityId > 0)) {
+    return;
   }
+
+  const targetEntity = store[`/${domain}`]?.find(
+    (item) => Number((item as { id: number }).id) === entityId
+  );
+  const tripId = Number(targetEntity?.trip_id ?? body?.trip_id ?? 1);
+  const photos = (store['/photos'] ??= []);
+  let photo = photos.find(
+    (item) => item.deleted_at == null && item.trip_id === tripId && item.url === dataUrl
+  );
+
+  if (!photo) {
+    const photoId = nextId++;
+    photo = createDemoPhotoRecord({
+      id: photoId,
+      tripId,
+      url: dataUrl,
+      thumbUrl: dataUrl,
+      originalName,
+      mimeType,
+      sizeBytes,
+      sourceType: domain,
+    });
+    photos.push(photo);
+  }
+
+  addDemoPhotoLinkEntry(photo, domain, entityId);
 }
 
 const POST_ENRICHERS: Record<string, PostEnricher> = {
@@ -1623,7 +1630,7 @@ function updateDemoDiary(id: number, body: Record<string, unknown> | undefined) 
     isDraft = body.is_draft ? 1 : 0;
   }
 
-  const updated = {
+  const updated: Record<string, unknown> = {
     ...existing,
     ...(body ?? {}),
     id,
@@ -1637,6 +1644,7 @@ function updateDemoDiary(id: number, body: Record<string, unknown> | undefined) 
   store['/diary'] = store['/diary'].map((item) =>
     (item as { id: number }).id === id ? updated : item
   );
+  syncDemoDiaryEntryPhotos(Number(updated.trip_id ?? 1), id, updated.images);
   persist();
   return updated;
 }
@@ -1716,6 +1724,16 @@ function handleCollectionDelete(ctx: DemoRequestContext, collection: string) {
             (link) => !(link.domain === domain && Number(link.entity_id) === entityId)
           );
         }
+      }
+    }
+  }
+
+  if (collection === '/diary' && id != null) {
+    for (const photo of store['/photos'] ?? []) {
+      if (Array.isArray(photo.links)) {
+        photo.links = (photo.links as Array<Record<string, unknown>>).filter(
+          (link) => !(link.domain === 'diary' && Number(link.entity_id) === id)
+        );
       }
     }
   }
@@ -1973,17 +1991,82 @@ function serializeDemoPhoto(photo: Record<string, unknown>): Record<string, unkn
 function addDemoPhotoLinkEntry(photo: Record<string, unknown>, domain: string, entityId: number) {
   const links = Array.isArray(photo.links) ? (photo.links as Array<Record<string, unknown>>) : [];
 
-  if (!links.some((l) => l.domain === domain && Number(l.entity_id) === entityId)) {
-    const meta = resolveDemoLinkMeta(domain, entityId);
-    links.push({
-      id: nextId++,
-      domain,
-      entity_id: entityId,
-      title: meta.title,
-      date: meta.date,
-      category: meta.category,
-    });
-    photo.links = links;
+  if (links.some((link) => link.domain === domain && Number(link.entity_id) === entityId)) {
+    return;
+  }
+
+  const meta = resolveDemoLinkMeta(domain, entityId);
+  links.push({
+    id: nextId++,
+    domain,
+    entity_id: entityId,
+    title: meta.title,
+    date: meta.date,
+    category: meta.category,
+  });
+  photo.links = links;
+}
+
+function syncDemoDiaryEntryPhotos(tripId: number, entryId: number, images: unknown) {
+  const rawImages = Array.isArray(images) ? images : [];
+  const entries: Array<{ url: string; originalName: string }> = [];
+
+  for (const item of rawImages) {
+    if (typeof item === 'string' && item) {
+      entries.push({ url: item, originalName: 'foto.jpg' });
+    } else if (item && typeof item === 'object') {
+      const record = item as { url?: unknown; original_name?: unknown };
+      const url = typeof record.url === 'string' ? record.url : '';
+
+      if (url) {
+        entries.push({
+          url,
+          originalName:
+            typeof record.original_name === 'string' && record.original_name
+              ? record.original_name
+              : 'foto.jpg',
+        });
+      }
+    }
+  }
+
+  const urlSet = new Set(entries.map((entry) => entry.url));
+  const photos = (store['/photos'] ??= []);
+
+  for (const entry of entries) {
+    let photo = photos.find(
+      (item) =>
+        item.deleted_at == null &&
+        Number(item.trip_id) === tripId &&
+        String(item.url ?? '') === entry.url
+    );
+
+    if (!photo) {
+      const mimeMatch = /^data:([^;]+);base64,/i.exec(entry.url);
+      const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+      const sizeBytes = Math.round((entry.url.length * BASE64_NUMERATOR) / BASE64_DENOMINATOR);
+      photo = createDemoPhotoRecord({
+        id: nextId++,
+        tripId,
+        url: entry.url,
+        thumbUrl: entry.url,
+        originalName: entry.originalName,
+        mimeType,
+        sizeBytes,
+        sourceType: 'diary',
+      });
+      photos.push(photo);
+    }
+
+    addDemoPhotoLinkEntry(photo, 'diary', entryId);
+  }
+
+  for (const photo of photos) {
+    if (Array.isArray(photo.links) && !urlSet.has(String(photo.url ?? ''))) {
+      photo.links = (photo.links as Array<Record<string, unknown>>).filter(
+        (link) => !(link.domain === 'diary' && Number(link.entity_id) === entryId)
+      );
+    }
   }
 }
 
@@ -2081,7 +2164,10 @@ function handleDemoPhotosCollection(ctx: DemoRequestContext): unknown {
     const params = new URLSearchParams(ctx.path.includes('?') ? ctx.path.split('?')[1] : '');
     const tripId = params.get('trip_id') ? Number(params.get('trip_id')) : undefined;
     return photos
-      .filter((p) => p.deleted_at == null && (tripId === undefined || Number(p.trip_id) === tripId))
+      .filter(
+        (photo) =>
+          photo.deleted_at == null && (tripId === undefined || Number(photo.trip_id) === tripId)
+      )
       .sort((a, b) =>
         String(b.effective_timestamp ?? '').localeCompare(String(a.effective_timestamp ?? ''))
       )
@@ -2096,10 +2182,10 @@ function handleDemoPhotosCollection(ctx: DemoRequestContext): unknown {
 
     if (originalSha) {
       const existing = photos.find(
-        (p) =>
-          p.deleted_at == null &&
-          Number(p.trip_id) === tripId &&
-          (p.original_sha256 === originalSha || p.sha256 === originalSha)
+        (photo) =>
+          photo.deleted_at == null &&
+          Number(photo.trip_id) === tripId &&
+          (photo.original_sha256 === originalSha || photo.sha256 === originalSha)
       );
 
       if (existing) {
@@ -2146,15 +2232,17 @@ function handleDemoPhotoCommentsCollection(ctx: DemoRequestContext): unknown {
   }
 
   const tripPhotoIds = new Set(
-    (store['/photos'] ?? []).filter((p) => Number(p.trip_id) === tripId).map((p) => Number(p.id))
+    (store['/photos'] ?? [])
+      .filter((photo) => Number(photo.trip_id) === tripId)
+      .map((photo) => Number(photo.id))
   );
-  return structuredClone(comments.filter((c) => tripPhotoIds.has(Number(c.photo_id))));
+  return structuredClone(comments.filter((comment) => tripPhotoIds.has(Number(comment.photo_id))));
 }
 
 function handleDemoPhotoItem(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
   const id = Number(match[1]);
   const photos = (store['/photos'] ??= []);
-  const photo = photos.find((p) => Number(p.id) === id && p.deleted_at == null);
+  const photo = photos.find((item) => Number(item.id) === id && item.deleted_at == null);
 
   if (!photo) {
     return undefined;
@@ -2203,7 +2291,7 @@ function handleDemoPhotoItem(ctx: DemoRequestContext, match: RegExpExecArray): u
 
 function handleDemoPhotoGuestVisibility(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
   const id = Number(match[1]);
-  const photo = store['/photos']?.find((p) => Number(p.id) === id && p.deleted_at == null);
+  const photo = store['/photos']?.find((item) => Number(item.id) === id && item.deleted_at == null);
   const nextVal = Boolean(ctx.body?.guest_visible);
 
   if (photo) {
@@ -2232,7 +2320,7 @@ function handleDemoPhotoBulkGuestVisibility(ctx: DemoRequestContext): unknown {
 
 function handleDemoPhotoDownloaded(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
   const id = Number(match[1]);
-  const photo = store['/photos']?.find((p) => Number(p.id) === id && p.deleted_at == null);
+  const photo = store['/photos']?.find((item) => Number(item.id) === id && item.deleted_at == null);
   const downloaded = Boolean(ctx.body?.downloaded);
   const downloadedAt = downloaded ? new Date().toISOString() : null;
 
@@ -2281,7 +2369,7 @@ function handleDemoPhotoBulkDelete(ctx: DemoRequestContext): unknown {
 
 function handleDemoPhotoLinks(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
   const id = Number(match[1]);
-  const photo = store['/photos']?.find((p) => Number(p.id) === id && p.deleted_at == null);
+  const photo = store['/photos']?.find((item) => Number(item.id) === id && item.deleted_at == null);
 
   if (!photo) {
     return undefined;
@@ -2342,7 +2430,7 @@ function handleDemoPhotoBulkLinks(ctx: DemoRequestContext): unknown {
 
 function handleDemoPhotoLike(_ctx: DemoRequestContext, match: RegExpExecArray): unknown {
   const id = Number(match[1]);
-  const photo = store['/photos']?.find((p) => Number(p.id) === id && p.deleted_at == null);
+  const photo = store['/photos']?.find((item) => Number(item.id) === id && item.deleted_at == null);
 
   if (!photo) {
     return { liked: false, like_count: 0 };
@@ -2372,7 +2460,7 @@ function handleDemoPhotoCommentCreate(ctx: DemoRequestContext, match: RegExpExec
     liked: false,
   };
   comments.push(comment);
-  const photo = store['/photos']?.find((p) => Number(p.id) === photoId);
+  const photo = store['/photos']?.find((item) => Number(item.id) === photoId);
 
   if (photo) {
     photo.comment_count = Number(photo.comment_count ?? 0) + 1;
@@ -2385,7 +2473,7 @@ function handleDemoPhotoCommentCreate(ctx: DemoRequestContext, match: RegExpExec
 function handleDemoPhotoCommentItem(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
   const id = Number(match[1]);
   const comments = (store['/photos/comments'] ??= []);
-  const idx = comments.findIndex((c) => Number(c.id) === id);
+  const idx = comments.findIndex((comment) => Number(comment.id) === id);
 
   if (idx === -1) {
     return undefined;
@@ -2404,7 +2492,7 @@ function handleDemoPhotoCommentItem(ctx: DemoRequestContext, match: RegExpExecAr
   if (ctx.method === 'DELETE') {
     const photoId = Number(comments[idx].photo_id);
     comments.splice(idx, 1);
-    const photo = store['/photos']?.find((p) => Number(p.id) === photoId);
+    const photo = store['/photos']?.find((item) => Number(item.id) === photoId);
 
     if (photo) {
       photo.comment_count = Math.max(0, Number(photo.comment_count ?? 0) - 1);
@@ -2419,7 +2507,7 @@ function handleDemoPhotoCommentItem(ctx: DemoRequestContext, match: RegExpExecAr
 
 function handleDemoPhotoCommentLike(_ctx: DemoRequestContext, match: RegExpExecArray): unknown {
   const id = Number(match[1]);
-  const comment = store['/photos/comments']?.find((c) => Number(c.id) === id);
+  const comment = store['/photos/comments']?.find((item) => Number(item.id) === id);
 
   if (!comment) {
     return { liked: false, like_count: 0 };

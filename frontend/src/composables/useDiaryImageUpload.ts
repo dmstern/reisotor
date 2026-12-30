@@ -9,6 +9,7 @@ import {
 import { api } from '../api/client';
 import type { DiaryImage } from '../api/types';
 import { compressImage, isHeicFile } from '../utils/imageCompression';
+import { isImageFile } from '../utils/fileUpload';
 
 export interface UseDiaryImageUploadReturn {
   uploading: Ref<boolean>;
@@ -57,9 +58,16 @@ export function useDiaryImageUpload(
   }
 
   async function uploadFiles(fileList: FileList | File[] | null, target: { images: DiaryImage[] }) {
-    const files = fileList ? Array.from(fileList) : [];
+    const rawFiles = fileList ? Array.from(fileList) : [];
+
+    if (!rawFiles.length) {
+      return;
+    }
+
+    const files = rawFiles.filter(isImageFile);
 
     if (!files.length) {
+      uploadError.value = 'Nur Bilddateien können hinzugefügt werden.';
       return;
     }
 

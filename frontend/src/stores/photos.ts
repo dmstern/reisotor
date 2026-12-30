@@ -82,6 +82,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
   const photos = shallowRef<TripPhoto[]>([]);
   const loaded = ref(false);
+  const loadedTripId = ref<number | null>(null);
   const loading = ref(false);
   const comments = shallowRef<PhotoComment[]>([]);
   const commentsLoaded = ref(false);
@@ -98,6 +99,7 @@ export const usePhotosStore = defineStore('photos', () => {
     if (tripId == null) {
       photos.value = [];
       loaded.value = false;
+      loadedTripId.value = null;
       return;
     }
 
@@ -112,6 +114,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
       photos.value = sortPhotosDesc(Array.isArray(res) ? res : []);
       loaded.value = true;
+      loadedTripId.value = tripId;
     } catch {
       // Offline und (noch) kein Cache-Eintrag
     } finally {
@@ -156,6 +159,7 @@ export const usePhotosStore = defineStore('photos', () => {
     commentsLoadSeq += 1;
     photos.value = [];
     loaded.value = false;
+    loadedTripId.value = null;
     loading.value = false;
     comments.value = [];
     commentsLoaded.value = false;
@@ -636,6 +640,7 @@ export const usePhotosStore = defineStore('photos', () => {
     () => tripStore.currentTripId,
     () => {
       loaded.value = false;
+      loadedTripId.value = null;
       photos.value = [];
       commentsLoadSeq += 1;
       comments.value = [];
@@ -648,6 +653,7 @@ export const usePhotosStore = defineStore('photos', () => {
   return {
     photos,
     loaded,
+    loadedTripId,
     loading,
     comments,
     commentsLoaded,
