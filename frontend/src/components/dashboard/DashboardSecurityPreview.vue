@@ -160,9 +160,12 @@ defineProps<{
   z-index: 2;
   margin-top: -6px;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.2));
-  --robot-animation-play-state: paused;
   --robot-scanner-opacity: 0;
   @include preview-spring-transform($preview-duration);
+
+  @media (prefers-reduced-motion: no-preference) {
+    --robot-animation-play-state: paused;
+  }
 }
 
 :root[data-theme='dark'] .robot-wrap {

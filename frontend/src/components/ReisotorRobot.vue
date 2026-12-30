@@ -1515,6 +1515,7 @@ function onAnimationEnd(event: AnimationEvent) {
     animation-duration: 0.01s !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
+    animation-play-state: running !important;
     transition-duration: 0.01s !important;
   }
 }
