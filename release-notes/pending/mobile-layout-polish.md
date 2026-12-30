@@ -5,3 +5,4 @@
 - ➕ **Symbol-only Neu-Button in der Spots-Leiste**: Auf schmalen Bildschirmen zeigt die Neu-Schaltfläche in der Spots-Leiste wieder nur ihr Symbol. Das Symbol bleibt im Button zentriert, egal ob ein neuer Spot, eine neue Tour oder eine Aufzeichnung gestartet wird.
 - 📅 **Bündige Kalender-Schaltflächen**: Die Sprung-Buttons für heute und den Urlaubszeitraum dehnen sich auf schmalen Ansichten aus, sodass ihre rechte Kante bündig mit dem Kalender abschließt.
 - 🏖️ **Titel und Aktionen im Urlaubskopf**: Im Kopfbereich eines Urlaubs steht der Titel mobil links und wird nicht mehr mitten im Wort umbrochen. Darunter stehen Ort, Datum und Countdown links; die Aktions-Buttons stehen untereinander am rechten Rand bereits ab Titel-Höhe, in der Reihenfolge Bearbeiten, Teilen, Anpassen.
+- 📷 **Kompakte Foto-Details auf dem Handy**: In der Foto-Ansicht stehen Standort und die Karten-Schaltflächen ohne große Lücke beieinander.
