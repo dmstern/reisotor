@@ -1,0 +1,72 @@
+// Gemeinsame Motion-Tokens & Hover-Mixins für alle 13 Dashboard-Kachel-Vorschauen.
+// Ersetzt `:deep(.tile:hover)` durch den direkten Eltern-Selektor `.tile:...:hover .child`
+// (ohne `:global(...)`), damit Vue 3 `[data-v-...]` exakt nur am Kind-Selektor ergänzt.
+// Schützt Touch-Geräte (`@media (hover: hover)`), respektiert `prefers-reduced-motion`
+// per Opt-in und bleibt kompatibel mit dem Customize-/Jiggle-Modus (PR 2).
+
+$preview-ease-fallback: cubic-bezier(0.34, 1.4, 0.64, 1);
+$preview-ease-spring: linear(
+  0,
+  0.012 0.8%,
+  0.05 1.8%,
+  0.21 4.2%,
+  0.86 14%,
+  1.07 20%,
+  1.11 24%,
+  1.09 28%,
+  1.01 38%,
+  0.99 48%,
+  1.005 64%,
+  1
+);
+$preview-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+
+$preview-duration-fast: 0.32s;
+$preview-duration: 0.42s;
+$preview-duration-slow: 0.52s;
+
+$tile-interactive-selector: '.tile:not(.is-customizing):not(.is-editing):not(.is-dragging):not([data-customizing="true"])';
+
+/// Federnde Transform-Transition mit Fallback für Browser ohne `linear()`.
+@mixin preview-spring-transform($duration: $preview-duration, $delay: 0ms) {
+  transition: transform $duration $preview-ease-fallback $delay;
+  transition-timing-function: $preview-ease-spring;
+}
+
+/// Federnde Transform-Transition kombiniert mit einer glatten Zweiteigenschaft
+/// (niemals für `opacity` die spring-Kurve verwenden).
+@mixin preview-spring-and(
+  $extra-prop,
+  $extra-duration: 0.26s,
+  $duration: $preview-duration,
+  $delay: 0ms
+) {
+  transition:
+    transform $duration $preview-ease-fallback $delay,
+    #{$extra-prop} $extra-duration $preview-ease-smooth;
+  transition-timing-function: $preview-ease-spring, $preview-ease-smooth;
+}
+
+/// Wendet Hover-Bewegungen opt-in nur bei `prefers-reduced-motion: no-preference`,
+/// echtem Hover (`@media (hover: hover)`) oder `:focus-visible` an und pausiert
+/// sie im Customize-/Drag-Modus. Optionales `$stage-selector` erhält die Vorschau
+/// in Storybook ohne `.tile`-Wrapper.
+@mixin tile-hover-motion($stage-selector: null) {
+  @media (prefers-reduced-motion: no-preference) {
+    @media (hover: hover) {
+      #{$tile-interactive-selector}:hover {
+        @content;
+      }
+
+      @if $stage-selector {
+        #{$stage-selector}:hover {
+          @content;
+        }
+      }
+    }
+
+    #{$tile-interactive-selector}:focus-visible {
+      @content;
+    }
+  }
+}

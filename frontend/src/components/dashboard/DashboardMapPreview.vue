@@ -72,7 +72,9 @@ const showTertiaryPin = computed(
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .map-preview-stage {
   position: relative;
   width: 120px;
@@ -82,7 +84,8 @@ const showTertiaryPin = computed(
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .folded-map {
@@ -95,10 +98,8 @@ const showTertiaryPin = computed(
     0 5px 14px rgba(0, 0, 0, 0.16),
     0 1px 3px rgba(0, 0, 0, 0.08);
   transform: rotateX(10deg) rotateZ(-1.5deg);
-  transition:
-    transform var(--duration-normal, 260ms) var(--ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)),
-    box-shadow var(--duration-fast, 200ms) ease;
   overflow: visible;
+  @include preview-spring-and(box-shadow, 0.26s, $preview-duration);
 }
 
 :root[data-theme='dark'] .folded-map {
@@ -122,8 +123,7 @@ const showTertiaryPin = computed(
   background: #f5f2e8;
   border: 1px solid rgba(15, 23, 42, 0.08);
   overflow: hidden;
-  transition: transform var(--duration-normal, 260ms)
-    var(--ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1));
+  @include preview-spring-transform($preview-duration-slow);
 }
 
 :root[data-theme='dark'] .map-panel {
@@ -313,6 +313,8 @@ const showTertiaryPin = computed(
 
 .map-route-line {
   stroke: #008300;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.65s $preview-ease-smooth;
 }
 
 :root[data-theme='dark'] .map-route-line {
@@ -335,8 +337,7 @@ const showTertiaryPin = computed(
   justify-content: center;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
   z-index: 3;
-  transition: transform var(--duration-normal, 260ms)
-    var(--ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1));
+  @include preview-spring-transform($preview-duration-fast);
 }
 
 .map-pin-dot {
@@ -350,18 +351,21 @@ const showTertiaryPin = computed(
   left: 12px;
   bottom: 18px;
   background: #e34948;
+  transition-delay: 35ms;
 }
 
 .map-pin--secondary {
   left: 15px;
   top: 18px;
   background: #008300;
+  transition-delay: 105ms;
 }
 
 .map-pin--tertiary {
   right: 10px;
   top: 14px;
   background: #2a78d6;
+  transition-delay: 175ms;
 }
 
 .map-compass {
@@ -381,6 +385,7 @@ const showTertiaryPin = computed(
   align-items: center;
   justify-content: center;
   z-index: 2;
+  @include preview-spring-transform($preview-duration-slow, 40ms);
 }
 
 :root[data-theme='dark'] .map-compass {
@@ -397,31 +402,36 @@ const showTertiaryPin = computed(
   }
 }
 
-:deep(.tile:hover) .folded-map,
-.map-preview-stage:hover .folded-map {
-  transform: rotateX(4deg) rotateZ(0deg) translateY(-3px) scale(1.03);
-  box-shadow:
-    0 9px 20px rgba(0, 0, 0, 0.22),
-    0 3px 6px rgba(0, 0, 0, 0.12);
-}
+@include tile-hover-motion('.map-preview-stage') {
+  .folded-map {
+    transform: rotateX(2deg) rotateZ(0deg) translateY(-4px) scale(1.04);
+    box-shadow:
+      0 9px 20px rgba(0, 0, 0, 0.22),
+      0 3px 6px rgba(0, 0, 0, 0.12);
+  }
 
-:deep(.tile:hover) .map-panel--left,
-.map-preview-stage:hover .map-panel--left {
-  transform: skewY(1.5deg);
-}
+  .map-panel--left {
+    transform: skewY(0.8deg);
+  }
 
-:deep(.tile:hover) .map-panel--center,
-.map-preview-stage:hover .map-panel--center {
-  transform: skewY(-1.5deg);
-}
+  .map-panel--center {
+    transform: skewY(-0.8deg);
+  }
 
-:deep(.tile:hover) .map-panel--right,
-.map-preview-stage:hover .map-panel--right {
-  transform: skewY(1.5deg);
-}
+  .map-panel--right {
+    transform: skewY(0.8deg);
+  }
 
-:deep(.tile:hover) .map-pin,
-.map-preview-stage:hover .map-pin {
-  transform: translateY(-2px);
+  .map-pin {
+    transform: translateY(-5px) scale(1.18);
+  }
+
+  .map-route-line {
+    stroke-dashoffset: -14;
+  }
+
+  .map-compass {
+    transform: rotate(24deg) scale(1.12);
+  }
 }
 </style>

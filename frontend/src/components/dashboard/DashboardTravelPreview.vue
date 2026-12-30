@@ -77,7 +77,7 @@ const secondaryBadge = computed(() => {
 
 <template>
   <div class="travel-preview-stage" aria-hidden="true">
-    <!-- Boarding Pass / Ticket -->
+    <!-- Boarding Pass / Ticket (zweiteilig, damit der Abriss sauber an der Perforation trennt) -->
     <div class="ticket-wrap">
       <div class="ticket">
         <!-- Haupt-Ticketbereich links -->
@@ -100,10 +100,24 @@ const secondaryBadge = computed(() => {
             <span v-if="timeStr" class="time-badge">{{ timeStr }}</span>
             <span v-if="secondaryBadge" class="seat-badge">{{ secondaryBadge }}</span>
           </div>
-        </div>
 
-        <!-- Perforationslinie -->
-        <div class="perforation" />
+          <!-- Perforationslinie -->
+          <div class="perforation" />
+
+          <svg
+            class="ticket-outline ticket-outline--main"
+            viewBox="0 0 132 82"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <path
+              d="M 132 5 A 4.5 4.5 0 0 1 127.5 0.5 H 6 A 5.5 5.5 0 0 0 0.5 6 V 76 A 5.5 5.5 0 0 0 6 81.5 H 127.5 A 4.5 4.5 0 0 1 132 77"
+              class="ticket-outline-path"
+              stroke-width="1"
+            />
+          </svg>
+        </div>
 
         <!-- Abreiß-Abschnitt (Stub) rechts -->
         <div class="ticket-stub">
@@ -117,27 +131,29 @@ const secondaryBadge = computed(() => {
             <span class="bar bar-2" />
             <span class="bar bar-1" />
           </div>
+
+          <svg
+            class="ticket-outline ticket-outline--stub"
+            viewBox="0 0 44 82"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <path
+              d="M 0 5 A 4.5 4.5 0 0 0 4.5 0.5 H 38 A 5.5 5.5 0 0 1 43.5 6 V 76 A 5.5 5.5 0 0 1 38 81.5 H 4.5 A 4.5 4.5 0 0 0 0 77"
+              class="ticket-outline-path"
+              stroke-width="1"
+            />
+          </svg>
         </div>
       </div>
-
-      <svg
-        class="ticket-outline"
-        viewBox="0 0 176 82"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <path
-          d="M 6 0.5 H 127.5 A 4.5 4.5 0 0 0 136.5 0.5 H 170 A 5.5 5.5 0 0 1 175.5 6 V 76 A 5.5 5.5 0 0 1 170 81.5 H 136.5 A 4.5 4.5 0 0 0 127.5 81.5 H 6 A 5.5 5.5 0 0 1 0.5 76 V 6 A 5.5 5.5 0 0 1 6 0.5 Z"
-          class="ticket-outline-path"
-          stroke-width="1"
-        />
-      </svg>
     </div>
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .travel-preview-stage {
   position: relative;
   width: 100%;
@@ -149,27 +165,37 @@ const secondaryBadge = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .ticket-wrap {
+  --ticket-shadow: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.16))
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
+  --ticket-shadow-hover: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.22))
+    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+
   position: relative;
   width: 176px;
   height: 82px;
   transform: rotate(-1.5deg);
-  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.16)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
-  transition:
-    transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1),
-    filter 0.22s ease;
+  filter: var(--ticket-shadow);
+  @include preview-spring-and(filter, 0.26s, $preview-duration);
 }
 
 :root[data-theme='dark'] .ticket-wrap {
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.48)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
+  --ticket-shadow: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.48))
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
+  --ticket-shadow-hover: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.56))
+    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .ticket-wrap {
-    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.48)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
+    --ticket-shadow: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.48))
+      drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
+    --ticket-shadow-hover: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.56))
+      drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
   }
 }
 
@@ -177,24 +203,9 @@ const secondaryBadge = computed(() => {
   position: relative;
   width: 100%;
   height: 100%;
-  background: #ffffff;
-  border-radius: var(--radius-xs);
+  background: transparent;
   display: flex;
-  overflow: hidden;
-  mask-image:
-    radial-gradient(circle 4.5px at 132px 0.5px, transparent 4.25px, #000 4.75px),
-    radial-gradient(circle 4.5px at 132px 81.5px, transparent 4.25px, #000 4.75px);
-  mask-composite: intersect;
-}
-
-:root[data-theme='dark'] .ticket {
-  background: #1e293b;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .ticket {
-    background: #1e293b;
-  }
+  overflow: visible;
 }
 
 .ticket-outline {
@@ -221,12 +232,33 @@ const secondaryBadge = computed(() => {
 }
 
 .ticket-main {
-  flex: 1;
+  position: relative;
+  width: 132px;
+  height: 82px;
   min-width: 0;
   padding: 7px 8px 6px 8px;
+  box-sizing: border-box;
+  background: #ffffff;
+  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  transform-origin: right bottom;
+  mask-image:
+    radial-gradient(circle 4.5px at 132px 0.5px, transparent 4.25px, #000 4.75px),
+    radial-gradient(circle 4.5px at 132px 81.5px, transparent 4.25px, #000 4.75px);
+  mask-composite: intersect;
+  @include preview-spring-transform($preview-duration-slow);
+}
+
+:root[data-theme='dark'] .ticket-main {
+  background: #1e293b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ticket-main {
+    background: #1e293b;
+  }
 }
 
 .ticket-header {
@@ -236,8 +268,10 @@ const secondaryBadge = computed(() => {
 }
 
 .ticket-icon {
+  display: inline-block;
   font-size: var(--font-size-sm);
   line-height: var(--line-height-none);
+  @include preview-spring-transform($preview-duration-slow, 60ms);
 }
 
 .ticket-code {
@@ -319,22 +353,57 @@ const secondaryBadge = computed(() => {
 
 /* Perforation */
 .perforation {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  right: 0;
   width: 0;
   border-left: 1px dashed rgba(148, 163, 184, 0.45);
-  margin: 7px 0;
+  pointer-events: none;
 }
 
 /* Abriss-Abschnitt */
 .ticket-stub {
+  position: relative;
   width: 44px;
+  height: 82px;
   padding: 7px 6px 6px 6px;
   box-sizing: border-box;
+  background: #ffffff;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  transform-origin: left center;
-  transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
+  transform-origin: left bottom;
+  mask-image:
+    radial-gradient(circle 4.5px at 0px 0.5px, transparent 4.25px, #000 4.75px),
+    radial-gradient(circle 4.5px at 0px 81.5px, transparent 4.25px, #000 4.75px);
+  mask-composite: intersect;
+  @include preview-spring-transform($preview-duration-slow);
+}
+
+.ticket-stub::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 0;
+  border-left: 1px dashed rgba(148, 163, 184, 0.65);
+  opacity: 0;
+  transition: opacity 0.22s $preview-ease-smooth;
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .ticket-stub {
+  background: #1e293b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ticket-stub {
+    background: #1e293b;
+  }
 }
 
 .stub-tag {
@@ -386,26 +455,26 @@ const secondaryBadge = computed(() => {
 }
 
 /* Hover-Interaktion über Elternelement */
-:deep(.tile:hover) .ticket-wrap,
-.travel-preview-stage:hover .ticket-wrap {
-  transform: rotate(0deg) translateY(-3px) scale(1.03);
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.22)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
-}
-
-:root[data-theme='dark'] :deep(.tile:hover) .ticket-wrap,
-:root[data-theme='dark'] .travel-preview-stage:hover .ticket-wrap {
-  filter: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.56)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) :deep(.tile:hover) .ticket-wrap,
-  :root:not([data-theme='light']) .travel-preview-stage:hover .ticket-wrap {
-    filter: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.56)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+@include tile-hover-motion('.travel-preview-stage') {
+  .ticket-wrap {
+    transform: rotate(0deg) translateY(-4px) scale(1.03);
+    filter: var(--ticket-shadow-hover);
   }
-}
 
-:deep(.tile:hover) .ticket-stub,
-.travel-preview-stage:hover .ticket-stub {
-  transform: rotateY(-18deg);
+  .ticket-main {
+    transform: translateX(-2px) rotate(-1.5deg);
+  }
+
+  .ticket-stub {
+    transform: translate(10px, 3px) rotate(12deg);
+  }
+
+  .ticket-stub::before {
+    opacity: 0.65;
+  }
+
+  .ticket-icon {
+    transform: translateX(3px) translateY(-1px) scale(1.1);
+  }
 }
 </style>

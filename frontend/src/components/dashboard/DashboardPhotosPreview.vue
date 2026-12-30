@@ -37,6 +37,7 @@ function markFailed(id: number) {
           alt=""
           class="collage-img"
           loading="lazy"
+          draggable="false"
           @error="markFailed(photo.id)"
         />
         <div v-else class="collage-fallback">
@@ -53,6 +54,8 @@ function markFailed(id: number) {
 </template>
 
 <style lang="scss" scoped>
+@use './previewHover' as *;
+
 .photos-preview-stage {
   position: relative;
   width: 120px;
@@ -62,7 +65,8 @@ function markFailed(id: number) {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .collage-stack {
@@ -86,9 +90,23 @@ function markFailed(id: number) {
     0 4px 10px rgba(0, 0, 0, 0.16),
     0 1px 3px rgba(0, 0, 0, 0.1);
   box-sizing: border-box;
-  transition:
-    transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1),
-    box-shadow 0.22s ease;
+  overflow: hidden;
+  @include preview-spring-and(box-shadow, 0.28s, $preview-duration);
+}
+
+.collage-card.card-0::after {
+  content: '';
+  position: absolute;
+  inset: -4px -20px;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 65%
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  transition: transform 0.6s $preview-ease-smooth;
+  pointer-events: none;
 }
 
 .collage-img {
@@ -97,6 +115,7 @@ function markFailed(id: number) {
   object-fit: cover;
   display: block;
   border-radius: 2px;
+  pointer-events: none;
 }
 
 .collage-fallback {
@@ -118,11 +137,13 @@ function markFailed(id: number) {
 .collage-card.card-1 {
   z-index: 2;
   transform: translateX(-24px) rotate(-11deg) translateY(3px);
+  transition-delay: 45ms, 0ms;
 }
 
 .collage-card.card-2 {
   z-index: 1;
   transform: translateX(24px) rotate(10deg) translateY(4px);
+  transition-delay: 85ms, 0ms;
 }
 
 .collage-empty {
@@ -138,12 +159,13 @@ function markFailed(id: number) {
   justify-content: center;
   gap: var(--space-2xs);
   transform: rotate(-2deg);
-  transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
+  @include preview-spring-transform($preview-duration);
 }
 
 .empty-icon {
   color: var(--color-text-muted);
   opacity: 0.7;
+  @include preview-spring-transform($preview-duration-fast, 40ms);
 }
 
 .empty-label {
@@ -152,30 +174,47 @@ function markFailed(id: number) {
   color: var(--color-text-muted);
 }
 
-:deep(.tile:hover) .collage-card.card-0,
-.photos-preview-stage:hover .collage-card.card-0 {
-  transform: rotate(0deg) translateY(-4px) scale(1.04);
-}
+@include tile-hover-motion('.photos-preview-stage') {
+  .collage-card {
+    box-shadow:
+      0 8px 18px rgba(0, 0, 0, 0.2),
+      0 2px 6px rgba(0, 0, 0, 0.12);
+  }
 
-:deep(.tile:hover) .collage-card.card-1,
-.photos-preview-stage:hover .collage-card.card-1 {
-  transform: translateX(-30px) rotate(-14deg) translateY(1px);
-}
+  .collage-card.card-0::after {
+    transform: translateX(180%) skewX(-22deg);
+  }
 
-:deep(.tile:hover) .collage-card.card-2,
-.photos-preview-stage:hover .collage-card.card-2 {
-  transform: translateX(30px) rotate(13deg) translateY(2px);
-}
+  .collage-stack.count-1 .collage-card.card-0 {
+    transform: translateY(-6px) rotate(3deg) scale(1.08);
+  }
 
-:deep(.tile:hover) .collage-empty,
-.photos-preview-stage:hover .collage-empty {
-  transform: rotate(0deg) translateY(-2px);
-}
+  .collage-stack.count-2 .collage-card.card-0 {
+    transform: translateX(10px) translateY(-5px) rotate(6deg) scale(1.05);
+  }
 
-@media (prefers-reduced-motion: reduce) {
-  .collage-card,
+  .collage-stack.count-2 .collage-card.card-1 {
+    transform: translateX(-28px) translateY(-1px) rotate(-16deg) scale(1.03);
+  }
+
+  .collage-stack.count-3 .collage-card.card-0 {
+    transform: rotate(1deg) translateY(-7px) scale(1.07);
+  }
+
+  .collage-stack.count-3 .collage-card.card-1 {
+    transform: translateX(-38px) rotate(-19deg) translateY(-1px) scale(1.03);
+  }
+
+  .collage-stack.count-3 .collage-card.card-2 {
+    transform: translateX(38px) rotate(18deg) translateY(0px) scale(1.03);
+  }
+
   .collage-empty {
-    transition: none;
+    transform: rotate(0deg) translateY(-4px) scale(1.03);
+  }
+
+  .empty-icon {
+    transform: scale(1.14) rotate(-6deg);
   }
 }
 </style>

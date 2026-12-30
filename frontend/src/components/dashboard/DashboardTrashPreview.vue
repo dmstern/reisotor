@@ -214,7 +214,9 @@ const ballTier = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+@use './previewHover' as *;
+
 .trash-preview-stage {
   position: relative;
   width: 90px;
@@ -223,52 +225,90 @@ const ballTier = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  user-select: none;
 }
 
 .trash-svg {
   width: 100%;
   height: 100%;
   overflow: visible;
-  transition: transform 0.25s cubic-bezier(0.34, 1.4, 0.64, 1);
+  transform-origin: 50% 82%;
+  @include preview-spring-transform($preview-duration-fast);
 }
 
 .paper-ball {
+  transform-box: fill-box;
   transform-origin: center;
-  transition:
-    transform 0.3s cubic-bezier(0.34, 1.4, 0.64, 1),
-    opacity 0.2s ease;
+  @include preview-spring-transform($preview-duration);
+}
+
+.ball-bottom-center {
+  transition-delay: 20ms;
+}
+
+.ball-bottom-left {
+  transition-delay: 50ms;
+}
+
+.ball-bottom-right {
+  transition-delay: 70ms;
+}
+
+.ball-mid {
+  transition-delay: 95ms;
+}
+
+.ball-top-overflow {
+  transition-delay: 115ms;
 }
 
 /* Hover-Wackeleffekt über Elternelement */
-:deep(.tile:hover) .trash-svg,
-.trash-preview-stage:hover .trash-svg {
-  animation: trash-wiggle 0.5s ease-in-out;
-}
+@include tile-hover-motion('.trash-preview-stage') {
+  .trash-svg {
+    animation: trash-wiggle 0.54s ease-in-out;
+    transform: scale(1.03);
+  }
 
-:deep(.tile:hover) .ball-top-overflow,
-.trash-preview-stage:hover .ball-top-overflow {
-  transform: translateY(-2px) rotate(4deg);
+  .ball-bottom-center {
+    transform: translateY(-4px) rotate(-10deg);
+  }
+
+  .ball-bottom-left {
+    transform: translateY(-5px) rotate(-14deg);
+  }
+
+  .ball-bottom-right {
+    transform: translateY(-5px) rotate(13deg);
+  }
+
+  .ball-mid {
+    transform: translateY(-7px) rotate(-12deg);
+  }
+
+  .ball-top-overflow {
+    transform: translateY(-10px) rotate(16deg) scale(1.06);
+  }
 }
 
 @keyframes trash-wiggle {
   0% {
-    transform: rotate(0deg);
+    transform: rotate(0deg) scale(1.03);
   }
   20% {
-    transform: rotate(-3deg) translateY(-2px);
+    transform: rotate(-3deg) translateY(-2px) scale(1.03);
   }
   40% {
-    transform: rotate(3deg) translateY(-2px);
+    transform: rotate(3deg) translateY(-2px) scale(1.03);
   }
   60% {
-    transform: rotate(-1.5deg) translateY(-1px);
+    transform: rotate(-1.5deg) translateY(-1px) scale(1.03);
   }
   80% {
-    transform: rotate(1deg);
+    transform: rotate(1deg) scale(1.03);
   }
   100% {
-    transform: rotate(0deg);
+    transform: rotate(0deg) scale(1.03);
   }
 }
 
