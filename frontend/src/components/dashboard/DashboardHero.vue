@@ -280,7 +280,7 @@ const heroStyle = computed(() => {
   .hero {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--space-sm);
+    gap: var(--space-sm);
   }
 
   .hero-header {
@@ -288,7 +288,8 @@ const heroStyle = computed(() => {
   }
 
   .hero-title-group {
-    grid-column: 1 / -1;
+    grid-column: 1;
+    grid-row: 1;
   }
 
   .hero-details {
@@ -298,8 +299,9 @@ const heroStyle = computed(() => {
 
   .banner-actions {
     grid-column: 2;
-    grid-row: 2;
-    flex-direction: column;
+    grid-row: 1 / span 2;
+    align-self: start;
+    flex-direction: column-reverse;
     align-items: flex-end;
   }
 }
