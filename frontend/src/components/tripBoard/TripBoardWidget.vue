@@ -905,7 +905,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 600px) {
+@include media-down('tablet-sm') {
   .trip-board {
     padding: var(--space-sm);
   }

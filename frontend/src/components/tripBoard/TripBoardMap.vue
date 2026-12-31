@@ -476,7 +476,10 @@ const anchorSignature = computed(() =>
 
 watch(anchorSignature, () => {
   if (map) {
-    fitToAnchors();
+    if (!userHasInteracted) {
+      fitToAnchors();
+    }
+
     scheduleProjection();
   }
 });
@@ -995,7 +998,7 @@ defineExpose({ zoomIn, zoomOut, fitAll });
   }
 }
 
-@media (max-width: 600px) {
+@include media-down('tablet-sm') {
   .board-map {
     height: clamp(220px, 38vh, 340px);
   }
