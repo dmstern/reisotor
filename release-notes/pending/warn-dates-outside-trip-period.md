@@ -1,3 +1,0 @@
-### Kalender und Planung
-
-- 📅 **Rückfrage bei Daten außerhalb des Urlaubszeitraums**: Wird beim Anlegen oder Bearbeiten von Terminen, Touren, Spots oder Tagebucheinträgen ein Datum hinterlegt, das außerhalb des Urlaubszeitraums liegt, erscheint vor dem Speichern ein Hinweis. Dort kann zwischen „Ja, speichern“ und „Nein, ändern“ gewählt werden. Die Rückfrage erscheint auch, wenn ein Besuchstermin direkt im Pop-up unter „Als gemacht markieren“ oder per Datumsauswahl im Kalender gesetzt wird. Unveränderte vorhandene Daten werden nicht erneut angemahnt, und auch das automatisch mit heute vorbelegte Datum eines neuen Tagebucheintrags löst keinen Hinweis aus.

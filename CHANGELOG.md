@@ -5,6 +5,72 @@ Format lose an [Keep a Changelog](https://keepachangelog.com/) angelehnt, Versio
 [Semantic Versioning](https://semver.org/). Neue Einträge werden beim Erstellen eines Releases
 (`.github/workflows/release.yml`) oben ergänzt.
 
+## [2.8.0] - 2026-12-31
+
+### Reisen und Urlaube
+
+- 📸 **Fotos aus dem Album zuordnen**: Beim Erstellen oder Bearbeiten von Tagebucheinträgen, Spots, Touren, Terminen und Notizen sowie als Titelbild lassen sich jetzt vorhandene Fotos direkt aus dem Urlaubs-Fotoalbum auswählen – ein kompaktes Empfehlungs-Banner hebt passende Tage hervor und springt bei Bedarf direkt dorthin, während die chronologische Reihenfolge erhalten bleibt.
+- 🔗 **Objekte am Foto verknüpfen**: Einzelne oder mehrere ausgewählte Fotos kannst du aus der Foto-Ansicht und der Vollansicht bestehenden Einträgen, Spots, Touren, Terminen oder Notizen zuordnen und Verknüpfungen direkt neben den jeweiligen Chips wieder lösen. Einheitliche Schnell-Empfehlungen schlagen dir passende Objekte für Fotos und Tagebucheinträge sofort als Pillen vor (einzeln oder gesammelt per Klick übernehmen bzw. ablehnen), während gelbe Hinweise auf abweichende Daten aufmerksam machen.
+- 📥 **Drag-and-Drop für Anhänge und Tagebuch**: Bei Tagebucheinträgen und Datei-Anhängen steht eine Ablagefläche bereit, in die sich Bilder und PDFs am Desktop direkt vom Gerät ziehen lassen.
+
+### Karte und Navigation
+
+- 🔄 **Karte mit Liste synchronisieren**: Der bisherige Fokus-Menüpunkt für alle angezeigten Orte wurde durch einen Umschalter direkt neben dem Filter in der Listenansicht ersetzt. Ist er aktiv, passt sich der Kartenausschnitt automatisch an die aktuell gefilterten Orte an und fokussiert geöffnete Spot- oder Tour-Details direkt auf der Karte.
+- 📸 **Orte mit Bildern ein- und ausblendbar**: Fotos mit Standortdaten erscheinen auf der Karte nun standardmäßig und lassen sich im Kartenfilter gezielt aus- und wieder einblenden. Der Fokus-Punkt „Alle Fotos mit Standort“ zoomt auf die Fotos, ohne andere Orte auszublenden.
+- ☑️ **Intuitivere Mehrfachfilter**: Filter in Karte und Liste starten nun mit allen Optionen angehakt, sodass sich einzelne Kategorien, Status oder Bereiche direkt mit einem Klick ausblenden lassen. Jede Filter-Sektion bietet zusätzlich eine Schnellaktion für alle Einträge.
+
+### Spots, Touren und Unterkünfte
+
+- 💡 **Datums-Warnungen & smarte Empfehlungen**: Beim Bearbeiten von Touren, Spots und Unterkünften erscheinen jetzt passende Empfehlungen für denselben Tag als Schnellauswahl sowie wegklickbare Warnhinweise bei abweichenden Terminen (inklusive Rückgängig-Toast und direktem Aufheben einzelner oder aller unpassenden Zuordnungen). Tage innerhalb eines Unterkunfts-Aufenthalts lösen dabei keine Fehlwarnung aus.
+- 🐛 **Berechtigungen für geteilte Aufzeichnungen**: Mitreisende können für die Reisegruppe oder Gäste freigegebene Tour-Aufzeichnungen jetzt wie andere geteilte Inhalte direkt bearbeiten, mit Touren verknüpfen und nach dem Beenden über den Papierkorb löschen oder wiederherstellen. Private Aufzeichnungen, das Beenden laufender Aufzeichnungen sowie das Zurückstellen auf privat bleiben weiterhin der aufzeichnenden Person vorbehalten.
+
+### Kalender und Planung
+
+- 📅 **Rückfrage bei Daten außerhalb des Urlaubszeitraums**: Wird beim Anlegen oder Bearbeiten von Terminen, Touren, Spots oder Tagebucheinträgen ein Datum hinterlegt, das außerhalb des Urlaubszeitraums liegt, erscheint vor dem Speichern ein Hinweis. Dort kann zwischen „Ja, speichern“ und „Nein, ändern“ gewählt werden. Die Rückfrage erscheint auch, wenn ein Besuchstermin direkt im Pop-up unter „Als gemacht markieren“ oder per Datumsauswahl im Kalender gesetzt wird. Unveränderte vorhandene Daten werden nicht erneut angemahnt, und auch das automatisch mit heute vorbelegte Datum eines neuen Tagebucheintrags löst keinen Hinweis aus.
+
+### Listen, Notizen und Tagebuch
+
+- 🎯 **Notiz-Überschriften bei Entwürfen**: In Notiz-Karten mit Entwurfs- oder Synchronisierungs-Hinweis erscheinen die Hinweise bei vorhandenem Titel jetzt in einer eigenen Zeile unter Titel und Bearbeiten-Button, sodass Überschriften nicht mehr buchstabenweise untereinander umbrechen.
+- 🎯 **Tags für Notizen**: Notizen lassen sich jetzt mit frei wählbaren Tags versehen – direkt beim Anlegen oder Bearbeiten, mit Autocomplete für Tags, die im Urlaub bereits vergeben wurden, damit keine Tippfehler entstehen.
+- 🎯 **Filtern und Gruppieren nach Tags**: Über den neuen Button für Ansichts- und Filtereinstellungen auf der Notizen-Seite können Notizen nach Tags gruppiert oder auf einzelne Tags gefiltert werden. Ein Tipp auf einen Tag direkt an einer Notiz schaltet den Filter für diesen Tag sofort ein und mit einem weiteren Tipp wieder aus.
+- 🎯 **Teilbare Notiz-Ansichten**: Die gewählte Gruppierung und Tag-Auswahl steht in der Adresse – so lässt sich eine gefilterte Notiz-Übersicht direkt verlinken oder als Lesezeichen speichern.
+- 🖼️ **Foto-Lightbox mit Likes, Kommentaren und Metadaten**: Ein Tipp auf ein Foto im Album öffnet nun eine eigene Vollbild-Vorschau mit Wisch- und Tastaturnavigation. Direkt im Dialog lassen sich Bildunterschriften pflegen, das Aufnahmedatum manuell korrigieren oder zurücksetzen, Likes vergeben und Kommentare (inklusive Kommentar-Likes und Bearbeitung) schreiben – für freigegebene Fotos auch in der Gast-Ansicht.
+- 📍 **Standortkarte, Einzel-Download und Querverweise**: Sind Standortdaten vorhanden, zeigt die Vorschau den aufgelösten Ortsnamen sowie den Direkt-Button „Ort auf Karte anzeigen“. Zudem stehen Einzel-Download (automatisch als heruntergeladen markiert), ein Umschalter für den Download-Status, die Gast-Freigabe sowie klickbare Verknüpfungen zu Tagebucheinträgen, Spots, Touren, Terminen und Notizen bereit.
+- 📷 **Zentrales Foto-Album pro Urlaub**: Über die neue Fotos-Ansicht in der Navigation und als eigene Dashboard-Kachel (auch in der Gast-Ansicht) lassen sich Urlaubsfotos per Klick oder Drag & Drop hochladen und automatisch nach Tagen gruppiert durchstöbern. Fotos aus Tagebuch, Spots, Terminen, Notizen und Touren erscheinen hier automatisch gesammelt.
+- 🔎 **Flexible Filter, Sortierung & Mehrfachauswahl**: Die Galerie bietet Filter für Zeitraum, Autor:in, Ort, Download-Status, Quelle, Gast-Sichtbarkeit und Likes sowie eine Volltextsuche und eine Umschaltung zwischen neuesten Tagen zuerst und chronologischer Reihenfolge. Über die Mehrfachauswahl (inklusive Tages-Checkbox) lassen sich Fotos gemeinsam für Gäste freigeben oder ausblenden, als ZIP herunterladen oder mit 60-Sekunden-Rückgängig in den Papierkorb verschieben.
+- ⬇️ **Massen-Download mit „Heruntergeladen“-Status**: Neue Fotos von anderen Mitreisenden lassen sich mit einem Klick direkt im Header als ZIP-Archiv laden. Bereits heruntergeladene Bilder sind klar mit einem Badge gekennzeichnet und können einzeln oder gesammelt zurückgesetzt werden. Selbst hochgeladene Fotos gelten automatisch als heruntergeladen und tragen das Badge „Eigenes Foto“, sodass der Filter für offene Downloads nur Bilder deiner Mitreisenden zeigt.
+
+### Design und Bedienung
+
+- 📐 **Konzentrische Kalendertage**: Die Tageskacheln im Kalender richten ihre Eckenrundung und Abstände nun sauber am umliegenden Rahmen aus und wirken dadurch harmonischer.
+- 🧩 **Einheitliche Button-Formen in Seitenleisten**: Schmal gezogene Seitenleisten reduzieren ihren Außenradius und Innenabstand gemeinsam, sodass Buttons und Eingabefelder in schmalen und breiten Ansichten dieselbe Eckenform behalten.
+- ⚖️ **Symmetrischer Abstand & volle Button-Breite in Dialogen**: Aktions-Buttons am unteren Rand von Dialogen sitzen jetzt symmetrisch mit gleichem Abstand nach unten wie zu den Seiten, ohne dass ihre Schatten abgeschnitten werden. In schmalen Dialogen verteilen sich mehrere Buttons zudem gleichmäßig über die volle Dialogbreite.
+- 📏 **Einheitlichere Button-Größen in Formularen**: Viele Aktions- und Upload-Buttons in Dialogen, Formularen und Einstellungen nutzen jetzt dieselbe komfortable Standardgröße und lassen sich dadurch ruhiger erfassen und auf Touch-Geräten leichter treffen.
+- 💡 **Verbesserung**: Die Dashboard-Kacheln sind aufgeräumter und besser lesbar: Alle Kachel-Grafiken sind nun vertikal zentriert, auf der Budget-Kachel entfällt die doppelte Beschriftung über dem Balken und die Fortschrittsbalken verzichten auf die unruhige Glanz-Animation.
+- 💡 **Verbesserung**: Die Vorschauen für Kalender, Einkaufsliste, ToDos, Notizen, Tagebuch und Reise-Ticket wurden vergrößert und zeigen mehr echte Inhalte direkt auf der Kachel (ein Papier-Kalender mit direkten Terminzeilen, vorrangig offene Listenpunkte mit Hinweis auf weitere Einträge, vollständige Strecken ohne Platzhalter-Zeiten sowie eine Budget-Geldbörse, die auf den aktuellen Stand reagiert).
+- 💡 **Verbesserung**: Die Packlisten-Kachel zeigt jetzt für jede mitreisende Person einen eigenen Koffer mit passendem Packzustand und schräg am Koffergriff hängendem Flughafen-Gepäckanhänger samt Avatar statt der textlichen Einzelzähler darunter.
+- 💡 **Verbesserung**: Alle 13 Dashboard-Kachel-Grafiken reagieren beim Überfahren mit der Maus oder per Tastaturfokus mit eigenen, federnden Hover-Animationen – zum Beispiel fächert sich der Foto-Stapel auf, Geld und Münze lugen aus dem Portemonnaie hervor, das erste offene ToDo wird mit einem animierten Häkchen abgehakt, das Reiseticket reißt an der Perforation ein, Koffer heben gestaffelt ab und die Faltkarte faltet sich samt Routenverlauf auf. Auf Touch-Geräten sowie bei aktivierter Einstellung für reduzierte Bewegung bleiben die Grafiken ruhig.
+- ✨ **Neu**: Das Wetter-Widget fügt sich jetzt direkt oben links in das Dashboard-Raster ein und passt seine Breite auf großen Bildschirmen automatisch an die Anzahl der Vorhersagetage an. Über die Breitenauswahl lässt es sich außerdem fest auf Auto, 50 % oder 100 % einstellen.
+- ✨ **Neu**: Das Dashboard lässt sich jetzt direkt an Ort und Stelle anpassen: Über den Button „Anpassen“ im Kopfbereich oder langes Drücken auf eine Kachel starten die Wackel-Animation und der Bearbeitungsmodus, in dem sich Kacheln per Ziehen oder Tastatur neu sortieren, über das Minus-Symbol ausblenden und über die Hinzufügen-Leiste inklusive Wetter-Widget jederzeit wieder einblenden lassen.
+- 🔒 **Gäste-Datenschutzhinweis integriert**: Der Hinweis zu automatisch ausgeblendeten Kosten, Kontaktdaten und Datei-Anhängen sitzt in Spot- und Tour-Formularen jetzt ohne separaten Alert-Kasten direkt in der Kachel „Auch für Gäste sichtbar“ und wird für alle Spots und Touren angezeigt.
+- 📱 **Kurzer Foto-Download auf dem Handy**: Der Button zum Herunterladen neuer Fotos von anderen zeigt auf schmalen Bildschirmen die kürzere Beschriftung „Neue Fotos von anderen“, sodass Text und Zähler vollständig in den Button passen. Die Schaltflächen „Auswählen“ und „Hochladen“ teilen sich auf schmalen Bildschirmen die Breite hälftig.
+- 📂 **Einklappbare Anhänge in Dialogen**: Die Anhangsliste in Bearbeiten-Dialogen lässt sich jetzt ein- und ausklappen und ist nur geöffnet, wenn bereits Anhänge vorhanden sind. Die Schaltflächen zum Hinzufügen von Dateien oder Fotos aus dem Album spannen sich mobil über die volle Breite.
+- ➕ **Symbol-only Neu-Button in der Spots-Leiste**: Auf schmalen Bildschirmen zeigt die Neu-Schaltfläche in der Spots-Leiste wieder nur ihr Symbol. Das Symbol bleibt im Button zentriert, egal ob ein neuer Spot, eine neue Tour oder eine Aufzeichnung gestartet wird.
+- 📅 **Bündige Kalender-Schaltflächen**: Die Sprung-Buttons für heute und den Urlaubszeitraum dehnen sich auf schmalen Ansichten aus, sodass ihre rechte Kante bündig mit dem Kalender abschließt.
+- 🏖️ **Titel und Aktionen im Urlaubskopf**: Im Kopfbereich eines Urlaubs steht der Titel mobil links und wird nicht mehr mitten im Wort umbrochen. Darunter stehen Ort, Datum und Countdown links; die Aktions-Buttons stehen untereinander am rechten Rand bereits ab Titel-Höhe, in der Reihenfolge Bearbeiten, Teilen, Anpassen.
+- 📷 **Kompakte Foto-Details auf dem Handy**: In der Foto-Ansicht stehen Standort und die Karten-Schaltflächen ohne große Lücke beieinander.
+- 🗂️ **Übersichtlicheres Notizen-Layout**: Lange Notizen werden in der Übersicht nun auf eine ruhige Vorschauhöhe begrenzt und bei Bedarf unten sanft ausgeblendet. Die Karten ordnen sich wie bei Google Keep von links nach rechts in Spalten an, Dateianhänge erscheinen kompakt als Büroklammer-Badge.
+- 📝 **Kombinierter Anzeige- und Bearbeiten-Dialog für Notizen**: Ein Klick auf eine Notiz-Karte öffnet sie jetzt zuerst in einer lesefreundlichen Detailansicht inklusive Anhängen, Likes und Kommentaren. Über den Bearbeiten-Stift im Dialogkopf wechselst du nahtlos im selben Dialog in den Bearbeitungsmodus.
+- 🛡️ **Einheitliche Warnung vor ungespeicherten Änderungen**: Beim Schließen von Dialogen zum Anlegen oder Bearbeiten von Urlauben (sowie Budgets, Überweisungen, GPS-Aufzeichnungen, Wegen und Kategorien) erscheint jetzt einheitlich der Bestätigungsdialog, damit Eingaben nicht mehr versehentlich verloren gehen.
+
+### Einstellungen, Benachrichtigungen und Synchronisation
+
+- 💡 **Verbesserung**: In den Benachrichtigungseinstellungen werden vor den einzelnen Bereichen nun passende Symbole statt Emojis angezeigt.
+
+### Demo und Feedback
+
+- 📸 **Gefülltes Demo-Foto-Album**: Der Demo-Modus enthält ein Foto-Album mit zwölf Beispielbildern aus Lissabon und Sintra – inklusive Orten, Verknüpfungen, Likes, Kommentaren und gemischtem Download-Status. Außerdem stellt die Projekt-Landingpage das Foto-Album als eigenen Bereich vor.
+
 ## [2.7.0] - 2026-12-27
 
 ### Highlights
