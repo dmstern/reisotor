@@ -350,6 +350,21 @@
   --color-calendar-appointment-tint: rgba(138, 138, 134, 0.1);
   --color-calendar-appointment-border: rgba(138, 138, 134, 0.35);
 
+  /* Reiseposter-Pinnwand (#1055): entsättigtes Papier-Look-Tokens für Karte, Karten & Stempel */
+  --color-board-paper: #f1e9d8;
+  --color-board-paper-raised: #fbf7ed;
+  --color-board-paper-sunken: #e6dcc7;
+  --color-board-ink: #3a3128;
+  --color-board-ink-muted: #7a6d5c;
+  --color-board-line: #d6cab4;
+  --color-board-pin: #a94e2b;
+  --color-board-accent: #c28a3f;
+  --color-board-stamp: #a8462f;
+  --color-board-thread: #b25b4b;
+  --color-board-tape: rgb(214 192 141 / 0.72);
+  --color-board-shadow: rgb(60 45 25 / 0.24);
+  --color-board-map-filter: saturate(0.42) sepia(0.16) contrast(0.95) brightness(1.02);
+
   /* Einheitliche Container- & Flächen-Skala (Issue #823):
      --radius-2xs / --radius-xs bleiben klassisch rund (Mikro-Elemente, <code>, kleine Boxen);
      ab --radius-sm (10px) erhalten Container & Flächen die passende *-squircle-Variante.
@@ -674,6 +689,7 @@
   --z-drawer: 200;
   --z-dropdown: 500;
   --z-modal: 1000;
+  --z-board-fullscreen: 105;
   --z-popover: 1100;
   --z-toast: 9999;
 }
@@ -816,6 +832,22 @@
     --color-calendar-appointment: #a8a8a4;
     --color-calendar-appointment-tint: rgba(168, 168, 164, 0.16);
     --color-calendar-appointment-border: rgba(168, 168, 164, 0.4);
+
+    /* Reiseposter-Pinnwand (#1055): nächtlicher Papier-Look (entsättigt, warm gedimmt) */
+    --color-board-paper: #26231f;
+    --color-board-paper-raised: #322e28;
+    --color-board-paper-sunken: #1e1c19;
+    --color-board-ink: #ece4d7;
+    --color-board-ink-muted: #b0a696;
+    --color-board-line: #4a443b;
+    --color-board-pin: #e08a5a;
+    --color-board-accent: #d9a45e;
+    --color-board-stamp: #e28a70;
+    --color-board-thread: #d08472;
+    --color-board-tape: rgb(137 123 95 / 0.55);
+    --color-board-shadow: rgb(0 0 0 / 0.5);
+    --color-board-map-filter: saturate(0.5) brightness(0.62) contrast(1.08) sepia(0.22)
+      hue-rotate(175deg);
     --color-border-divider: #2e2c28;
     --color-divider-groove-surface: rgba(0, 0, 0, 0.36);
     --color-divider-highlight-surface: rgba(255, 255, 255, 0.07);
@@ -1038,6 +1070,20 @@
   --color-calendar-appointment: #a8a8a4;
   --color-calendar-appointment-tint: rgba(168, 168, 164, 0.16);
   --color-calendar-appointment-border: rgba(168, 168, 164, 0.4);
+  --color-board-paper: #26231f;
+  --color-board-paper-raised: #322e28;
+  --color-board-paper-sunken: #1e1c19;
+  --color-board-ink: #ece4d7;
+  --color-board-ink-muted: #b0a696;
+  --color-board-line: #4a443b;
+  --color-board-pin: #e08a5a;
+  --color-board-accent: #d9a45e;
+  --color-board-stamp: #e28a70;
+  --color-board-thread: #d08472;
+  --color-board-tape: rgb(137 123 95 / 0.55);
+  --color-board-shadow: rgb(0 0 0 / 0.5);
+  --color-board-map-filter: saturate(0.5) brightness(0.62) contrast(1.08) sepia(0.22)
+    hue-rotate(175deg);
   --color-border-divider: #2e2c28;
   --color-divider-groove-surface: rgba(0, 0, 0, 0.36);
   --color-divider-highlight-surface: rgba(255, 255, 255, 0.07);
@@ -1262,6 +1308,21 @@
   --color-calendar-appointment: #8a8a86;
   --color-calendar-appointment-tint: rgba(138, 138, 134, 0.1);
   --color-calendar-appointment-border: rgba(138, 138, 134, 0.35);
+
+  /* Reiseposter-Pinnwand (#1055): entsättigtes Papier-Look-Tokens für Karte, Karten & Stempel */
+  --color-board-paper: #f1e9d8;
+  --color-board-paper-raised: #fbf7ed;
+  --color-board-paper-sunken: #e6dcc7;
+  --color-board-ink: #3a3128;
+  --color-board-ink-muted: #7a6d5c;
+  --color-board-line: #d6cab4;
+  --color-board-pin: #a94e2b;
+  --color-board-accent: #c28a3f;
+  --color-board-stamp: #a8462f;
+  --color-board-thread: #b25b4b;
+  --color-board-tape: rgb(214 192 141 / 0.72);
+  --color-board-shadow: rgb(60 45 25 / 0.24);
+  --color-board-map-filter: saturate(0.42) sepia(0.16) contrast(0.95) brightness(1.02);
   --shadow-xs: 0 1px 3px rgba(43, 42, 40, 0.08);
   --shadow-sm: 0 2px 6px rgba(43, 42, 40, 0.12);
   --shadow-md: 0 8px 24px rgba(43, 42, 40, 0.16);
@@ -1559,6 +1620,12 @@ button {
 /* All component or primitive styles MUST reside in their respective .vue  */
 /* files (e.g. Button.vue, Card.vue, EmptyState.vue) to avoid redundancy.  */
 /* ========================================================================= */
+
+/* Reiseposter-Vollbild (#1055): sperrt das Hintergrund-Scrolling; als Body-Klasse statt Inline-Style,
+   damit Modal.vue beim Öffnen/Schließen von Dialogen den Scroll-Lock nicht versehentlich aufhebt. */
+body.board-fullscreen-open {
+  overflow: hidden;
+}
 
 .page {
   max-width: var(--page-max-width);

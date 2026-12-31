@@ -50,9 +50,11 @@ import DashboardTravelPreview from '../components/dashboard/DashboardTravelPrevi
 import DashboardMapPreview from '../components/dashboard/DashboardMapPreview.vue';
 import DashboardCalendarPreview from '../components/dashboard/DashboardCalendarPreview.vue';
 import DashboardSecurityPreview from '../components/dashboard/DashboardSecurityPreview.vue';
+import TripBoardWidget from '../components/tripBoard/TripBoardWidget.vue';
 
 import { useTripCountdown } from '../composables/useTripCountdown';
 import { useDashboardData } from '../composables/useDashboardData';
+import { useTripBoardData } from '../composables/useTripBoardData';
 import { useDashboardTileSummaries } from '../composables/useDashboardTileSummaries';
 import { useDashboardCustomize } from '../composables/useDashboardCustomize';
 import { useAppSettingsReset } from '../composables/useAppSettingsReset';
@@ -429,6 +431,14 @@ const {
 
 const { departureCountdown, vacationPhase, isTripOver } = useTripCountdown(trip);
 
+const tripBoardData = useTripBoardData({
+  tripId,
+  schedule,
+  diaryEntries,
+  notes,
+  users,
+});
+
 const {
   upcomingEntries,
   packingTotal,
@@ -585,6 +595,8 @@ onMounted(async () => {
       :is-trip-over="isTripOver"
     />
 
+    <TripBoardWidget v-if="trip && tripStore.isGuestView" :data="tripBoardData" />
+
     <template v-if="tripStore.isGuestView">
       <Card v-if="!hasAnyGuestContent" class="guest-empty-card">
         <EmptyState tag="div" class="guest-empty-state">
@@ -654,6 +666,8 @@ onMounted(async () => {
     </template>
 
     <template v-else>
+      <TripBoardWidget v-if="trip" :data="tripBoardData" />
+
       <CollapseTransition>
         <div v-if="isCustomizing" class="customize-bar-sticky">
           <div class="customize-bar-inner">
