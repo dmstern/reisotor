@@ -28,9 +28,11 @@ export const useNotificationsStore = defineStore('notifications', () => {
   const unreadCount = computed(
     () => items.value.filter((notification) => !notification.read).length
   );
+  let loadSeq = 0;
 
   async function load() {
     const tripId = tripStore.currentTripId;
+    const seq = ++loadSeq;
 
     if (tripId == null) {
       items.value = [];
@@ -39,12 +41,24 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
 
     try {
-      items.value = await api.get<NotificationItem[]>(`/notifications?trip_id=${tripId}`);
+      const fetched = await api.get<NotificationItem[]>(`/notifications?trip_id=${tripId}`);
+
+      if (seq !== loadSeq || tripStore.currentTripId !== tripId) {
+        return;
+      }
+
+      items.value = fetched;
+      tripStore.setTripUnreadCount(
+        tripId,
+        fetched.filter((notification) => !notification.read).length
+      );
     } catch {
       // Best effort - ein fehlgeschlagenes Nachladen soll die restliche App nicht blockieren, die
       // Glocke zeigt dann einfach weiter den zuletzt bekannten Stand.
     } finally {
-      loaded.value = true;
+      if (seq === loadSeq) {
+        loaded.value = true;
+      }
     }
   }
 
@@ -66,6 +80,10 @@ export const useNotificationsStore = defineStore('notifications', () => {
     next[idx] = { ...next[idx], read: true };
     items.value = next;
 
+    if (tripStore.currentTripId != null) {
+      tripStore.setTripUnreadCount(tripStore.currentTripId, unreadCount.value);
+    }
+
     try {
       const endpoint =
         kind === 'reminder' ? `/notifications/reminders/${id}/read` : `/notifications/${id}/read`;
@@ -83,6 +101,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
 
     items.value = items.value.map((item) => (item.read ? item : { ...item, read: true }));
+    tripStore.setTripUnreadCount(tripId, 0);
 
     try {
       await api.post('/notifications/read-all', { trip_id: tripId });

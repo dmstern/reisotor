@@ -353,4 +353,129 @@ describe('notifications routes', () => {
     );
     expect(guestIdeaActivity?.changed_fields).toBe('["note"]');
   });
+
+  it('GET /notifications/unread-summary aggregates unread counts per trip respecting read status and guest visibility', async () => {
+    const owner = await register('willi', 'willi@example.com');
+    const member = await register('xena', 'xena@example.com');
+    const guest = await register('yannik', 'yannik@example.com');
+
+    const tripARes = await app.inject({
+      method: 'POST',
+      url: '/api/trips',
+      headers: { cookie: owner.cookie },
+      payload: { name: 'Summary-Trip-A', create_default_entries: false },
+    });
+    const tripAId = tripARes.json().id as number;
+    const tripBRes = await app.inject({
+      method: 'POST',
+      url: '/api/trips',
+      headers: { cookie: owner.cookie },
+      payload: { name: 'Summary-Trip-B', create_default_entries: false },
+    });
+    const tripBId = tripBRes.json().id as number;
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/trips/${tripAId}/members`,
+      headers: { cookie: owner.cookie },
+      payload: { user_id: member.userId, role: 'member' },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/trips/${tripAId}/members`,
+      headers: { cookie: owner.cookie },
+      payload: { user_id: guest.userId, role: 'guest' },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/trips/${tripBId}/members`,
+      headers: { cookie: owner.cookie },
+      payload: { user_id: member.userId, role: 'member' },
+    });
+
+    // Eigene Aktion zählt nicht für den Owner
+    await app.inject({
+      method: 'POST',
+      url: '/api/todos',
+      headers: { cookie: owner.cookie },
+      payload: { trip_id: tripAId, title: 'Eigene Aufgabe' },
+    });
+
+    // Fremde Todo-Aktion (für Gäste unsichtbar) + gast-sichtbarer Spot in Trip A
+    await app.inject({
+      method: 'POST',
+      url: '/api/todos',
+      headers: { cookie: member.cookie },
+      payload: { trip_id: tripAId, title: 'Fremde Aufgabe A' },
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/api/spots',
+      headers: { cookie: member.cookie },
+      payload: { trip_id: tripAId, title: 'Öffentlicher Spot', guest_visible: true },
+    });
+
+    // Fremde Todo-Aktion in Trip B
+    await app.inject({
+      method: 'POST',
+      url: '/api/todos',
+      headers: { cookie: member.cookie },
+      payload: { trip_id: tripBId, title: 'Fremde Aufgabe B' },
+    });
+
+    const ownerSummary = await app.inject({
+      method: 'GET',
+      url: '/api/notifications/unread-summary',
+      headers: { cookie: owner.cookie },
+    });
+    expect(ownerSummary.statusCode).toBe(200);
+    expect(ownerSummary.json().by_trip[tripAId]).toBe(2);
+    expect(ownerSummary.json().by_trip[tripBId]).toBe(1);
+
+    const guestSummary = await app.inject({
+      method: 'GET',
+      url: '/api/notifications/unread-summary',
+      headers: { cookie: guest.cookie },
+    });
+    expect(guestSummary.statusCode).toBe(200);
+    // Gast sieht nur den gast-sichtbaren Spot (nicht die Todos)
+    expect(guestSummary.json().by_trip[tripAId]).toBe(1);
+
+    // Eine Benachrichtigung in Trip A lesen -> Zähler sinkt um 1
+    const tripAList = await app.inject({
+      method: 'GET',
+      url: `/api/notifications?trip_id=${tripAId}`,
+      headers: { cookie: owner.cookie },
+    });
+    const firstId = tripAList.json()[0].id as number;
+    await app.inject({
+      method: 'POST',
+      url: `/api/notifications/${firstId}/read`,
+      headers: { cookie: owner.cookie },
+    });
+
+    const afterSingleRead = await app.inject({
+      method: 'GET',
+      url: '/api/notifications/unread-summary',
+      headers: { cookie: owner.cookie },
+    });
+    expect(afterSingleRead.json().by_trip[tripAId]).toBe(1);
+    expect(afterSingleRead.json().by_trip[tripBId]).toBe(1);
+
+    // Alle in Trip A als gelesen markieren -> 0
+    await app.inject({
+      method: 'POST',
+      url: '/api/notifications/read-all',
+      headers: { cookie: owner.cookie },
+      payload: { trip_id: tripAId },
+    });
+
+    const afterReadAll = await app.inject({
+      method: 'GET',
+      url: '/api/notifications/unread-summary',
+      headers: { cookie: owner.cookie },
+    });
+    expect(afterReadAll.json().by_trip[tripAId]).toBe(0);
+    expect(afterReadAll.json().by_trip[tripBId]).toBe(1);
+  });
 });

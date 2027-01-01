@@ -16,6 +16,7 @@ import {
   PUSH_PREFERENCE_DOMAINS,
   type PushPreferenceDomain,
 } from '../push.js';
+import { MAX_NOTIFICATIONS, getUnreadNotificationCountsByTrip } from '../notificationCounts.js';
 
 interface NotificationRow {
   id: number;
@@ -43,8 +44,6 @@ interface ReminderRow {
   read_at: string | null;
   created_at: string;
 }
-
-const MAX_NOTIFICATIONS = 50;
 
 function toActivityNotification(row: NotificationRow, guestOnly = false) {
   const rawFields = parseChangedFields(row.changed_fields);
@@ -91,6 +90,10 @@ function toReminderNotification(row: ReminderRow) {
 // Notification-Inbox (#97 & #1029): liefert vereinheitlicht Aktivitäten anderer Mitglieder
 // (kind: 'activity') und persönliche In-App-Erinnerungen (kind: 'reminder', in_app_visible = 1).
 export const notificationsRoutes: FastifyPluginAsync = async (app) => {
+  app.get('/notifications/unread-summary', async (req) => {
+    return { by_trip: getUnreadNotificationCountsByTrip(req.session.userId!) };
+  });
+
   app.get<{ Querystring: { trip_id?: string } }>('/notifications', async (req, reply) => {
     if (!requireTripMember(reply, req.query.trip_id, req.session.userId)) {
       return;

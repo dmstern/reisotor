@@ -1822,6 +1822,25 @@ function handleReminderSettings(ctx: DemoRequestContext): unknown {
   return UNHANDLED;
 }
 
+function handleNotificationUnreadSummary(): unknown {
+  const list = store['/notifications'] ?? [];
+  const byTrip: Record<number, number> = {};
+
+  for (const entry of list) {
+    if (entry.read) {
+      continue;
+    }
+
+    const tripId = Number(entry.trip_id);
+
+    if (Number.isFinite(tripId)) {
+      byTrip[tripId] = (byTrip[tripId] ?? 0) + 1;
+    }
+  }
+
+  return { by_trip: byTrip };
+}
+
 function handleMarkReminderRead(ctx: DemoRequestContext, match: RegExpExecArray): unknown {
   const reminderId = Number(match[1]);
   const list = store['/notifications'] ?? [];
@@ -2521,6 +2540,7 @@ function handleDemoPhotoCommentLike(_ctx: DemoRequestContext, match: RegExpExecA
 }
 
 const EXACT_BASE_PATH_ROUTES: Record<string, DemoHandler> = {
+  '/notifications/unread-summary': methodOnly('GET', handleNotificationUnreadSummary),
   '/push/vapid-public-key': methodOnly('GET', handleVapidPublicKey),
   '/tracks': methodOnly('POST', handleCreateTrack),
   '/reminders/settings': handleReminderSettings,

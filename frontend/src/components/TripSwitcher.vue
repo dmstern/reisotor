@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onUnmounted, nextTick, type ComponentPublicInstance } from 'vue';
+import { computed, ref, watch, onUnmounted, nextTick, type ComponentPublicInstance } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useTripStore } from '../stores/trip';
 import { useAuthStore } from '../stores/auth';
@@ -12,6 +12,7 @@ import Badge from './primitives/Badge.vue';
 import Button from './primitives/Button.vue';
 import DropdownMenuItem from './primitives/DropdownMenuItem.vue';
 import PickerMenu from './primitives/PickerMenu.vue';
+import UnseenDot from './primitives/UnseenDot.vue';
 import PremiumBadge from './PremiumBadge.vue';
 import { useAccountTierModal } from '../composables/useAccountTierModal';
 import { ACTION_ICONS } from '../utils/actionIcons';
@@ -20,6 +21,7 @@ import { isTripAdmin, isTripGuest } from '../utils/tripRoles';
 const DEFAULT_MENU_WIDTH = 260;
 const VIEWPORT_PADDING = 8;
 const MENU_OFFSET = 6;
+const MAX_DROPDOWN_UNREAD_BADGE = 9;
 
 const props = withDefaults(
   defineProps<{
@@ -32,6 +34,20 @@ const props = withDefaults(
 
 const tripStore = useTripStore();
 const auth = useAuthStore();
+const switcherTitle = computed(() =>
+  tripStore.hasOtherTripsUnread
+    ? 'Urlaub wechseln – Ungelesene Neuigkeiten in anderen Urlauben'
+    : 'Urlaub wechseln'
+);
+
+function formatUnreadCount(count: number): string {
+  return count > MAX_DROPDOWN_UNREAD_BADGE ? `${MAX_DROPDOWN_UNREAD_BADGE}+` : String(count);
+}
+
+function formatUnreadTitle(count: number): string {
+  return count === 1 ? '1 ungelesene Neuigkeit' : `${count} ungelesene Neuigkeiten`;
+}
+
 const open = ref(false);
 const switcherBtnRef = ref<ComponentPublicInstance | null>(null);
 const dropdownRef = ref<InstanceType<typeof PickerMenu> | null>(null);
@@ -158,20 +174,27 @@ function selectAndClose(id: number) {
 
 <template>
   <div class="trip-switcher" :class="{ 'is-docked': props.docked }">
-    <Button
-      ref="switcherBtnRef"
-      variant="tonal"
-      shape="pill"
-      :size="props.docked ? 'xs' : 'sm'"
-      class="switcher-btn"
-      title="Urlaub wechseln"
-      :aria-expanded="open"
-      aria-haspopup="true"
-      @click="toggle"
-    >
-      <span class="trip-name">{{ tripStore.currentTrip?.name ?? 'Urlaub wählen' }}</span>
-      <AppIcon :icon="ACTION_ICONS.chevronDown" :size="12" group="actions" class="caret" />
-    </Button>
+    <div class="switcher-btn-wrap">
+      <Button
+        ref="switcherBtnRef"
+        variant="tonal"
+        shape="pill"
+        :size="props.docked ? 'xs' : 'sm'"
+        class="switcher-btn"
+        :title="switcherTitle"
+        :aria-expanded="open"
+        aria-haspopup="true"
+        @click="toggle"
+      >
+        <span class="trip-name">{{ tripStore.currentTrip?.name ?? 'Urlaub wählen' }}</span>
+        <AppIcon :icon="ACTION_ICONS.chevronDown" :size="12" group="actions" class="caret" />
+      </Button>
+      <UnseenDot
+        v-if="tripStore.hasOtherTripsUnread"
+        class="switcher-unread-dot"
+        aria-label="Ungelesene Neuigkeiten in anderen Urlauben"
+      />
+    </div>
 
     <Teleport to="body">
       <PickerMenu
@@ -193,7 +216,19 @@ function selectAndClose(id: number) {
             :active="trip.id === tripStore.currentTripId"
             class="trip-select"
             @click="selectAndClose(trip.id)"
-          />
+          >
+            <template v-if="(trip.unread_notifications ?? 0) > 0" #trailing>
+              <Badge
+                variant="danger"
+                size="sm"
+                class="trip-row-unread-badge"
+                :title="formatUnreadTitle(trip.unread_notifications!)"
+                :aria-label="formatUnreadTitle(trip.unread_notifications!)"
+              >
+                {{ formatUnreadCount(trip.unread_notifications!) }}
+              </Badge>
+            </template>
+          </DropdownMenuItem>
           <Badge v-if="isTripGuest(trip)" variant="default" size="sm" class="trip-role-badge">
             Gast
           </Badge>
@@ -256,6 +291,24 @@ function selectAndClose(id: number) {
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
+}
+
+.switcher-btn-wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.switcher-btn-wrap :deep(.switcher-unread-dot),
+.switcher-unread-dot {
+  top: 0;
+  right: 2px;
+  pointer-events: none;
+}
+
+.trip-row-unread-badge {
+  flex-shrink: 0;
 }
 
 .switcher-btn {

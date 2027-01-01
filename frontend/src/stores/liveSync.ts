@@ -204,6 +204,9 @@ export const useLiveSyncStore = defineStore('liveSync', () => {
     source.addEventListener('reminder', () => {
       notificationVersion.value++;
     });
+    source.addEventListener('other_trip_activity', () => {
+      tripStore.refreshUnreadCounts();
+    });
     source.addEventListener('presence', (event) => {
       try {
         const data = JSON.parse((event as MessageEvent).data) as { online: number[] };

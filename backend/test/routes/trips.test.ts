@@ -539,6 +539,114 @@ describe('trips routes', () => {
         packing_total: 4,
       });
     });
+
+    it('includes unread_notifications count on GET /trips and GET /trips/:id', async () => {
+      const partnerReg = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: {
+          username: 'unread-partner',
+          email: 'unread-partner@example.com',
+          password: 'correct-horse',
+        },
+      });
+      const partnerId = partnerReg.json().id as number;
+      const partnerCookie = Array.isArray(partnerReg.headers['set-cookie'])
+        ? partnerReg.headers['set-cookie'].join('; ')
+        : String(partnerReg.headers['set-cookie']);
+
+      const guestReg = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: {
+          username: 'unread-guest',
+          email: 'unread-guest@example.com',
+          password: 'correct-horse',
+        },
+      });
+      const guestId = guestReg.json().id as number;
+      const guestCookie = Array.isArray(guestReg.headers['set-cookie'])
+        ? guestReg.headers['set-cookie'].join('; ')
+        : String(guestReg.headers['set-cookie']);
+
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/trips',
+        headers: { cookie },
+        payload: { name: 'Unread-Count-Trip', create_default_entries: false },
+      });
+      const tripId = created.json().id as number;
+
+      await app.inject({
+        method: 'POST',
+        url: `/api/trips/${tripId}/members`,
+        headers: { cookie },
+        payload: { user_id: partnerId, role: 'member' },
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/trips/${tripId}/members`,
+        headers: { cookie },
+        payload: { user_id: guestId, role: 'guest' },
+      });
+
+      // Eigene Aktion zählt nicht
+      await app.inject({
+        method: 'POST',
+        url: '/api/todos',
+        headers: { cookie },
+        payload: { trip_id: tripId, title: 'Eigenes Todo' },
+      });
+      // Fremdes Todo (nur für Mitglieder sichtbar) + fremder gast-sichtbarer Spot
+      await app.inject({
+        method: 'POST',
+        url: '/api/todos',
+        headers: { cookie: partnerCookie },
+        payload: { trip_id: tripId, title: 'Fremdes Todo' },
+      });
+      await app.inject({
+        method: 'POST',
+        url: '/api/spots',
+        headers: { cookie: partnerCookie },
+        payload: { trip_id: tripId, title: 'Sichtbarer Spot', guest_visible: true },
+      });
+
+      const listRes = await app.inject({
+        method: 'GET',
+        url: '/api/trips',
+        headers: { cookie },
+      });
+      const listedTrip = listRes.json().find((entry: { id: number }) => entry.id === tripId);
+      expect(listedTrip.unread_notifications).toBe(2);
+
+      const singleRes = await app.inject({
+        method: 'GET',
+        url: `/api/trips/${tripId}`,
+        headers: { cookie },
+      });
+      expect(singleRes.json().unread_notifications).toBe(2);
+
+      const guestTripRes = await app.inject({
+        method: 'GET',
+        url: `/api/trips/${tripId}`,
+        headers: { cookie: guestCookie },
+      });
+      expect(guestTripRes.json().unread_notifications).toBe(1);
+
+      await app.inject({
+        method: 'POST',
+        url: '/api/notifications/read-all',
+        headers: { cookie },
+        payload: { trip_id: tripId },
+      });
+
+      const afterReadRes = await app.inject({
+        method: 'GET',
+        url: `/api/trips/${tripId}`,
+        headers: { cookie },
+      });
+      expect(afterReadRes.json().unread_notifications).toBe(0);
+    });
   });
 
   describe('trip user preferences (Issue #928)', () => {
