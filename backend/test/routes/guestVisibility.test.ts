@@ -168,6 +168,8 @@ describe('Granulare Gast-Sichtbarkeit & Upload-Autorisierung (#1027)', () => {
       diary: 1,
       packing_total: 0,
       packing_packed: 0,
+      photos_total: 0,
+      photos_not_downloaded: 0,
     });
   });
 

@@ -27,6 +27,7 @@ import {
   RESTRICTED_MAX_MEMBERS,
 } from '../registrationConfig.js';
 import { fetchWeatherProxy, refreshTripWeatherSnapshots } from '../weatherSnapshots.js';
+import { getDraftHiddenPhotoIds } from '../services/photoSync.js';
 
 interface TripBody {
   name: string;
@@ -56,6 +57,8 @@ interface TripStats {
   diary: number;
   packing_packed: number;
   packing_total: number;
+  photos_total: number;
+  photos_not_downloaded: number;
 }
 
 type SpotsViewMode = 'cards' | 'list';
@@ -248,20 +251,67 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
        0 AS packing_packed`
   );
 
+  const tripPhotosForStatsStmt = db.prepare(
+    `SELECT p.id, p.uploaded_by,
+       CASE WHEN EXISTS (
+         SELECT 1 FROM trip_photo_downloads d WHERE d.photo_id = p.id AND d.user_id = ?
+       ) THEN 1 ELSE 0 END AS downloaded
+     FROM trip_photos p
+     WHERE p.trip_id = ? AND p.deleted_at IS NULL`
+  );
+
+  const guestTripPhotosForStatsStmt = db.prepare(
+    `SELECT p.id
+     FROM trip_photos p
+     WHERE p.trip_id = ? AND p.deleted_at IS NULL AND p.guest_visible = 1`
+  );
+
+  function computePhotoStats(
+    tripId: number,
+    userId: number | undefined,
+    isGuest: boolean
+  ): { photos_total: number; photos_not_downloaded: number } {
+    const draftHiddenIds = getDraftHiddenPhotoIds(tripId, isGuest ? null : (userId ?? null));
+
+    if (isGuest) {
+      const rows = guestTripPhotosForStatsStmt.all(tripId) as { id: number }[];
+      const visible = rows.filter((row) => !draftHiddenIds.has(row.id));
+      return { photos_total: visible.length, photos_not_downloaded: 0 };
+    }
+
+    const rows = tripPhotosForStatsStmt.all(userId ?? -1, tripId) as {
+      id: number;
+      uploaded_by: number | null;
+      downloaded: number;
+    }[];
+    const visible = rows.filter((row) => !draftHiddenIds.has(row.id));
+    const photosNotDownloaded =
+      userId == null
+        ? 0
+        : visible.filter((row) => row.uploaded_by !== userId && row.downloaded === 0).length;
+    return {
+      photos_total: visible.length,
+      photos_not_downloaded: photosNotDownloaded,
+    };
+  }
+
   function enrichTrip<T extends { id: number | string }>(trip: T, userId: number | undefined) {
     const myRole = userId != null ? getTripRole(Number(trip.id), userId) : null;
-    const members = myRole === 'guest' ? [] : (tripMembersStmt.all(trip.id) as TripMemberSummary[]);
-    const stats =
-      myRole === 'guest'
-        ? (guestTripStatsStmt.get(trip.id, trip.id, trip.id) as TripStats)
-        : (tripStatsStmt.get(
-            trip.id,
-            trip.id,
-            trip.id,
-            userId ?? -1,
-            trip.id,
-            trip.id
-          ) as TripStats);
+    const isGuest = myRole === 'guest';
+    const members = isGuest ? [] : (tripMembersStmt.all(trip.id) as TripMemberSummary[]);
+    const baseStats = isGuest
+      ? (guestTripStatsStmt.get(trip.id, trip.id, trip.id) as Omit<
+          TripStats,
+          'photos_total' | 'photos_not_downloaded'
+        >)
+      : (tripStatsStmt.get(trip.id, trip.id, trip.id, userId ?? -1, trip.id, trip.id) as Omit<
+          TripStats,
+          'photos_total' | 'photos_not_downloaded'
+        >);
+    const stats: TripStats = {
+      ...baseStats,
+      ...computePhotoStats(Number(trip.id), userId, isGuest),
+    };
     return {
       ...trip,
       my_role: myRole,

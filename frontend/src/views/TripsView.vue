@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useTripStore } from '../stores/trip';
 import { useAuthStore } from '../stores/auth';
@@ -54,6 +54,12 @@ function selectTrip(id: number) {
   tripStore.selectTrip(id);
   router.push(`/trip/${id}`);
 }
+
+onMounted(() => {
+  if (tripStore.loaded) {
+    void tripStore.refreshTrips();
+  }
+});
 </script>
 
 <template>

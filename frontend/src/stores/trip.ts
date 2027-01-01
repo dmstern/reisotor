@@ -108,6 +108,14 @@ export const useTripStore = defineStore('trip', () => {
     loadingPromise = null;
   }
 
+  async function refreshTrips() {
+    try {
+      trips.value = await api.get<Trip[]>('/trips');
+    } catch {
+      // Offline oder vorübergehender Fehler: bestehenden Stand beibehalten
+    }
+  }
+
   async function ensureLoaded() {
     if (loaded.value) {
       return;
@@ -206,6 +214,7 @@ export const useTripStore = defineStore('trip', () => {
     editTripInitialTab,
     editTripInitialCategoryType,
     loadTrips,
+    refreshTrips,
     ensureLoaded,
     hasTrip,
     reset,

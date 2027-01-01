@@ -68,6 +68,8 @@ describe('Guest mode UI & preview state (#1028)', () => {
       diary: 3,
       packing_packed: 4,
       packing_total: 10,
+      photos_total: 3,
+      photos_not_downloaded: 0,
     },
   };
 
