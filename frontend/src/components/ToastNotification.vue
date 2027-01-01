@@ -5,6 +5,7 @@ import { useToast, type ToastItem } from '../composables/useToast';
 import { useErrorNotifier } from '../composables/useErrorNotifier';
 import { useTripStore } from '../stores/trip';
 import AppIcon from './AppIcon.vue';
+import BackgroundTransferOverlay from './BackgroundTransferOverlay.vue';
 import Card from './primitives/Card.vue';
 import IconButton from './primitives/IconButton.vue';
 import { ACTION_ICONS } from '../utils/actionIcons';
@@ -12,6 +13,8 @@ import { ACTION_ICONS } from '../utils/actionIcons';
 const TOAST_LINK_ICON_SIZE = 14;
 
 const { toasts, removeToast } = useToast();
+
+const hasPinia = computed(() => Boolean(getActivePinia()));
 
 const trashRoute = computed(() => {
   if (getActivePinia()) {
@@ -95,6 +98,7 @@ async function handleActionClick(toast: ToastItem) {
 <template>
   <Teleport to="body">
     <div class="toast-container" aria-live="polite" aria-atomic="true">
+      <BackgroundTransferOverlay v-if="hasPinia" />
       <TransitionGroup name="toast-list">
         <Card
           v-for="toast in toasts"
@@ -179,7 +183,9 @@ async function handleActionClick(toast: ToastItem) {
 <style scoped lang="scss">
 .toast-container {
   position: fixed;
-  bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  bottom: calc(
+    var(--space-4) + var(--navbar-bottom-offset, 0px) + env(safe-area-inset-bottom, 0px)
+  );
   right: var(--space-4);
   z-index: 9999;
   display: flex;

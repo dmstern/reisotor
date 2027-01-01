@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ApiError } from '../api/client';
 import type { TripPhoto } from '../api/types';
 import { useAuthStore } from '../stores/auth';
 import { useTripStore } from '../stores/trip';
 import { usePhotosStore } from '../stores/photos';
+import { usePhotoTransfersStore } from '../stores/photoTransfers';
 import { useLiveSyncStore } from '../stores/liveSync';
 import { useToast } from '../composables/useToast';
 import { useErrorNotifier } from '../composables/useErrorNotifier';
 import { usePhotosFilter, type PhotoDayGroup } from '../composables/usePhotosFilter';
-import { preparePhotoForUpload } from '../utils/photoUpload';
-import { isImageFile } from '../utils/fileUpload';
 import { isGuestVisible } from '../utils/guestVisibility';
 import { isTripAdmin } from '../utils/tripRoles';
 import { hashHighlightId } from '../utils/hashHighlight';
@@ -34,12 +32,12 @@ import PhotoLinkEntityModal from '../components/photos/PhotoLinkEntityModal.vue'
 
 const DEFERRED_GROUP_START_INDEX = 2;
 const UNDO_TOAST_DURATION_MS = 60_000;
-const PERCENT_FULL = 100;
 
 const route = useRoute();
 const auth = useAuthStore();
 const tripStore = useTripStore();
 const photosStore = usePhotosStore();
+const photoTransfers = usePhotoTransfersStore();
 const liveSync = useLiveSyncStore();
 const { showToast } = useToast();
 const { notifyError } = useErrorNotifier();
@@ -110,15 +108,12 @@ const newFromOthersCount = computed(() => {
   ).length;
 });
 
-// Upload-State & Drag&Drop
+// Upload-State & Drag&Drop (läuft global in stores/photoTransfers.ts weiter)
 const fileInputRef = ref<HTMLInputElement | null>(null);
-const uploading = ref(false);
-const uploadCurrent = ref(1);
-const uploadTotal = ref(0);
-const uploadFileName = ref('');
-const uploadPercent = ref(0);
-const uploadError = ref('');
-let uploadAbortController: AbortController | null = null;
+const uploading = computed(() => photoTransfers.uploadActive);
+const isUploadingCurrentTrip = computed(
+  () => photoTransfers.uploadActive && photoTransfers.uploadTripId === tripId.value
+);
 
 const dragDepth = ref(0);
 const isDragActive = computed(
@@ -134,132 +129,15 @@ function triggerFilePicker() {
 }
 
 function abortUpload() {
-  uploadAbortController?.abort();
-  uploadAbortController = null;
-  uploading.value = false;
-  uploadCurrent.value = 1;
-  uploadTotal.value = 0;
-  uploadFileName.value = '';
-  uploadPercent.value = 0;
+  photoTransfers.cancelUpload();
 }
 
-async function handleFiles(fileList: FileList | File[] | null) {
+function handleFiles(fileList: FileList | File[] | null) {
   if (isGuestView.value || uploadRestricted.value || !fileList) {
     return;
   }
 
-  if (uploading.value) {
-    showToast({
-      message: 'Es läuft bereits ein Upload. Bitte warte, bis er abgeschlossen ist.',
-      type: 'warning',
-    });
-    return;
-  }
-
-  const imageFiles = Array.from(fileList).filter(isImageFile);
-
-  if (imageFiles.length === 0) {
-    showToast({ message: 'Bitte wähle mindestens eine Bilddatei aus.', type: 'warning' });
-    return;
-  }
-
-  const controller = new AbortController();
-  uploadAbortController = controller;
-  uploading.value = true;
-  uploadError.value = '';
-  uploadTotal.value = imageFiles.length;
-  uploadCurrent.value = 1;
-  uploadFileName.value = imageFiles[0].name;
-  uploadPercent.value = 0;
-
-  let uploadedCount = 0;
-  let duplicateCount = 0;
-  let errorCount = 0;
-
-  try {
-    for (let i = 0; i < imageFiles.length; i += 1) {
-      if (controller.signal.aborted) {
-        break;
-      }
-
-      const file = imageFiles[i];
-      uploadCurrent.value = i + 1;
-      uploadFileName.value = file.name;
-      uploadPercent.value = Math.round((i / imageFiles.length) * PERCENT_FULL);
-
-      try {
-        const prepared = await preparePhotoForUpload(file);
-
-        if (controller.signal.aborted) {
-          break;
-        }
-
-        uploadPercent.value = Math.round(((i + 0.5) / imageFiles.length) * PERCENT_FULL);
-        const result = await photosStore.uploadPhoto(
-          { trip_id: tripId.value, ...prepared },
-          { signal: controller.signal }
-        );
-
-        if (result.duplicate) {
-          duplicateCount += 1;
-        } else {
-          uploadedCount += 1;
-        }
-      } catch (err) {
-        if (controller.signal.aborted) {
-          break;
-        }
-
-        errorCount += 1;
-        uploadError.value =
-          err instanceof ApiError
-            ? err.message
-            : 'Mindestens ein Foto konnte nicht hochgeladen werden.';
-      }
-
-      uploadPercent.value = Math.round(((i + 1) / imageFiles.length) * PERCENT_FULL);
-    }
-
-    if (!controller.signal.aborted) {
-      const parts: string[] = [];
-
-      if (uploadedCount > 0) {
-        parts.push(
-          uploadedCount === 1 ? '1 Foto hochgeladen' : `${uploadedCount} Fotos hochgeladen`
-        );
-      }
-
-      if (duplicateCount > 0) {
-        parts.push(
-          duplicateCount === 1 ? '1 bereits vorhanden' : `${duplicateCount} bereits vorhanden`
-        );
-      }
-
-      if (errorCount > 0) {
-        parts.push(errorCount === 1 ? '1 fehlgeschlagen' : `${errorCount} fehlgeschlagen`);
-      }
-
-      if (parts.length > 0) {
-        let toastType: 'warning' | 'success' | 'info';
-
-        if (errorCount > 0) {
-          toastType = 'warning';
-        } else if (uploadedCount > 0) {
-          toastType = 'success';
-        } else {
-          toastType = 'info';
-        }
-
-        showToast({
-          message: parts.join(' · '),
-          type: toastType,
-        });
-      }
-    }
-  } finally {
-    uploading.value = false;
-    uploadAbortController = null;
-  }
+  void photoTransfers.startUpload(tripId.value, fileList);
 }
 
 function onFileInputChange(event: Event) {
@@ -316,8 +194,12 @@ const selectedIds = ref<Set<number>>(new Set());
 const selectionMode = ref(false);
 const lastSelectedId = ref<number | null>(null);
 const bulkBusy = ref(false);
-const downloadingZip = ref(false);
-const downloadingNewFromOthers = ref(false);
+const downloadingZip = computed(
+  () => photoTransfers.downloadActive && photoTransfers.downloadMode === 'selected'
+);
+const downloadingNewFromOthers = computed(
+  () => photoTransfers.downloadActive && photoTransfers.downloadMode === 'new_from_others'
+);
 
 const effectiveSelectionMode = computed(
   () => !isGuestView.value && (selectionMode.value || selectedIds.value.size > 0)
@@ -421,47 +303,28 @@ function selectAllFiltered() {
 }
 
 // Massen-Aktionen
-async function downloadNewFromOthers() {
-  downloadingNewFromOthers.value = true;
-
-  try {
-    await photosStore.downloadZip(tripId.value, { mode: 'new_from_others' }, currentUserId.value);
-    showToast({
-      message: 'Neue Fotos von anderen wurden als ZIP heruntergeladen.',
-      type: 'success',
-    });
-  } catch (err) {
-    notifyError(err, 'ZIP-Download fehlgeschlagen');
-  } finally {
-    downloadingNewFromOthers.value = false;
-  }
+function downloadNewFromOthers() {
+  void photoTransfers.startZipDownload({
+    tripId: tripId.value,
+    mode: 'new_from_others',
+    photoCount: newFromOthersCount.value,
+    currentUserId: currentUserId.value,
+  });
 }
 
-async function downloadSelectedZip() {
+function downloadSelectedZip() {
   const ids = [...selectedIds.value];
 
   if (ids.length === 0) {
     return;
   }
 
-  downloadingZip.value = true;
-
-  try {
-    await photosStore.downloadZip(
-      tripId.value,
-      { mode: 'selected', photoIds: ids },
-      currentUserId.value
-    );
-    showToast({
-      message:
-        ids.length === 1 ? 'Foto heruntergeladen.' : `${ids.length} Fotos als ZIP heruntergeladen.`,
-      type: 'success',
-    });
-  } catch (err) {
-    notifyError(err, 'ZIP-Download fehlgeschlagen');
-  } finally {
-    downloadingZip.value = false;
-  }
+  void photoTransfers.startZipDownload({
+    tripId: tripId.value,
+    mode: 'selected',
+    photoIds: ids,
+    currentUserId: currentUserId.value,
+  });
 }
 
 async function bulkMarkDownloaded(downloaded: boolean) {
@@ -729,10 +592,6 @@ onMounted(async () => {
   await photosStore.load(tripId.value);
   loading.value = false;
 });
-
-onUnmounted(() => {
-  abortUpload();
-});
 </script>
 
 <template>
@@ -815,12 +674,12 @@ onUnmounted(() => {
     </div>
 
     <UploadProgressBar
-      v-if="uploading"
-      :current="uploadCurrent"
-      :total="uploadTotal"
-      :progress-percent="uploadPercent"
-      :filename="uploadFileName"
-      :error="uploadError"
+      v-if="isUploadingCurrentTrip"
+      :current="photoTransfers.uploadCurrent"
+      :total="photoTransfers.uploadTotal"
+      :progress-percent="photoTransfers.uploadPercent"
+      :filename="photoTransfers.uploadFileName"
+      :error="photoTransfers.uploadError"
       class="photos-upload-progress"
       @cancel="abortUpload"
     />

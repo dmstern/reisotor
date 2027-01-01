@@ -190,7 +190,11 @@ export const usePhotosStore = defineStore('photos', () => {
       timeoutMs: UPLOAD_TIMEOUT_MS,
       signal: options?.signal,
     });
-    upsertPhoto(res);
+
+    if (loadedTripId.value === payload.trip_id) {
+      upsertPhoto(res);
+    }
+
     notifyPhotosChanged();
     return res;
   }
@@ -546,22 +550,29 @@ export const usePhotosStore = defineStore('photos', () => {
   async function downloadZip(
     tripId: number,
     options: { mode: 'selected'; photoIds: number[] } | { mode: 'new_from_others' },
-    currentUserId?: number
+    currentUserId?: number,
+    fetchOptions?: { signal?: AbortSignal }
   ) {
     if (DEMO_MODE) {
-      const now = new Date().toISOString();
+      if (fetchOptions?.signal?.aborted) {
+        return;
+      }
 
-      if (options.mode === 'new_from_others') {
-        photos.value = photos.value.map((photo) =>
-          photo.uploaded_by !== currentUserId && !photo.downloaded
-            ? { ...photo, downloaded: true, downloaded_at: now }
-            : photo
-        );
-      } else {
-        const idSet = new Set(options.photoIds);
-        photos.value = photos.value.map((photo) =>
-          idSet.has(photo.id) ? { ...photo, downloaded: true, downloaded_at: now } : photo
-        );
+      if (loadedTripId.value === tripId) {
+        const now = new Date().toISOString();
+
+        if (options.mode === 'new_from_others') {
+          photos.value = photos.value.map((photo) =>
+            photo.uploaded_by !== currentUserId && !photo.downloaded
+              ? { ...photo, downloaded: true, downloaded_at: now }
+              : photo
+          );
+        } else {
+          const idSet = new Set(options.photoIds);
+          photos.value = photos.value.map((photo) =>
+            idSet.has(photo.id) ? { ...photo, downloaded: true, downloaded_at: now } : photo
+          );
+        }
       }
 
       return;
@@ -581,6 +592,7 @@ export const usePhotosStore = defineStore('photos', () => {
         'X-Client-Version': clientVersion,
       },
       body: JSON.stringify(body),
+      signal: fetchOptions?.signal,
     });
 
     if (res.status === HTTP_UNAUTHORIZED && typeof window !== 'undefined') {
@@ -601,6 +613,11 @@ export const usePhotosStore = defineStore('photos', () => {
     }
 
     const blob = await res.blob();
+
+    if (fetchOptions?.signal?.aborted) {
+      return;
+    }
+
     const fallbackName = `reisotor-fotos-${tripId}.zip`;
     const filename = extractFilenameFromDisposition(
       res.headers.get('Content-Disposition'),
@@ -608,20 +625,22 @@ export const usePhotosStore = defineStore('photos', () => {
     );
     triggerBlobDownload(blob, filename);
 
-    // Optimistisch als heruntergeladen markieren
-    const now = new Date().toISOString();
+    // Optimistisch als heruntergeladen markieren (nur wenn derselbe Urlaub noch geladen ist)
+    if (loadedTripId.value === tripId) {
+      const now = new Date().toISOString();
 
-    if (options.mode === 'new_from_others') {
-      photos.value = photos.value.map((photo) =>
-        photo.uploaded_by !== currentUserId && !photo.downloaded
-          ? { ...photo, downloaded: true, downloaded_at: now }
-          : photo
-      );
-    } else {
-      const idSet = new Set(options.photoIds);
-      photos.value = photos.value.map((photo) =>
-        idSet.has(photo.id) ? { ...photo, downloaded: true, downloaded_at: now } : photo
-      );
+      if (options.mode === 'new_from_others') {
+        photos.value = photos.value.map((photo) =>
+          photo.uploaded_by !== currentUserId && !photo.downloaded
+            ? { ...photo, downloaded: true, downloaded_at: now }
+            : photo
+        );
+      } else {
+        const idSet = new Set(options.photoIds);
+        photos.value = photos.value.map((photo) =>
+          idSet.has(photo.id) ? { ...photo, downloaded: true, downloaded_at: now } : photo
+        );
+      }
     }
   }
 

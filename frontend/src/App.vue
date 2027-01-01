@@ -5,6 +5,7 @@ import { useAuthStore } from './stores/auth';
 import { useTripStore } from './stores/trip';
 import { useBudgetStore } from './stores/budget';
 import { usePhotosStore } from './stores/photos';
+import { usePhotoTransfersStore } from './stores/photoTransfers';
 import { useModalStore } from './stores/modal';
 import { useDrawersStore } from './stores/drawers';
 import { useLiveSyncStore } from './stores/liveSync';
@@ -36,6 +37,7 @@ const auth = useAuthStore();
 const tripStore = useTripStore();
 const budgetStore = useBudgetStore();
 const photosStore = usePhotosStore();
+const photoTransfersStore = usePhotoTransfersStore();
 const drawers = useDrawersStore();
 const isDesktop = useIsDesktop();
 const headerNavFits = useHeaderNavFits();
@@ -105,6 +107,7 @@ watch(
   () => auth.user?.id ?? null,
   (userId, prevUserId) => {
     if (userId !== prevUserId) {
+      photoTransfersStore.abortAll();
       tripStore.reset();
       budgetStore.reset();
       photosStore.reset();
