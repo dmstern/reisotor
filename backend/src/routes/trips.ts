@@ -28,6 +28,7 @@ import {
 } from '../registrationConfig.js';
 import { fetchWeatherProxy, refreshTripWeatherSnapshots } from '../weatherSnapshots.js';
 import { getDraftHiddenPhotoIds } from '../services/photoSync.js';
+import { countUnreadNotificationsForTrip } from '../notificationCounts.js';
 
 interface TripBody {
   name: string;
@@ -312,6 +313,8 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
       ...baseStats,
       ...computePhotoStats(Number(trip.id), userId, isGuest),
     };
+    const unreadNotifications =
+      userId != null ? countUnreadNotificationsForTrip(Number(trip.id), userId, myRole) : 0;
     return {
       ...trip,
       my_role: myRole,
@@ -319,6 +322,7 @@ export const tripsRoutes: FastifyPluginAsync = async (app) => {
       created_by_me: isTripCreatedBy(trip.id, userId),
       members,
       stats,
+      unread_notifications: unreadNotifications,
     };
   }
 

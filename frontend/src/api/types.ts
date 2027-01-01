@@ -188,6 +188,8 @@ export interface Trip {
   members?: TripMemberSummary[];
   /** Kompakte Übersichtszähler (Spots, Touren, Tagebuch, Packliste) – von GET /trips & /trips/:id geliefert. */
   stats?: TripStats;
+  /** Anzahl ungelesener Benachrichtigungen (Aktivitäten anderer + Erinnerungen) – von GET /trips & /trips/:id geliefert. */
+  unread_notifications?: number;
 }
 
 export interface ChangelogGroup {

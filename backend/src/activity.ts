@@ -104,17 +104,31 @@ export function broadcastToAdmins(event: string, data: unknown) {
 }
 
 /** Sendet ein gezieltes SSE-Event (z. B. 'reminder') an alle offenen Verbindungen einer
- *  einzelnen Nutzer:in im angegebenen Urlaub. */
+ *  einzelnen Nutzer:in im angegebenen Urlaub. Bei 'reminder' wird zusätzlich an Verbindungen
+ *  derselben Nutzer:in in anderen Urlauben 'other_trip_activity' gesendet, damit der
+ *  Urlaubs-Wechsler-Indikator live aktualisiert wird. */
 export function sendEventToUser(tripId: number, userId: number, event: string, data: unknown) {
   const set = connectionsByTrip.get(tripId);
 
-  if (!set) {
-    return;
+  if (set) {
+    for (const conn of set) {
+      if (conn.userId === userId) {
+        writeEvent(conn.reply, event, data);
+      }
+    }
   }
 
-  for (const conn of set) {
-    if (conn.userId === userId) {
-      writeEvent(conn.reply, event, data);
+  if (event === 'reminder') {
+    for (const [otherTripId, otherSet] of connectionsByTrip) {
+      if (otherTripId === tripId) {
+        continue;
+      }
+
+      for (const conn of otherSet) {
+        if (conn.userId === userId) {
+          writeEvent(conn.reply, 'other_trip_activity', { trip_id: tripId });
+        }
+      }
     }
   }
 }
@@ -308,6 +322,54 @@ function broadcastActivity(tripId: number, row: ActivityRow, guestVisible: boole
   }
 }
 
+const stmtTripMemberRoles = db.prepare('SELECT user_id, role FROM trip_members WHERE trip_id = ?');
+
+function broadcastOtherTripActivity(tripId: number, actorUserId: number, guestVisible: boolean) {
+  let hasOtherTripConnections = false;
+
+  for (const [otherTripId, otherSet] of connectionsByTrip) {
+    if (otherTripId !== tripId && otherSet.size > 0) {
+      hasOtherTripConnections = true;
+      break;
+    }
+  }
+
+  if (!hasOtherTripConnections) {
+    return;
+  }
+
+  const members = stmtTripMemberRoles.all(tripId) as { user_id: number; role: string }[];
+  const eligibleUserIds = new Set<number>();
+
+  for (const member of members) {
+    if (member.user_id === actorUserId) {
+      continue;
+    }
+
+    if (!guestVisible && member.role === 'guest') {
+      continue;
+    }
+
+    eligibleUserIds.add(member.user_id);
+  }
+
+  if (eligibleUserIds.size === 0) {
+    return;
+  }
+
+  for (const [otherTripId, otherSet] of connectionsByTrip) {
+    if (otherTripId === tripId) {
+      continue;
+    }
+
+    for (const conn of otherSet) {
+      if (eligibleUserIds.has(conn.userId)) {
+        writeEvent(conn.reply, 'other_trip_activity', { trip_id: tripId });
+      }
+    }
+  }
+}
+
 /** Zentraler Hook für jede Mutation an einem Urlaub-bezogenen Objekt (Echtzeit-Sync/Nav-Badges/Push):
  *  schreibt einen trip_activity-Log-Eintrag, broadcastet ihn per SSE an alle gerade verbundenen
  *  Mitglieder desselben Urlaubs und stößt (best effort, blockiert die aufrufende Route nie) eine
@@ -364,6 +426,7 @@ export function recordActivity(
   };
   const guestVisible = isActivityGuestVisible(row);
   broadcastActivity(tripId, row, guestVisible);
+  broadcastOtherTripActivity(tripId, actorUserId, guestVisible);
 
   const trip = db.prepare('SELECT name FROM trips WHERE id = ?').get(tripId) as
     { name: string } | undefined;

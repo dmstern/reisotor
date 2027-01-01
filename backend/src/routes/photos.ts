@@ -1417,7 +1417,9 @@ export const photosRoutes: FastifyPluginAsync = async (app) => {
     });
     markDownloadedTx();
 
-    const archive = new ZipArchive({ store: true });
+    // statConcurrency: 1 garantiert deterministische Reihenfolge der ZIP-Einträge entsprechend der
+    // vorherigen chronologischen Sortierung (Default 4 lässt parallele fs.stat-Callbacks überholen).
+    const archive = new ZipArchive({ store: true, statConcurrency: 1 });
     const usedNames = new Set<string>();
 
     archive.on('error', (err) => {
