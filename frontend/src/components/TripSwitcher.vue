@@ -300,7 +300,6 @@ function selectAndClose(id: number) {
   max-width: 100%;
 }
 
-.switcher-btn-wrap :deep(.switcher-unread-dot),
 .switcher-unread-dot {
   top: 0;
   right: 2px;

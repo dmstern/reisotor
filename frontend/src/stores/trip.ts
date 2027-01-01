@@ -90,10 +90,11 @@ export const useTripStore = defineStore('trip', () => {
 
   let loadingPromise: Promise<void> | null = null;
   let unreadRefreshSeq = 0;
+  const tripUnreadVersion = new Map<number, number>();
 
   function setTripUnreadCount(tripId: number, count: number) {
     const nextCount = Math.max(0, Math.floor(count));
-    unreadRefreshSeq++;
+    tripUnreadVersion.set(tripId, (tripUnreadVersion.get(tripId) ?? 0) + 1);
     const idx = trips.value.findIndex((trip) => trip.id === tripId);
 
     if (idx === -1 || (trips.value[idx].unread_notifications ?? 0) === nextCount) {
@@ -111,6 +112,7 @@ export const useTripStore = defineStore('trip', () => {
     }
 
     const seq = ++unreadRefreshSeq;
+    const versionSnapshot = new Map(tripUnreadVersion);
 
     try {
       const res = await api.get<{ by_trip: Record<string, number> }>(
@@ -123,6 +125,10 @@ export const useTripStore = defineStore('trip', () => {
 
       let changed = false;
       const next = trips.value.map((trip) => {
+        if ((tripUnreadVersion.get(trip.id) ?? 0) !== (versionSnapshot.get(trip.id) ?? 0)) {
+          return trip;
+        }
+
         const nextCount = Math.max(0, Number(res.by_trip?.[String(trip.id)] ?? 0));
 
         if ((trip.unread_notifications ?? 0) === nextCount) {
@@ -143,7 +149,10 @@ export const useTripStore = defineStore('trip', () => {
 
   async function loadTrips() {
     loadingPromise = (async () => {
-      trips.value = await api.get<Trip[]>('/trips');
+      const loadedTrips = await api.get<Trip[]>('/trips');
+      unreadRefreshSeq++;
+      tripUnreadVersion.clear();
+      trips.value = loadedTrips;
 
       const key = storageKey();
       const stored = key ? Number(localStorage.getItem(key)) : NaN;
@@ -209,6 +218,7 @@ export const useTripStore = defineStore('trip', () => {
     guestPreview.value = false;
     loadingPromise = null;
     unreadRefreshSeq++;
+    tripUnreadVersion.clear();
     editTripRequestId.value = 0;
   }
 

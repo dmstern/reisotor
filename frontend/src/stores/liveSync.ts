@@ -90,9 +90,27 @@ export const useLiveSyncStore = defineStore('liveSync', () => {
   // Deep-Link), wodurch die "neu"-Hervorhebung verloren ginge.
   const ready = ref(false);
 
+  const OTHER_TRIP_REFRESH_DEBOUNCE_MS = 400;
   let source: EventSource | null = null;
+  let otherTripRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function scheduleOtherTripUnreadRefresh() {
+    if (otherTripRefreshTimer !== null) {
+      clearTimeout(otherTripRefreshTimer);
+    }
+
+    otherTripRefreshTimer = setTimeout(() => {
+      otherTripRefreshTimer = null;
+      void tripStore.refreshUnreadCounts();
+    }, OTHER_TRIP_REFRESH_DEBOUNCE_MS);
+  }
 
   function closeStream() {
+    if (otherTripRefreshTimer !== null) {
+      clearTimeout(otherTripRefreshTimer);
+      otherTripRefreshTimer = null;
+    }
+
     source?.close();
     source = null;
     onlineUserIds.value = [];
@@ -205,7 +223,7 @@ export const useLiveSyncStore = defineStore('liveSync', () => {
       notificationVersion.value++;
     });
     source.addEventListener('other_trip_activity', () => {
-      tripStore.refreshUnreadCounts();
+      scheduleOtherTripUnreadRefresh();
     });
     source.addEventListener('presence', (event) => {
       try {
