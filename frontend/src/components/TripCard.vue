@@ -229,9 +229,11 @@ function onCardClick(event: MouseEvent) {
             class="trip-meta-icon"
           />
           <div class="trip-members-list">
-            <span
+            <Badge
               v-for="member in visibleMembers"
               :key="member.id"
+              variant="default"
+              size="sm"
               class="trip-member-pill"
               :title="member.username"
             >
@@ -245,14 +247,16 @@ function onCardClick(event: MouseEvent) {
                 group="formFields"
               />
               <span class="trip-member-name">{{ member.username }}</span>
-            </span>
-            <span
+            </Badge>
+            <Badge
               v-if="hiddenMembers.length > 0"
+              variant="default"
+              size="sm"
               class="trip-member-overflow"
               :title="hiddenMembersTitle"
             >
               +{{ hiddenMembers.length }}
-            </span>
+            </Badge>
           </div>
         </div>
       </div>
@@ -454,7 +458,7 @@ function onCardClick(event: MouseEvent) {
 }
 
 .trip-members-row .trip-meta-icon {
-  margin-top: 3px;
+  margin-top: var(--space-2xs);
 }
 
 .trip-members-list {
@@ -463,21 +467,6 @@ function onCardClick(event: MouseEvent) {
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
-}
-
-.trip-member-pill,
-.trip-member-overflow {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--color-hover);
-  border: 1px solid var(--color-border);
-  font-size: var(--font-size-xs);
-  color: var(--color-text);
-  max-width: 100%;
-  line-height: var(--line-height-tight);
 }
 
 .trip-member-avatar {
@@ -490,11 +479,6 @@ function onCardClick(event: MouseEvent) {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 110px;
-}
-
-.trip-member-overflow {
-  color: var(--color-text-muted);
-  font-weight: 600;
 }
 
 .trip-stats {

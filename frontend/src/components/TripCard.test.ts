@@ -89,6 +89,11 @@ describe('TripCard', () => {
     expect(container.textContent).toContain('3 Einträge');
     expect(container.textContent).toContain('4/4 gepackt');
 
+    const memberPill = container.querySelector('.trip-member-pill');
+    expect(memberPill?.classList.contains('badge')).toBe(true);
+    const overflowBadge = container.querySelector('.trip-member-overflow');
+    expect(overflowBadge?.classList.contains('badge')).toBe(true);
+
     const img = container.querySelector<HTMLImageElement>('img.trip-cover-img');
     expect(img).not.toBeNull();
     expect(img?.getAttribute('src')).toBe('/api/uploads/sicily.jpg');
