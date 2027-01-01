@@ -195,10 +195,16 @@ const selectionMode = ref(false);
 const lastSelectedId = ref<number | null>(null);
 const bulkBusy = ref(false);
 const downloadingZip = computed(
-  () => photoTransfers.downloadActive && photoTransfers.downloadMode === 'selected'
+  () =>
+    photoTransfers.downloadActive &&
+    photoTransfers.downloadTripId === tripId.value &&
+    photoTransfers.downloadMode === 'selected'
 );
 const downloadingNewFromOthers = computed(
-  () => photoTransfers.downloadActive && photoTransfers.downloadMode === 'new_from_others'
+  () =>
+    photoTransfers.downloadActive &&
+    photoTransfers.downloadTripId === tripId.value &&
+    photoTransfers.downloadMode === 'new_from_others'
 );
 
 const effectiveSelectionMode = computed(

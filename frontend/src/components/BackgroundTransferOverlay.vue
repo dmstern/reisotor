@@ -9,6 +9,7 @@ import IconButton from './primitives/IconButton.vue';
 import LoadingSpinner from './primitives/LoadingSpinner.vue';
 
 const LINK_ICON_SIZE = 13;
+const MAX_PERCENT = 100;
 
 const photoTransfers = usePhotoTransfersStore();
 const route = useRoute();
@@ -33,8 +34,12 @@ const showUploadCard = computed(
 
 const showDownloadCard = computed(() => photoTransfers.downloadActive);
 
+const uploadPercentClamped = computed(() =>
+  Math.min(MAX_PERCENT, Math.max(0, photoTransfers.uploadPercent))
+);
+
 const uploadStatusLabel = computed(() => {
-  const rounded = Math.round(photoTransfers.uploadPercent);
+  const rounded = Math.round(uploadPercentClamped.value);
 
   if (photoTransfers.uploadTotal > 1) {
     return `Lade ${photoTransfers.uploadCurrent} von ${photoTransfers.uploadTotal} Fotos hoch… (${rounded}%)`;
@@ -65,7 +70,8 @@ const downloadStatusLabel = computed(() => {
       key="photo-upload"
       variant="elevated"
       class="transfer-card"
-      role="status"
+      role="region"
+      aria-label="Laufender Foto-Upload"
     >
       <div class="transfer-row">
         <RouterLink
@@ -102,15 +108,12 @@ const downloadStatusLabel = computed(() => {
       <div
         class="transfer-progress-track"
         role="progressbar"
-        :aria-valuenow="Math.round(photoTransfers.uploadPercent)"
+        :aria-valuenow="Math.round(uploadPercentClamped)"
         aria-valuemin="0"
         aria-valuemax="100"
         aria-label="Foto-Upload-Fortschritt"
       >
-        <div
-          class="transfer-progress-fill"
-          :style="{ width: `${Math.min(100, Math.max(0, photoTransfers.uploadPercent))}%` }"
-        />
+        <div class="transfer-progress-fill" :style="{ width: `${uploadPercentClamped}%` }" />
       </div>
     </Card>
 
@@ -119,7 +122,8 @@ const downloadStatusLabel = computed(() => {
       key="photo-download"
       variant="elevated"
       class="transfer-card"
-      role="status"
+      role="region"
+      aria-label="Laufender ZIP-Download"
     >
       <div class="transfer-row">
         <RouterLink
@@ -200,11 +204,11 @@ const downloadStatusLabel = computed(() => {
 
 .transfer-link {
   border-radius: var(--radius-sm);
-  transition: opacity 0.15s ease;
-}
+  transition: opacity var(--transition-fast);
 
-.transfer-link:hover {
-  opacity: 0.88;
+  @include hover {
+    opacity: 0.88;
+  }
 }
 
 .transfer-link:focus-visible {
@@ -215,7 +219,7 @@ const downloadStatusLabel = computed(() => {
 .transfer-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2xs);
   min-width: 0;
 }
 

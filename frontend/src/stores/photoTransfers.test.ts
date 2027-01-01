@@ -128,6 +128,42 @@ describe('usePhotoTransfersStore', () => {
     expect(toasts.value[0].action).toBeUndefined();
   });
 
+  it('omits Zu Fotos toast action when viewing the trip photos page with trailing slash', async () => {
+    window.history.replaceState({}, '', '/trip/7/photos/');
+    const photosStore = usePhotosStore();
+    vi.spyOn(photosStore, 'uploadPhoto').mockResolvedValueOnce(makeUploadResponse(1));
+
+    const transfers = usePhotoTransfersStore();
+    await transfers.startUpload(7, [makeImageFile('a.jpg')]);
+
+    const { toasts } = useToast();
+    expect(toasts.value).toHaveLength(1);
+    expect(toasts.value[0].action).toBeUndefined();
+  });
+
+  it('ignores late uploadPhoto resolution after cancelUpload without updating progress or showing toast', async () => {
+    const photosStore = usePhotosStore();
+    const pending = deferred<UploadPhotoResponse>();
+    vi.spyOn(photosStore, 'uploadPhoto').mockReturnValueOnce(pending.promise);
+
+    const transfers = usePhotoTransfersStore();
+    const uploadPromise = transfers.startUpload(7, [makeImageFile('race.jpg')]);
+    await vi.waitFor(() => {
+      expect(transfers.uploadActive).toBe(true);
+    });
+
+    transfers.cancelUpload();
+    expect(transfers.uploadActive).toBe(false);
+    expect(transfers.uploadPercent).toBe(0);
+
+    pending.resolve(makeUploadResponse(99));
+    await uploadPromise;
+
+    expect(transfers.uploadActive).toBe(false);
+    expect(transfers.uploadPercent).toBe(0);
+    expect(useToast().toasts.value).toHaveLength(0);
+  });
+
   it('rejects a second concurrent upload with a warning toast', async () => {
     const photosStore = usePhotosStore();
     const pending = deferred<UploadPhotoResponse>();

@@ -230,4 +230,27 @@ describe('ToastNotification', () => {
     expect(activeError.value?.summary).toContain('Synchronisierung fehlgeschlagen');
     expect(toasts.value.length).toBe(0);
   });
+
+  it('mounts cleanly with Pinia and without Vue Router', async () => {
+    const isolatedPinia = createPinia();
+    const isolatedContainer = document.createElement('div');
+    document.body.appendChild(isolatedContainer);
+
+    const isolatedApp = createApp(ToastNotification);
+    isolatedApp.use(isolatedPinia);
+    isolatedApp.mount(isolatedContainer);
+
+    try {
+      setActivePinia(isolatedPinia);
+      useToast().showToast({ message: 'Ohne Router', type: 'info' });
+      await nextTick();
+
+      expect(document.body.textContent).toContain('Ohne Router');
+      expect(document.querySelector('.transfer-card')).toBeNull();
+    } finally {
+      isolatedApp.unmount();
+      isolatedContainer.remove();
+      setActivePinia(pinia);
+    }
+  });
 });

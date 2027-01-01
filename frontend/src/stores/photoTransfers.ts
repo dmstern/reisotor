@@ -28,7 +28,7 @@ function isViewingTripPhotos(tripId: number): boolean {
     return false;
   }
 
-  return window.location.pathname.endsWith(`/trip/${tripId}/photos`);
+  return window.location.pathname.replace(/\/+$/, '').endsWith(`/trip/${tripId}/photos`);
 }
 
 function buildPhotosToastAction(tripId: number) {
@@ -160,6 +160,10 @@ export const usePhotoTransfersStore = defineStore('photoTransfers', () => {
             { trip_id: tripId, ...prepared },
             { signal: controller.signal }
           );
+
+          if (controller.signal.aborted) {
+            break;
+          }
 
           if (result.duplicate) {
             duplicateCount += 1;

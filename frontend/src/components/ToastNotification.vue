@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
+import { routeLocationKey } from 'vue-router';
 import { getActivePinia } from 'pinia';
 import { useToast, type ToastItem } from '../composables/useToast';
 import { useErrorNotifier } from '../composables/useErrorNotifier';
@@ -15,6 +16,7 @@ const TOAST_LINK_ICON_SIZE = 14;
 const { toasts, removeToast } = useToast();
 
 const hasPinia = computed(() => Boolean(getActivePinia()));
+const hasRouter = Boolean(inject(routeLocationKey, null));
 
 const trashRoute = computed(() => {
   if (getActivePinia()) {
@@ -97,85 +99,87 @@ async function handleActionClick(toast: ToastItem) {
 
 <template>
   <Teleport to="body">
-    <div class="toast-container" aria-live="polite" aria-atomic="true">
-      <BackgroundTransferOverlay v-if="hasPinia" />
-      <TransitionGroup name="toast-list">
-        <Card
-          v-for="toast in toasts"
-          :key="toast.id"
-          variant="elevated"
-          class="toast-item"
-          :class="`toast-${toast.type}`"
-          :role="toast.type === 'error' ? 'alert' : 'status'"
-        >
-          <div class="toast-content">
-            <span class="toast-message">
-              <template v-for="(seg, idx) in parseMessageSegments(toast.message)" :key="idx">
-                <span v-if="seg.isTrashLink" class="toast-inline-link-group"
-                  ><RouterLink
-                    :to="trashRoute"
-                    class="toast-inline-link"
-                    @click="removeToast(toast.id)"
+    <div class="toast-container">
+      <BackgroundTransferOverlay v-if="hasPinia && hasRouter" />
+      <div class="toast-live-region" aria-live="polite" aria-atomic="false">
+        <TransitionGroup name="toast-list">
+          <Card
+            v-for="toast in toasts"
+            :key="toast.id"
+            variant="elevated"
+            class="toast-item"
+            :class="`toast-${toast.type}`"
+            :role="toast.type === 'error' ? 'alert' : 'status'"
+          >
+            <div class="toast-content">
+              <span class="toast-message">
+                <template v-for="(seg, idx) in parseMessageSegments(toast.message)" :key="idx">
+                  <span v-if="seg.isTrashLink" class="toast-inline-link-group"
+                    ><RouterLink
+                      :to="trashRoute"
+                      class="toast-inline-link"
+                      @click="removeToast(toast.id)"
+                    >
+                      <AppIcon
+                        :icon="ACTION_ICONS.delete"
+                        :size="TOAST_LINK_ICON_SIZE"
+                        group="actions"
+                      />
+                      <span class="toast-link-label">{{ seg.text }}</span></RouterLink
+                    >{{ seg.trailingPunctuation }}</span
                   >
-                    <AppIcon
-                      :icon="ACTION_ICONS.delete"
-                      :size="TOAST_LINK_ICON_SIZE"
-                      group="actions"
-                    />
-                    <span class="toast-link-label">{{ seg.text }}</span></RouterLink
-                  >{{ seg.trailingPunctuation }}</span
-                >
-                <template v-else>{{ seg.text }}</template>
-              </template>
-            </span>
-            <RouterLink
-              v-if="toast.action && toast.action.to"
-              :to="toast.action.to"
-              class="toast-action"
-              @click="handleActionClick(toast)"
-            >
-              <AppIcon
-                v-if="toast.action.icon"
-                :icon="ACTION_ICONS[toast.action.icon]"
-                :size="TOAST_LINK_ICON_SIZE"
-                group="actions"
-              />
-              <span class="toast-link-label">{{ toast.action.label }}</span>
-            </RouterLink>
-            <button
-              v-else-if="toast.action"
-              type="button"
-              class="toast-action toast-action-btn"
-              @click="handleActionClick(toast)"
-            >
-              <AppIcon
-                v-if="toast.action.icon"
-                :icon="ACTION_ICONS[toast.action.icon]"
-                :size="TOAST_LINK_ICON_SIZE"
-                group="actions"
-              />
-              <span class="toast-link-label">{{ toast.action.label }}</span>
-            </button>
-            <button
-              v-else-if="toast.type === 'error'"
-              type="button"
-              class="toast-action toast-action-btn"
-              @click="handleErrorDetailsClick(toast)"
-            >
-              <span class="toast-link-label">Details anzeigen</span>
-            </button>
-          </div>
-          <IconButton
-            variant="ghost"
-            size="xs"
-            :icon="ACTION_ICONS.close"
-            class="toast-close"
-            aria-label="Schließen"
-            title="Schließen"
-            @click="removeToast(toast.id)"
-          />
-        </Card>
-      </TransitionGroup>
+                  <template v-else>{{ seg.text }}</template>
+                </template>
+              </span>
+              <RouterLink
+                v-if="toast.action && toast.action.to"
+                :to="toast.action.to"
+                class="toast-action"
+                @click="handleActionClick(toast)"
+              >
+                <AppIcon
+                  v-if="toast.action.icon"
+                  :icon="ACTION_ICONS[toast.action.icon]"
+                  :size="TOAST_LINK_ICON_SIZE"
+                  group="actions"
+                />
+                <span class="toast-link-label">{{ toast.action.label }}</span>
+              </RouterLink>
+              <button
+                v-else-if="toast.action"
+                type="button"
+                class="toast-action toast-action-btn"
+                @click="handleActionClick(toast)"
+              >
+                <AppIcon
+                  v-if="toast.action.icon"
+                  :icon="ACTION_ICONS[toast.action.icon]"
+                  :size="TOAST_LINK_ICON_SIZE"
+                  group="actions"
+                />
+                <span class="toast-link-label">{{ toast.action.label }}</span>
+              </button>
+              <button
+                v-else-if="toast.type === 'error'"
+                type="button"
+                class="toast-action toast-action-btn"
+                @click="handleErrorDetailsClick(toast)"
+              >
+                <span class="toast-link-label">Details anzeigen</span>
+              </button>
+            </div>
+            <IconButton
+              variant="ghost"
+              size="xs"
+              :icon="ACTION_ICONS.close"
+              class="toast-close"
+              aria-label="Schließen"
+              title="Schließen"
+              @click="removeToast(toast.id)"
+            />
+          </Card>
+        </TransitionGroup>
+      </div>
     </div>
   </Teleport>
 </template>
@@ -194,6 +198,16 @@ async function handleActionClick(toast: ToastItem) {
   max-width: 400px;
   width: calc(100% - (2 * var(--space-4)));
   pointer-events: none;
+}
+
+.toast-live-region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.toast-live-region:empty {
+  display: none;
 }
 
 .toast-item {
