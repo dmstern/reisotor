@@ -436,11 +436,6 @@ function onCardClick(event: MouseEvent) {
   min-width: 0;
 }
 
-.trip-member-pill {
-  font-weight: 500;
-  color: var(--color-text);
-}
-
 .trip-member-avatar {
   line-height: 1;
   flex-shrink: 0;
@@ -451,10 +446,6 @@ function onCardClick(event: MouseEvent) {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 110px;
-}
-
-.trip-member-overflow {
-  font-weight: 600;
 }
 
 .trip-stats {
