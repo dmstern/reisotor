@@ -146,4 +146,35 @@ describe('TripCard', () => {
 
     cleanUp();
   });
+
+  it('shows unread notifications badge with singular/plural labels and hides it when 0 or undefined', async () => {
+    const { container: c1, cleanUp: clean1 } = mountCard({
+      ...fullTrip,
+      unread_notifications: 1,
+    });
+    await nextTick();
+    expect(c1.querySelector('.trip-unread-badge')?.textContent).toContain('1 Neuigkeit');
+    clean1();
+
+    const { container: c3, cleanUp: clean3 } = mountCard({
+      ...fullTrip,
+      unread_notifications: 3,
+    });
+    await nextTick();
+    expect(c3.querySelector('.trip-unread-badge')?.textContent).toContain('3 Neuigkeiten');
+    clean3();
+
+    const { container: c0, cleanUp: clean0 } = mountCard({
+      ...fullTrip,
+      unread_notifications: 0,
+    });
+    await nextTick();
+    expect(c0.querySelector('.trip-unread-badge')).toBeNull();
+    clean0();
+
+    const { container: cu, cleanUp: cleanu } = mountCard(fullTrip);
+    await nextTick();
+    expect(cu.querySelector('.trip-unread-badge')).toBeNull();
+    cleanu();
+  });
 });

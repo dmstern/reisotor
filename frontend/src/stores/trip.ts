@@ -41,6 +41,16 @@ export const useTripStore = defineStore('trip', () => {
   const currentTrip = computed(
     () => trips.value.find((trip) => trip.id === currentTripId.value) ?? null
   );
+  const otherTripsUnreadCount = computed(() =>
+    trips.value.reduce((sum, trip) => {
+      if (trip.id === currentTripId.value) {
+        return sum;
+      }
+
+      return sum + Math.max(0, trip.unread_notifications ?? 0);
+    }, 0)
+  );
+  const hasOtherTripsUnread = computed(() => otherTripsUnreadCount.value > 0);
   const isGuestRole = computed(() => currentTrip.value?.my_role === 'guest');
   const isGuestView = computed(() => isGuestRole.value || guestPreview.value);
   const canPreviewAsGuest = computed(() => Boolean(currentTrip.value) && !isGuestRole.value);
@@ -79,10 +89,87 @@ export const useTripStore = defineStore('trip', () => {
   }
 
   let loadingPromise: Promise<void> | null = null;
+  let unreadRefreshSeq = 0;
+  const tripUnreadVersion = new Map<number, number>();
+  const pendingUnreadMutations = new Set<Promise<unknown>>();
+
+  function trackPendingUnreadMutation(promise: Promise<unknown>) {
+    pendingUnreadMutations.add(promise);
+    promise.finally(() => {
+      pendingUnreadMutations.delete(promise);
+    });
+  }
+
+  function setTripUnreadCount(tripId: number, count: number) {
+    const nextCount = Math.max(0, Math.floor(count));
+    tripUnreadVersion.set(tripId, (tripUnreadVersion.get(tripId) ?? 0) + 1);
+    const idx = trips.value.findIndex((trip) => trip.id === tripId);
+
+    if (idx === -1 || (trips.value[idx].unread_notifications ?? 0) === nextCount) {
+      return;
+    }
+
+    const next = [...trips.value];
+    next[idx] = { ...next[idx], unread_notifications: nextCount };
+    trips.value = next;
+  }
+
+  async function refreshUnreadCounts() {
+    if (!auth.user || trips.value.length === 0) {
+      return;
+    }
+
+    const seq = ++unreadRefreshSeq;
+
+    if (pendingUnreadMutations.size > 0) {
+      await Promise.allSettled([...pendingUnreadMutations]);
+
+      if (seq !== unreadRefreshSeq) {
+        return;
+      }
+    }
+
+    const versionSnapshot = new Map(tripUnreadVersion);
+
+    try {
+      const res = await api.get<{ by_trip: Record<string, number> }>(
+        '/notifications/unread-summary'
+      );
+
+      if (seq !== unreadRefreshSeq) {
+        return;
+      }
+
+      let changed = false;
+      const next = trips.value.map((trip) => {
+        if ((tripUnreadVersion.get(trip.id) ?? 0) !== (versionSnapshot.get(trip.id) ?? 0)) {
+          return trip;
+        }
+
+        const nextCount = Math.max(0, Number(res.by_trip?.[String(trip.id)] ?? 0));
+
+        if ((trip.unread_notifications ?? 0) === nextCount) {
+          return trip;
+        }
+
+        changed = true;
+        return { ...trip, unread_notifications: nextCount };
+      });
+
+      if (changed) {
+        trips.value = next;
+      }
+    } catch {
+      // Best effort – bestehende Zähler bleiben erhalten.
+    }
+  }
 
   async function loadTrips() {
     loadingPromise = (async () => {
-      trips.value = await api.get<Trip[]>('/trips');
+      const loadedTrips = await api.get<Trip[]>('/trips');
+      unreadRefreshSeq++;
+      tripUnreadVersion.clear();
+      trips.value = loadedTrips;
 
       const key = storageKey();
       const stored = key ? Number(localStorage.getItem(key)) : NaN;
@@ -147,6 +234,8 @@ export const useTripStore = defineStore('trip', () => {
     loaded.value = false;
     guestPreview.value = false;
     loadingPromise = null;
+    unreadRefreshSeq++;
+    tripUnreadVersion.clear();
     editTripRequestId.value = 0;
   }
 
@@ -197,6 +286,8 @@ export const useTripStore = defineStore('trip', () => {
     trips,
     currentTripId,
     currentTrip,
+    otherTripsUnreadCount,
+    hasOtherTripsUnread,
     loaded,
     guestPreview,
     isGuestRole,
@@ -207,6 +298,9 @@ export const useTripStore = defineStore('trip', () => {
     editTripInitialCategoryType,
     loadTrips,
     ensureLoaded,
+    setTripUnreadCount,
+    refreshUnreadCounts,
+    trackPendingUnreadMutation,
     hasTrip,
     reset,
     selectTrip,

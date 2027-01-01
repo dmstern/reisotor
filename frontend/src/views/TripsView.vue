@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useTripStore } from '../stores/trip';
 import { useAuthStore } from '../stores/auth';
@@ -40,6 +40,12 @@ const { openAccountTierModal } = useAccountTierModal();
 
 const myTrips = computed(() => tripStore.trips.filter((trip) => !isTripGuest(trip)));
 const guestTrips = computed(() => tripStore.trips.filter((trip) => isTripGuest(trip)));
+
+onMounted(() => {
+  if (tripStore.loaded) {
+    tripStore.refreshUnreadCounts();
+  }
+});
 
 function handleCreateTrip() {
   if (tripCreationBlocked()) {

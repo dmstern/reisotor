@@ -1,5 +1,7 @@
 import {
   IconArrowLeft,
+  IconBell,
+  IconBellFilled,
   IconMail,
   IconMailFilled,
   IconPencil,
@@ -227,6 +229,7 @@ export type ActionIconKey =
   | 'sun'
   | 'home'
   | 'notDone'
+  | 'notifications'
   | 'luggage'
   | 'seat'
   | 'show'
@@ -423,6 +426,7 @@ export const ACTION_ICONS: Record<ActionIconKey, IconDef> = {
   sun: { id: 'sun', emoji: '☀️', outline: IconSun, filled: IconSunFilled },
   home: { id: 'home', emoji: '🏠', outline: IconHome, filled: IconHomeFilled },
   notDone: { id: 'square', emoji: '⬜️', outline: IconSquare },
+  notifications: { id: 'bell', emoji: '🔔', outline: IconBell, filled: IconBellFilled },
   luggage: { id: 'luggage', emoji: '🧳', outline: IconLuggage },
   seat: { id: 'armchair', emoji: '💺', outline: IconArmchair },
   show: { id: 'eye', emoji: '👁️', outline: IconEye, filled: IconEyeFilled },

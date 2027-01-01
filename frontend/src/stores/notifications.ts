@@ -28,9 +28,11 @@ export const useNotificationsStore = defineStore('notifications', () => {
   const unreadCount = computed(
     () => items.value.filter((notification) => !notification.read).length
   );
+  let loadSeq = 0;
 
   async function load() {
     const tripId = tripStore.currentTripId;
+    const seq = ++loadSeq;
 
     if (tripId == null) {
       items.value = [];
@@ -39,12 +41,24 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
 
     try {
-      items.value = await api.get<NotificationItem[]>(`/notifications?trip_id=${tripId}`);
+      const fetched = await api.get<NotificationItem[]>(`/notifications?trip_id=${tripId}`);
+
+      if (seq !== loadSeq || tripStore.currentTripId !== tripId) {
+        return;
+      }
+
+      items.value = fetched;
+      tripStore.setTripUnreadCount(
+        tripId,
+        fetched.filter((notification) => !notification.read).length
+      );
     } catch {
       // Best effort - ein fehlgeschlagenes Nachladen soll die restliche App nicht blockieren, die
       // Glocke zeigt dann einfach weiter den zuletzt bekannten Stand.
     } finally {
-      loaded.value = true;
+      if (seq === loadSeq) {
+        loaded.value = true;
+      }
     }
   }
 
@@ -66,10 +80,16 @@ export const useNotificationsStore = defineStore('notifications', () => {
     next[idx] = { ...next[idx], read: true };
     items.value = next;
 
+    if (tripStore.currentTripId != null) {
+      tripStore.setTripUnreadCount(tripStore.currentTripId, unreadCount.value);
+    }
+
     try {
       const endpoint =
         kind === 'reminder' ? `/notifications/reminders/${id}/read` : `/notifications/${id}/read`;
-      await api.post(endpoint);
+      const req = api.post(endpoint);
+      tripStore.trackPendingUnreadMutation(req);
+      await req;
     } catch {
       // Nächstes load() (Urlaubswechsel/neue Aktivität) korrigiert den Stand notfalls wieder.
     }
@@ -83,11 +103,55 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
 
     items.value = items.value.map((item) => (item.read ? item : { ...item, read: true }));
+    tripStore.setTripUnreadCount(tripId, 0);
 
     try {
-      await api.post('/notifications/read-all', { trip_id: tripId });
+      const req = api.post('/notifications/read-all', { trip_id: tripId });
+      tripStore.trackPendingUnreadMutation(req);
+      await req;
     } catch {
       // siehe markRead()
+    }
+  }
+
+  async function markDomainRead(tripId: number, domain: string, hadUnseen = false) {
+    const hasUnreadInDomain = items.value.some(
+      (item) => item.trip_id === tripId && item.domain === domain && !item.read
+    );
+    const hasUnknownUnreadForTrip =
+      !loaded.value &&
+      (tripStore.trips.find((trip) => trip.id === tripId)?.unread_notifications ?? 0) > 0;
+
+    if (!hadUnseen && !hasUnreadInDomain && !hasUnknownUnreadForTrip) {
+      return;
+    }
+
+    if (hasUnreadInDomain) {
+      items.value = items.value.map((item) =>
+        item.trip_id === tripId && item.domain === domain && !item.read
+          ? { ...item, read: true }
+          : item
+      );
+
+      if (tripStore.currentTripId === tripId) {
+        tripStore.setTripUnreadCount(tripId, unreadCount.value);
+      }
+    }
+
+    try {
+      const req = api.post('/notifications/read-all', { trip_id: tripId, domain });
+      tripStore.trackPendingUnreadMutation(req);
+      await req;
+
+      if (!hasUnreadInDomain) {
+        void tripStore.refreshUnreadCounts();
+
+        if (tripStore.currentTripId === tripId) {
+          void load();
+        }
+      }
+    } catch {
+      // Best effort - siehe markRead()
     }
   }
 
@@ -117,6 +181,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     load,
     markRead,
     markAllRead,
+    markDomainRead,
     setDetailFieldHighlight,
     clearDetailFieldHighlight,
   };

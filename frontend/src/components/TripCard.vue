@@ -18,6 +18,7 @@ const COVER_PLACEHOLDER_ICON_SIZE = 36;
 const META_ICON_SIZE = 15;
 const STAT_ICON_SIZE = 13;
 const MEMBER_FALLBACK_ICON_SIZE = 12;
+const UNREAD_ICON_SIZE = 12;
 
 const props = withDefaults(
   defineProps<{
@@ -119,6 +120,14 @@ const isPackingComplete = computed(() => {
   return stats.packing_packed >= stats.packing_total;
 });
 
+const unreadCount = computed(() => Math.max(0, props.trip.unread_notifications ?? 0));
+const unreadBadgeLabel = computed(() =>
+  unreadCount.value === 1 ? '1 Neuigkeit' : `${unreadCount.value} Neuigkeiten`
+);
+const unreadTitle = computed(() =>
+  unreadCount.value === 1 ? '1 ungelesene Neuigkeit' : `${unreadCount.value} ungelesene Neuigkeiten`
+);
+
 function onCardClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
 
@@ -148,6 +157,12 @@ function onCardClick(event: MouseEvent) {
         group="actions"
         class="trip-cover-placeholder"
       />
+      <div v-if="unreadCount > 0" class="trip-cover-badges">
+        <Badge variant="danger" size="sm" class="trip-unread-badge" :title="unreadTitle">
+          <AppIcon :icon="ACTION_ICONS.notifications" :size="UNREAD_ICON_SIZE" group="actions" />
+          <span>{{ unreadBadgeLabel }}</span>
+        </Badge>
+      </div>
     </div>
 
     <div class="trip-body">
@@ -295,6 +310,7 @@ function onCardClick(event: MouseEvent) {
 }
 
 .trip-cover {
+  position: relative;
   height: 136px;
   background: var(--color-primary-tint);
   @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
@@ -303,6 +319,23 @@ function onCardClick(event: MouseEvent) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.trip-cover-badges {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
+  left: var(--space-sm);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  pointer-events: none;
+}
+
+.trip-unread-badge {
+  border: 1px solid color-mix(in srgb, var(--color-danger) 28%, transparent);
+  box-shadow: var(--shadow-sm);
 }
 
 .trip-cover-img {
