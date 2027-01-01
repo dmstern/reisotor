@@ -1854,6 +1854,40 @@ function handleMarkReminderRead(ctx: DemoRequestContext, match: RegExpExecArray)
   return undefined;
 }
 
+function handleMarkNotificationRead(_ctx: DemoRequestContext, match: RegExpExecArray): unknown {
+  const notificationId = Number(match[1]);
+  const list = store['/notifications'] ?? [];
+
+  for (const entry of list) {
+    if ((entry.kind ?? 'activity') === 'activity' && entry.id === notificationId) {
+      entry.read = true;
+    }
+  }
+
+  return undefined;
+}
+
+function handleMarkAllNotificationsRead(ctx: DemoRequestContext): unknown {
+  const body = (ctx.body ?? {}) as { trip_id?: number; domain?: string };
+  const tripId = Number(body.trip_id);
+  const domain = typeof body.domain === 'string' && body.domain.trim() ? body.domain.trim() : null;
+  const list = store['/notifications'] ?? [];
+
+  for (const entry of list) {
+    if (Number.isFinite(tripId) && Number(entry.trip_id) !== tripId) {
+      continue;
+    }
+
+    if (domain && entry.domain !== domain) {
+      continue;
+    }
+
+    entry.read = true;
+  }
+
+  return undefined;
+}
+
 function handleEntityRemindersList(ctx: DemoRequestContext): unknown {
   const queryStr = ctx.path.includes('?') ? ctx.path.slice(ctx.path.indexOf('?') + 1) : '';
   const tripId = Number(new URLSearchParams(queryStr).get('trip_id'));
@@ -2541,6 +2575,7 @@ function handleDemoPhotoCommentLike(_ctx: DemoRequestContext, match: RegExpExecA
 
 const EXACT_BASE_PATH_ROUTES: Record<string, DemoHandler> = {
   '/notifications/unread-summary': methodOnly('GET', handleNotificationUnreadSummary),
+  '/notifications/read-all': methodOnly('POST', handleMarkAllNotificationsRead),
   '/push/vapid-public-key': methodOnly('GET', handleVapidPublicKey),
   '/tracks': methodOnly('POST', handleCreateTrack),
   '/reminders/settings': handleReminderSettings,
@@ -2563,6 +2598,11 @@ const PATTERN_ROUTES: readonly PatternRoute[] = [
     pattern: /^\/notifications\/reminders\/(-?\d+)\/read$/,
     methods: ['POST'],
     handler: handleMarkReminderRead,
+  },
+  {
+    pattern: /^\/notifications\/(-?\d+)\/read$/,
+    methods: ['POST'],
+    handler: handleMarkNotificationRead,
   },
   { pattern: /^\/admin\/messages\//, matchTarget: 'path', handler: handleAdminMessageItem },
   { pattern: /^\/trips\/(-?\d+)\/preferences$/, handler: handleTripPreferences },

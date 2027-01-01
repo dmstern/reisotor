@@ -87,7 +87,9 @@ export const useNotificationsStore = defineStore('notifications', () => {
     try {
       const endpoint =
         kind === 'reminder' ? `/notifications/reminders/${id}/read` : `/notifications/${id}/read`;
-      await api.post(endpoint);
+      const req = api.post(endpoint);
+      tripStore.trackPendingUnreadMutation(req);
+      await req;
     } catch {
       // Nächstes load() (Urlaubswechsel/neue Aktivität) korrigiert den Stand notfalls wieder.
     }
@@ -104,9 +106,52 @@ export const useNotificationsStore = defineStore('notifications', () => {
     tripStore.setTripUnreadCount(tripId, 0);
 
     try {
-      await api.post('/notifications/read-all', { trip_id: tripId });
+      const req = api.post('/notifications/read-all', { trip_id: tripId });
+      tripStore.trackPendingUnreadMutation(req);
+      await req;
     } catch {
       // siehe markRead()
+    }
+  }
+
+  async function markDomainRead(tripId: number, domain: string, hadUnseen = false) {
+    const hasUnreadInDomain = items.value.some(
+      (item) => item.trip_id === tripId && item.domain === domain && !item.read
+    );
+    const hasUnknownUnreadForTrip =
+      !loaded.value &&
+      (tripStore.trips.find((trip) => trip.id === tripId)?.unread_notifications ?? 0) > 0;
+
+    if (!hadUnseen && !hasUnreadInDomain && !hasUnknownUnreadForTrip) {
+      return;
+    }
+
+    if (hasUnreadInDomain) {
+      items.value = items.value.map((item) =>
+        item.trip_id === tripId && item.domain === domain && !item.read
+          ? { ...item, read: true }
+          : item
+      );
+
+      if (tripStore.currentTripId === tripId) {
+        tripStore.setTripUnreadCount(tripId, unreadCount.value);
+      }
+    }
+
+    try {
+      const req = api.post('/notifications/read-all', { trip_id: tripId, domain });
+      tripStore.trackPendingUnreadMutation(req);
+      await req;
+
+      if (!hasUnreadInDomain) {
+        void tripStore.refreshUnreadCounts();
+
+        if (tripStore.currentTripId === tripId) {
+          void load();
+        }
+      }
+    } catch {
+      // Best effort - siehe markRead()
     }
   }
 
@@ -136,6 +181,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     load,
     markRead,
     markAllRead,
+    markDomainRead,
     setDetailFieldHighlight,
     clearDetailFieldHighlight,
   };

@@ -478,4 +478,68 @@ describe('notifications routes', () => {
     expect(afterReadAll.json().by_trip[tripAId]).toBe(0);
     expect(afterReadAll.json().by_trip[tripBId]).toBe(1);
   });
+
+  it('POST /notifications/read-all with domain marks only matching domain read', async () => {
+    const owner = await register('zoe-domain', 'zoe-domain@example.com');
+    const member = await register('anton-domain', 'anton-domain@example.com');
+
+    const tripRes = await app.inject({
+      method: 'POST',
+      url: '/api/trips',
+      headers: { cookie: owner.cookie },
+      payload: { name: 'Domain-Read-Trip', create_default_entries: false },
+    });
+    const tripId = tripRes.json().id as number;
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/trips/${tripId}/members`,
+      headers: { cookie: owner.cookie },
+      payload: { user_id: member.userId, role: 'member' },
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/todos',
+      headers: { cookie: member.cookie },
+      payload: { trip_id: tripId, title: 'Fremdes Todo' },
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/api/spots',
+      headers: { cookie: member.cookie },
+      payload: { trip_id: tripId, title: 'Fremder Spot' },
+    });
+
+    const before = await app.inject({
+      method: 'GET',
+      url: '/api/notifications/unread-summary',
+      headers: { cookie: owner.cookie },
+    });
+    expect(before.json().by_trip[tripId]).toBe(2);
+
+    const markTodos = await app.inject({
+      method: 'POST',
+      url: '/api/notifications/read-all',
+      headers: { cookie: owner.cookie },
+      payload: { trip_id: tripId, domain: 'todos' },
+    });
+    expect(markTodos.statusCode).toBe(204);
+
+    const after = await app.inject({
+      method: 'GET',
+      url: '/api/notifications/unread-summary',
+      headers: { cookie: owner.cookie },
+    });
+    expect(after.json().by_trip[tripId]).toBe(1);
+
+    const remaining = await app.inject({
+      method: 'GET',
+      url: `/api/notifications?trip_id=${tripId}`,
+      headers: { cookie: owner.cookie },
+    });
+    const unreadItems = remaining.json().filter((n: { read: boolean }) => !n.read);
+    expect(unreadItems).toHaveLength(1);
+    expect(unreadItems[0].domain).toBe('spots');
+  });
 });

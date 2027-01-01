@@ -203,30 +203,55 @@ export const notificationsRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(204).send();
   });
 
-  app.post<{ Body: { trip_id?: number } }>('/notifications/read-all', async (req, reply) => {
-    const { trip_id } = req.body ?? {};
+  app.post<{ Body: { trip_id?: number; domain?: string } }>(
+    '/notifications/read-all',
+    async (req, reply) => {
+      const { trip_id, domain } = req.body ?? {};
 
-    if (!requireTripMember(reply, trip_id, req.session.userId)) {
-      return;
+      if (!requireTripMember(reply, trip_id, req.session.userId)) {
+        return;
+      }
+
+      if (domain !== undefined && (typeof domain !== 'string' || domain.trim().length === 0)) {
+        return reply.code(400).send({ error: 'Ungültige Domäne' });
+      }
+
+      const trimmedDomain = typeof domain === 'string' ? domain.trim() : null;
+      const now = new Date().toISOString();
+
+      if (trimmedDomain) {
+        db.prepare(
+          `INSERT INTO notification_reads (user_id, activity_id, read_at)
+           SELECT ?, trip_activity.id, ?
+           FROM trip_activity
+           WHERE trip_activity.trip_id = ? AND trip_activity.actor_user_id != ? AND trip_activity.domain = ?
+           ON CONFLICT(user_id, activity_id) DO NOTHING`
+        ).run(req.session.userId, now, trip_id, req.session.userId, trimmedDomain);
+
+        db.prepare(
+          `UPDATE user_reminders
+           SET read_at = ?
+           WHERE user_id = ? AND trip_id = ? AND domain = ? AND in_app_visible = 1 AND read_at IS NULL`
+        ).run(now, req.session.userId, trip_id, trimmedDomain);
+      } else {
+        db.prepare(
+          `INSERT INTO notification_reads (user_id, activity_id, read_at)
+           SELECT ?, trip_activity.id, ?
+           FROM trip_activity
+           WHERE trip_activity.trip_id = ? AND trip_activity.actor_user_id != ?
+           ON CONFLICT(user_id, activity_id) DO NOTHING`
+        ).run(req.session.userId, now, trip_id, req.session.userId);
+
+        db.prepare(
+          `UPDATE user_reminders
+           SET read_at = ?
+           WHERE user_id = ? AND trip_id = ? AND in_app_visible = 1 AND read_at IS NULL`
+        ).run(now, req.session.userId, trip_id);
+      }
+
+      return reply.code(204).send();
     }
-
-    const now = new Date().toISOString();
-    db.prepare(
-      `INSERT INTO notification_reads (user_id, activity_id, read_at)
-       SELECT ?, trip_activity.id, ?
-       FROM trip_activity
-       WHERE trip_activity.trip_id = ? AND trip_activity.actor_user_id != ?
-       ON CONFLICT(user_id, activity_id) DO NOTHING`
-    ).run(req.session.userId, now, trip_id, req.session.userId);
-
-    db.prepare(
-      `UPDATE user_reminders
-       SET read_at = ?
-       WHERE user_id = ? AND trip_id = ? AND in_app_visible = 1 AND read_at IS NULL`
-    ).run(now, req.session.userId, trip_id);
-
-    return reply.code(204).send();
-  });
+  );
 
   // E-Mail-Benachrichtigungs-Präferenzen (pro Nutzer:in)
   const getEmailPrefsHandler = async (req: { session: { userId?: number } }) => {

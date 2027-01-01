@@ -91,6 +91,14 @@ export const useTripStore = defineStore('trip', () => {
   let loadingPromise: Promise<void> | null = null;
   let unreadRefreshSeq = 0;
   const tripUnreadVersion = new Map<number, number>();
+  const pendingUnreadMutations = new Set<Promise<unknown>>();
+
+  function trackPendingUnreadMutation(promise: Promise<unknown>) {
+    pendingUnreadMutations.add(promise);
+    promise.finally(() => {
+      pendingUnreadMutations.delete(promise);
+    });
+  }
 
   function setTripUnreadCount(tripId: number, count: number) {
     const nextCount = Math.max(0, Math.floor(count));
@@ -112,6 +120,15 @@ export const useTripStore = defineStore('trip', () => {
     }
 
     const seq = ++unreadRefreshSeq;
+
+    if (pendingUnreadMutations.size > 0) {
+      await Promise.allSettled([...pendingUnreadMutations]);
+
+      if (seq !== unreadRefreshSeq) {
+        return;
+      }
+    }
+
     const versionSnapshot = new Map(tripUnreadVersion);
 
     try {
@@ -283,6 +300,7 @@ export const useTripStore = defineStore('trip', () => {
     ensureLoaded,
     setTripUnreadCount,
     refreshUnreadCounts,
+    trackPendingUnreadMutation,
     hasTrip,
     reset,
     selectTrip,

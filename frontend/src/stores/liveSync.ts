@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useTripStore } from './trip';
 import { useAuthStore } from './auth';
 import { useAdminMessagesStore } from './adminMessages';
+import { useNotificationsStore } from './notifications';
 
 // Domänen-Schlüssel folgen den Nav-Items (NavBar.vue) bzw. den zugehörigen Backend-Routen –
 // dieselben Schlüssel wie backend/src/activity.ts's recordActivity()-Aufrufe. 'members' (Einladen/
@@ -350,6 +351,7 @@ export const useLiveSyncStore = defineStore('liveSync', () => {
 
     if (tripId != null) {
       localStorage.setItem(seenKey(tripId, domain), new Date().toISOString());
+      void useNotificationsStore().markDomainRead(tripId, domain, changedIds.size > 0);
     }
 
     return changedIds;
