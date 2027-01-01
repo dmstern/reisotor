@@ -63,7 +63,7 @@ function roundSvgCoord(value: number): number {
   return Math.round(value * SVG_ROUND_FACTOR) / SVG_ROUND_FACTOR;
 }
 
-function isAccommodationSpot(spot: Spot): boolean {
+export function isAccommodationSpot(spot: Spot): boolean {
   return spot.category?.trim().toLowerCase() === 'unterkunft';
 }
 
@@ -328,9 +328,11 @@ function findMatchingLeg(
     return undefined;
   }
 
-  return legs.find(
-    (leg) =>
-      leg.position === position || (leg.from_spot_id === fromSpotId && leg.to_spot_id === toSpotId)
+  return (
+    legs.find(
+      (leg) =>
+        leg.position === position && leg.from_spot_id === fromSpotId && leg.to_spot_id === toSpotId
+    ) ?? legs.find((leg) => leg.from_spot_id === fromSpotId && leg.to_spot_id === toSpotId)
   );
 }
 
@@ -362,7 +364,7 @@ function extractValidGeoCoords(raw: [number, number][] | null): PosterGeoPoint[]
   const coords: PosterGeoPoint[] = [];
 
   for (const pair of raw) {
-    if (isValidGeoPoint(pair[0], pair[1])) {
+    if (Array.isArray(pair) && isValidGeoPoint(pair[0], pair[1])) {
       coords.push({ lat: pair[0], lng: pair[1] });
     }
   }
@@ -409,8 +411,17 @@ function computeVignetteMetrics(
 
   for (const trackPoints of tracks) {
     if (trackPoints.length >= 2) {
-      trackDistanceSum += trackDistanceMeters(trackPoints);
-      trackDurationMsSum += trackDurationMs(trackPoints);
+      const dist = trackDistanceMeters(trackPoints);
+
+      if (Number.isFinite(dist) && dist > 0) {
+        trackDistanceSum += dist;
+      }
+
+      const dur = trackDurationMs(trackPoints);
+
+      if (Number.isFinite(dur) && dur > 0) {
+        trackDurationMsSum += dur;
+      }
     }
   }
 
@@ -579,7 +590,9 @@ export function buildPosterRouteVignette(
   const padding = options.box?.padding ?? DEFAULT_VIGNETTE_PADDING;
 
   const validStations = stations.filter((spot) => isValidGeoPoint(spot.lat, spot.lng));
-  const validTrackPointLists = tracks.filter((list) => list.length >= 2);
+  const validTrackPointLists = tracks
+    .map((list) => list.filter((point) => isValidGeoPoint(point.lat, point.lng)))
+    .filter((list) => list.length >= 2);
   const allGeoPoints: PosterGeoPoint[] = validStations.map((spot) => ({
     lat: spot.lat!,
     lng: spot.lng!,
@@ -744,7 +757,11 @@ function collectHeaderFocusPoints(input: HeaderFocusInput): {
   return { focusPoints: [], usedTripCenterFallback: false };
 }
 
-function getSpotFirstDate(spot: Spot): string {
+function getSpotFirstDate(spot: Spot | undefined): string {
+  if (!spot) {
+    return '9999-12-31';
+  }
+
   if (spot.start_date) {
     return spot.start_date.slice(0, 10);
   }
@@ -843,8 +860,16 @@ function collectHeaderExcursionGeometry(input: HeaderExcursionGeometryInput): {
 
         seenArrowKeys.add(arrowKey);
         const targetPt = projector.project({ lat: vacSpot.lat!, lng: vacSpot.lng! });
+        let dLng = homeSpot.lng! - vacSpot.lng!;
+
+        if (dLng > MAX_LNG) {
+          dLng -= MAX_LNG * 2;
+        } else if (dLng < -MAX_LNG) {
+          dLng += MAX_LNG * 2;
+        }
+
         const direction = {
-          x: (homeSpot.lng! - vacSpot.lng!) * projector.cosLat,
+          x: dLng * projector.cosLat,
           y: -(homeSpot.lat! - vacSpot.lat!),
         };
         const edgePt = projectRayToFrame({
@@ -852,7 +877,7 @@ function collectHeaderExcursionGeometry(input: HeaderExcursionGeometryInput): {
           direction,
           width: projector.width,
           height: projector.height,
-          margin: HEADER_EDGE_MARGIN_PX,
+          margin: Math.min(HEADER_EDGE_MARGIN_PX, Math.floor(projector.padding / 2)),
         });
         const path =
           kind === 'arrival'
@@ -922,9 +947,7 @@ function buildFallbackHeaderSegments(
           .sort((left, right) => {
             const leftSpot = left.spotId != null ? spotsMap.get(left.spotId) : undefined;
             const rightSpot = right.spotId != null ? spotsMap.get(right.spotId) : undefined;
-            return getSpotFirstDate(leftSpot ?? ({} as Spot)).localeCompare(
-              getSpotFirstDate(rightSpot ?? ({} as Spot))
-            );
+            return getSpotFirstDate(leftSpot).localeCompare(getSpotFirstDate(rightSpot));
           })
           .map((pin) => ({ x: pin.x, y: pin.y }));
 
@@ -974,7 +997,14 @@ export function buildPosterHeaderMap(options: BuildHeaderMapOptions): PosterHead
     }
   }
 
-  const baseSpots = vacationSpots.length > 0 ? vacationSpots : homeSpots;
+  let baseSpots: readonly Spot[] = [];
+
+  if (vacationSpots.length > 0) {
+    baseSpots = vacationSpots;
+  } else if (!usedTripCenterFallback) {
+    baseSpots = homeSpots;
+  }
+
   const orderedSpots = [...baseSpots].sort((left, right) => {
     const priorityDiff =
       getSpotPinPriority(left, tourSpotIds) - getSpotPinPriority(right, tourSpotIds);

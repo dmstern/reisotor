@@ -258,6 +258,34 @@ describe('tripPosterGeometry', () => {
       expect(vignette!.durationSeconds).toBe(3100);
     });
 
+    it('does not mismatch leg positions when an intermediate station lacks coordinates and tolerates malformed route_geometry entries', () => {
+      const s1 = makeSpot({ id: 1, title: 'Start', lat: 35.67, lng: 139.7 });
+      const sMissing = makeSpot({ id: 2, title: 'Missing', lat: null, lng: null });
+      const s3 = makeSpot({ id: 3, title: 'End', lat: 35.71, lng: 139.77 });
+
+      const vignette = buildPosterRouteVignette({
+        stations: [s1, sMissing, s3],
+        legs: [
+          {
+            position: 0,
+            from_spot_id: 1,
+            to_spot_id: 2,
+            transport_type: 'Bahn',
+            distance_meters: 1500,
+            duration_seconds: 600,
+            route_geometry: JSON.stringify([[35.67, 139.7], null, [35.68, 139.72]]),
+          },
+        ],
+      });
+
+      expect(vignette).not.toBeNull();
+      expect(vignette!.pins.map((pin) => pin.spotId)).toEqual([1, 3]);
+      expect(vignette!.segments).toHaveLength(1);
+      // Should NOT match position 0 (s1 -> sMissing) to s1 -> s3
+      expect(vignette!.segments[0].kind).toBe('arc');
+      expect(vignette!.segments[0].transportType).toBeNull();
+    });
+
     it('renders standalone GPS track vignettes with start/end pins and metrics', () => {
       const points = [
         makeTrackPoint(1, 48.135, 11.582, 0),
@@ -358,10 +386,17 @@ describe('tripPosterGeometry', () => {
       expect(map!.pins[1].clusterCount).toBe(1);
     });
 
-    it('falls back to trip center when no spots exist and returns null when no coords exist', () => {
+    it('falls back to trip center when only home spots exist and returns null when no coords exist', () => {
+      const homeSpot = makeSpot({
+        id: 1,
+        title: 'Zuhause',
+        lat: 52.52,
+        lng: 13.405,
+        is_home: 1,
+      });
       const mapWithTripCenter = buildPosterHeaderMap({
         trip: makeTrip({ lat: 35.67, lng: 139.65 }),
-        spots: [],
+        spots: [homeSpot],
         excursions: [],
       });
 

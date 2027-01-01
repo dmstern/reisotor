@@ -14,7 +14,12 @@ import { imageDisplayUrl } from './imageDisplayUrl';
 import { trackDistanceMeters, trackDurationMs } from './trackGeometry';
 import { getTrackTitle } from './trackTitles';
 import { isDateOutsideTrip } from './tripDateRange';
-import { buildPosterHeaderMap, buildPosterRouteVignette } from './tripPosterGeometry';
+import {
+  buildPosterHeaderMap,
+  buildPosterRouteVignette,
+  isAccommodationSpot,
+  isValidGeoPoint,
+} from './tripPosterGeometry';
 import type {
   BuildTripPosterInput,
   PosterBasecampItem,
@@ -70,6 +75,7 @@ interface PosterAccumulator {
   buckets: Map<string, DayBucket>;
   luggageCorner: PosterLuggageCorner;
   docIndex: DocumentAttachmentIndex;
+  knownPhotoUrls: Set<string>;
   visibleSpots: Spot[];
   visibleSpotsMap: Map<number, Spot>;
   visibleExcursions: Excursion[];
@@ -167,10 +173,6 @@ export function extractPlainTextExcerpt(
   };
 }
 
-function isAccommodationSpot(spot: Spot): boolean {
-  return spot.category?.trim().toLowerCase() === 'unterkunft';
-}
-
 function ensureBucket(buckets: Map<string, DayBucket>, day: string): DayBucket {
   let bucket = buckets.get(day);
 
@@ -191,7 +193,7 @@ function ensureBucket(buckets: Map<string, DayBucket>, day: string): DayBucket {
 }
 
 function normalizePhotoUrlKey(url: string): string {
-  const clean = url.split('?')[0].trim();
+  const clean = url.split(/[?#]/)[0].trim();
   const uploadIdx = clean.lastIndexOf('/api/uploads/');
 
   if (uploadIdx !== -1) {
@@ -247,6 +249,7 @@ function buildDocumentAttachmentIndex(
     }
   }
 
+  const visibleExcursionIds = new Set(visibleExcursions.map((exc) => exc.id));
   const bySpot = new Map<number, Attachment[]>();
   const byExcursion = new Map<number, Attachment[]>();
   const bySchedule = new Map<number, Attachment[]>();
@@ -277,7 +280,7 @@ function buildDocumentAttachmentIndex(
     }
 
     if (att.domain === 'ideas') {
-      if (!isGuestView || visibleExcursions.some((exc) => exc.id === att.entity_id)) {
+      if (!isGuestView || visibleExcursionIds.has(att.entity_id)) {
         pushTo(byExcursion, att.entity_id, att);
       }
 
@@ -363,13 +366,16 @@ function buildTrackItem(
   trackPoints: TrackPoint[],
   highlighted: boolean
 ): PosterTrackItem {
-  const hasPointsLoaded = trackPoints.length > 0;
+  const validPoints = trackPoints.filter((point) => isValidGeoPoint(point.lat, point.lng));
+  const hasPointsLoaded = validPoints.length > 0;
   const vignette =
-    trackPoints.length >= 2 ? buildPosterRouteVignette({ tracks: [trackPoints] }) : null;
+    validPoints.length >= 2 ? buildPosterRouteVignette({ tracks: [validPoints] }) : null;
+  const rawDistance = validPoints.length >= 2 ? trackDistanceMeters(validPoints) : 0;
   const distanceMeters =
-    trackPoints.length >= 2 ? Math.round(trackDistanceMeters(trackPoints)) : null;
-  const durationMs = trackPoints.length >= 2 ? trackDurationMs(trackPoints) : 0;
-  const durationSeconds = durationMs > 0 ? Math.round(durationMs / 1000) : null;
+    Number.isFinite(rawDistance) && rawDistance > 0 ? Math.round(rawDistance) : null;
+  const durationMs = validPoints.length >= 2 ? trackDurationMs(validPoints) : 0;
+  const durationSeconds =
+    Number.isFinite(durationMs) && durationMs > 0 ? Math.round(durationMs / 1000) : null;
   const fallbackTitle = getTrackTitle(track) || 'GPS-Track';
 
   return {
@@ -390,7 +396,7 @@ function buildTrackItem(
 
 function populateAccommodations(acc: PosterAccumulator): void {
   for (const spot of acc.visibleSpots) {
-    if (!isAccommodationSpot(spot)) {
+    if (!isAccommodationSpot(spot) || spot.is_home) {
       continue;
     }
 
@@ -675,7 +681,10 @@ function populateTripPhotos(
     const isPreTripUndatedUpload =
       photo.date_source === 'upload' &&
       Boolean(acc.tripStart || acc.tripEnd) &&
-      isDateOutsideTrip(photo.effective_date, acc.trip) &&
+      isDateOutsideTrip(photo.effective_date, {
+        start_date: acc.tripStart,
+        end_date: acc.tripEnd,
+      }) &&
       photo.links.length > 0 &&
       photo.links.every((link) => !normalizeIsoDay(link.date));
 
@@ -777,7 +786,7 @@ function populatePhotosAndDiary(acc: PosterAccumulator): void {
 
       const keyUrl = normalizePhotoUrlKey(rawUrl);
 
-      if (seenPhotoUrlsByDay.get(entryDay)?.has(keyUrl)) {
+      if (acc.knownPhotoUrls.has(keyUrl) || seenPhotoUrlsByDay.get(entryDay)?.has(keyUrl)) {
         continue;
       }
 
@@ -835,14 +844,16 @@ function buildDayChapter(options: BuildDayChapterOptions): PosterDayChapter {
     photo.tiltIndex = photoIdx % POLAROID_TILT_VARIANTS;
   });
 
-  const isOutsideTripRange = tripStart
-    ? date < tripStart || Boolean(tripEnd && date > tripEnd)
-    : false;
+  const isOutsideTripRange = Boolean(
+    (tripStart && date < tripStart) || (tripEnd && date > tripEnd)
+  );
 
   let dayNumber: number | null = idx + 1;
 
-  if (tripStart) {
-    dayNumber = isOutsideTripRange ? null : diffCalendarDays(tripStart, date) + 1;
+  if (isOutsideTripRange) {
+    dayNumber = null;
+  } else if (tripStart) {
+    dayNumber = diffCalendarDays(tripStart, date) + 1;
   }
 
   const previewPhotos = bucket.photos.slice(0, photoStackPreviewLimit);
@@ -1001,6 +1012,10 @@ function buildLuggageNotes(acc: PosterAccumulator, input: BuildTripPosterInput):
   );
   acc.luggageCorner.spots.sort((left, right) => left.title.localeCompare(right.title, 'de'));
   acc.luggageCorner.tours.sort((left, right) => left.title.localeCompare(right.title, 'de'));
+  acc.luggageCorner.photos.sort((left, right) => {
+    const tsCmp = left.effectiveTimestamp.localeCompare(right.effectiveTimestamp);
+    return tsCmp !== 0 ? tsCmp : (left.photoId ?? 0) - (right.photoId ?? 0);
+  });
   acc.luggageCorner.photos.forEach((photo, idx) => {
     photo.tiltIndex = idx % POLAROID_TILT_VARIANTS;
   });
@@ -1046,9 +1061,31 @@ function createPosterAccumulator(input: BuildTripPosterInput): PosterAccumulator
   });
 
   const visibleSchedule = isGuestView ? [] : input.scheduleItems;
-  const visiblePhotos = isGuestView
-    ? input.photos.filter((photo) => isGuestVisible(photo.guest_visible))
-    : input.photos;
+  const visiblePhotos = input.photos.filter(
+    (photo) => !photo.deleted_at && (!isGuestView || isGuestVisible(photo.guest_visible))
+  );
+  const knownPhotoUrls = new Set<string>();
+
+  for (const photo of input.photos) {
+    if (photo.url) {
+      knownPhotoUrls.add(normalizePhotoUrlKey(photo.url));
+    }
+
+    if (photo.thumb_url) {
+      knownPhotoUrls.add(normalizePhotoUrlKey(photo.thumb_url));
+    }
+  }
+
+  const visibleTrackIds = new Set(visibleTracks.map((track) => track.id));
+  const filteredTrackPointsByTrackId: Record<number, TrackPoint[]> = {};
+
+  for (const [trackIdKey, points] of Object.entries(input.trackPointsByTrackId ?? {})) {
+    const trackId = Number(trackIdKey);
+
+    if (visibleTrackIds.has(trackId)) {
+      filteredTrackPointsByTrackId[trackId] = points;
+    }
+  }
 
   return {
     buckets: new Map<string, DayBucket>(),
@@ -1066,6 +1103,7 @@ function createPosterAccumulator(input: BuildTripPosterInput): PosterAccumulator
       visibleExcursions,
       isGuestView
     ),
+    knownPhotoUrls,
     visibleSpots,
     visibleSpotsMap,
     visibleExcursions,
@@ -1074,7 +1112,7 @@ function createPosterAccumulator(input: BuildTripPosterInput): PosterAccumulator
     visibleTracks,
     visibleSchedule,
     visiblePhotos,
-    trackPointsByTrackId: input.trackPointsByTrackId ?? {},
+    trackPointsByTrackId: filteredTrackPointsByTrackId,
     highlighted: input.highlightedByDomain,
     isGuestView,
     tripStart,

@@ -555,6 +555,134 @@ describe('buildTripPosterModel', () => {
     expect(day.photos.map((p) => p.photoId)).toEqual([11]);
   });
 
+  it('filters trackPointsByTrackId out of header schematicMap for hidden tracks', () => {
+    const sharedTrack = makeTrack({
+      id: 100,
+      started_at: '2026-07-02T09:00:00Z',
+      visibility: 'shared',
+      user_id: 1,
+    });
+    const privateOtherTrack = makeTrack({
+      id: 101,
+      started_at: '2026-07-02T11:00:00Z',
+      visibility: 'private',
+      user_id: 2,
+    });
+    const makePts = (trackId: number): TrackPoint[] => [
+      {
+        id: trackId * 10 + 1,
+        track_id: trackId,
+        lat: 38.71,
+        lng: -9.14,
+        recorded_at: '2026-07-02T09:00:00Z',
+        accuracy: 5,
+      },
+      {
+        id: trackId * 10 + 2,
+        track_id: trackId,
+        lat: 38.73,
+        lng: -9.12,
+        recorded_at: '2026-07-02T09:30:00Z',
+        accuracy: 5,
+      },
+    ];
+
+    const guestModel = buildTripPosterModel({
+      trip: makeTrip({ lat: null, lng: null }),
+      spots: [],
+      excursions: [],
+      tracks: [sharedTrack, privateOtherTrack],
+      trackPointsByTrackId: {
+        100: makePts(100),
+        101: makePts(101),
+      },
+      diaryEntries: [],
+      scheduleItems: [],
+      notes: [],
+      photos: [],
+      isGuestView: true,
+      currentUserId: 1,
+    });
+
+    expect(guestModel.header.schematicMap).toBeNull();
+
+    const memberModel = buildTripPosterModel({
+      trip: makeTrip({ lat: null, lng: null }),
+      spots: [],
+      excursions: [],
+      tracks: [sharedTrack, privateOtherTrack],
+      trackPointsByTrackId: {
+        100: makePts(100),
+        101: makePts(101),
+      },
+      diaryEntries: [],
+      scheduleItems: [],
+      notes: [],
+      photos: [],
+      isGuestView: false,
+      currentUserId: 1,
+    });
+
+    expect(memberModel.header.schematicMap).not.toBeNull();
+    expect(memberModel.header.schematicMap!.segments).toHaveLength(1);
+    expect(memberModel.header.schematicMap!.segments[0].kind).toBe('track');
+  });
+
+  it('prevents cross-day photo duplication and blocks guest leakage via diary image fallback', () => {
+    const syncedOtherDay = makePhoto({
+      id: 201,
+      effective_date: '2026-07-02',
+      url: '/api/uploads/photo-201.jpg',
+      guest_visible: 1,
+    });
+    const privateSynced = makePhoto({
+      id: 202,
+      effective_date: '2026-07-03',
+      url: '/api/uploads/photo-202.jpg',
+      guest_visible: 0,
+    });
+    const diary = makeDiary({
+      id: 300,
+      date: '2026-07-03',
+      guest_visible: 1,
+      images: ['/api/uploads/photo-201.jpg', '/api/uploads/photo-202.jpg'],
+    });
+
+    const normalModel = buildTripPosterModel({
+      trip: makeTrip(),
+      spots: [],
+      excursions: [],
+      tracks: [],
+      diaryEntries: [diary],
+      scheduleItems: [],
+      notes: [],
+      photos: [syncedOtherDay, privateSynced],
+      isGuestView: false,
+    });
+
+    const day2 = normalModel.chapters.find((c) => c.date === '2026-07-02')!;
+    const day3 = normalModel.chapters.find((c) => c.date === '2026-07-03')!;
+    expect(day2.photos.map((p) => p.photoId)).toEqual([201]);
+    // photo-201 must NOT be duplicated on day 3 via diary.images
+    expect(day3.photos.map((p) => p.photoId)).toEqual([202]);
+
+    const guestModel = buildTripPosterModel({
+      trip: makeTrip(),
+      spots: [],
+      excursions: [],
+      tracks: [],
+      diaryEntries: [diary],
+      scheduleItems: [],
+      notes: [],
+      photos: [syncedOtherDay, privateSynced],
+      isGuestView: true,
+    });
+
+    const guestDay3 = guestModel.chapters.find((c) => c.date === '2026-07-03')!;
+    // photo-202 (guest_visible: 0) must NOT leak through diary.images plain URL string
+    expect(guestDay3.photos).toEqual([]);
+  });
+
   it('computes comfort threshold slicing and liveSync highlights', () => {
     const model = buildTripPosterModel({
       trip: makeTrip({ start_date: '2026-07-01', end_date: '2026-07-06' }),
