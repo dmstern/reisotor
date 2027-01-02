@@ -782,7 +782,9 @@ onMounted(async () => {
           <Badge v-if="group.tripDayLabel" variant="primary" size="sm">
             {{ group.tripDayLabel }}
           </Badge>
-          <span class="day-count">{{ group.photos.length }}</span>
+          <span class="day-count">
+            {{ group.photos.length }} {{ group.photos.length === 1 ? 'Foto' : 'Fotos' }}
+          </span>
         </header>
 
         <div class="photo-grid">
