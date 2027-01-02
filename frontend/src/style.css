@@ -157,6 +157,15 @@
   src: url('/fonts/short-stack-400.woff2') format('woff2');
 }
 
+/* Verspielter Display-Font für das Reiseposter (Issue #1055, Latin-Subset, offline-fähig) */
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('/fonts/fredoka-latin.woff2') format('woff2');
+}
+
 @property --control-grad-top {
   syntax: '<color>';
   inherits: true;
@@ -349,6 +358,42 @@
   --color-calendar-appointment: #8a8a86;
   --color-calendar-appointment-tint: rgba(138, 138, 134, 0.1);
   --color-calendar-appointment-border: rgba(138, 138, 134, 0.35);
+
+  /* Reiseposter: Retro-Candy-Pastell-Palette (Issue #1055) */
+  --color-poster-canvas: #fffaf2;
+  --color-poster-canvas-alt: #f5f0ff;
+  --color-poster-paper: #ffffff;
+  --color-poster-ink: #232033;
+  --color-poster-ink-muted: #58526e;
+  --color-poster-border: #dfd6eb;
+  --color-poster-border-strong: #bfb2d4;
+  --color-poster-map-bg: #eef9fd;
+  --color-poster-map-grid: rgba(56, 134, 186, 0.14);
+  --color-poster-map-land: #fffdf7;
+  --color-poster-sun: #f59e0b;
+  --color-poster-sun-soft: #fff5cc;
+  --color-poster-sun-ink: #7c4a03;
+  --color-poster-coral: #f05a5b;
+  --color-poster-coral-soft: #ffe5e5;
+  --color-poster-coral-ink: #9c1f24;
+  --color-poster-teal: #14a89d;
+  --color-poster-teal-soft: #dbf7f4;
+  --color-poster-teal-ink: #0c5e58;
+  --color-poster-sky: #2b8fe6;
+  --color-poster-sky-soft: #e0f2fe;
+  --color-poster-sky-ink: #124d87;
+  --color-poster-berry: #c94695;
+  --color-poster-berry-soft: #fce4f3;
+  --color-poster-berry-ink: #821b5c;
+  --color-poster-lavender: #7c5ce6;
+  --color-poster-lavender-soft: #ede8ff;
+  --color-poster-lavender-ink: #462b9c;
+  --color-poster-tape-a: rgba(255, 211, 92, 0.72);
+  --color-poster-tape-b: rgba(102, 217, 206, 0.65);
+  --color-poster-tape-c: rgba(255, 148, 162, 0.65);
+  --color-poster-route-line: #e85d75;
+  --color-poster-route-travel: #14a89d;
+  --color-poster-route-track: #7c5ce6;
 
   /* Einheitliche Container- & Flächen-Skala (Issue #823):
      --radius-2xs / --radius-xs bleiben klassisch rund (Mikro-Elemente, <code>, kleine Boxen);
@@ -618,6 +663,7 @@
   --font-sans:
     'Fira Sans', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --font-diary: 'Architects Daughter', cursive, sans-serif;
+  --font-poster-display: 'Fredoka', 'Fira Sans', 'Segoe UI', system-ui, sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;
@@ -816,6 +862,42 @@
     --color-calendar-appointment: #a8a8a4;
     --color-calendar-appointment-tint: rgba(168, 168, 164, 0.16);
     --color-calendar-appointment-border: rgba(168, 168, 164, 0.4);
+
+    /* Reiseposter: Dark Mode (Nachtblau/Anthrazit + leuchtende Candy-Pastell-Akzente) */
+    --color-poster-canvas: #161926;
+    --color-poster-canvas-alt: #1d2133;
+    --color-poster-paper: #22273b;
+    --color-poster-ink: #f4f3fa;
+    --color-poster-ink-muted: #b3b7cf;
+    --color-poster-border: #333a56;
+    --color-poster-border-strong: #495276;
+    --color-poster-map-bg: #121a2d;
+    --color-poster-map-grid: rgba(125, 211, 252, 0.12);
+    --color-poster-map-land: #1b243b;
+    --color-poster-sun: #ffd166;
+    --color-poster-sun-soft: #332a19;
+    --color-poster-sun-ink: #ffe59e;
+    --color-poster-coral: #ff7b7c;
+    --color-poster-coral-soft: #381e27;
+    --color-poster-coral-ink: #ffb3b4;
+    --color-poster-teal: #4de0d2;
+    --color-poster-teal-soft: #143238;
+    --color-poster-teal-ink: #9ef5ec;
+    --color-poster-sky: #6cc2ff;
+    --color-poster-sky-soft: #162b44;
+    --color-poster-sky-ink: #b8e2ff;
+    --color-poster-berry: #f47bc3;
+    --color-poster-berry-soft: #381c36;
+    --color-poster-berry-ink: #ffc2e6;
+    --color-poster-lavender: #b197fc;
+    --color-poster-lavender-soft: #282245;
+    --color-poster-lavender-ink: #dcd0ff;
+    --color-poster-tape-a: rgba(255, 209, 102, 0.42);
+    --color-poster-tape-b: rgba(77, 224, 210, 0.38);
+    --color-poster-tape-c: rgba(244, 123, 195, 0.4);
+    --color-poster-route-line: #ff7b93;
+    --color-poster-route-travel: #4de0d2;
+    --color-poster-route-track: #b197fc;
     --color-border-divider: #2e2c28;
     --color-divider-groove-surface: rgba(0, 0, 0, 0.36);
     --color-divider-highlight-surface: rgba(255, 255, 255, 0.07);
@@ -1038,6 +1120,42 @@
   --color-calendar-appointment: #a8a8a4;
   --color-calendar-appointment-tint: rgba(168, 168, 164, 0.16);
   --color-calendar-appointment-border: rgba(168, 168, 164, 0.4);
+
+  /* Reiseposter: Dark Mode (Nachtblau/Anthrazit + leuchtende Candy-Pastell-Akzente) */
+  --color-poster-canvas: #161926;
+  --color-poster-canvas-alt: #1d2133;
+  --color-poster-paper: #22273b;
+  --color-poster-ink: #f4f3fa;
+  --color-poster-ink-muted: #b3b7cf;
+  --color-poster-border: #333a56;
+  --color-poster-border-strong: #495276;
+  --color-poster-map-bg: #121a2d;
+  --color-poster-map-grid: rgba(125, 211, 252, 0.12);
+  --color-poster-map-land: #1b243b;
+  --color-poster-sun: #ffd166;
+  --color-poster-sun-soft: #332a19;
+  --color-poster-sun-ink: #ffe59e;
+  --color-poster-coral: #ff7b7c;
+  --color-poster-coral-soft: #381e27;
+  --color-poster-coral-ink: #ffb3b4;
+  --color-poster-teal: #4de0d2;
+  --color-poster-teal-soft: #143238;
+  --color-poster-teal-ink: #9ef5ec;
+  --color-poster-sky: #6cc2ff;
+  --color-poster-sky-soft: #162b44;
+  --color-poster-sky-ink: #b8e2ff;
+  --color-poster-berry: #f47bc3;
+  --color-poster-berry-soft: #381c36;
+  --color-poster-berry-ink: #ffc2e6;
+  --color-poster-lavender: #b197fc;
+  --color-poster-lavender-soft: #282245;
+  --color-poster-lavender-ink: #dcd0ff;
+  --color-poster-tape-a: rgba(255, 209, 102, 0.42);
+  --color-poster-tape-b: rgba(77, 224, 210, 0.38);
+  --color-poster-tape-c: rgba(244, 123, 195, 0.4);
+  --color-poster-route-line: #ff7b93;
+  --color-poster-route-travel: #4de0d2;
+  --color-poster-route-track: #b197fc;
   --color-border-divider: #2e2c28;
   --color-divider-groove-surface: rgba(0, 0, 0, 0.36);
   --color-divider-highlight-surface: rgba(255, 255, 255, 0.07);
@@ -1262,6 +1380,42 @@
   --color-calendar-appointment: #8a8a86;
   --color-calendar-appointment-tint: rgba(138, 138, 134, 0.1);
   --color-calendar-appointment-border: rgba(138, 138, 134, 0.35);
+
+  /* Reiseposter: Retro-Candy-Pastell-Palette (Issue #1055) */
+  --color-poster-canvas: #fffaf2;
+  --color-poster-canvas-alt: #f5f0ff;
+  --color-poster-paper: #ffffff;
+  --color-poster-ink: #232033;
+  --color-poster-ink-muted: #58526e;
+  --color-poster-border: #dfd6eb;
+  --color-poster-border-strong: #bfb2d4;
+  --color-poster-map-bg: #eef9fd;
+  --color-poster-map-grid: rgba(56, 134, 186, 0.14);
+  --color-poster-map-land: #fffdf7;
+  --color-poster-sun: #f59e0b;
+  --color-poster-sun-soft: #fff5cc;
+  --color-poster-sun-ink: #7c4a03;
+  --color-poster-coral: #f05a5b;
+  --color-poster-coral-soft: #ffe5e5;
+  --color-poster-coral-ink: #9c1f24;
+  --color-poster-teal: #14a89d;
+  --color-poster-teal-soft: #dbf7f4;
+  --color-poster-teal-ink: #0c5e58;
+  --color-poster-sky: #2b8fe6;
+  --color-poster-sky-soft: #e0f2fe;
+  --color-poster-sky-ink: #124d87;
+  --color-poster-berry: #c94695;
+  --color-poster-berry-soft: #fce4f3;
+  --color-poster-berry-ink: #821b5c;
+  --color-poster-lavender: #7c5ce6;
+  --color-poster-lavender-soft: #ede8ff;
+  --color-poster-lavender-ink: #462b9c;
+  --color-poster-tape-a: rgba(255, 211, 92, 0.72);
+  --color-poster-tape-b: rgba(102, 217, 206, 0.65);
+  --color-poster-tape-c: rgba(255, 148, 162, 0.65);
+  --color-poster-route-line: #e85d75;
+  --color-poster-route-travel: #14a89d;
+  --color-poster-route-track: #7c5ce6;
   --shadow-xs: 0 1px 3px rgba(43, 42, 40, 0.08);
   --shadow-sm: 0 2px 6px rgba(43, 42, 40, 0.12);
   --shadow-md: 0 8px 24px rgba(43, 42, 40, 0.16);
