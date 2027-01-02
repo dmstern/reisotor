@@ -41,12 +41,6 @@ const { openAccountTierModal } = useAccountTierModal();
 const myTrips = computed(() => tripStore.trips.filter((trip) => !isTripGuest(trip)));
 const guestTrips = computed(() => tripStore.trips.filter((trip) => isTripGuest(trip)));
 
-onMounted(() => {
-  if (tripStore.loaded) {
-    tripStore.refreshUnreadCounts();
-  }
-});
-
 function handleCreateTrip() {
   if (tripCreationBlocked()) {
     openAccountTierModal('trips');
@@ -60,6 +54,12 @@ function selectTrip(id: number) {
   tripStore.selectTrip(id);
   router.push(`/trip/${id}`);
 }
+
+onMounted(() => {
+  if (tripStore.loaded) {
+    void tripStore.refreshTrips();
+  }
+});
 </script>
 
 <template>

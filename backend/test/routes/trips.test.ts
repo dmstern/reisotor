@@ -537,7 +537,123 @@ describe('trips routes', () => {
         diary: 1,
         packing_packed: 3,
         packing_total: 4,
+        photos_total: 0,
+        photos_not_downloaded: 0,
       });
+    });
+
+    it('computes photos_total and photos_not_downloaded excluding own, downloaded, and draft-hidden photos (Issue #1100)', async () => {
+      const tinyPng1 =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const tinyPng2 =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const tinyWebp =
+        'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+
+      const photoPartnerRes = testDb
+        .prepare('INSERT INTO users (username, password_hash, avatar) VALUES (?, ?, ?)')
+        .run('photopartner', bcrypt.hashSync('correct-horse', 10), '📷');
+      const photoPartnerId = Number(photoPartnerRes.lastInsertRowid);
+      const partnerLogin = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'photopartner', password: 'correct-horse' },
+      });
+      const partnerCookie = partnerLogin.headers['set-cookie'] as string;
+
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/trips',
+        headers: { cookie },
+        payload: { name: 'Foto-Status-Reise', create_default_entries: false },
+      });
+      expect(created.statusCode).toBe(201);
+      const tripId = created.json().id as number;
+
+      await app.inject({
+        method: 'POST',
+        url: `/api/trips/${tripId}/members`,
+        headers: { cookie },
+        payload: { user_id: photoPartnerId },
+      });
+
+      // Eigener Upload zählt nicht als ungeladen
+      const ownUpload = await app.inject({
+        method: 'POST',
+        url: '/api/photos',
+        headers: { cookie },
+        payload: { trip_id: tripId, data: tinyPng1, filename: 'own.png' },
+      });
+      expect(ownUpload.statusCode).toBe(201);
+
+      let userTrip = (
+        await app.inject({ method: 'GET', url: `/api/trips/${tripId}`, headers: { cookie } })
+      ).json();
+      expect(userTrip.stats.photos_total).toBe(1);
+      expect(userTrip.stats.photos_not_downloaded).toBe(0);
+
+      // Upload durch Partner: für testuser 1 neues Foto, für photopartner 1 neues Foto (testusers Upload)
+      const partnerUpload = await app.inject({
+        method: 'POST',
+        url: '/api/photos',
+        headers: { cookie: partnerCookie },
+        payload: { trip_id: tripId, data: tinyPng2, filename: 'partner.png' },
+      });
+      expect(partnerUpload.statusCode).toBe(201);
+      const partnerPhotoId = partnerUpload.json().id as number;
+
+      userTrip = (
+        await app.inject({ method: 'GET', url: `/api/trips/${tripId}`, headers: { cookie } })
+      ).json();
+      expect(userTrip.stats.photos_total).toBe(2);
+      expect(userTrip.stats.photos_not_downloaded).toBe(1);
+
+      const partnerTrip = (
+        await app.inject({
+          method: 'GET',
+          url: `/api/trips/${tripId}`,
+          headers: { cookie: partnerCookie },
+        })
+      ).json();
+      expect(partnerTrip.stats.photos_total).toBe(2);
+      expect(partnerTrip.stats.photos_not_downloaded).toBe(1);
+
+      // testuser markiert Partner-Foto als heruntergeladen
+      const markRes = await app.inject({
+        method: 'PUT',
+        url: `/api/photos/${partnerPhotoId}/downloaded`,
+        headers: { cookie },
+        payload: { downloaded: true },
+      });
+      expect(markRes.statusCode).toBe(200);
+
+      userTrip = (
+        await app.inject({ method: 'GET', url: `/api/trips/${tripId}`, headers: { cookie } })
+      ).json();
+      expect(userTrip.stats.photos_total).toBe(2);
+      expect(userTrip.stats.photos_not_downloaded).toBe(0);
+
+      // Foto, das nur an einem privaten Tagebuch-Entwurf des Partners hängt, bleibt für testuser unsichtbar
+      const draftRes = await app.inject({
+        method: 'POST',
+        url: '/api/diary',
+        headers: { cookie: partnerCookie },
+        payload: {
+          trip_id: tripId,
+          date: '2026-09-02',
+          title: 'Entwurf mit Foto',
+          content: 'Geheim',
+          is_draft: true,
+          images: [tinyWebp],
+        },
+      });
+      expect(draftRes.statusCode).toBe(201);
+
+      userTrip = (
+        await app.inject({ method: 'GET', url: `/api/trips/${tripId}`, headers: { cookie } })
+      ).json();
+      expect(userTrip.stats.photos_total).toBe(2);
+      expect(userTrip.stats.photos_not_downloaded).toBe(0);
     });
 
     it('includes unread_notifications count on GET /trips and GET /trips/:id', async () => {

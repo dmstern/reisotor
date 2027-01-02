@@ -108,6 +108,21 @@ const newFromOthersCount = computed(() => {
   ).length;
 });
 
+const isFilteringNewFromOthers = computed(
+  () => authorFilter.value === 'others' && downloadFilter.value === 'not_downloaded'
+);
+
+function toggleFilterNewFromOthers() {
+  if (isFilteringNewFromOthers.value) {
+    authorFilter.value = 'all';
+    downloadFilter.value = 'all';
+    return;
+  }
+
+  authorFilter.value = 'others';
+  downloadFilter.value = 'not_downloaded';
+}
+
 // Upload-State & Drag&Drop (läuft global in stores/photoTransfers.ts weiter)
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const uploading = computed(() => photoTransfers.uploadActive);
@@ -632,6 +647,41 @@ onMounted(async () => {
       </div>
 
       <div v-if="!isGuestView" class="header-actions">
+        <Badge
+          v-if="visiblePhotos.length > 0 && newFromOthersCount === 0"
+          variant="success"
+          size="md"
+          class="download-status-badge"
+          title="Alle Fotos dieses Urlaubs sind bereits heruntergeladen"
+        >
+          <AppIcon :icon="ACTION_ICONS.done" :size="14" group="actions" />
+          <span>Alles heruntergeladen</span>
+        </Badge>
+        <Badge
+          v-else-if="visiblePhotos.length > 0"
+          variant="warning"
+          size="md"
+          as="button"
+          interactive
+          :count="newFromOthersCount"
+          class="download-status-badge download-status-badge--pending"
+          :aria-pressed="isFilteringNewFromOthers"
+          :aria-label="
+            isFilteringNewFromOthers
+              ? 'Filter für neue Fotos aufheben'
+              : `${newFromOthersCount === 1 ? '1 neues Foto' : `${newFromOthersCount} neue Fotos`} von anderen anzeigen`
+          "
+          :title="
+            isFilteringNewFromOthers
+              ? 'Filter für neue Fotos aufheben'
+              : `${newFromOthersCount === 1 ? '1 neues Foto' : `${newFromOthersCount} neue Fotos`} von anderen anzeigen`
+          "
+          @click="toggleFilterNewFromOthers"
+        >
+          <AppIcon :icon="ACTION_ICONS.download" :size="14" group="actions" />
+          <span>Neue Fotos vorhanden</span>
+        </Badge>
+
         <Button
           v-if="newFromOthersCount > 0"
           variant="tonal"
@@ -889,6 +939,14 @@ onMounted(async () => {
   gap: var(--space-xs);
 }
 
+.download-status-badge {
+  flex-shrink: 0;
+}
+
+.download-status-badge--pending {
+  @include touch-target($expand: true);
+}
+
 .new-photos-btn {
   max-width: 100%;
 }
@@ -1028,6 +1086,11 @@ onMounted(async () => {
 
   .header-actions {
     width: 100%;
+  }
+
+  .download-status-badge {
+    width: 100%;
+    justify-content: center;
   }
 
   .new-photos-btn {

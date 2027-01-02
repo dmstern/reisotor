@@ -90,6 +90,7 @@ export const useTripStore = defineStore('trip', () => {
 
   let loadingPromise: Promise<void> | null = null;
   let unreadRefreshSeq = 0;
+  let tripsRefreshSeq = 0;
   const tripUnreadVersion = new Map<number, number>();
   const pendingUnreadMutations = new Set<Promise<unknown>>();
 
@@ -168,6 +169,7 @@ export const useTripStore = defineStore('trip', () => {
     loadingPromise = (async () => {
       const loadedTrips = await api.get<Trip[]>('/trips');
       unreadRefreshSeq++;
+      tripsRefreshSeq++;
       tripUnreadVersion.clear();
       trips.value = loadedTrips;
 
@@ -193,6 +195,47 @@ export const useTripStore = defineStore('trip', () => {
     })();
     await loadingPromise;
     loadingPromise = null;
+  }
+
+  async function refreshTrips() {
+    if (!auth.user) {
+      return;
+    }
+
+    const seq = ++tripsRefreshSeq;
+
+    if (pendingUnreadMutations.size > 0) {
+      await Promise.allSettled([...pendingUnreadMutations]);
+
+      if (seq !== tripsRefreshSeq || !auth.user) {
+        return;
+      }
+    }
+
+    const versionSnapshot = new Map(tripUnreadVersion);
+
+    try {
+      const freshTrips = await api.get<Trip[]>('/trips');
+
+      if (seq !== tripsRefreshSeq || !auth.user) {
+        return;
+      }
+
+      const existingById = new Map(trips.value.map((trip) => [trip.id, trip]));
+      trips.value = freshTrips.map((trip) => {
+        if ((tripUnreadVersion.get(trip.id) ?? 0) !== (versionSnapshot.get(trip.id) ?? 0)) {
+          const existing = existingById.get(trip.id);
+
+          if (existing) {
+            return { ...trip, unread_notifications: existing.unread_notifications };
+          }
+        }
+
+        return trip;
+      });
+    } catch {
+      // Offline oder vorübergehender Fehler: bestehenden Stand beibehalten
+    }
   }
 
   async function ensureLoaded() {
@@ -235,6 +278,7 @@ export const useTripStore = defineStore('trip', () => {
     guestPreview.value = false;
     loadingPromise = null;
     unreadRefreshSeq++;
+    tripsRefreshSeq++;
     tripUnreadVersion.clear();
     editTripRequestId.value = 0;
   }
@@ -297,6 +341,7 @@ export const useTripStore = defineStore('trip', () => {
     editTripInitialTab,
     editTripInitialCategoryType,
     loadTrips,
+    refreshTrips,
     ensureLoaded,
     setTripUnreadCount,
     refreshUnreadCounts,

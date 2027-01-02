@@ -120,6 +120,29 @@ const isPackingComplete = computed(() => {
   return stats.packing_packed >= stats.packing_total;
 });
 
+const photosTotal = computed(() => props.trip.stats?.photos_total ?? 0);
+const photosNotDownloaded = computed(() => props.trip.stats?.photos_not_downloaded ?? 0);
+const showPhotoDownloadStat = computed(() => !isGuest.value && photosTotal.value > 0);
+const hasPendingPhotos = computed(() => photosNotDownloaded.value > 0);
+
+const photoDownloadLabel = computed(() => {
+  if (!hasPendingPhotos.value) {
+    return 'Alle Fotos geladen';
+  }
+
+  return photosNotDownloaded.value === 1
+    ? '1 neues Foto'
+    : `${photosNotDownloaded.value} neue Fotos`;
+});
+
+const photoDownloadTitle = computed(() => {
+  if (!hasPendingPhotos.value) {
+    return `Alle ${photosTotal.value} ${photosTotal.value === 1 ? 'Foto' : 'Fotos'} heruntergeladen`;
+  }
+
+  return `${photosNotDownloaded.value} von ${photosTotal.value} ${photosTotal.value === 1 ? 'Foto' : 'Fotos'} noch nicht heruntergeladen`;
+});
+
 const unreadCount = computed(() => Math.max(0, props.trip.unread_notifications ?? 0));
 const unreadBadgeLabel = computed(() =>
   unreadCount.value === 1 ? '1 Neuigkeit' : `${unreadCount.value} Neuigkeiten`
@@ -294,6 +317,20 @@ function onCardClick(event: MouseEvent) {
         >
           <AppIcon :icon="SECTION_ICON_DEFS.packing" :size="STAT_ICON_SIZE" group="navigation" />
           <span>{{ packingLabel }}</span>
+        </span>
+
+        <span
+          v-if="showPhotoDownloadStat"
+          class="trip-stat"
+          :class="hasPendingPhotos ? 'is-pending' : 'is-complete'"
+          :title="photoDownloadTitle"
+        >
+          <AppIcon
+            :icon="hasPendingPhotos ? ACTION_ICONS.download : ACTION_ICONS.done"
+            :size="STAT_ICON_SIZE"
+            group="actions"
+          />
+          <span>{{ photoDownloadLabel }}</span>
         </span>
       </div>
     </div>
@@ -506,5 +543,10 @@ function onCardClick(event: MouseEvent) {
 .trip-stat.is-complete {
   color: var(--color-success);
   background: color-mix(in srgb, var(--color-success) 12%, transparent);
+}
+
+.trip-stat.is-pending {
+  color: var(--color-primary-dark);
+  background: var(--color-primary-tint);
 }
 </style>

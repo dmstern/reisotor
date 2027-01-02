@@ -34,6 +34,8 @@ describe('TripCard', () => {
       diary: 3,
       packing_packed: 4,
       packing_total: 4,
+      photos_total: 6,
+      photos_not_downloaded: 0,
     },
   };
 
@@ -88,6 +90,7 @@ describe('TripCard', () => {
     expect(container.textContent).toContain('2 Touren');
     expect(container.textContent).toContain('3 Einträge');
     expect(container.textContent).toContain('4/4 gepackt');
+    expect(container.textContent).toContain('Alle Fotos geladen');
 
     const memberPill = container.querySelector('.trip-member-pill');
     expect(memberPill?.classList.contains('badge')).toBe(true);
@@ -98,8 +101,8 @@ describe('TripCard', () => {
     expect(img).not.toBeNull();
     expect(img?.getAttribute('src')).toBe('/api/uploads/sicily.jpg');
 
-    const packingStat = container.querySelector('.trip-stat.is-complete');
-    expect(packingStat).not.toBeNull();
+    const completeStats = container.querySelectorAll('.trip-stat.is-complete');
+    expect(completeStats).toHaveLength(2);
 
     cleanUp();
   });
@@ -150,6 +153,65 @@ describe('TripCard', () => {
     expect(onSelect).toEqual([1]);
 
     cleanUp();
+  });
+
+  it('shows pending photo download count and hides indicator for empty albums or guests', async () => {
+    const pendingSingleTrip: Trip = {
+      ...fullTrip,
+      stats: {
+        ...fullTrip.stats!,
+        photos_total: 5,
+        photos_not_downloaded: 1,
+      },
+    };
+    const single = mountCard(pendingSingleTrip);
+    await nextTick();
+    expect(single.container.textContent).toContain('1 neues Foto');
+    expect(single.container.querySelector('.trip-stat.is-pending')).not.toBeNull();
+    single.cleanUp();
+
+    const pendingMultiTrip: Trip = {
+      ...fullTrip,
+      stats: {
+        ...fullTrip.stats!,
+        photos_total: 5,
+        photos_not_downloaded: 3,
+      },
+    };
+    const multi = mountCard(pendingMultiTrip);
+    await nextTick();
+    expect(multi.container.textContent).toContain('3 neue Fotos');
+    expect(multi.container.querySelector('.trip-stat.is-pending')).not.toBeNull();
+    multi.cleanUp();
+
+    const emptyAlbumTrip: Trip = {
+      ...fullTrip,
+      stats: {
+        ...fullTrip.stats!,
+        photos_total: 0,
+        photos_not_downloaded: 0,
+      },
+    };
+    const empty = mountCard(emptyAlbumTrip);
+    await nextTick();
+    expect(empty.container.textContent).not.toContain('Alle Fotos geladen');
+    expect(empty.container.textContent).not.toContain('neue Fotos');
+    empty.cleanUp();
+
+    const guestViewTrip: Trip = {
+      ...fullTrip,
+      my_role: 'guest',
+      stats: {
+        ...fullTrip.stats!,
+        photos_total: 5,
+        photos_not_downloaded: 2,
+      },
+    };
+    const guest = mountCard(guestViewTrip);
+    await nextTick();
+    expect(guest.container.textContent).not.toContain('Alle Fotos geladen');
+    expect(guest.container.textContent).not.toContain('neue Fotos');
+    guest.cleanUp();
   });
 
   it('shows unread notifications badge with singular/plural labels and hides it when 0 or undefined', async () => {

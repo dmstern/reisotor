@@ -157,6 +157,8 @@ export interface TripStats {
   diary: number;
   packing_packed: number;
   packing_total: number;
+  photos_total?: number;
+  photos_not_downloaded?: number;
 }
 
 export interface Trip {
