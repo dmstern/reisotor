@@ -14,7 +14,7 @@ const emit = defineEmits<{
   (e: 'select', item: PosterBasecampItem): void;
 }>();
 
-const accommodationIcon = computed(() => spotCategoryMeta('Unterkunft').tabler);
+const accommodationIcon = spotCategoryMeta('Unterkunft').tabler;
 
 const nightsLabel = computed(() => {
   if (props.item.nightsCount == null || props.item.nightsCount <= 0) {
@@ -63,7 +63,12 @@ const checkinLabel = computed(() => {
           <span>Basislager</span>
         </span>
         <span v-if="nightsLabel" class="basecamp-nights">{{ nightsLabel }}</span>
-        <span v-if="item.documentCount > 0" class="basecamp-doc">
+        <span
+          v-if="item.documentCount > 0"
+          class="basecamp-doc"
+          :title="item.documentCount === 1 ? '1 Anhang' : `${item.documentCount} Anhänge`"
+          :aria-label="item.documentCount === 1 ? '1 Anhang' : `${item.documentCount} Anhänge`"
+        >
           <AppIcon :icon="ACTION_ICONS.attachment" group="actions" :size="12" />
           {{ item.documentCount }}
         </span>
@@ -73,7 +78,7 @@ const checkinLabel = computed(() => {
         <img
           v-if="item.imageUrl"
           :src="item.imageUrl"
-          :alt="item.title"
+          alt=""
           class="basecamp-thumb"
           loading="lazy"
           decoding="async"
@@ -91,15 +96,14 @@ const checkinLabel = computed(() => {
   </button>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .poster-basecamp-stamp {
   display: block;
   width: 100%;
   min-width: 0;
   padding: var(--space-xs);
   border: 2px solid var(--color-poster-coral);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-xs), $border: 2px);
   background: var(--color-poster-sun-soft);
   color: var(--color-poster-sun-ink);
   box-shadow: var(--shadow-sm);
@@ -112,9 +116,15 @@ const checkinLabel = computed(() => {
     border-color var(--transition-fast);
 }
 
-.poster-basecamp-stamp:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+@include can-hover {
+  .poster-basecamp-stamp:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.poster-basecamp-stamp:active {
+  transform: translateY(1px) scale(0.99);
 }
 
 .poster-basecamp-stamp:focus-visible {
@@ -136,8 +146,7 @@ const checkinLabel = computed(() => {
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   border: 1px solid color-mix(in srgb, var(--color-poster-coral) 45%, transparent);
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
 }
 
 .basecamp-top-row {
@@ -184,7 +193,8 @@ const checkinLabel = computed(() => {
   width: 56px;
   height: 56px;
   flex-shrink: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-sm-squircle);
+  corner-shape: squircle;
   object-fit: cover;
   border: 2px solid var(--color-poster-paper);
 }
@@ -234,7 +244,8 @@ const checkinLabel = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .poster-basecamp-stamp,
-  .poster-basecamp-stamp:hover {
+  .poster-basecamp-stamp:hover,
+  .poster-basecamp-stamp:active {
     transform: none;
     transition: none;
   }

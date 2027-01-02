@@ -38,7 +38,12 @@ const emit = defineEmits<{
       </span>
 
       <span class="postcard-badges">
-        <span v-if="item.photoIds.length > 0" class="postcard-photo-count">
+        <span
+          v-if="item.photoIds.length > 0"
+          class="postcard-photo-count"
+          :title="item.photoIds.length === 1 ? '1 Foto' : `${item.photoIds.length} Fotos`"
+          :aria-label="item.photoIds.length === 1 ? '1 Foto' : `${item.photoIds.length} Fotos`"
+        >
           <AppIcon :icon="SECTION_ICON_DEFS.photos" group="navigation" :size="12" />
           {{ item.photoIds.length }}
         </span>
@@ -48,7 +53,7 @@ const emit = defineEmits<{
   </button>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .poster-postcard {
   position: relative;
   display: flex;
@@ -73,9 +78,15 @@ const emit = defineEmits<{
     border-color var(--transition-fast);
 }
 
-.poster-postcard:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+@include can-hover {
+  .poster-postcard:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.poster-postcard:active {
+  transform: translateY(1px) scale(0.99);
 }
 
 .poster-postcard:focus-visible {
@@ -200,6 +211,7 @@ const emit = defineEmits<{
 @media (prefers-reduced-motion: reduce) {
   .poster-postcard,
   .poster-postcard:hover,
+  .poster-postcard:active,
   .postcard-stamp {
     transform: none;
     transition: none;

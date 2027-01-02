@@ -161,8 +161,6 @@ const statChips = computed(() => {
 </template>
 
 <style lang="scss" scoped>
-@use '../../styles/breakpoints' as *;
-
 .poster-header {
   container-type: inline-size;
   container-name: poster-header;
@@ -172,8 +170,7 @@ const statChips = computed(() => {
   gap: var(--space-lg);
   align-items: center;
   padding: var(--space-lg);
-  border-radius: var(--radius-lg-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-lg), $inset: var(--space-lg), $border: 1.5px);
   background:
     radial-gradient(
       circle at 12% 18%,
@@ -233,7 +230,7 @@ const statChips = computed(() => {
   margin: 0;
   font-family: var(--font-poster-display);
   font-size-adjust: from-font;
-  font-size: clamp(1.45rem, 1.1rem + 1.8vw, 2.35rem);
+  font-size: clamp(1.45rem, 1.1rem + 1.8cqi, 2.35rem);
   font-weight: 700;
   line-height: 1.12;
   color: var(--color-poster-ink);

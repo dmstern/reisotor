@@ -21,14 +21,7 @@ withDefaults(
     focusable="false"
     preserveAspectRatio="xMidYMid meet"
   >
-    <rect
-      x="0"
-      y="0"
-      :width="vignette.width"
-      :height="vignette.height"
-      rx="8"
-      class="mini-route-bg"
-    />
+    <rect x="0" y="0" :width="vignette.width" :height="vignette.height" class="mini-route-bg" />
 
     <path
       v-for="(seg, idx) in vignette.segments"
@@ -63,12 +56,13 @@ withDefaults(
   </svg>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .poster-mini-route-svg {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: var(--radius-sm);
+  overflow: hidden;
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
   border: 1px solid var(--color-poster-border);
   background: var(--color-poster-map-bg);
 }

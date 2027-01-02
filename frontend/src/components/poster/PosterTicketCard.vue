@@ -46,46 +46,51 @@ const timeLabel = computed(() => {
     :class="{ 'is-highlighted': item.isHighlighted, 'is-done': item.done }"
     @click="emit('select', item)"
   >
-    <span class="ticket-stub">
-      <AppIcon :icon="categoryMeta.tabler" group="categories" :size="18" />
-      <span class="ticket-category-label">{{ categoryMeta.label }}</span>
-    </span>
-
-    <span class="ticket-content">
-      <span class="ticket-top-row">
-        <span v-if="timeLabel" class="ticket-time">{{ timeLabel }}</span>
-        <span class="ticket-badges">
-          <span v-if="item.done" class="ticket-done-badge">
-            <AppIcon :icon="ACTION_ICONS.done" group="actions" :size="12" />
-            Erledigt
-          </span>
-          <span v-if="item.documentCount > 0" class="ticket-doc-badge">
-            <AppIcon :icon="ACTION_ICONS.attachment" group="actions" :size="12" />
-            {{ item.documentCount }}
-          </span>
-        </span>
+    <span class="ticket-layout">
+      <span class="ticket-stub">
+        <AppIcon :icon="categoryMeta.tabler" group="categories" :size="18" />
+        <span class="ticket-category-label">{{ categoryMeta.label }}</span>
       </span>
 
-      <span class="ticket-title">{{ item.title }}</span>
-      <span v-if="item.location" class="ticket-location">
-        <AppIcon :icon="ACTION_ICONS.myLocation" group="actions" :size="12" />
-        <span>{{ item.location }}</span>
+      <span class="ticket-content">
+        <span class="ticket-top-row">
+          <span v-if="timeLabel" class="ticket-time">{{ timeLabel }}</span>
+          <span class="ticket-badges">
+            <span v-if="item.done" class="ticket-done-badge">
+              <AppIcon :icon="ACTION_ICONS.done" group="actions" :size="12" />
+              Erledigt
+            </span>
+            <span
+              v-if="item.documentCount > 0"
+              class="ticket-doc-badge"
+              :title="item.documentCount === 1 ? '1 Anhang' : `${item.documentCount} Anhänge`"
+              :aria-label="item.documentCount === 1 ? '1 Anhang' : `${item.documentCount} Anhänge`"
+            >
+              <AppIcon :icon="ACTION_ICONS.attachment" group="actions" :size="12" />
+              {{ item.documentCount }}
+            </span>
+          </span>
+        </span>
+
+        <span class="ticket-title">{{ item.title }}</span>
+        <span v-if="item.location" class="ticket-location">
+          <AppIcon :icon="ACTION_ICONS.myLocation" group="actions" :size="12" />
+          <span>{{ item.location }}</span>
+        </span>
       </span>
     </span>
   </button>
 </template>
 
 <style lang="scss" scoped>
-@use '../../styles/breakpoints' as *;
-
 .poster-ticket {
-  position: relative;
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  align-items: stretch;
+  display: block;
+  container-type: inline-size;
+  container-name: poster-ticket;
   width: 100%;
   min-width: 0;
   padding: 0;
+  overflow: hidden;
   border: 1.5px solid var(--color-poster-border-strong);
   border-radius: var(--radius-sm-squircle);
   corner-shape: squircle;
@@ -101,8 +106,15 @@ const timeLabel = computed(() => {
     border-color var(--transition-fast);
 }
 
-.poster-ticket::before,
-.poster-ticket::after {
+.ticket-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.ticket-layout::before,
+.ticket-layout::after {
   content: '';
   position: absolute;
   left: 69px;
@@ -114,17 +126,23 @@ const timeLabel = computed(() => {
   pointer-events: none;
 }
 
-.poster-ticket::before {
+.ticket-layout::before {
   top: -8px;
 }
 
-.poster-ticket::after {
+.ticket-layout::after {
   bottom: -8px;
 }
 
-.poster-ticket:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+@include can-hover {
+  .poster-ticket:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.poster-ticket:active {
+  transform: translateY(1px) scale(0.99);
 }
 
 .poster-ticket:focus-visible {
@@ -154,8 +172,6 @@ const timeLabel = computed(() => {
   background: var(--color-poster-sun-soft);
   color: var(--color-poster-sun-ink);
   border-right: 1.5px dashed var(--color-poster-border-strong);
-  border-start-start-radius: calc(var(--radius-sm) - 1px);
-  border-end-start-radius: calc(var(--radius-sm) - 1px);
 }
 
 .ticket-category-label {
@@ -242,13 +258,13 @@ const timeLabel = computed(() => {
   min-width: 0;
 }
 
-@include media-down('mobile-sm') {
-  .poster-ticket {
+@include container-down('poster-ticket', 'mobile-compact') {
+  .ticket-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .poster-ticket::before,
-  .poster-ticket::after {
+  .ticket-layout::before,
+  .ticket-layout::after {
     display: none;
   }
 
@@ -258,8 +274,6 @@ const timeLabel = computed(() => {
     padding: var(--space-xs) var(--space-md);
     border-right: none;
     border-bottom: 1.5px dashed var(--color-poster-border-strong);
-    border-start-end-radius: calc(var(--radius-sm) - 1px);
-    border-end-start-radius: 0;
   }
 }
 
@@ -271,15 +285,16 @@ const timeLabel = computed(() => {
     border: 1px solid CanvasText;
   }
 
-  .poster-ticket::before,
-  .poster-ticket::after {
+  .ticket-layout::before,
+  .ticket-layout::after {
     display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .poster-ticket,
-  .poster-ticket:hover {
+  .poster-ticket:hover,
+  .poster-ticket:active {
     transform: none;
     transition: none;
   }

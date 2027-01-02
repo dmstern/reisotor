@@ -45,8 +45,16 @@ const extraStationCount = computed(() =>
   Math.max(0, props.item.stations.length - MAX_VISIBLE_STATIONS)
 );
 
-const distanceLabel = computed(() => formatDistance(props.item.distanceMeters));
-const durationLabel = computed(() => formatDuration(props.item.durationSeconds));
+const distanceLabel = computed(() =>
+  props.item.distanceMeters != null && props.item.distanceMeters > 0
+    ? formatDistance(props.item.distanceMeters)
+    : ''
+);
+const durationLabel = computed(() =>
+  props.item.durationSeconds != null && props.item.durationSeconds > 0
+    ? formatDuration(props.item.durationSeconds)
+    : ''
+);
 const tracksLabel = computed(() => {
   const count = props.item.bundledTracks.length;
 
@@ -77,7 +85,12 @@ const tracksLabel = computed(() => {
           <AppIcon :icon="ACTION_ICONS.done" group="actions" :size="12" />
           Fertig
         </span>
-        <span v-if="item.documentCount > 0" class="tour-meta-pill">
+        <span
+          v-if="item.documentCount > 0"
+          class="tour-meta-pill"
+          :title="item.documentCount === 1 ? '1 Anhang' : `${item.documentCount} Anhänge`"
+          :aria-label="item.documentCount === 1 ? '1 Anhang' : `${item.documentCount} Anhänge`"
+        >
           <AppIcon :icon="ACTION_ICONS.attachment" group="actions" :size="12" />
           {{ item.documentCount }}
         </span>
@@ -114,7 +127,7 @@ const tracksLabel = computed(() => {
   </button>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .poster-tour-vignette {
   display: flex;
   flex-direction: column;
@@ -123,8 +136,7 @@ const tracksLabel = computed(() => {
   min-width: 0;
   padding: var(--space-md);
   border: 1.5px solid var(--color-poster-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-md), $border: 1.5px);
   background: var(--color-poster-paper);
   color: var(--color-poster-ink);
   box-shadow: var(--shadow-sm);
@@ -137,15 +149,25 @@ const tracksLabel = computed(() => {
     border-color var(--transition-fast);
 }
 
-.poster-tour-vignette:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+@include can-hover {
+  .poster-tour-vignette:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.poster-tour-vignette:active {
+  transform: translateY(1px) scale(0.99);
 }
 
 .poster-tour-vignette:focus-visible {
   outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
   outline-offset: var(--focus-ring-offset, 2px);
   box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
+}
+
+.poster-tour-vignette.is-done {
+  border-color: color-mix(in srgb, var(--color-poster-teal) 55%, var(--color-poster-border));
 }
 
 .poster-tour-vignette.is-highlighted {
@@ -264,7 +286,8 @@ const tracksLabel = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .poster-tour-vignette,
-  .poster-tour-vignette:hover {
+  .poster-tour-vignette:hover,
+  .poster-tour-vignette:active {
     transform: none;
     transition: none;
   }

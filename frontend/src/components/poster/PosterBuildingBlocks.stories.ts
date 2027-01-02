@@ -689,7 +689,7 @@ export const HeaderUndRoutenkarte: Story = {
       return { demoHeader };
     },
     template: `
-      <div style="max-width: 920px; padding: var(--space-md); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle);">
+      <div style="max-width: 920px; padding: var(--space-md); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle); corner-shape: squircle;">
         <PosterHeader :header="demoHeader">
           <template #actions>
             <span style="padding: var(--space-2xs) var(--space-sm); border-radius: var(--radius-pill); background: var(--color-poster-paper); border: 1px solid var(--color-poster-border); font-size: var(--font-size-xs); font-weight: 600;">
@@ -710,7 +710,7 @@ export const PolaroidStapel: Story = {
       return { demoPhotos, expanded };
     },
     template: `
-      <div style="max-width: 780px; padding: var(--space-lg); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle);">
+      <div style="max-width: 780px; padding: var(--space-lg); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle); corner-shape: squircle;">
         <PosterPolaroidStack
           :photos="demoPhotos"
           :preview-photos="demoPhotos.slice(0, 4)"
@@ -738,7 +738,7 @@ export const ErinnerungsKarten: Story = {
       };
     },
     template: `
-      <div style="max-width: 820px; padding: var(--space-lg); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle); display: flex; flex-direction: column; gap: var(--space-lg);">
+      <div style="max-width: 820px; padding: var(--space-lg); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle); corner-shape: squircle; display: flex; flex-direction: column; gap: var(--space-lg);">
         <PosterBasecampStamp :item="demoBasecamp" />
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-md);">
           <PosterPostcardCard :item="demoDiary" />
@@ -765,7 +765,7 @@ export const TourenUndTracks: Story = {
       return { demoTour, demoTravelTour, demoTrack, demoTrackNoPoints };
     },
     template: `
-      <div style="max-width: 820px; padding: var(--space-lg); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle); display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-md); align-items: start;">
+      <div style="max-width: 820px; padding: var(--space-lg); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle); corner-shape: squircle; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-md); align-items: start;">
         <PosterTourVignette :item="demoTour" />
         <PosterTourVignette :item="demoTravelTour" />
         <PosterTrackVignette :item="demoTrack" />
@@ -783,7 +783,7 @@ export const ReisegepaeckEcke: Story = {
       return { demoLuggage, photosExpanded };
     },
     template: `
-      <div style="max-width: 900px; padding: var(--space-lg); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle);">
+      <div style="max-width: 900px; padding: var(--space-lg); background: var(--color-poster-canvas); border-radius: var(--radius-lg-squircle); corner-shape: squircle;">
         <PosterLuggageCorner
           :luggage="demoLuggage"
           :photos-expanded="photosExpanded"
@@ -818,6 +818,7 @@ export const MobileSchmal: Story = {
           max-width: 100%;
           padding: var(--space-sm);
           border-radius: var(--radius-lg-squircle);
+          corner-shape: squircle;
           border: 1.5px solid var(--color-poster-border);
           background: var(--color-poster-canvas);
           display: flex;

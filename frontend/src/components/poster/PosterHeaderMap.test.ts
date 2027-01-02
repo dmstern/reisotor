@@ -117,6 +117,7 @@ describe('PosterHeaderMap & PosterHeader', () => {
 
     const svg = container.querySelector('svg.poster-header-map-svg');
     expect(svg).not.toBeNull();
+    expect(svg?.getAttribute('role')).toBe('group');
     expect(svg?.getAttribute('viewBox')).toBe('0 0 360 220');
 
     expect(container.querySelectorAll('.map-segment').length).toBe(3);
@@ -166,6 +167,7 @@ describe('PosterHeaderMap & PosterHeader', () => {
     );
     await nextTick();
 
+    expect(container.querySelector('svg.poster-header-map-svg')?.getAttribute('role')).toBe('img');
     expect(container.querySelectorAll('.map-pin.is-interactive').length).toBe(0);
     container.querySelector('.map-pin')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(selected).toEqual([]);

@@ -14,8 +14,16 @@ const emit = defineEmits<{
   (e: 'select', item: PosterTrackItem): void;
 }>();
 
-const distanceLabel = computed(() => formatDistance(props.item.distanceMeters));
-const durationLabel = computed(() => formatDuration(props.item.durationSeconds));
+const distanceLabel = computed(() =>
+  props.item.distanceMeters != null && props.item.distanceMeters > 0
+    ? formatDistance(props.item.distanceMeters)
+    : ''
+);
+const durationLabel = computed(() =>
+  props.item.durationSeconds != null && props.item.durationSeconds > 0
+    ? formatDuration(props.item.durationSeconds)
+    : ''
+);
 </script>
 
 <template>
@@ -57,7 +65,7 @@ const durationLabel = computed(() => formatDuration(props.item.durationSeconds))
   </button>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .poster-track-vignette {
   display: flex;
   flex-direction: column;
@@ -66,8 +74,7 @@ const durationLabel = computed(() => formatDuration(props.item.durationSeconds))
   min-width: 0;
   padding: var(--space-md);
   border: 1.5px solid var(--color-poster-border);
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-md), $inset: var(--space-md), $border: 1.5px);
   background: var(--color-poster-paper);
   color: var(--color-poster-ink);
   box-shadow: var(--shadow-sm);
@@ -80,9 +87,15 @@ const durationLabel = computed(() => formatDuration(props.item.durationSeconds))
     border-color var(--transition-fast);
 }
 
-.poster-track-vignette:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+@include can-hover {
+  .poster-track-vignette:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.poster-track-vignette:active {
+  transform: translateY(1px) scale(0.99);
 }
 
 .poster-track-vignette:focus-visible {
@@ -132,7 +145,7 @@ const durationLabel = computed(() => formatDuration(props.item.durationSeconds))
   align-items: center;
   justify-content: center;
   padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-sm);
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
   background: var(--color-poster-canvas-alt);
   color: var(--color-poster-ink-muted);
   font-size: var(--font-size-xs);
@@ -167,7 +180,8 @@ const durationLabel = computed(() => formatDuration(props.item.durationSeconds))
 
 @media (prefers-reduced-motion: reduce) {
   .poster-track-vignette,
-  .poster-track-vignette:hover {
+  .poster-track-vignette:hover,
+  .poster-track-vignette:active {
     transform: none;
     transition: none;
   }

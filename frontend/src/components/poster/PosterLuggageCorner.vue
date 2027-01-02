@@ -32,6 +32,8 @@ const emit = defineEmits<{
 }>();
 
 const PHOTO_PREVIEW_LIMIT = 4;
+const MAX_VISIBLE_NOTE_TAGS = 3;
+const NOTE_TONE_COUNT = 2;
 const headingId = useId();
 
 const previewPhotos = computed(() => props.luggage.photos.slice(0, PHOTO_PREVIEW_LIMIT));
@@ -59,7 +61,7 @@ const hiddenPhotoCount = computed(() =>
           type="button"
           class="luggage-note-card"
           :class="[
-            idx % 2 === 0 ? 'tone-sun' : 'tone-lavender',
+            idx % NOTE_TONE_COUNT === 0 ? 'tone-sun' : 'tone-lavender',
             { 'is-highlighted': note.isHighlighted },
           ]"
           @click="emit('select-note', note)"
@@ -67,11 +69,23 @@ const hiddenPhotoCount = computed(() =>
           <span v-if="note.title" class="note-title">{{ note.title }}</span>
           <span v-if="note.excerpt" class="note-excerpt">{{ note.excerpt }}</span>
           <span v-if="note.tags.length > 0 || note.documentCount > 0" class="note-meta">
-            <span v-for="tag in note.tags.slice(0, 3)" :key="tag" class="note-tag">
+            <span
+              v-for="tag in note.tags.slice(0, MAX_VISIBLE_NOTE_TAGS)"
+              :key="tag"
+              class="note-tag"
+            >
               <AppIcon :icon="ACTION_ICONS.tag" group="actions" :size="11" />
               {{ tag }}
             </span>
-            <span v-if="note.documentCount > 0" class="note-doc">
+            <span v-if="note.tags.length > MAX_VISIBLE_NOTE_TAGS" class="note-tag is-more">
+              +{{ note.tags.length - MAX_VISIBLE_NOTE_TAGS }}
+            </span>
+            <span
+              v-if="note.documentCount > 0"
+              class="note-doc"
+              :title="note.documentCount === 1 ? '1 Anhang' : `${note.documentCount} Anhänge`"
+              :aria-label="note.documentCount === 1 ? '1 Anhang' : `${note.documentCount} Anhänge`"
+            >
               <AppIcon :icon="ACTION_ICONS.attachment" group="actions" :size="11" />
               {{ note.documentCount }}
             </span>
@@ -120,14 +134,13 @@ const hiddenPhotoCount = computed(() =>
   </section>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .poster-luggage-corner {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
   padding: var(--space-lg);
-  border-radius: var(--radius-lg-squircle);
-  corner-shape: squircle;
+  @include concentric-parent($radius: var(--radius-lg), $inset: var(--space-lg), $border: 1.5px);
   border: 1.5px solid var(--color-poster-border);
   background:
     radial-gradient(
@@ -208,8 +221,7 @@ const hiddenPhotoCount = computed(() =>
   gap: var(--space-xs);
   padding: var(--space-md);
   border: 1.5px solid var(--color-poster-border);
-  border-radius: var(--radius-sm-squircle);
-  corner-shape: squircle;
+  @include concentric-child($fallback: var(--radius-sm), $min: var(--radius-sm), $squircle: true);
   text-align: left;
   font-family: inherit;
   cursor: pointer;
@@ -231,9 +243,15 @@ const hiddenPhotoCount = computed(() =>
   color: var(--color-poster-lavender-ink);
 }
 
-.luggage-note-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-sm);
+@include can-hover {
+  .luggage-note-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+.luggage-note-card:active {
+  transform: translateY(1px) scale(0.99);
 }
 
 .luggage-note-card:focus-visible {
@@ -244,6 +262,9 @@ const hiddenPhotoCount = computed(() =>
 
 .luggage-note-card.is-highlighted {
   border-color: var(--color-success);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-success) 35%, transparent),
+    var(--shadow-xs);
 }
 
 .note-title {
@@ -307,7 +328,8 @@ const hiddenPhotoCount = computed(() =>
 
 @media (prefers-reduced-motion: reduce) {
   .luggage-note-card,
-  .luggage-note-card:hover {
+  .luggage-note-card:hover,
+  .luggage-note-card:active {
     transform: none;
     transition: none;
   }

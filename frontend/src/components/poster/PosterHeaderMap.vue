@@ -45,6 +45,12 @@ const COMPASS_RADIUS = 11;
 const GRID_SPACING = 18;
 const CLUSTER_OFFSET_X = 11;
 const CLUSTER_OFFSET_Y = -9;
+const CLUSTER_CHAR_WIDTH = 5.2;
+const CLUSTER_MIN_WIDTH = 19;
+const CLUSTER_PADDING = 8;
+const CLUSTER_HEIGHT = 13;
+const CLUSTER_BASELINE_OFFSET = 2.5;
+const PIN_HIT_RADIUS = 18;
 
 const patternId = useId();
 const arrowMarkerTravelId = useId();
@@ -58,6 +64,10 @@ const hasRouteSegments = computed(() =>
   props.map.segments.some((seg) => seg.kind === 'route' || seg.kind === 'arc')
 );
 const hasTrackSegments = computed(() => props.map.segments.some((seg) => seg.kind === 'track'));
+
+const hasInteractivePins = computed(
+  () => props.interactive && props.map.pins.some((pin) => pin.spotId != null)
+);
 
 const mapAriaLabel = computed(() => {
   const parts: string[] = [];
@@ -201,12 +211,85 @@ function arrowLabelLayout(arrow: PosterHeaderEdgeArrow): {
   };
 }
 
+function clusterBadgeLayout(pin: PosterHeaderMapPin): {
+  text: string;
+  rectX: number;
+  rectY: number;
+  rectWidth: number;
+  textX: number;
+  textY: number;
+} {
+  const text = `+${pin.clusterCount - 1}`;
+  const rectWidth = Math.max(
+    CLUSTER_MIN_WIDTH,
+    Math.round(text.length * CLUSTER_CHAR_WIDTH + CLUSTER_PADDING)
+  );
+  const rectX = clamp(
+    pin.x + CLUSTER_OFFSET_X - rectWidth / 2,
+    FRAME_CLAMP_MARGIN,
+    props.map.width - rectWidth - FRAME_CLAMP_MARGIN
+  );
+  const rectY = clamp(
+    pin.y + CLUSTER_OFFSET_Y - CLUSTER_HEIGHT / 2,
+    FRAME_CLAMP_MARGIN,
+    props.map.height - CLUSTER_HEIGHT - FRAME_CLAMP_MARGIN
+  );
+
+  return {
+    text,
+    rectX,
+    rectY,
+    rectWidth,
+    textX: rectX + rectWidth / 2,
+    textY: rectY + CLUSTER_HEIGHT / 2 + CLUSTER_BASELINE_OFFSET,
+  };
+}
+
+const renderedArrows = computed(() =>
+  props.map.edgeArrows.map((arrow) => ({
+    arrow,
+    label: arrowLabelLayout(arrow),
+  }))
+);
+
+const renderedPins = computed(() =>
+  props.map.pins.map((pin) => ({
+    pin,
+    radius: pinRadius(pin),
+    isInteractive: props.interactive && pin.spotId != null,
+    ariaLabel: pinAriaLabel(pin),
+    showLabel: shouldShowPinLabel(pin),
+    label: pinLabelLayout(pin),
+    cluster: pin.clusterCount > 1 ? clusterBadgeLayout(pin) : null,
+  }))
+);
+
 function handlePinSelect(pin: PosterHeaderMapPin): void {
   if (!props.interactive || pin.spotId == null) {
     return;
   }
 
   emit('select-spot', pin.spotId);
+}
+
+function pinListeners(
+  entry: (typeof renderedPins.value)[number]
+): Record<string, (e: Event) => void> {
+  if (!entry.isInteractive) {
+    return {};
+  }
+
+  return {
+    click: () => handlePinSelect(entry.pin),
+    keydown: (event: Event) => {
+      const keyEvent = event as KeyboardEvent;
+
+      if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+        keyEvent.preventDefault();
+        handlePinSelect(entry.pin);
+      }
+    },
+  };
 }
 </script>
 
@@ -215,7 +298,7 @@ function handlePinSelect(pin: PosterHeaderMapPin): void {
     <svg
       class="poster-header-map-svg"
       :viewBox="map.viewBox"
-      role="img"
+      :role="hasInteractivePins ? 'group' : 'img'"
       :aria-label="mapAriaLabel"
       preserveAspectRatio="xMidYMid meet"
     >
@@ -252,15 +335,8 @@ function handlePinSelect(pin: PosterHeaderMapPin): void {
         </marker>
       </defs>
 
-      <rect x="0" y="0" :width="map.width" :height="map.height" rx="14" class="map-background" />
-      <rect
-        x="0"
-        y="0"
-        :width="map.width"
-        :height="map.height"
-        rx="14"
-        :fill="`url(#${patternId})`"
-      />
+      <rect x="0" y="0" :width="map.width" :height="map.height" class="map-background" />
+      <rect x="0" y="0" :width="map.width" :height="map.height" :fill="`url(#${patternId})`" />
 
       <!-- Stilisierter Kompass -->
       <g
@@ -286,31 +362,31 @@ function handlePinSelect(pin: PosterHeaderMapPin): void {
 
       <!-- Ein- / Ausfliegende Heimat-Randpfeile -->
       <g class="map-edge-arrows">
-        <g v-for="(arrow, idx) in map.edgeArrows" :key="`arrow-${idx}`">
+        <g v-for="(entry, idx) in renderedArrows" :key="`arrow-${idx}`">
           <path
-            :d="arrow.path"
+            :d="entry.arrow.path"
             class="map-edge-arrow"
-            :class="`is-${arrow.kind}`"
-            :marker-end="`url(#${arrow.kind === 'arrival' ? arrowMarkerTravelId : arrowMarkerCoralId})`"
+            :class="`is-${entry.arrow.kind}`"
+            :marker-end="`url(#${entry.arrow.kind === 'arrival' ? arrowMarkerTravelId : arrowMarkerCoralId})`"
           />
           <g class="map-arrow-label-group">
             <rect
-              :x="arrowLabelLayout(arrow).rectX"
-              :y="arrowLabelLayout(arrow).rectY"
-              :width="arrowLabelLayout(arrow).rectWidth"
+              :x="entry.label.rectX"
+              :y="entry.label.rectY"
+              :width="entry.label.rectWidth"
               :height="ARROW_LABEL_HEIGHT"
               rx="7"
               class="map-arrow-label-bg"
-              :class="`is-${arrow.kind}`"
+              :class="`is-${entry.arrow.kind}`"
             />
             <text
-              :x="arrowLabelLayout(arrow).textX"
-              :y="arrowLabelLayout(arrow).textY"
+              :x="entry.label.textX"
+              :y="entry.label.textY"
               text-anchor="middle"
               class="map-arrow-label-text"
-              :class="`is-${arrow.kind}`"
+              :class="`is-${entry.arrow.kind}`"
             >
-              {{ arrowLabelLayout(arrow).text }}
+              {{ entry.label.text }}
             </text>
           </g>
         </g>
@@ -318,98 +394,62 @@ function handlePinSelect(pin: PosterHeaderMapPin): void {
 
       <!-- Pins -->
       <g class="map-pins">
-        <template v-for="pin in map.pins" :key="pin.id">
-          <g
-            v-if="interactive && pin.spotId != null"
-            class="map-pin is-interactive"
-            :class="`is-${pin.kind}`"
-            role="button"
-            tabindex="0"
-            :aria-label="pinAriaLabel(pin)"
-            @click="handlePinSelect(pin)"
-            @keydown.enter.prevent="handlePinSelect(pin)"
-            @keydown.space.prevent="handlePinSelect(pin)"
-          >
-            <circle :cx="pin.x" :cy="pin.y" :r="pinRadius(pin) + 3" class="map-pin-halo" />
-            <circle :cx="pin.x" :cy="pin.y" :r="pinRadius(pin)" class="map-pin-dot" />
-            <g v-if="pin.clusterCount > 1" class="map-pin-cluster" aria-hidden="true">
-              <rect
-                :x="pin.x + CLUSTER_OFFSET_X - 9"
-                :y="pin.y + CLUSTER_OFFSET_Y - 7"
-                width="19"
-                height="13"
-                rx="6.5"
-                class="map-pin-cluster-bg"
-              />
-              <text
-                :x="pin.x + CLUSTER_OFFSET_X + 0.5"
-                :y="pin.y + CLUSTER_OFFSET_Y + 2.5"
-                text-anchor="middle"
-                class="map-pin-cluster-text"
-              >
-                +{{ pin.clusterCount - 1 }}
-              </text>
-            </g>
-            <g v-if="shouldShowPinLabel(pin)" class="map-pin-label" aria-hidden="true">
-              <rect
-                :x="pinLabelLayout(pin).rectX"
-                :y="pinLabelLayout(pin).rectY"
-                :width="pinLabelLayout(pin).rectWidth"
-                :height="PIN_LABEL_HEIGHT"
-                rx="7.5"
-                class="map-pin-label-bg"
-              />
-              <text
-                :x="pinLabelLayout(pin).textX"
-                :y="pinLabelLayout(pin).textY"
-                text-anchor="middle"
-                class="map-pin-label-text"
-              >
-                {{ pinLabelLayout(pin).text }}
-              </text>
-            </g>
+        <g
+          v-for="entry in renderedPins"
+          :key="entry.pin.id"
+          class="map-pin"
+          :class="[`is-${entry.pin.kind}`, { 'is-interactive': entry.isInteractive }]"
+          :role="entry.isInteractive ? 'button' : undefined"
+          :tabindex="entry.isInteractive ? 0 : undefined"
+          :aria-label="entry.isInteractive ? entry.ariaLabel : undefined"
+          v-on="pinListeners(entry)"
+        >
+          <circle
+            v-if="entry.isInteractive"
+            :cx="entry.pin.x"
+            :cy="entry.pin.y"
+            :r="PIN_HIT_RADIUS"
+            class="map-pin-hit"
+          />
+          <circle :cx="entry.pin.x" :cy="entry.pin.y" :r="entry.radius + 3" class="map-pin-halo" />
+          <circle :cx="entry.pin.x" :cy="entry.pin.y" :r="entry.radius" class="map-pin-dot" />
+          <g v-if="entry.cluster" class="map-pin-cluster" aria-hidden="true">
+            <rect
+              :x="entry.cluster.rectX"
+              :y="entry.cluster.rectY"
+              :width="entry.cluster.rectWidth"
+              :height="CLUSTER_HEIGHT"
+              rx="6.5"
+              class="map-pin-cluster-bg"
+            />
+            <text
+              :x="entry.cluster.textX"
+              :y="entry.cluster.textY"
+              text-anchor="middle"
+              class="map-pin-cluster-text"
+            >
+              {{ entry.cluster.text }}
+            </text>
           </g>
-          <g v-else class="map-pin" :class="`is-${pin.kind}`">
-            <circle :cx="pin.x" :cy="pin.y" :r="pinRadius(pin) + 3" class="map-pin-halo" />
-            <circle :cx="pin.x" :cy="pin.y" :r="pinRadius(pin)" class="map-pin-dot" />
-            <g v-if="pin.clusterCount > 1" class="map-pin-cluster" aria-hidden="true">
-              <rect
-                :x="pin.x + CLUSTER_OFFSET_X - 9"
-                :y="pin.y + CLUSTER_OFFSET_Y - 7"
-                width="19"
-                height="13"
-                rx="6.5"
-                class="map-pin-cluster-bg"
-              />
-              <text
-                :x="pin.x + CLUSTER_OFFSET_X + 0.5"
-                :y="pin.y + CLUSTER_OFFSET_Y + 2.5"
-                text-anchor="middle"
-                class="map-pin-cluster-text"
-              >
-                +{{ pin.clusterCount - 1 }}
-              </text>
-            </g>
-            <g v-if="shouldShowPinLabel(pin)" class="map-pin-label" aria-hidden="true">
-              <rect
-                :x="pinLabelLayout(pin).rectX"
-                :y="pinLabelLayout(pin).rectY"
-                :width="pinLabelLayout(pin).rectWidth"
-                :height="PIN_LABEL_HEIGHT"
-                rx="7.5"
-                class="map-pin-label-bg"
-              />
-              <text
-                :x="pinLabelLayout(pin).textX"
-                :y="pinLabelLayout(pin).textY"
-                text-anchor="middle"
-                class="map-pin-label-text"
-              >
-                {{ pinLabelLayout(pin).text }}
-              </text>
-            </g>
+          <g v-if="entry.showLabel" class="map-pin-label" aria-hidden="true">
+            <rect
+              :x="entry.label.rectX"
+              :y="entry.label.rectY"
+              :width="entry.label.rectWidth"
+              :height="PIN_LABEL_HEIGHT"
+              rx="7.5"
+              class="map-pin-label-bg"
+            />
+            <text
+              :x="entry.label.textX"
+              :y="entry.label.textY"
+              text-anchor="middle"
+              class="map-pin-label-text"
+            >
+              {{ entry.label.text }}
+            </text>
           </g>
-        </template>
+        </g>
       </g>
     </svg>
 
@@ -451,8 +491,8 @@ function handlePinSelect(pin: PosterHeaderMapPin): void {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: var(--radius-md-squircle);
-  corner-shape: squircle;
+  overflow: hidden;
+  @include concentric-child($fallback: var(--radius-md), $min: var(--radius-sm), $squircle: true);
   border: 2px solid var(--color-poster-paper);
   box-shadow: var(--shadow-sm);
   background: var(--color-poster-map-bg);
@@ -563,9 +603,17 @@ function handlePinSelect(pin: PosterHeaderMapPin): void {
   fill: var(--color-poster-coral-ink);
 }
 
+.map-pin-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+
 .map-pin-halo {
   fill: var(--color-poster-paper);
   opacity: 0.95;
+  transition:
+    stroke var(--transition-fast),
+    stroke-width var(--transition-fast);
 }
 
 .map-pin.is-basecamp .map-pin-dot {
@@ -593,7 +641,13 @@ function handlePinSelect(pin: PosterHeaderMapPin): void {
   transform-origin: center;
 }
 
-.map-pin.is-interactive:hover .map-pin-halo,
+@include can-hover {
+  .map-pin.is-interactive:hover .map-pin-halo {
+    stroke: var(--focus-ring-color);
+    stroke-width: 2.4;
+  }
+}
+
 .map-pin.is-interactive:focus-visible .map-pin-halo {
   stroke: var(--focus-ring-color);
   stroke-width: 2.4;
@@ -684,7 +738,8 @@ function handlePinSelect(pin: PosterHeaderMapPin): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .map-pin.is-interactive {
+  .map-pin.is-interactive,
+  .map-pin-halo {
     transition: none;
   }
 }

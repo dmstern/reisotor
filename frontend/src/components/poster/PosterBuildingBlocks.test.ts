@@ -311,6 +311,20 @@ describe('Poster building blocks', () => {
     expect(expanded.container.querySelectorAll('.poster-polaroid').length).toBe(3);
     expect(expanded.container.textContent).toContain('Stapel wieder schließen');
     expanded.cleanUp();
+
+    const singleHidden = mountComponent(() =>
+      h(PosterPolaroidStack, {
+        photos: photos.slice(0, 2),
+        previewPhotos: photos.slice(0, 1),
+        hiddenPhotoCount: 1,
+        expanded: false,
+      })
+    );
+    await nextTick();
+    expect(singleHidden.container.querySelector('.polaroid-more-count')?.textContent?.trim()).toBe(
+      '+1 Foto'
+    );
+    singleHidden.cleanUp();
   });
 
   it('PosterPostcardCard renders details, highlight class, and emits select', async () => {
@@ -451,6 +465,26 @@ describe('Poster building blocks', () => {
       ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(selectedTrack).toEqual(sampleTrack);
     trackView.cleanUp();
+
+    const zeroTourView = mountComponent(() =>
+      h(PosterTourVignette, {
+        item: { ...sampleTour, distanceMeters: 0, durationSeconds: 0 },
+      })
+    );
+    await nextTick();
+    expect(zeroTourView.container.textContent).not.toContain('0 m');
+    expect(zeroTourView.container.textContent).not.toContain('0 Min.');
+    zeroTourView.cleanUp();
+
+    const zeroTrackView = mountComponent(() =>
+      h(PosterTrackVignette, {
+        item: { ...sampleTrack, distanceMeters: 0, durationSeconds: 0 },
+      })
+    );
+    await nextTick();
+    expect(zeroTrackView.container.textContent).not.toContain('0 m');
+    expect(zeroTrackView.container.textContent).not.toContain('0 Min.');
+    zeroTrackView.cleanUp();
   });
 
   it('PosterLuggageCorner hides when empty and forwards all selection events when populated', async () => {
@@ -469,7 +503,7 @@ describe('Poster building blocks', () => {
 
     const events: string[] = [];
     const filledLuggage: PosterLuggageCornerModel = {
-      notes: [sampleNote],
+      notes: [{ ...sampleNote, tags: ['Praxis', 'ÖPNV', 'Ticket', 'Tipp'] }],
       spots: [sampleSpot],
       tours: [sampleTour],
       photos: [makePhoto(1)],
@@ -490,6 +524,7 @@ describe('Poster building blocks', () => {
 
     expect(filledView.container.textContent).toContain('Reisegepäck & Tipps');
     expect(filledView.container.textContent).toContain('Trinkgeld-Tipps');
+    expect(filledView.container.querySelector('.note-tag.is-more')?.textContent?.trim()).toBe('+1');
 
     filledView.container
       .querySelector('.luggage-note-card')

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import AppIcon from '../AppIcon.vue';
+import Button from '../primitives/Button.vue';
 import { ACTION_ICONS } from '../../utils/actionIcons';
 import { SECTION_ICON_DEFS } from '../../utils/sectionIcons';
 import type { PosterPhotoItem } from '../../utils/tripPosterTypes';
@@ -25,15 +26,31 @@ const emit = defineEmits<{
   (e: 'toggle-expand'): void;
 }>();
 
+const TAPE_VARIANT_COUNT = 3;
+
 const visiblePhotos = computed(() =>
   props.expanded ? props.photos : (props.previewPhotos ?? props.photos)
 );
 
-const showMoreButton = computed(() => !props.expanded && props.hiddenPhotoCount > 0);
-const showCollapseButton = computed(() => props.expanded && props.hiddenPhotoCount > 0);
+const effectiveHiddenCount = computed(() =>
+  props.hiddenPhotoCount > 0
+    ? props.hiddenPhotoCount
+    : Math.max(0, props.photos.length - (props.previewPhotos?.length ?? props.photos.length))
+);
+
+const morePhotosLabel = computed(() =>
+  effectiveHiddenCount.value === 1 ? '+1 Foto' : `+${effectiveHiddenCount.value} Fotos`
+);
+
+const showMoreButton = computed(() => !props.expanded && effectiveHiddenCount.value > 0);
+const showCollapseButton = computed(() => props.expanded && effectiveHiddenCount.value > 0);
 
 function photoAlt(photo: PosterPhotoItem): string {
-  return photo.caption?.trim() || photo.locationName?.trim() || 'Reisefoto';
+  if (photo.caption?.trim() || photo.locationName?.trim()) {
+    return '';
+  }
+
+  return 'Reisefoto';
 }
 </script>
 
@@ -47,7 +64,7 @@ function photoAlt(photo: PosterPhotoItem): string {
         class="poster-polaroid"
         :class="[
           `tilt-${photo.tiltIndex}`,
-          `tape-${idx % 3}`,
+          `tape-${idx % TAPE_VARIANT_COUNT}`,
           { 'is-highlighted': photo.isHighlighted },
         ]"
         @click="emit('select-photo', photo)"
@@ -59,11 +76,21 @@ function photoAlt(photo: PosterPhotoItem): string {
           {{ photo.caption || photo.locationName }}
         </span>
         <span v-if="photo.likeCount > 0 || photo.commentCount > 0" class="polaroid-meta">
-          <span v-if="photo.likeCount > 0" class="polaroid-meta-item">
+          <span
+            v-if="photo.likeCount > 0"
+            class="polaroid-meta-item"
+            :title="`${photo.likeCount} Gefällt mir`"
+            :aria-label="`${photo.likeCount} Gefällt mir`"
+          >
             <AppIcon :icon="ACTION_ICONS.liked" group="actions" :size="12" />
             {{ photo.likeCount }}
           </span>
-          <span v-if="photo.commentCount > 0" class="polaroid-meta-item">
+          <span
+            v-if="photo.commentCount > 0"
+            class="polaroid-meta-item"
+            :title="`${photo.commentCount} Kommentare`"
+            :aria-label="`${photo.commentCount} Kommentare`"
+          >
             <AppIcon :icon="ACTION_ICONS.comment" group="actions" :size="12" />
             {{ photo.commentCount }}
           </span>
@@ -80,26 +107,28 @@ function photoAlt(photo: PosterPhotoItem): string {
         <span class="polaroid-more-icon" aria-hidden="true">
           <AppIcon :icon="SECTION_ICON_DEFS.photos" group="navigation" :size="20" />
         </span>
-        <span class="polaroid-more-count">+{{ hiddenPhotoCount }} Fotos</span>
+        <span class="polaroid-more-count">{{ morePhotosLabel }}</span>
         <span class="polaroid-more-hint">Alle auffächern</span>
       </button>
     </div>
 
     <div v-if="showCollapseButton" class="polaroid-stack-actions">
-      <button
-        type="button"
-        class="polaroid-collapse-btn"
+      <Button
+        variant="secondary"
+        shape="pill"
+        size="xs"
+        :icon="ACTION_ICONS.foldUp"
         :aria-expanded="expanded"
+        class="polaroid-collapse-btn"
         @click="emit('toggle-expand')"
       >
-        <AppIcon :icon="ACTION_ICONS.foldUp" group="actions" :size="14" />
-        <span>Stapel wieder schließen</span>
-      </button>
+        Stapel wieder schließen
+      </Button>
     </div>
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .poster-polaroid-stack {
   display: flex;
   flex-direction: column;
@@ -180,15 +209,20 @@ function photoAlt(photo: PosterPhotoItem): string {
   transform: rotate(1.9deg);
 }
 
-.poster-polaroid:hover {
-  transform: translateY(-3px) rotate(0deg);
-  box-shadow: var(--shadow-card-polaroid-hover);
-  z-index: 2;
+@include can-hover {
+  .poster-polaroid:hover {
+    transform: translateY(-3px) rotate(0deg);
+    box-shadow: var(--shadow-card-polaroid-hover);
+    z-index: 2;
+  }
+}
+
+.poster-polaroid:active {
+  transform: translateY(1px) scale(0.99);
 }
 
 .poster-polaroid:focus-visible,
-.polaroid-more-btn:focus-visible,
-.polaroid-collapse-btn:focus-visible {
+.polaroid-more-btn:focus-visible {
   outline: var(--focus-ring-width, 3px) solid var(--focus-ring-color, var(--color-primary));
   outline-offset: var(--focus-ring-offset, 2px);
   box-shadow: var(--focus-ring-halo, 0 0 0 2px var(--color-surface));
@@ -267,8 +301,14 @@ function photoAlt(photo: PosterPhotoItem): string {
     box-shadow var(--transition-fast);
 }
 
-.polaroid-more-btn:hover {
-  transform: translateY(-2px);
+@include can-hover {
+  .polaroid-more-btn:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.polaroid-more-btn:active {
+  transform: translateY(1px) scale(0.99);
 }
 
 .polaroid-more-icon {
@@ -295,33 +335,9 @@ function photoAlt(photo: PosterPhotoItem): string {
   justify-content: flex-start;
 }
 
-.polaroid-collapse-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--color-poster-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-poster-paper);
-  color: var(--color-poster-ink-muted);
-  font-family: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.polaroid-collapse-btn:hover {
-  background: var(--color-poster-canvas-alt);
-  color: var(--color-poster-ink);
-}
-
 @media (forced-colors: active) {
   .poster-polaroid,
-  .polaroid-more-btn,
-  .polaroid-collapse-btn {
+  .polaroid-more-btn {
     border: 1px solid CanvasText;
   }
 }
@@ -333,9 +349,10 @@ function photoAlt(photo: PosterPhotoItem): string {
   .poster-polaroid.tilt-2,
   .poster-polaroid.tilt-3,
   .poster-polaroid:hover,
+  .poster-polaroid:active,
   .polaroid-more-btn,
   .polaroid-more-btn:hover,
-  .polaroid-collapse-btn {
+  .polaroid-more-btn:active {
     transform: none;
     transition: none;
   }
